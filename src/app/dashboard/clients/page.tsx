@@ -10,7 +10,7 @@ interface Client {
   businessName: string;
   industry: string;
   createdAt: string;
-  marketingStrategy: unknown;
+  marketingStrategy?: { id: string } | null;
   agency?: { id: string; name: string; slug: string };
   _count: {
     campaigns: number;
@@ -21,6 +21,7 @@ interface Client {
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -35,12 +36,18 @@ export default function ClientsPage() {
           router.push("/auth/login");
           return;
         }
+        if (response.status === 503) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || "Clients service unavailable. Start it with: npm run dev:clients");
+        }
         throw new Error("Failed to fetch clients");
       }
       const data = await response.json();
       setClients(data);
-    } catch (error) {
-      console.error("Error fetching clients:", error);
+    } catch (err) {
+      console.error("Error fetching clients:", err);
+      setClients([]);
+      setError(err instanceof Error ? err.message : "Failed to fetch clients");
     } finally {
       setLoading(false);
     }
@@ -50,6 +57,24 @@ export default function ClientsPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-slate-500 font-medium">Loading…</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-xl max-w-md">
+          <p className="text-amber-800 font-medium">{error}</p>
+          <p className="text-sm text-amber-700 mt-2">Start the backend in another terminal: <code className="bg-amber-100 px-1 rounded">npm run dev:platform</code> and <code className="bg-amber-100 px-1 rounded">npm run dev:clients</code></p>
+          <button
+            type="button"
+            onClick={() => { setError(null); setLoading(true); fetchClients(); }}
+            className="mt-4 px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

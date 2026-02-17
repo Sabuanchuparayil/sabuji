@@ -1,0 +1,99 @@
+// Platform service — own database (PLATFORM_DATABASE_URL)
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/platform-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PLATFORM_DATABASE_URL")
+}
+
+enum AgencyRole {
+  PLATFORM_ADMIN
+  AGENCY_SUPER_ADMIN
+  AGENCY_ADMIN
+  AGENCY_EDITOR
+  AGENCY_VIEWER
+}
+
+model Agency {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  logoUrl      String?
+  plan         String   @default("free")
+  credits      Int?     @default(0)
+  creditExempt Boolean  @default(false)
+  suspended    Boolean  @default(false)
+  timezone     String?  @default("UTC")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  agencyInvites AgencyInvite[]
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String
+  resourceType String
+  resourceId   String?
+  details      Json?
+  createdAt    DateTime @default(now())
+}
+
+model ApiProviderConfig {
+  id           String   @id @default(cuid())
+  provider     String   @unique
+  displayName  String
+  apiKey       String   @db.Text
+  model        String
+  isActive     Boolean  @default(true)
+  priority     Int      @default(0)
+  maxTokens    Int      @default(4000)
+  costPer1kIn  Float    @default(0)
+  costPer1kOut Float    @default(0)
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AgencyInvite {
+  id         String     @id @default(cuid())
+  token      String     @unique
+  agencyId   String
+  agency     Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  email      String
+  agencyRole AgencyRole
+  expiresAt  DateTime
+  createdBy  String
+  usedAt     DateTime?
+  createdAt  DateTime   @default(now())
+}
+
+model AgencyFeature {
+  id        String   @id @default(cuid())
+  agencyId  String
+  feature   String
+  enabled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([agencyId, feature])
+}
+
+model AgencyApiConfig {
+  id          String   @id @default(cuid())
+  agencyId    String
+  provider    String
+  displayName String
+  apiKey      String   @db.Text
+  model       String
+  isActive    Boolean  @default(true)
+  maxTokens   Int      @default(4000)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([agencyId, provider])
+}

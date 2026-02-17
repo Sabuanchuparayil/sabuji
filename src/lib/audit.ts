@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 export type AdminAuditAction =
@@ -20,7 +21,7 @@ export async function logAdminAction(
       action,
       resourceType,
       resourceId,
-      details: details ?? undefined,
+      details: details == null ? undefined : (details as Prisma.InputJsonValue),
     },
   });
 }

@@ -9,8 +9,8 @@ interface StrategyDisplayProps {
     id: string;
     strategyTitle: string;
     executiveSummary: string;
-    competitorAnalysis: string;
-    targetAudienceProfile: string;
+    competitorAnalysis?: string;
+    targetAudienceProfile?: string;
     contentThemes: string[];
     keyMessages: string[];
     platformStrategies: Record<string, unknown>;
@@ -116,11 +116,11 @@ export function StrategyDisplay({
           </section>
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Target Audience</h3>
-            <p className="whitespace-pre-wrap">{strategy.targetAudienceProfile}</p>
+            <p className="whitespace-pre-wrap">{strategy.targetAudienceProfile ?? ""}</p>
           </section>
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Competitor Analysis</h3>
-            <p className="whitespace-pre-wrap">{strategy.competitorAnalysis}</p>
+            <p className="whitespace-pre-wrap">{strategy.competitorAnalysis ?? ""}</p>
           </section>
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Content Themes</h3>

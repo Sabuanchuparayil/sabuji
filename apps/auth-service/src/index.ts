@@ -1,0 +1,33 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { authRoutes } from "./routes/auth";
+
+if (!process.env.JWT_SECRET) {
+  console.error("FATAL: JWT_SECRET environment variable is required");
+  process.exit(1);
+}
+
+const app = express();
+const port = process.env.PORT ?? 4001;
+
+app.use(helmet());
+app.use(cors({
+  origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
+  credentials: true,
+}));
+app.use(express.json());
+
+app.use("/", authRoutes);
+
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "auth" }));
+
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("Unhandled error:", err.message);
+  res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
+});
+
+app.listen(port, () => {
+  console.log(`Auth service listening on port ${port}`);
+});

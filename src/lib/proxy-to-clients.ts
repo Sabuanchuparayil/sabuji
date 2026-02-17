@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getToken } from "@/lib/bff-token";
+import { getServiceBaseUrl } from "@/lib/bff-proxy";
+
+/**
+ * Proxy a Next.js request to the Clients service.
+ * pathPrefix: e.g. "clients", "portal", "invites" - the path after /api/ that maps to backend /clients, /portal, /invites.
+ * pathSegments: the rest of the path (e.g. ["xyz", "strategy"] for /api/clients/xyz/strategy).
+ */
+export async function proxyToClients(
+  request: NextRequest,
+  pathPrefix: string,
+  pathSegments: string[] | undefined
+): Promise<NextResponse> {
+  const base = getServiceBaseUrl("clients");
+  const path =
+    pathSegments && pathSegments.length > 0
+      ? `/${pathPrefix}/${pathSegments.join("/")}`
+      : `/${pathPrefix}`;
+  const url = new URL(base + path);
+  request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+  const token = await getToken();
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
+      headers[key] = value;
+    }
+  });
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  let body: string | undefined;
+  try {
+    body = await request.text();
+  } catch (_) {}
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: request.method,
+      headers,
+      body: body || undefined,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: "Clients service unavailable", code: "SERVICE_UNREACHABLE" },
+      { status: 503 }
+    );
+  }
+  const data = await res.text();
+  const contentType = res.headers.get("content-type") ?? "application/json";
+  return new NextResponse(data, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: { "Content-Type": contentType },
+  });
+}

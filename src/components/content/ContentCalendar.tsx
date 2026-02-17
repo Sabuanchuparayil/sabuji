@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 
 function GenerateContentButton({
   clientId,
@@ -91,6 +91,13 @@ function formatDayKey(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+interface SocialConnection {
+  id: string;
+  platform: string;
+  accountName: string;
+  tokenStatus: string;
+}
+
 export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps) {
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
@@ -104,6 +111,22 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
   const [editVideoUrl, setEditVideoUrl] = useState('');
   const [scheduleDate, setScheduleDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const [connections, setConnections] = useState<SocialConnection[]>([]);
+  const [selectedConnectionId, setSelectedConnectionId] = useState('');
+  const [schedulePlatformDate, setSchedulePlatformDate] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishStatus, setPublishStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewItem) return;
+    fetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: SocialConnection[]) => {
+        setConnections(list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon'));
+        setSelectedConnectionId(list.length > 0 ? list[0].id : '');
+      })
+      .catch(() => setConnections([]));
+  }, [clientId, previewItem]);
 
   const openPreview = (item: ContentItem) => {
     setPreviewItem(item);
@@ -159,6 +182,33 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const publishToPlatform = async (scheduledFor?: string) => {
+    if (!previewItem || !selectedConnectionId) return;
+    setPublishing(true);
+    setPublishStatus(null);
+    try {
+      const body: { contentItemId: string; connectionId: string; scheduledFor?: string } = {
+        contentItemId: previewItem.id,
+        connectionId: selectedConnectionId,
+      };
+      if (scheduledFor) body.scheduledFor = scheduledFor;
+      const res = await fetch('/api/social/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        setPublishStatus(scheduledFor ? 'Scheduled' : 'Queued for publish');
+        if (!scheduledFor) setTimeout(() => window.location.reload(), 1500);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setPublishStatus(data.error || 'Failed');
+      }
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -297,7 +347,47 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
               onChange={(e) => setScheduleDate(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded mb-4"
             />
-            <div className="flex gap-2 justify-end">
+            {!previewItem.posted && connections.length > 0 && (
+              <div className="border-t border-gray-200 pt-4 mt-4">
+                <h4 className="text-sm font-medium text-gray-900 mb-2">Publish to platform</h4>
+                <p className="text-xs text-gray-500 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
+                <select
+                  value={selectedConnectionId}
+                  onChange={(e) => setSelectedConnectionId(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
+                >
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>{c.platform} · {c.accountName}</option>
+                  ))}
+                </select>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => publishToPlatform()}
+                    disabled={publishing}
+                    className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {publishing ? 'Queuing...' : 'Publish now'}
+                  </button>
+                  <input
+                    type="datetime-local"
+                    value={schedulePlatformDate}
+                    onChange={(e) => setSchedulePlatformDate(e.target.value)}
+                    className="px-2 py-1.5 border border-gray-300 rounded text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => schedulePlatformDate && publishToPlatform(schedulePlatformDate)}
+                    disabled={publishing || !schedulePlatformDate}
+                    className="px-3 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Schedule
+                  </button>
+                </div>
+                {publishStatus && <p className="text-sm text-gray-600">{publishStatus}</p>}
+              </div>
+            )}
+            <div className="flex gap-2 justify-end mt-4">
               <button type="button" onClick={() => setPreviewItem(null)} className="px-4 py-2 border border-gray-300 rounded hover:bg-gray-50">
                 Cancel
               </button>
@@ -305,8 +395,8 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
                 {saving ? 'Saving...' : 'Save & schedule'}
               </button>
               {!previewItem.posted && (
-                <button type="button" onClick={publishItem} disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
-                  {saving ? '...' : 'Publish'}
+                <button type="button" onClick={publishItem} disabled={saving} className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 disabled:opacity-50" title="Mark as posted without sending to a platform">
+                  {saving ? '...' : 'Mark as posted'}
                 </button>
               )}
             </div>

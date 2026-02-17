@@ -30,6 +30,11 @@ export default function AdminPage() {
   const [editPlan, setEditPlan] = useState("");
   const [editCreditExempt, setEditCreditExempt] = useState(false);
   const [editSuspended, setEditSuspended] = useState(false);
+  const [editFeatures, setEditFeatures] = useState<{ own_api: boolean; trend_intelligence: boolean; ad_management: boolean }>({
+    own_api: false,
+    trend_intelligence: false,
+    ad_management: false,
+  });
   const [saving, setSaving] = useState(false);
   const router = useRouter();
 
@@ -88,12 +93,41 @@ export default function AdminPage() {
     }
   };
 
-  const openEdit = (a: Agency) => {
+  const openEdit = async (a: Agency) => {
     setEditingAgencyId(a.id);
     setEditCredits(String(a.credits ?? 0));
     setEditPlan(a.plan);
     setEditCreditExempt(Boolean(a.creditExempt));
     setEditSuspended(Boolean(a.suspended));
+    try {
+      const fr = await fetch(`/api/admin/agencies/${a.id}/features`);
+      if (fr.ok) {
+        const list = (await fr.json()) as { feature: string; enabled: boolean }[];
+        const map = list.reduce((acc, { feature, enabled }) => ({ ...acc, [feature]: enabled }), {} as Record<string, boolean>);
+        setEditFeatures({
+          own_api: !!map.own_api,
+          trend_intelligence: !!map.trend_intelligence,
+          ad_management: !!map.ad_management,
+        });
+      } else {
+        setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
+      }
+    } catch {
+      setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
+    }
+  };
+
+  const handleFeatureToggle = async (agencyId: string, feature: string, enabled: boolean) => {
+    try {
+      const res = await fetch(`/api/admin/agencies/${agencyId}/features/${feature}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (res.ok) setEditFeatures((prev) => ({ ...prev, [feature]: enabled }));
+    } catch {
+      alert("Failed to update feature");
+    }
   };
 
   const handleSaveAgency = async (e: React.FormEvent) => {
@@ -266,6 +300,36 @@ export default function AdminPage() {
                         </label>
                         <button type="submit" disabled={saving} className="px-3 py-1.5 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 disabled:opacity-50">Save</button>
                         <button type="button" onClick={() => setEditingAgencyId(null)} className="text-slate-500 text-sm">Cancel</button>
+                      </div>
+                      <p className="text-sm font-medium text-slate-700 pt-2 border-t border-slate-200">Features</p>
+                      <div className="flex flex-wrap gap-4">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editFeatures.own_api}
+                            onChange={(e) => handleFeatureToggle(a.id, "own_api", e.target.checked)}
+                            className="rounded border-slate-300"
+                          />
+                          <span className="text-sm text-slate-700">Allow own API keys</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editFeatures.trend_intelligence}
+                            onChange={(e) => handleFeatureToggle(a.id, "trend_intelligence", e.target.checked)}
+                            className="rounded border-slate-300"
+                          />
+                          <span className="text-sm text-slate-700">Allow Trend Intelligence</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editFeatures.ad_management}
+                            onChange={(e) => handleFeatureToggle(a.id, "ad_management", e.target.checked)}
+                            className="rounded border-slate-300"
+                          />
+                          <span className="text-sm text-slate-700">Allow Ad Management</span>
+                        </label>
                       </div>
                     </form>
                   )}

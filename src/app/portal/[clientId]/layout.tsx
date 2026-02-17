@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
@@ -12,7 +12,7 @@ export default async function PortalClientLayout({
   params: Promise<{ clientId: string }>;
 }) {
   const { clientId } = await params;
-  const session = await auth();
+  const session = await getSession();
   const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
   const membership = stakeholderClients.find((s) => s.clientId === clientId);
 

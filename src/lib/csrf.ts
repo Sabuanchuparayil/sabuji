@@ -1,8 +1,8 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
  * CSRF protection using signed double-submit cookie pattern.
+ * Uses Web Crypto API so this runs in Edge (middleware) runtime.
  *
  * How it works:
  * 1. The middleware sets a `csrf-token` cookie with a random token on every response
@@ -22,7 +22,11 @@ const CSRF_HEADER = 'x-csrf-token';
 const TOKEN_LENGTH = 32;
 
 export function generateCsrfToken(): string {
-  return crypto.randomBytes(TOKEN_LENGTH).toString('hex');
+  const bytes = new Uint8Array(TOKEN_LENGTH);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export function getCsrfTokenFromCookie(request: NextRequest): string | null {
@@ -59,7 +63,7 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
     );
   }
 
-  // Constant-time comparison to prevent timing attacks
+  // Constant-time comparison to prevent timing attacks (Edge-compatible)
   if (cookieToken.length !== headerToken.length) {
     return NextResponse.json(
       { error: 'Invalid CSRF token' },
@@ -67,9 +71,12 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
     );
   }
 
-  const a = Buffer.from(cookieToken, 'utf8');
-  const b = Buffer.from(headerToken, 'utf8');
-  if (!crypto.timingSafeEqual(a, b)) {
+  const enc = new TextEncoder();
+  const a = enc.encode(cookieToken);
+  const b = enc.encode(headerToken);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  if (diff !== 0) {
     return NextResponse.json(
       { error: 'Invalid CSRF token' },
       { status: 403 }

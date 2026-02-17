@@ -173,7 +173,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       };
       setMessages(prev => [...prev, completionMessage]);
 
-      const strategyRes = await fetch(`/api/clients/${clientId}/strategy`, {
+      try {
+        const strategyRes = await fetch(`/api/clients/${clientId}/strategy`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { getStakeholderMemberships } from "./rbac";
 
 export const { auth, handlers, signIn, signOut } = NextAuth({
+  secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
   providers: [
     CredentialsProvider({
       credentials: {

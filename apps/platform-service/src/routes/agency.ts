@@ -1,0 +1,312 @@
+import { Router } from "express";
+import crypto from "crypto";
+import { requireAuth } from "../middleware/tenant";
+import { prisma } from "../lib/db";
+import { encrypt, decrypt } from "../lib/encryption";
+import { getServiceUrl } from "../lib/env";
+import { internalFetch } from "../lib/internal-fetch";
+
+const router = Router();
+router.use(requireAuth);
+
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
+
+function canManageAgencyUsers(role: string): boolean {
+  return ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(role);
+}
+
+async function isFeatureEnabled(agencyId: string, feature: string): Promise<boolean> {
+  const row = await prisma.agencyFeature.findUnique({
+    where: { agencyId_feature: { agencyId, feature } },
+  });
+  return row?.enabled ?? false;
+}
+
+/** GET /agency/usage - agency credits + usage from Clients service */
+router.get("/usage", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Platform admin: view usage per agency" });
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { id: true, name: true, plan: true, credits: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  let byClient: any[] = [];
+  let totals: Record<string, number> = {};
+  try {
+    const uRes = await internalFetch(`${clientsUrl}/internal/agency/${agencyId}/usage`);
+    if (uRes.ok) {
+      const data = await uRes.json();
+      byClient = data.byClient ?? [];
+      totals = data.totals ?? {};
+    }
+  } catch (_) {}
+  const usageTypes = [
+    { id: "clients", label: "Clients", description: "Number of active clients." },
+    { id: "strategy", label: "AI strategy", description: "Marketing strategy generated." },
+    { id: "content_items", label: "Content items", description: "Calendar posts." },
+    { id: "campaigns", label: "Campaigns", description: "Paid campaigns." },
+    { id: "creatives", label: "Creatives", description: "Uploaded creatives." },
+    { id: "platform_connections", label: "Platform connections", description: "Connected accounts." },
+    { id: "stakeholders", label: "Stakeholders", description: "Client portal users." },
+    { id: "requirements", label: "Requirements", description: "Client briefs." },
+    { id: "social_handles", label: "Social handles", description: "Handles per client." },
+    { id: "brand_assets", label: "Brand assets", description: "Uploaded brand files." },
+  ];
+  return res.json({
+    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits },
+    usageTypes,
+    byClient,
+    totals,
+  });
+});
+
+/** GET /agency/users - list users for current agency (forward to Auth service) */
+router.get("/users", async (req: any, res) => {
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const token = req.headers.authorization;
+  const uRes = await fetch(`${authUrl}/agency/users`, {
+    headers: token ? { Authorization: token } : {},
+  });
+  const data = await uRes.text();
+  return res.status(uRes.status).set("Content-Type", uRes.headers.get("content-type") ?? "application/json").send(data);
+});
+
+/** GET /agency/me - returns agency info only; BFF merges with user from JWT */
+router.get("/me", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  let agency = null;
+  if (agencyId) {
+    agency = await prisma.agency.findUnique({
+      where: { id: agencyId },
+      select: { id: true, name: true, slug: true, plan: true, credits: true, creditExempt: true },
+    });
+  }
+  return res.json({ agency });
+});
+
+/** GET /agency/features - list of features enabled for current agency */
+router.get("/features", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.json({ own_api: false, trend_intelligence: false, ad_management: false });
+  const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
+  const map = new Map(rows.map((r) => [r.feature, r.enabled]));
+  const result: Record<string, boolean> = {};
+  for (const f of KNOWN_FEATURES) {
+    result[f] = map.get(f) ?? false;
+  }
+  return res.json(result);
+});
+
+/** GET /agency/api-settings - list agency API configs (requires own_api) */
+router.get("/api-settings", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Agency context required" });
+  const allowed = await isFeatureEnabled(agencyId, "own_api");
+  if (!allowed) return res.status(403).json({ error: "This feature is not enabled for your agency. Contact platform admin." });
+  const configs = await prisma.agencyApiConfig.findMany({
+    where: { agencyId },
+    orderBy: { provider: "asc" },
+  });
+  const masked = configs.map((c) => {
+    let keyPreview = "";
+    try {
+      const raw = decrypt(c.apiKey);
+      keyPreview = raw.length > 12 ? `${raw.slice(0, 8)}...${raw.slice(-4)}` : "****";
+    } catch {
+      keyPreview = c.apiKey ? "****" : "";
+    }
+    return {
+      id: c.id,
+      provider: c.provider,
+      displayName: c.displayName,
+      model: c.model,
+      isActive: c.isActive,
+      maxTokens: c.maxTokens,
+      apiKey: keyPreview,
+    };
+  });
+  return res.json(masked);
+});
+
+/** POST /agency/api-settings - create or upsert agency API config (requires own_api) */
+router.post("/api-settings", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Agency context required" });
+  const allowed = await isFeatureEnabled(agencyId, "own_api");
+  if (!allowed) return res.status(403).json({ error: "This feature is not enabled for your agency. Contact platform admin." });
+  const { provider, displayName, apiKey, model, isActive = true, maxTokens = 4000 } = req.body ?? {};
+  if (!provider || !displayName || !apiKey || !model) {
+    return res.status(400).json({ error: "provider, displayName, apiKey, model required" });
+  }
+  const encryptedKey = encrypt(String(apiKey));
+  const config = await prisma.agencyApiConfig.upsert({
+    where: { agencyId_provider: { agencyId, provider: String(provider).trim().toLowerCase() } },
+    create: {
+      agencyId,
+      provider: String(provider).trim().toLowerCase(),
+      displayName: String(displayName).trim(),
+      apiKey: encryptedKey,
+      model: String(model),
+      isActive: !!isActive,
+      maxTokens: Number(maxTokens) || 4000,
+    },
+    update: {
+      displayName: String(displayName).trim(),
+      apiKey: encryptedKey,
+      model: String(model),
+      isActive: !!isActive,
+      maxTokens: Number(maxTokens) || 4000,
+    },
+  });
+  return res.status(201).json({
+    id: config.id,
+    provider: config.provider,
+    displayName: config.displayName,
+    model: config.model,
+    isActive: config.isActive,
+    maxTokens: config.maxTokens,
+  });
+});
+
+/** PATCH /agency/api-settings/:id - update agency API config (requires own_api) */
+router.patch("/api-settings/:id", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Agency context required" });
+  const allowed = await isFeatureEnabled(agencyId, "own_api");
+  if (!allowed) return res.status(403).json({ error: "This feature is not enabled for your agency. Contact platform admin." });
+  const { id } = req.params;
+  const config = await prisma.agencyApiConfig.findFirst({ where: { id, agencyId } });
+  if (!config) return res.status(404).json({ error: "API config not found" });
+  const body = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (body.displayName !== undefined) data.displayName = String(body.displayName).trim();
+  if (body.apiKey !== undefined && String(body.apiKey).length > 0) data.apiKey = encrypt(String(body.apiKey));
+  if (body.model !== undefined) data.model = String(body.model);
+  if (body.isActive !== undefined) data.isActive = !!body.isActive;
+  if (body.maxTokens !== undefined) data.maxTokens = Number(body.maxTokens) || 4000;
+  const updated = await prisma.agencyApiConfig.update({
+    where: { id },
+    data: data as any,
+  });
+  return res.json({
+    id: updated.id,
+    provider: updated.provider,
+    displayName: updated.displayName,
+    model: updated.model,
+    isActive: updated.isActive,
+    maxTokens: updated.maxTokens,
+  });
+});
+
+/** DELETE /agency/api-settings/:id - delete agency API config (requires own_api) */
+router.delete("/api-settings/:id", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Agency context required" });
+  const allowed = await isFeatureEnabled(agencyId, "own_api");
+  if (!allowed) return res.status(403).json({ error: "This feature is not enabled for your agency. Contact platform admin." });
+  const { id } = req.params;
+  const config = await prisma.agencyApiConfig.findFirst({ where: { id, agencyId } });
+  if (!config) return res.status(404).json({ error: "API config not found" });
+  await prisma.agencyApiConfig.delete({ where: { id } });
+  return res.json({ ok: true });
+});
+
+/** GET /agency/invites */
+router.get("/invites", async (req: any, res) => {
+  if (!canManageAgencyUsers(req.user.agencyRole)) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+  const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? req.query.agencyId : null);
+  if (!agencyId) return res.status(400).json({ error: "Agency context or agencyId required" });
+  const invites = await prisma.agencyInvite.findMany({
+    where: { agencyId, usedAt: null, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+  });
+  return res.json(invites);
+});
+
+/** POST /agency/invites */
+router.post("/invites", async (req: any, res) => {
+  if (!canManageAgencyUsers(req.user.agencyRole)) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+  const { email, agencyRole, agencyId: bodyAgencyId } = req.body ?? {};
+  const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? bodyAgencyId : null);
+  if (!agencyId || typeof agencyId !== "string") {
+    return res.status(400).json({ error: "Agency context or agencyId (for platform admin) is required" });
+  }
+  if (!email || typeof email !== "string") {
+    return res.status(400).json({ error: "Email is required" });
+  }
+  const r = agencyRole === "AGENCY_SUPER_ADMIN" || agencyRole === "AGENCY_ADMIN" || agencyRole === "AGENCY_EDITOR" ? agencyRole : "AGENCY_VIEWER";
+  const token = crypto.randomBytes(32).toString("hex");
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+  const invite = await prisma.agencyInvite.create({
+    data: {
+      token,
+      agencyId,
+      email: email.trim().toLowerCase(),
+      agencyRole: r,
+      expiresAt,
+      createdBy: req.user.sub,
+    },
+  });
+  const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
+  const inviteLink = `${baseUrl}/auth/accept-agency-invite?token=${token}`;
+  return res.status(201).json({
+    invite: { id: invite.id, email: invite.email, agencyRole: invite.agencyRole, expiresAt: invite.expiresAt },
+    inviteLink,
+  });
+});
+
+/** GET /agency/invites/:token */
+router.get("/invites/:token", async (req, res) => {
+  const invite = await prisma.agencyInvite.findUnique({
+    where: { token: req.params.token },
+    include: { agency: { select: { name: true, slug: true } } },
+  });
+  if (!invite) return res.status(404).json({ error: "Invite not found" });
+  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
+  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
+  return res.json(invite);
+});
+
+/** POST /agency/invites/:token/accept - body: { name, password }; creates user in Auth and marks invite used */
+router.post("/invites/:token/accept", async (req, res) => {
+  const { token } = req.params;
+  const { name, password } = req.body ?? {};
+  if (!name || !password) return res.status(400).json({ error: "name and password required" });
+  const invite = await prisma.agencyInvite.findUnique({
+    where: { token },
+    include: { agency: true },
+  });
+  if (!invite) return res.status(404).json({ error: "Invite not found" });
+  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
+  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const createRes = await internalFetch(`${authUrl}/internal/create-user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: invite.email,
+      name: String(name).trim(),
+      password: String(password),
+      agencyId: invite.agencyId,
+      agencyRole: invite.agencyRole,
+    }),
+  });
+  if (!createRes.ok) {
+    const err = await createRes.json().catch(() => ({}));
+    return res.status(createRes.status).json(err);
+  }
+  await prisma.agencyInvite.update({
+    where: { id: invite.id },
+    data: { usedAt: new Date() },
+  });
+  return res.json({ success: true, message: "Account created. You can sign in now." });
+});
+
+export { router as agencyRoutes };

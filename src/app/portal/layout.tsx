@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
 import { signOut } from "@/lib/auth";
+import { getSession } from "@/lib/session";
+import { redirect } from "next/navigation";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 
 export default async function PortalLayout({
@@ -8,12 +8,14 @@ export default async function PortalLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
+  const session = await getSession();
   const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
 
   if (!session?.user?.email) {
     redirect("/auth/login?callbackUrl=/portal");
   }
+
+  const useAuthService = !!process.env.AUTH_SERVICE_URL;
 
   if (!stakeholderClients.length) {
     return (
@@ -23,7 +25,8 @@ export default async function PortalLayout({
           <p className="text-slate-600 mb-4">You don't have access to any client portal. Ask your agency for an invite link.</p>
           <form action={async () => {
             "use server";
-            await signOut({ callbackUrl: "/" });
+            if (useAuthService) redirect("/api/auth/signout");
+            await signOut({ redirectTo: "/" });
           }}>
             <button type="submit" className="text-indigo-600 hover:underline font-medium">Sign out</button>
           </form>
@@ -38,7 +41,8 @@ export default async function PortalLayout({
         <PortalSidebar
           signOutAction={async () => {
             "use server";
-            await signOut({ callbackUrl: "/" });
+            if (useAuthService) redirect("/api/auth/signout");
+            await signOut({ redirectTo: "/" });
           }}
         />
         <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>

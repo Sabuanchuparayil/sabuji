@@ -1,0 +1,27 @@
+import { Request, Response, NextFunction } from "express";
+import jwt from "jsonwebtoken";
+import type { JwtPayload } from "@sabuji/types";
+
+const JWT_SECRET = process.env.JWT_SECRET!;
+
+export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
+  const auth = req.headers.authorization;
+  const token = auth?.replace(/^Bearer\s+/i, "") ?? (req.headers["x-access-token"] as string);
+  if (!token) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  try {
+    req.user = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    next();
+  } catch {
+    res.status(401).json({ error: "Unauthorized" });
+  }
+}
+
+export function requireAgencyOrPortal(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
+  if (!req.user) return next();
+  if (req.user.isPlatformAdmin || req.user.agencyId) return next();
+  if (req.user.stakeholderClients && req.user.stakeholderClients.length > 0) return next();
+  res.status(403).json({ error: "Forbidden" });
+}

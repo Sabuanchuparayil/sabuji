@@ -37,3 +37,9 @@ next-env.d.ts
 
 # uploaded creatives
 /public/uploads
+
+# generated Prisma clients (per-service)
+apps/auth-service/src/generated
+apps/platform-service/src/generated
+apps/clients-service/src/generated
+packages/types/dist

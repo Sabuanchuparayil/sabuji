@@ -7,8 +7,9 @@ import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
 import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
 import { CreativesTab } from '@/components/dashboard/CreativesTab';
+import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 
-type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'stakeholders' | 'creatives';
+type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'trends' | 'stakeholders' | 'creatives';
 
 interface Client {
   id: string;
@@ -92,6 +93,8 @@ export default function ClientDetailPage() {
     { id: 'strategy', label: 'Strategy' },
     { id: 'content', label: 'Content' },
     { id: 'analytics', label: 'Analytics' },
+    { id: 'connections', label: 'Connections' },
+    { id: 'trends', label: 'Trends' },
     { id: 'stakeholders', label: 'Stakeholders' },
     { id: 'creatives', label: 'Creatives' },
   ];
@@ -198,6 +201,20 @@ export default function ClientDetailPage() {
             ) : (
               <p className="text-gray-500 mt-4">No performance data yet.</p>
             )}
+          </div>
+        )}
+
+        {activeTab === 'connections' && (
+          <ConnectionsTab clientId={clientId} />
+        )}
+
+        {activeTab === 'trends' && (
+          <div className="bg-white rounded-lg shadow p-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">Trend intelligence</h2>
+            <p className="text-gray-600 mb-4">View AI-analyzed trends for this client to inform strategy and content.</p>
+            <Link href={`/dashboard/${clientId}/trends`} className="text-blue-600 hover:underline font-medium">
+              Open trends dashboard →
+            </Link>
           </div>
         )}
 

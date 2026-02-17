@@ -1,0 +1,146 @@
+import { Router } from "express";
+import Anthropic from "@anthropic-ai/sdk";
+import { prisma } from "../lib/db";
+import { canAccessClient } from "../lib/access";
+import { getAiConfig } from "../lib/ai";
+import { internalFetch } from "../lib/internal-fetch";
+import { getServiceUrl } from "../lib/env";
+
+const router = Router({ mergeParams: true });
+
+async function generateContent(params: {
+  agencyId: string | null;
+  platform: string;
+  contentType: string;
+  contentTheme: string;
+  businessDescription: string;
+  targetAudience: string;
+  tone: string;
+  goal: string;
+  keyMessages?: string[];
+}): Promise<{ caption: string; hashtags: string[]; cta: string }> {
+  const { apiKey, model } = await getAiConfig(params.agencyId);
+  const anthropic = new Anthropic({ apiKey });
+  const prompt = `Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}. Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "..." }`;
+  const response = await anthropic.messages.create({
+    model,
+    max_tokens: 1500,
+    messages: [{ role: "user", content: prompt }],
+  });
+  const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("No JSON in response");
+  return JSON.parse(m[0]);
+}
+
+async function deductCredit(agencyId: string | null) {
+  if (!agencyId) return;
+  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  await internalFetch(`${url}/internal/credits/deduct`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agencyId, amount: 1 }),
+  });
+}
+
+/** GET /clients/:clientId/content */
+router.get("/", async (req: any, res) => {
+  const allowed = await canAccessClient(req.user, req.params.clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const items = await prisma.contentItem.findMany({
+    where: { clientId: req.params.clientId },
+    orderBy: { createdAt: "desc" },
+  });
+  return res.json(items);
+});
+
+/** POST /clients/:clientId/content */
+router.post("/", async (req: any, res) => {
+  try {
+    const { clientId } = req.params;
+    const allowed = await canAccessClient(req.user, clientId);
+    if (!allowed) return res.status(404).json({ error: "Client not found" });
+    const client = await prisma.client.findFirst({
+      where: { id: clientId },
+      include: { marketingStrategy: true },
+    });
+    if (!client) return res.status(404).json({ error: "Client not found" });
+
+    const agencyId = req.user.agencyId;
+    if (agencyId) {
+      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      const checkRes = await internalFetch(`${url}/internal/credits/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, required: 1 }),
+      });
+      const checkData = await checkRes.json();
+      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+    }
+
+    const body = req.body ?? {};
+    const platform = body.platform ?? "instagram";
+    const contentType = body.contentType ?? "post";
+    const goal = body.goal ?? "engagement";
+    const theme =
+      body.contentTheme ??
+      (Array.isArray(client.marketingStrategy?.contentThemes) ? client.marketingStrategy!.contentThemes[0] : "Brand story");
+
+    const generated = await generateContent({
+      agencyId: req.user.agencyId ?? null,
+      platform,
+      contentType,
+      contentTheme: theme,
+      businessDescription: client.businessDescription,
+      targetAudience: client.targetAudience,
+      tone: "professional",
+      goal,
+      keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
+    });
+
+    const item = await prisma.contentItem.create({
+      data: {
+        clientId,
+        contentType,
+        platform,
+        title: body.contentTheme || theme,
+        caption: generated.caption,
+        contentTheme: theme,
+        cta: generated.cta,
+        hashtags: generated.hashtags ?? [],
+      },
+    });
+    await deductCredit(req.user.agencyId);
+    return res.status(201).json(item);
+  } catch (e) {
+    console.error("Content error:", e);
+    return res.status(500).json({ error: "Failed to generate content" });
+  }
+});
+
+/** PATCH /clients/:clientId/content/:contentId */
+router.patch("/:contentId", async (req: any, res) => {
+  const { clientId, contentId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const body = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (body.scheduledFor !== undefined) data.scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+  if (body.posted === true) {
+    data.posted = true;
+    data.postedAt = new Date();
+  }
+  if (body.caption !== undefined) data.caption = body.caption;
+  if (body.title !== undefined) data.title = body.title;
+  if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ?? null;
+  if (body.videoUrl !== undefined) data.videoUrl = body.videoUrl ?? null;
+  const updated = await prisma.contentItem.updateMany({
+    where: { id: contentId, clientId },
+    data: data as any,
+  });
+  if (updated.count === 0) return res.status(404).json({ error: "Content not found" });
+  const item = await prisma.contentItem.findUnique({ where: { id: contentId } });
+  return res.json(item);
+});
+
+export { router as contentRoutes };

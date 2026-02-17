@@ -3,7 +3,25 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { UsageResponse, UsageType } from "@/app/api/agency/usage/route";
+
+export type UsageType =
+  | "clients"
+  | "strategy"
+  | "content_items"
+  | "campaigns"
+  | "creatives"
+  | "platform_connections"
+  | "stakeholders"
+  | "requirements"
+  | "social_handles"
+  | "brand_assets";
+
+export interface UsageResponse {
+  agency: { id: string; name: string; plan: string; credits: number | null };
+  usageTypes: { id: UsageType; label: string; description?: string }[];
+  byClient: { clientId: string; businessName: string; usage: Record<UsageType, number> }[];
+  totals: Record<UsageType, number>;
+}
 
 const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
   { key: "strategy", label: "AI strategy" },
@@ -94,7 +112,7 @@ export default function UsagePage() {
             {expandedTypes && (
               <div className="p-4 border-b border-slate-200 bg-slate-50/50">
                 <ul className="space-y-3 text-sm">
-                  {usageTypes.map((t) => (
+                  {usageTypes.map((t: { id: UsageType; label: string; description?: string }) => (
                     <li key={t.id} className="flex gap-3">
                       <span className="font-medium text-slate-700 min-w-[140px]">{t.label}</span>
                       <span className="text-slate-600">{t.description}</span>
@@ -124,7 +142,7 @@ export default function UsagePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {byClient.map((row) => (
+                  {byClient.map((row: { clientId: string; businessName: string; usage: Record<UsageType, number> }) => (
                     <tr key={row.clientId} className="border-b border-slate-100 hover:bg-slate-50/50">
                       <td className="px-4 py-3">
                         <Link href={`/dashboard/${row.clientId}`} className="font-medium text-indigo-600 hover:underline">

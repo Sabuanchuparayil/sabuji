@@ -22,17 +22,47 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
-    const result = await signIn('credentials', {
-      email,
-      password,
-      redirect: false,
+    // When BFF uses auth service (AUTH_SERVICE_URL), login via /api/auth/login so JWT cookie is set
+    const loginRes = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
     });
 
-    if (result?.error) {
-      setError('Invalid email or password');
-    } else {
+    if (loginRes.ok) {
       router.push('/dashboard');
+      router.refresh();
+      setLoading(false);
+      return;
     }
+
+    const data = await loginRes.json().catch(() => ({}));
+
+    // 503 + SERVICE_UNREACHABLE = auth service not running
+    if (loginRes.status === 503 && data.code === 'SERVICE_UNREACHABLE') {
+      setError('Auth service is not running. Start it in a terminal: npm run dev:auth');
+      setLoading(false);
+      return;
+    }
+
+    // 503 = auth service not configured; fall back to NextAuth (single-DB mode)
+    if (loginRes.status === 503) {
+      const result = await signIn('credentials', {
+        email,
+        password,
+        redirect: false,
+      });
+      if (result?.error) {
+        setError('Invalid email or password');
+      } else {
+        router.push('/dashboard');
+        router.refresh();
+      }
+      setLoading(false);
+      return;
+    }
+
+    setError(data.error || 'Invalid email or password');
     setLoading(false);
   };
 
@@ -43,7 +73,8 @@ export default function LoginPage() {
         <span className="text-xl font-semibold text-slate-800">Sabuji</span>
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 mb-6">Agency Login</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-6">Sign in</h1>
+        <p className="text-slate-600 text-sm mb-6">Sign in to your Sabuji account (admin or agency)</p>
 
         {error && (
           <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">

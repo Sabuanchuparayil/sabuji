@@ -1,0 +1,218 @@
+import { Router } from "express";
+import type { Prisma } from "@prisma/client";
+import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
+import { prisma } from "../lib/db";
+import { encrypt, decrypt } from "../lib/encryption";
+
+const router = Router();
+router.use(requireAuth);
+router.use(requirePlatformAdmin);
+
+async function logAdminAction(
+  userId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string | null,
+  details?: Record<string, unknown>
+) {
+  await prisma.adminAuditLog.create({
+    data: { userId, action, resourceType, resourceId, details: details == null ? undefined : (details as Prisma.InputJsonValue) },
+  });
+}
+
+/** GET /admin/agencies */
+router.get("/agencies", async (_req, res) => {
+  const agencies = await prisma.agency.findMany({
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { agencyInvites: true } } },
+  });
+  const withCounts = agencies.map((a) => ({
+    ...a,
+    _count: { ...a._count, users: 0, clients: 0 },
+  }));
+  return res.json(withCounts);
+});
+
+/** POST /admin/agencies */
+router.post("/agencies", async (req: any, res) => {
+  const { name, slug } = req.body ?? {};
+  if (!name || !slug) return res.status(400).json({ error: "name and slug are required" });
+  const normalized = String(slug).trim().toLowerCase().replace(/\s+/g, "-");
+  const existing = await prisma.agency.findUnique({ where: { slug: normalized } });
+  if (existing) return res.status(400).json({ error: "An agency with this slug already exists" });
+  const agency = await prisma.agency.create({
+    data: { name: String(name).trim(), slug: normalized, plan: "free", credits: 0 },
+  });
+  await logAdminAction(req.user.sub, "agency.create", "Agency", agency.id, { name: agency.name, slug: agency.slug });
+  return res.status(201).json(agency);
+});
+
+/** GET /admin/agencies/:agencyId */
+router.get("/agencies/:agencyId", async (req, res) => {
+  const agency = await prisma.agency.findUnique({
+    where: { id: req.params.agencyId },
+    include: { _count: { select: { agencyInvites: true } } },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  return res.json({ ...agency, _count: { ...agency._count, users: 0, clients: 0 } });
+});
+
+/** PATCH /admin/agencies/:agencyId */
+router.patch("/agencies/:agencyId", async (req: any, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const body = req.body ?? {};
+  const { name, slug, plan, credits, creditExempt, suspended } = body;
+  const data: Record<string, unknown> = {};
+  if (typeof name === "string" && name.trim()) data.name = name.trim();
+  if (typeof slug === "string" && slug.trim()) {
+    const normalized = slug.trim().toLowerCase().replace(/\s+/g, "-");
+    const existing = await prisma.agency.findFirst({ where: { slug: normalized, NOT: { id: agencyId } } });
+    if (existing) return res.status(400).json({ error: "Slug already in use" });
+    data.slug = normalized;
+  }
+  if (typeof plan === "string" && plan.trim()) data.plan = plan.trim();
+  if (typeof credits === "number" && credits >= 0) data.credits = credits;
+  if (typeof creditExempt === "boolean") data.creditExempt = creditExempt;
+  if (typeof suspended === "boolean") data.suspended = suspended;
+  const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
+  const action = data.suspended === true ? "agency.suspend" : data.suspended === false ? "agency.unsuspend" : "agency.update";
+  await logAdminAction(req.user.sub, action, "Agency", agencyId, data);
+  return res.json(updated);
+});
+
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
+
+/** GET /admin/agencies/:agencyId/features - list all feature flags for agency */
+router.get("/agencies/:agencyId/features", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const rows = await prisma.agencyFeature.findMany({
+    where: { agencyId },
+  });
+  const map = new Map(rows.map((r) => [r.feature, r.enabled]));
+  const features = KNOWN_FEATURES.map((feature) => ({
+    feature,
+    enabled: map.get(feature) ?? false,
+  }));
+  return res.json(features);
+});
+
+/** PUT /admin/agencies/:agencyId/features/:feature - enable/disable a feature */
+router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
+  const { agencyId, feature } = req.params;
+  const { enabled } = req.body ?? {};
+  if (!KNOWN_FEATURES.includes(feature as any)) {
+    return res.status(400).json({ error: "Unknown feature. Use: own_api, trend_intelligence, ad_management" });
+  }
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const updated = await prisma.agencyFeature.upsert({
+    where: {
+      agencyId_feature: { agencyId, feature },
+    },
+    create: { agencyId, feature, enabled: !!enabled },
+    update: { enabled: !!enabled },
+  });
+  await logAdminAction(req.user.sub, "agency.feature.update", "AgencyFeature", updated.id, { agencyId, feature, enabled: updated.enabled });
+  return res.json(updated);
+});
+
+/** GET /admin/audit-logs */
+router.get("/audit-logs", async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 50, 100);
+  const offset = Number(req.query.offset) || 0;
+  const [logs, total] = await Promise.all([
+    prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: limit, skip: offset }),
+    prisma.adminAuditLog.count(),
+  ]);
+  return res.json({ logs, total });
+});
+
+/** GET /admin/api-settings - list API provider configs */
+router.get("/api-settings", async (_req, res) => {
+  const configs = await prisma.apiProviderConfig.findMany({
+    orderBy: [{ priority: "asc" }, { provider: "asc" }],
+  });
+  const masked = configs.map((c) => {
+    let keyPreview = "";
+    try {
+      const raw = decrypt(c.apiKey);
+      keyPreview = raw.length > 12 ? `${raw.slice(0, 8)}...${raw.slice(-4)}` : "****";
+    } catch {
+      keyPreview = c.apiKey ? `${c.apiKey.slice(0, 8)}...` : "";
+    }
+    return { ...c, apiKey: keyPreview };
+  });
+  return res.json(masked);
+});
+
+/** POST /admin/api-settings - create API provider config */
+router.post("/api-settings", async (req: any, res) => {
+  const body = req.body ?? {};
+  const {
+    provider,
+    displayName,
+    apiKey,
+    model,
+    isActive = true,
+    priority = 0,
+    maxTokens = 4000,
+    costPer1kIn = 0,
+    costPer1kOut = 0,
+    notes,
+  } = body;
+  if (!provider || !displayName || !apiKey || !model) {
+    return res.status(400).json({ error: "provider, displayName, apiKey, model required" });
+  }
+  const config = await prisma.apiProviderConfig.create({
+    data: {
+      provider: String(provider).trim().toLowerCase(),
+      displayName: String(displayName).trim(),
+      apiKey: encrypt(String(apiKey)),
+      model: String(model),
+      isActive: !!isActive,
+      priority: Number(priority) || 0,
+      maxTokens: Number(maxTokens) || 4000,
+      costPer1kIn: Number(costPer1kIn) || 0,
+      costPer1kOut: Number(costPer1kOut) || 0,
+      notes: notes != null ? String(notes) : null,
+    },
+  });
+  return res.status(201).json(config);
+});
+
+/** PATCH /admin/api-settings - update API provider config */
+router.patch("/api-settings", async (req: any, res) => {
+  const body = req.body ?? {};
+  const { id, ...rest } = body;
+  if (!id) return res.status(400).json({ error: "id required" });
+  const data: Record<string, unknown> = {};
+  if (rest.provider !== undefined) data.provider = String(rest.provider).trim().toLowerCase();
+  if (rest.displayName !== undefined) data.displayName = String(rest.displayName).trim();
+  if (rest.apiKey !== undefined) data.apiKey = encrypt(String(rest.apiKey));
+  if (rest.model !== undefined) data.model = String(rest.model);
+  if (rest.isActive !== undefined) data.isActive = !!rest.isActive;
+  if (rest.priority !== undefined) data.priority = Number(rest.priority);
+  if (rest.maxTokens !== undefined) data.maxTokens = Number(rest.maxTokens);
+  if (rest.costPer1kIn !== undefined) data.costPer1kIn = Number(rest.costPer1kIn);
+  if (rest.costPer1kOut !== undefined) data.costPer1kOut = Number(rest.costPer1kOut);
+  if (rest.notes !== undefined) data.notes = rest.notes != null ? String(rest.notes) : null;
+  const config = await prisma.apiProviderConfig.update({
+    where: { id: String(id) },
+    data: data as any,
+  });
+  return res.json(config);
+});
+
+/** DELETE /admin/api-settings?id=... */
+router.delete("/api-settings", async (req, res) => {
+  const id = req.query.id;
+  if (!id || typeof id !== "string") return res.status(400).json({ error: "id query required" });
+  await prisma.apiProviderConfig.delete({ where: { id } });
+  return res.json({ ok: true });
+});
+
+export { router as adminRoutes };

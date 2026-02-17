@@ -1,0 +1,52 @@
+// Auth service — own database (DATABASE_URL or AUTH_DATABASE_URL)
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/auth-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("AUTH_DATABASE_URL")
+}
+
+enum AgencyRole {
+  PLATFORM_ADMIN
+  AGENCY_SUPER_ADMIN
+  AGENCY_ADMIN
+  AGENCY_EDITOR
+  AGENCY_VIEWER
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  password     String
+  name         String
+  profileImage String?
+  subscription String     @default("free")
+  stripeId     String?
+  agencyId     String?
+  agencyRole   AgencyRole @default(AGENCY_VIEWER)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  insights Insight[]
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Insight {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @db.Text
+  category    String
+  createdAt   DateTime @default(now())
+}

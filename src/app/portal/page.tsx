@@ -1,10 +1,10 @@
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 
 export default async function PortalPage() {
-  const session = await auth();
+  const session = await getSession();
   const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
 
   if (!session?.user?.email || !stakeholderClients.length) {

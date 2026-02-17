@@ -1,4 +1,5 @@
-import { auth, signOut } from "@/lib/auth";
+import { signOut } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 
@@ -7,10 +8,12 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user) redirect("/auth/login");
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;
   if (!isPlatformAdmin) redirect("/dashboard");
+
+  const useAuthService = !!process.env.AUTH_SERVICE_URL;
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -18,7 +21,8 @@ export default async function AdminLayout({
         <AdminSidebar
           signOutAction={async () => {
             "use server";
-            await signOut({ callbackUrl: "/" });
+            if (useAuthService) redirect("/api/auth/signout");
+            await signOut({ redirectTo: "/" });
           }}
         />
         <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>
