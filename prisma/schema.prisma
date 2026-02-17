@@ -1,0 +1,281 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  password              String
+  name                  String
+  profileImage          String?
+  subscription          String    @default("free")
+  stripeId              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  clients               Client[]
+  insights              Insight[]
+}
+
+model Client {
+  id                    String    @id @default(cuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  businessName          String
+  businessDescription   String    @db.Text
+  industry              String
+  targetAudience        String    @db.Text
+  websiteUrl            String?
+  competitorWebsites    String[]
+  
+  connectedPlatforms    PlatformConnection[]
+  marketingGoals        String[]
+  primaryGoal           String
+  targetMetrics         Json
+  budget                Json
+  
+  marketingStrategy     MarketingStrategy?
+  contentCalendar       ContentItem[]
+  campaigns             Campaign[]
+  performanceMetrics    PerformanceMetric[]
+  insights              ClientInsight[]
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model ClientInsight {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  insightType           String
+  title                 String
+  description           String    @db.Text
+  platform              String
+  confidence            Float
+  
+  createdAt             DateTime  @default(now())
+}
+
+model PlatformConnection {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  platform              String
+  accountName           String
+  accountHandle         String
+  accessToken           String    @db.Text
+  refreshToken          String?   @db.Text
+  expiresAt             DateTime?
+  platformUserId        String
+  
+  metrics               PlatformMetric[]
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@unique([clientId, platform, platformUserId])
+}
+
+model MarketingStrategy {
+  id                    String    @id @default(cuid())
+  clientId              String    @unique
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  strategyTitle         String
+  executiveSummary      String    @db.Text
+  competitorAnalysis    String    @db.Text
+  targetAudienceProfile String    @db.Text
+  contentThemes         String[]
+  keyMessages           String[]
+  
+  platformStrategies    Json
+  budgetAllocation      Json
+  expectedResults       Json
+  
+  implementationTimeline String    @db.Text
+  keyMilestones         String[]
+  
+  predictions           Prediction[]
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model ContentItem {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  contentType           String
+  platform              String
+  title                 String
+  caption               String    @db.Text
+  imageUrl              String?
+  videoUrl              String?
+  
+  contentTheme          String
+  cta                   String?
+  hashtags              String[]
+  
+  scheduledFor          DateTime?
+  posted                Boolean   @default(false)
+  postedAt              DateTime?
+  
+  metrics               ContentMetric[]
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Campaign {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  campaignName          String
+  campaignType          String
+  platform              String
+  budget                Float
+  startDate             DateTime
+  endDate               DateTime?
+  
+  adCreatives           AdCreative[]
+  performance           CampaignPerformance?
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model AdCreative {
+  id                    String    @id @default(cuid())
+  campaignId            String
+  campaign              Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  creativeType          String
+  headline              String
+  body                  String    @db.Text
+  cta                   String
+  imageUrl              String?
+  videoUrl              String?
+
+  variant               Int
+  metrics              AdMetric[]
+
+  createdAt             DateTime  @default(now())
+}
+
+model AdMetric {
+  id                    String    @id @default(cuid())
+  creativeId            String
+  creative              AdCreative @relation(fields: [creativeId], references: [id], onDelete: Cascade)
+  date                  DateTime
+  impressions           Int
+  clicks                Int
+  conversions           Int
+  spend                 Float
+  createdAt             DateTime  @default(now())
+}
+
+model Prediction {
+  id                    String    @id @default(cuid())
+  strategyId            String
+  strategy              MarketingStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  
+  predictionType        String
+  timeframe             String
+  predictedValue        Float
+  confidence            Float
+  methodology           String    @db.Text
+  
+  actualValue           Float?
+  actualDate            DateTime?
+  
+  createdAt             DateTime  @default(now())
+}
+
+model PerformanceMetric {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  
+  date                  DateTime
+  platform              String
+  impressions           Int
+  clicks                Int
+  engagements           Int
+  conversions           Int
+  spend                 Float
+  revenue               Float?
+  
+  createdAt             DateTime  @default(now())
+}
+
+model PlatformMetric {
+  id                    String    @id @default(cuid())
+  connectionId          String
+  connection            PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  
+  date                  DateTime
+  followers             Int?
+  engagement            Float?
+  reach                 Int?
+  impressions           Int?
+  profileVisits         Int?
+  
+  createdAt             DateTime  @default(now())
+}
+
+model ContentMetric {
+  id                    String    @id @default(cuid())
+  contentId             String
+  content               ContentItem @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  
+  date                  DateTime
+  likes                 Int
+  comments              Int
+  shares                Int
+  saves                 Int
+  clicks                Int
+  reach                 Int
+  impressions           Int
+  
+  createdAt             DateTime  @default(now())
+}
+
+model CampaignPerformance {
+  id                    String    @id @default(cuid())
+  campaignId            String    @unique
+  campaign              Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  
+  spend                 Float
+  impressions           Int
+  clicks                Int
+  conversions           Int
+  ctr                   Float
+  conversionRate        Float
+  costPerConversion     Float
+  roi                   Float
+  
+  updatedAt             DateTime  @updatedAt
+}
+
+model Insight {
+  id                    String    @id @default(cuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  description           String    @db.Text
+  category              String
+  
+  createdAt             DateTime  @default(now())
+}

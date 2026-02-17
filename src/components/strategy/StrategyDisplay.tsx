@@ -1,0 +1,206 @@
+'use client';
+
+import { useState } from 'react';
+
+interface StrategyDisplayProps {
+  clientId: string;
+  strategy: {
+    id: string;
+    strategyTitle: string;
+    executiveSummary: string;
+    competitorAnalysis: string;
+    targetAudienceProfile: string;
+    contentThemes: string[];
+    keyMessages: string[];
+    platformStrategies: Record<string, unknown>;
+    budgetAllocation: Record<string, unknown>;
+    expectedResults: Record<string, unknown>;
+    implementationTimeline: string;
+    keyMilestones: string[];
+    predictions?: Array<{
+      predictionType: string;
+      timeframe: string;
+      predictedValue: number;
+      confidence: number;
+    }>;
+  } | null | undefined;
+  onRegenerate?: () => void;
+}
+
+export function StrategyDisplay({
+  clientId,
+  strategy,
+  onRegenerate,
+}: StrategyDisplayProps) {
+  const [regenerating, setRegenerating] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleRegenerate = async () => {
+    setRegenerating(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/clients/${clientId}/strategy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}), // In a full flow, you'd pass discovery data or re-fetch from client
+      });
+      if (!res.ok) throw new Error('Failed to regenerate');
+      onRegenerate?.();
+    } catch {
+      setError('Failed to regenerate strategy');
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  if (!strategy) {
+    return (
+      <div className="bg-white rounded-lg shadow p-6">
+        <p className="text-gray-500 mb-4">No strategy generated yet. Run the discovery flow to generate one.</p>
+        <a
+          href={`/onboarding/new-client?clientId=${clientId}`}
+          className="text-blue-600 hover:underline"
+        >
+          Run discovery →
+        </a>
+      </div>
+    );
+  }
+
+  const platformStrategies =
+    strategy.platformStrategies && typeof strategy.platformStrategies === 'object'
+      ? (strategy.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string }>)
+      : {};
+  const budgetAllocation =
+    strategy.budgetAllocation && typeof strategy.budgetAllocation === 'object'
+      ? (strategy.budgetAllocation as Record<string, unknown>)
+      : {};
+  const expectedResults =
+    strategy.expectedResults && typeof strategy.expectedResults === 'object'
+      ? (strategy.expectedResults as Record<string, unknown>)
+      : {};
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <div className="p-4 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>
+      )}
+      <div className="bg-white rounded-lg shadow p-6">
+        <div className="flex justify-between items-start mb-4">
+          <h2 className="text-xl font-semibold text-gray-900">{strategy.strategyTitle}</h2>
+          {onRegenerate && (
+            <button
+              onClick={handleRegenerate}
+              disabled={regenerating}
+              className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50"
+            >
+              {regenerating ? 'Regenerating...' : 'Regenerate'}
+            </button>
+          )}
+        </div>
+        <div className="prose prose-sm max-w-none text-gray-700">
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Executive Summary</h3>
+            <p className="whitespace-pre-wrap">{strategy.executiveSummary}</p>
+          </section>
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Target Audience</h3>
+            <p className="whitespace-pre-wrap">{strategy.targetAudienceProfile}</p>
+          </section>
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Competitor Analysis</h3>
+            <p className="whitespace-pre-wrap">{strategy.competitorAnalysis}</p>
+          </section>
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Content Themes</h3>
+            <ul className="list-disc pl-6">
+              {strategy.contentThemes?.map((theme, i) => (
+                <li key={i}>{theme}</li>
+              ))}
+            </ul>
+          </section>
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Key Messages</h3>
+            <ul className="list-disc pl-6">
+              {strategy.keyMessages?.map((msg, i) => (
+                <li key={i}>{msg}</li>
+              ))}
+            </ul>
+          </section>
+          {Object.keys(platformStrategies).length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Platform Strategies</h3>
+              <div className="space-y-4">
+                {Object.entries(platformStrategies).map(([platform, data]) => (
+                  <div key={platform} className="p-4 bg-gray-50 rounded-lg">
+                    <h4 className="font-medium text-gray-900 capitalize">{platform}</h4>
+                    {data?.tactics && (
+                      <p className="text-sm text-gray-600">
+                        Tactics: {data.tactics.join(', ')}
+                      </p>
+                    )}
+                    {data?.contentTypes && (
+                      <p className="text-sm text-gray-600">
+                        Content: {data.contentTypes.join(', ')}
+                      </p>
+                    )}
+                    {data?.frequency && (
+                      <p className="text-sm text-gray-600">Frequency: {data.frequency}</p>
+                    )}
+                    {data?.bestTimes && (
+                      <p className="text-sm text-gray-600">Best times: {data.bestTimes}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {Object.keys(budgetAllocation).length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Budget Allocation</h3>
+              <pre className="text-sm bg-gray-50 p-4 rounded overflow-auto">
+                {JSON.stringify(budgetAllocation, null, 2)}
+              </pre>
+            </section>
+          )}
+          {Object.keys(expectedResults).length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Expected Results</h3>
+              <pre className="text-sm bg-gray-50 p-4 rounded overflow-auto">
+                {JSON.stringify(expectedResults, null, 2)}
+              </pre>
+            </section>
+          )}
+          <section className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Implementation Timeline</h3>
+            <p className="whitespace-pre-wrap">{strategy.implementationTimeline}</p>
+          </section>
+          {strategy.keyMilestones?.length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Key Milestones</h3>
+              <ul className="list-disc pl-6">
+                {strategy.keyMilestones.map((m, i) => (
+                  <li key={i}>{m}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {strategy.predictions && strategy.predictions.length > 0 && (
+            <section>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Predictions</h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {strategy.predictions.map((p, i) => (
+                  <div key={i} className="p-4 bg-gray-50 rounded-lg">
+                    <p className="text-sm text-gray-500 capitalize">{p.predictionType}</p>
+                    <p className="text-xl font-semibold">{p.predictedValue}</p>
+                    <p className="text-xs text-gray-500">{p.timeframe} · {p.confidence}% confidence</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,297 @@
+'use client';
+
+import { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+
+interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface BusinessProfile {
+  businessName: string;
+  businessDescription: string;
+  industry: string;
+  targetAudience: string;
+  competitors: string[];
+  goals: string[];
+  budget: number;
+  platforms: string[];
+  tone: string;
+  painPoints: string[];
+}
+
+const DISCOVERY_QUESTIONS = [
+  {
+    id: 'intro',
+    question: "Hello! I'm your AI marketing strategist. Let's build a winning strategy for your business. What's the name of your company?",
+    key: 'businessName'
+  },
+  {
+    id: 'description',
+    question: "What does your business do? Please describe your products or services.",
+    key: 'businessDescription'
+  },
+  {
+    id: 'industry',
+    question: "What industry are you in? (e.g., e-commerce, SaaS, agency, consulting, etc.)",
+    key: 'industry'
+  },
+  {
+    id: 'audience',
+    question: "Who is your ideal customer? Describe their demographics, interests, and pain points.",
+    key: 'targetAudience'
+  },
+  {
+    id: 'competitors',
+    question: "Who are your main competitors? List 3-5 competitors.",
+    key: 'competitors'
+  },
+  {
+    id: 'goals',
+    question: "What are your primary marketing goals? (e.g., lead generation, sales, brand awareness, engagement)",
+    key: 'goals'
+  },
+  {
+    id: 'budget',
+    question: "What's your monthly marketing budget? (in USD or your local currency)",
+    key: 'budget'
+  },
+  {
+    id: 'platforms',
+    question: "Which social media platforms are you interested in? (e.g., Instagram, Facebook, TikTok, LinkedIn, Twitter)",
+    key: 'platforms'
+  },
+  {
+    id: 'tone',
+    question: "How should your brand voice sound? (e.g., professional, casual, humorous, inspirational, educational)",
+    key: 'tone'
+  },
+  {
+    id: 'painpoints',
+    question: "What are your biggest marketing challenges right now?",
+    key: 'painPoints'
+  }
+];
+
+interface DiscoveryChatProps {
+  clientId?: string;
+  onComplete?: (profile: BusinessProfile) => void;
+}
+
+export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatProps) {
+  const router = useRouter();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [businessProfile, setBusinessProfile] = useState<Partial<BusinessProfile>>({});
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [userInput, setUserInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const currentQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex];
+  const isComplete = currentQuestionIndex >= DISCOVERY_QUESTIONS.length;
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  useEffect(() => {
+    if (messages.length === 0) {
+      const firstMessage: Message = {
+        role: 'assistant',
+        content: DISCOVERY_QUESTIONS[0].question
+      };
+      setMessages([firstMessage]);
+    }
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userInput.trim()) return;
+
+    const newUserMessage: Message = {
+      role: 'user',
+      content: userInput
+    };
+    setMessages(prev => [...prev, newUserMessage]);
+
+    const key = currentQuestion.key as keyof BusinessProfile;
+    
+    // Handle array fields
+    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints') {
+      const arrayValue = userInput.split(',').map(item => item.trim()).filter(Boolean);
+      setBusinessProfile(prev => ({
+        ...prev,
+        [key]: arrayValue
+      }));
+    } else if (key === 'budget') {
+      const budgetValue = parseFloat(userInput.replace(/[^0-9.]/g, ''));
+      setBusinessProfile(prev => ({
+        ...prev,
+        [key]: budgetValue
+      }));
+    } else {
+      setBusinessProfile(prev => ({
+        ...prev,
+        [key]: userInput
+      }));
+    }
+
+    setUserInput('');
+
+    if (currentQuestionIndex < DISCOVERY_QUESTIONS.length - 1) {
+      setIsLoading(true);
+      setTimeout(() => {
+        const nextQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex + 1];
+        const assistantMessage: Message = {
+          role: 'assistant',
+          content: nextQuestion.question
+        };
+        setMessages(prev => [...prev, assistantMessage]);
+        setCurrentQuestionIndex(prev => prev + 1);
+        setIsLoading(false);
+      }, 800);
+    } else {
+      setIsLoading(true);
+      handleDiscoveryComplete();
+    }
+  };
+
+  const handleDiscoveryComplete = async () => {
+    try {
+      const response = await fetch(`/api/clients/${clientId}/discovery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(businessProfile)
+      });
+
+      if (!response.ok) throw new Error('Failed to save discovery data');
+
+      const completionMessage: Message = {
+        role: 'assistant',
+        content: '🎉 Great! I\'ve gathered all the information I need. Now generating your personalized marketing strategy...'
+      };
+      setMessages(prev => [...prev, completionMessage]);
+
+      try {
+        await fetch(`/api/clients/${clientId}/strategy`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            businessName: businessProfile.businessName,
+            businessDescription: businessProfile.businessDescription,
+            industry: businessProfile.industry,
+            targetAudience: businessProfile.targetAudience,
+            competitors: businessProfile.competitors,
+            goals: businessProfile.goals,
+            budget: businessProfile.budget,
+            platforms: businessProfile.platforms,
+            tone: businessProfile.tone,
+            painPoints: businessProfile.painPoints,
+          }),
+        });
+      } catch (_) {
+        // Strategy may fail; user can regenerate from Strategy tab
+      }
+
+      setTimeout(() => {
+        if (onComplete) {
+          onComplete(businessProfile as BusinessProfile);
+        } else if (clientId) {
+          router.push(`/dashboard/${clientId}`);
+        }
+      }, 1500);
+    } catch (error) {
+      console.error('Error saving discovery:', error);
+      const errorMessage: Message = {
+        role: 'assistant',
+        content: 'Oops! There was an error. Please try again.'
+      };
+      setMessages(prev => [...prev, errorMessage]);
+      setIsLoading(false);
+    }
+  };
+
+  const progress = ((currentQuestionIndex + 1) / DISCOVERY_QUESTIONS.length) * 100;
+
+  return (
+    <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
+      <div className="bg-white border-b border-slate-200 px-6 py-4">
+        <div className="flex justify-between items-center mb-3">
+          <h2 className="text-xl font-semibold text-slate-900">Business Discovery</h2>
+          <span className="text-sm text-slate-600">
+            {Math.round(progress)}% complete
+          </span>
+        </div>
+        <div className="w-full bg-slate-200 rounded-full h-2">
+          <div
+            className="bg-gradient-to-r from-blue-500 to-blue-600 h-2 rounded-full transition-all duration-300"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
+        {messages.map((message, idx) => (
+          <div
+            key={idx}
+            className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`max-w-md px-4 py-3 rounded-lg ${
+                message.role === 'user'
+                  ? 'bg-blue-600 text-white rounded-br-none'
+                  : 'bg-white text-slate-900 border border-slate-200 rounded-bl-none'
+              }`}
+            >
+              <p className="text-sm">{message.content}</p>
+            </div>
+          </div>
+        ))}
+
+        {isLoading && (
+          <div className="flex justify-start">
+            <div className="bg-white border border-slate-200 px-4 py-3 rounded-lg rounded-bl-none">
+              <div className="flex space-x-2">
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div>
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {!isComplete && !isLoading && (
+        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white px-6 py-4">
+          <div className="flex gap-3">
+            <input
+              type="text"
+              value={userInput}
+              onChange={(e) => setUserInput(e.target.value)}
+              placeholder="Type your answer..."
+              className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              disabled={isLoading}
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!userInput.trim() || isLoading}
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Send
+            </button>
+          </div>
+        </form>
+      )}
+
+      {isComplete && (
+        <div className="border-t border-slate-200 bg-white px-6 py-4 text-center">
+          <p className="text-sm text-slate-600">Processing your discovery data...</p>
+        </div>
+      )}
+    </div>
+  );
+}
