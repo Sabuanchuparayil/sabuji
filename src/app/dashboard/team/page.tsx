@@ -1,0 +1,178 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { canManageAgencyUsers } from "@/lib/agency-rbac";
+
+const ROLES = [
+  { value: "AGENCY_VIEWER", label: "Viewer" },
+  { value: "AGENCY_EDITOR", label: "Editor" },
+  { value: "AGENCY_ADMIN", label: "Admin" },
+  { value: "AGENCY_SUPER_ADMIN", label: "Super Admin" },
+];
+
+interface UserRow {
+  id: string;
+  email: string;
+  name: string;
+  agencyRole: string;
+  createdAt: string;
+}
+
+interface InviteRow {
+  id: string;
+  email: string;
+  agencyRole: string;
+  expiresAt: string;
+}
+
+export default function TeamPage() {
+  const router = useRouter();
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [agencyRole, setAgencyRole] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("AGENCY_VIEWER");
+  const [inviting, setInviting] = useState(false);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/agency/users")
+      .then((r) => {
+        if (r.status === 403 || r.status === 401) {
+          setForbidden(true);
+          return null;
+        }
+        return r.json();
+      })
+      .then((data) => {
+        if (data) setUsers(Array.isArray(data) ? data : []);
+      })
+      .catch(() => setForbidden(true))
+      .finally(() => setLoading(false));
+
+    fetch("/api/agency/invites")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setInvites(Array.isArray(data) ? data : []))
+      .catch(() => {});
+
+    fetch("/api/agency/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setAgencyRole(data.agencyRole))
+      .catch(() => {});
+  }, [router]);
+
+  const canInvite = agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER");
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !canInvite) return;
+    setInviting(true);
+    setInviteLink(null);
+    try {
+      const res = await fetch("/api/agency/invites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), agencyRole: inviteRole }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Invite failed");
+        return;
+      }
+      setInviteLink(data.inviteLink);
+      setEmail("");
+      setInvites((prev) => [data.invite, ...prev]);
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="p-6 text-gray-500">Loading…</div>;
+  }
+
+  if (forbidden) {
+    return (
+      <div className="p-6 max-w-xl">
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">Team</h1>
+        <p className="text-gray-600">You don’t have permission to view or manage the team. Ask an Admin or Super Admin for access.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-3xl">
+      <h1 className="text-2xl font-bold text-gray-900 mb-2">Team (Agency users)</h1>
+      <p className="text-gray-600 mb-6">Manage agency users and permissions. Only Admins and Super Admin can invite or change roles.</p>
+
+      {canInvite && (
+        <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              required
+              placeholder="teammate@company.com"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+            <select
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              {ROLES.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" disabled={inviting} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+            {inviting ? "Creating invite…" : "Create invite link"}
+          </button>
+          {inviteLink && (
+            <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+              <p className="text-sm font-medium text-green-800 mb-1">Share this link:</p>
+              <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-green-300 rounded bg-white" />
+            </div>
+          )}
+        </form>
+      )}
+
+      <h2 className="font-semibold text-gray-900 mb-2">Users</h2>
+      <ul className="space-y-2 mb-6">
+        {users.map((u) => (
+          <li key={u.id} className="flex justify-between items-center p-3 bg-white rounded-lg border border-gray-200">
+            <div>
+              <p className="font-medium text-gray-900">{u.name || u.email}</p>
+              <p className="text-sm text-gray-600">{u.email} · {u.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {invites.length > 0 && (
+        <>
+          <h2 className="font-semibold text-gray-900 mb-2">Pending invites</h2>
+          <ul className="space-y-2">
+            {invites.map((i) => (
+              <li key={i.id} className="p-3 bg-amber-50 rounded-lg text-sm text-amber-800">
+                {i.email} · {i.agencyRole?.replace("AGENCY_", "").replace("_", " ")} · expires {new Date(i.expiresAt).toLocaleDateString()}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {!canInvite && (
+        <p className="text-gray-500">You don’t have permission to invite new users. Ask an Admin or Super Admin.</p>
+      )}
+    </div>
+  );
+}

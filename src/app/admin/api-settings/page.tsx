@@ -1,0 +1,432 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+interface ApiConfig {
+  id: string;
+  provider: string;
+  displayName: string;
+  apiKey: string;
+  model: string;
+  isActive: boolean;
+  priority: number;
+  maxTokens: number;
+  costPer1kIn: number;
+  costPer1kOut: number;
+  notes: string | null;
+}
+
+const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; defaultModel: string }> = {
+  anthropic: {
+    displayName: "Anthropic (Claude)",
+    models: ["claude-sonnet-4-20250514", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"],
+    defaultModel: "claude-sonnet-4-20250514",
+  },
+  openai: {
+    displayName: "OpenAI (GPT)",
+    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+    defaultModel: "gpt-4o-mini",
+  },
+  google: {
+    displayName: "Google (Gemini)",
+    models: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"],
+    defaultModel: "gemini-2.0-flash",
+  },
+  groq: {
+    displayName: "Groq",
+    models: ["llama-3.3-70b-versatile", "mixtral-8x7b-32768", "llama-3.1-8b-instant"],
+    defaultModel: "llama-3.3-70b-versatile",
+  },
+  deepseek: {
+    displayName: "DeepSeek",
+    models: ["deepseek-chat", "deepseek-reasoner"],
+    defaultModel: "deepseek-chat",
+  },
+};
+
+export default function ApiSettingsPage() {
+  const [configs, setConfigs] = useState<ApiConfig[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [form, setForm] = useState({
+    provider: "anthropic",
+    displayName: "Anthropic (Claude)",
+    apiKey: "",
+    model: "claude-sonnet-4-20250514",
+    maxTokens: 4000,
+    costPer1kIn: 0.003,
+    costPer1kOut: 0.015,
+    notes: "",
+    priority: 0,
+    isActive: true,
+  });
+
+  const fetchConfigs = async () => {
+    const res = await fetch("/api/admin/api-settings");
+    if (res.ok) setConfigs(await res.json());
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchConfigs();
+  }, []);
+
+  const resetForm = () => {
+    setForm({
+      provider: "anthropic",
+      displayName: "Anthropic (Claude)",
+      apiKey: "",
+      model: "claude-sonnet-4-20250514",
+      maxTokens: 4000,
+      costPer1kIn: 0.003,
+      costPer1kOut: 0.015,
+      notes: "",
+      priority: 0,
+      isActive: true,
+    });
+    setEditId(null);
+    setShowAdd(false);
+    setError("");
+  };
+
+  const handleProviderChange = (provider: string) => {
+    const preset = PROVIDER_PRESETS[provider];
+    if (preset) {
+      setForm((f) => ({
+        ...f,
+        provider,
+        displayName: preset.displayName,
+        model: preset.defaultModel,
+      }));
+    } else {
+      setForm((f) => ({ ...f, provider }));
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const method = editId ? "PATCH" : "POST";
+      const body = editId ? { id: editId, ...form } : form;
+      const res = await fetch("/api/admin/api-settings", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to save");
+        return;
+      }
+      resetForm();
+      fetchConfigs();
+    } catch {
+      setError("Request failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Delete this API provider config?")) return;
+    await fetch(`/api/admin/api-settings?id=${id}`, { method: "DELETE" });
+    fetchConfigs();
+  };
+
+  const startEdit = (c: ApiConfig) => {
+    setEditId(c.id);
+    setForm({
+      provider: c.provider,
+      displayName: c.displayName,
+      apiKey: c.apiKey,
+      model: c.model,
+      maxTokens: c.maxTokens,
+      costPer1kIn: c.costPer1kIn,
+      costPer1kOut: c.costPer1kOut,
+      notes: c.notes || "",
+      priority: c.priority,
+      isActive: c.isActive,
+    });
+    setShowAdd(true);
+    setError("");
+  };
+
+  const handleToggleActive = async (c: ApiConfig) => {
+    await fetch("/api/admin/api-settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: c.id, isActive: !c.isActive }),
+    });
+    fetchConfigs();
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-slate-500">Loading API settings...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 md:p-8 max-w-4xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">API Settings</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Configure AI providers for strategy and content generation. Active providers are used in order of priority.
+          </p>
+        </div>
+        <button
+          onClick={() => { resetForm(); setShowAdd(true); }}
+          className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium"
+        >
+          Add provider
+        </button>
+      </div>
+
+      {/* Provider cards */}
+      <div className="space-y-3 mb-8">
+        {configs.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center">
+            <p className="text-slate-500 mb-2">No API providers configured yet.</p>
+            <p className="text-sm text-slate-400">
+              The application falls back to <code className="bg-slate-100 px-1 rounded">CLAUDE_API_KEY</code> and <code className="bg-slate-100 px-1 rounded">AI_MODEL</code> env vars if no providers are configured here.
+            </p>
+          </div>
+        ) : (
+          configs.map((c) => (
+            <div
+              key={c.id}
+              className={`bg-white rounded-xl border ${
+                c.isActive ? "border-slate-200" : "border-slate-200 opacity-60"
+              } p-4`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-2.5 h-2.5 rounded-full ${c.isActive ? "bg-emerald-500" : "bg-slate-300"}`}
+                  />
+                  <div>
+                    <p className="font-medium text-slate-900">{c.displayName}</p>
+                    <p className="text-xs text-slate-500">
+                      {c.provider} / {c.model} · Priority {c.priority} · Max {c.maxTokens} tokens
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Key: {c.apiKey} · Cost: ${c.costPer1kIn}/1K in, ${c.costPer1kOut}/1K out
+                    </p>
+                    {c.notes && <p className="text-xs text-slate-400 mt-1">{c.notes}</p>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleToggleActive(c)}
+                    className={`px-2 py-1 rounded text-xs ${
+                      c.isActive
+                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {c.isActive ? "Active" : "Inactive"}
+                  </button>
+                  <button
+                    onClick={() => startEdit(c)}
+                    className="text-xs text-indigo-600 hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(c.id)}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Add / Edit form */}
+      {showAdd && (
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-lg font-semibold text-slate-900 mb-4">
+            {editId ? "Edit provider" : "Add provider"}
+          </h2>
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Provider</label>
+              <select
+                value={form.provider}
+                onChange={(e) => handleProviderChange(e.target.value)}
+                disabled={!!editId}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm disabled:bg-slate-100"
+              >
+                {Object.entries(PROVIDER_PRESETS).map(([key, p]) => (
+                  <option key={key} value={key}>
+                    {p.displayName}
+                  </option>
+                ))}
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Display name</label>
+              <input
+                type="text"
+                value={form.displayName}
+                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">API Key</label>
+              <input
+                type="password"
+                value={form.apiKey}
+                onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
+                placeholder={editId ? "Leave blank to keep current" : "sk-..."}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Model</label>
+              {PROVIDER_PRESETS[form.provider] ? (
+                <select
+                  value={form.model}
+                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                >
+                  {PROVIDER_PRESETS[form.provider].models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={form.model}
+                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Max tokens</label>
+              <input
+                type="number"
+                value={form.maxTokens}
+                onChange={(e) => setForm((f) => ({ ...f, maxTokens: parseInt(e.target.value) || 4000 }))}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Priority (lower = used first)</label>
+              <input
+                type="number"
+                value={form.priority}
+                onChange={(e) => setForm((f) => ({ ...f, priority: parseInt(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Cost per 1K input tokens ($)</label>
+              <input
+                type="number"
+                step="0.001"
+                value={form.costPer1kIn}
+                onChange={(e) => setForm((f) => ({ ...f, costPer1kIn: parseFloat(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Cost per 1K output tokens ($)</label>
+              <input
+                type="number"
+                step="0.001"
+                value={form.costPer1kOut}
+                onChange={(e) => setForm((f) => ({ ...f, costPer1kOut: parseFloat(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+              <textarea
+                value={form.notes}
+                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                rows={2}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                placeholder="Optional notes (e.g. use for content only, budget limit)"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+                  className="rounded"
+                />
+                <span className="text-sm text-slate-700">Active</span>
+              </label>
+            </div>
+          </div>
+          <div className="flex gap-3 mt-6">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 text-sm"
+            >
+              {saving ? "Saving..." : editId ? "Update" : "Create"}
+            </button>
+            <button
+              onClick={resetForm}
+              className="px-4 py-2 text-slate-600 hover:text-slate-900 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Strategy guide */}
+      <div className="mt-8 bg-indigo-50/50 rounded-xl border border-indigo-100 p-6">
+        <h3 className="text-lg font-semibold text-slate-900 mb-3">Multi-API Strategy Guide</h3>
+        <div className="text-sm text-slate-700 space-y-3">
+          <p>
+            Configure multiple AI providers and assign priorities. The platform will use the highest-priority
+            active provider for each task. If one fails, it falls back to the next.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="bg-white rounded-lg p-3 border border-indigo-100">
+              <p className="font-medium text-indigo-800 mb-1">Cost optimization</p>
+              <ul className="text-xs text-slate-600 space-y-1 list-disc pl-4">
+                <li>Use <strong>GPT-4o-mini</strong> or <strong>Gemini Flash</strong> for content generation (cheap, fast)</li>
+                <li>Use <strong>Claude Sonnet</strong> for strategy (higher quality reasoning)</li>
+                <li>Use <strong>Groq / Llama</strong> for simple tasks (near-free, very fast)</li>
+              </ul>
+            </div>
+            <div className="bg-white rounded-lg p-3 border border-indigo-100">
+              <p className="font-medium text-indigo-800 mb-1">Reliability</p>
+              <ul className="text-xs text-slate-600 space-y-1 list-disc pl-4">
+                <li>Set Anthropic as priority 0 (primary) and OpenAI as priority 1 (fallback)</li>
+                <li>If Claude is down, requests auto-route to GPT</li>
+                <li>Disable a provider temporarily without deleting its config</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

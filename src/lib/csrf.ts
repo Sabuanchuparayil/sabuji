@@ -1,0 +1,101 @@
+import crypto from 'crypto';
+import { NextRequest, NextResponse } from 'next/server';
+
+/**
+ * CSRF protection using signed double-submit cookie pattern.
+ *
+ * How it works:
+ * 1. The middleware sets a `csrf-token` cookie with a random token on every response
+ *    (if not already present).
+ * 2. State-changing requests (POST/PUT/PATCH/DELETE) must include the token
+ *    as an `x-csrf-token` header.
+ * 3. The server validates that the header matches the cookie.
+ *
+ * This is safe because:
+ * - An attacker on a different origin cannot read the cookie value
+ * - An attacker cannot set custom headers in a cross-origin form submission
+ * - The SameSite=Lax cookie prevents cross-site submission with cookies
+ */
+
+const CSRF_COOKIE = 'csrf-token';
+const CSRF_HEADER = 'x-csrf-token';
+const TOKEN_LENGTH = 32;
+
+export function generateCsrfToken(): string {
+  return crypto.randomBytes(TOKEN_LENGTH).toString('hex');
+}
+
+export function getCsrfTokenFromCookie(request: NextRequest): string | null {
+  return request.cookies.get(CSRF_COOKIE)?.value ?? null;
+}
+
+export function getCsrfTokenFromHeader(request: NextRequest): string | null {
+  return request.headers.get(CSRF_HEADER);
+}
+
+/**
+ * Validate CSRF token for state-changing requests.
+ * Returns null if valid, or an error response if invalid.
+ */
+export function validateCsrf(request: NextRequest): NextResponse | null {
+  const method = request.method.toUpperCase();
+  // Only validate state-changing methods
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
+
+  // Skip CSRF for NextAuth internal callbacks (they use their own protection)
+  const pathname = new URL(request.url).pathname;
+  if (pathname.startsWith('/api/auth/')) return null;
+
+  // Skip if not an API route
+  if (!pathname.startsWith('/api/')) return null;
+
+  const cookieToken = getCsrfTokenFromCookie(request);
+  const headerToken = getCsrfTokenFromHeader(request);
+
+  if (!cookieToken || !headerToken) {
+    return NextResponse.json(
+      { error: 'Missing CSRF token' },
+      { status: 403 }
+    );
+  }
+
+  // Constant-time comparison to prevent timing attacks
+  if (cookieToken.length !== headerToken.length) {
+    return NextResponse.json(
+      { error: 'Invalid CSRF token' },
+      { status: 403 }
+    );
+  }
+
+  const a = Buffer.from(cookieToken, 'utf8');
+  const b = Buffer.from(headerToken, 'utf8');
+  if (!crypto.timingSafeEqual(a, b)) {
+    return NextResponse.json(
+      { error: 'Invalid CSRF token' },
+      { status: 403 }
+    );
+  }
+
+  return null; // valid
+}
+
+/**
+ * Set CSRF cookie on a response if not already present.
+ */
+export function ensureCsrfCookie(
+  request: NextRequest,
+  response: NextResponse
+): NextResponse {
+  const existing = request.cookies.get(CSRF_COOKIE);
+  if (!existing) {
+    const token = generateCsrfToken();
+    response.cookies.set(CSRF_COOKIE, token, {
+      httpOnly: false,  // Must be readable by JS to send in header
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 60 * 60 * 24, // 24 hours
+    });
+  }
+  return response;
+}

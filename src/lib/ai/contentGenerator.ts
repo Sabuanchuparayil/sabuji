@@ -1,8 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-const anthropic = new Anthropic({
-  apiKey: process.env.CLAUDE_API_KEY,
-});
+function getAnthropicClient(): Anthropic {
+  const key = process.env.CLAUDE_API_KEY;
+  if (!key) throw new Error('CLAUDE_API_KEY environment variable is not set');
+  return new Anthropic({ apiKey: key });
+}
+
+function getAiModel(): string {
+  return process.env.AI_MODEL || 'claude-sonnet-4-20250514';
+}
 
 export interface ContentRequest {
   platform: 'instagram' | 'facebook' | 'tiktok' | 'twitter' | 'linkedin';
@@ -30,17 +36,16 @@ export async function generateContent(
   const prompt = buildContentPrompt(request);
 
   try {
+    const anthropic = getAnthropicClient();
     const response = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
+      model: getAiModel(),
       max_tokens: 1500,
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
+      messages: [{ role: 'user', content: prompt }],
     });
 
+    if (!response.content || response.content.length === 0) {
+      throw new Error('Empty response from AI service');
+    }
     const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
     
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
@@ -48,8 +53,13 @@ export async function generateContent(
       throw new Error('Failed to parse content response');
     }
 
-    const content = JSON.parse(jsonMatch[0]);
-    return content as GeneratedContent;
+    let content: GeneratedContent;
+    try {
+      content = JSON.parse(jsonMatch[0]);
+    } catch {
+      throw new Error('AI response was not valid JSON');
+    }
+    return content;
   } catch (error) {
     console.error('Content generation error:', error);
     throw error;

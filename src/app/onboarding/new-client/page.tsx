@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
+import { messageFromApi } from '@/lib/errors';
 
 export default function NewClientPage() {
   const router = useRouter();
@@ -36,7 +37,7 @@ export default function NewClientPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || 'Failed to create client');
+        setError(messageFromApi(res.status, data.error));
         return;
       }
       const client = await res.json();
@@ -72,6 +73,9 @@ onComplete={() => {
           {error && (
             <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg">
               {error}
+              {error.toLowerCase().includes('credit') && (
+                <a href="/dashboard/usage" className="block mt-2 text-indigo-600 hover:underline font-medium">Usage & billing</a>
+              )}
             </div>
           )}
           <div>

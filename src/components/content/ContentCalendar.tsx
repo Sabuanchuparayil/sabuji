@@ -10,27 +10,45 @@ function GenerateContentButton({
   onCreated: () => void;
 }) {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const handleGenerate = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await fetch(`/api/clients/${clientId}/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ platform: 'instagram', contentType: 'post' }),
       });
-      if (res.ok) onCreated();
+      if (res.ok) {
+        onCreated();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402) {
+        setError(data.error || 'Insufficient credits. Contact your Sabuji admin or check Usage & billing.');
+        return;
+      }
+      setError(data.error || 'Failed to generate content');
     } finally {
       setLoading(false);
     }
   };
   return (
-    <button
-      onClick={handleGenerate}
-      disabled={loading}
-      className="text-sm text-blue-600 hover:underline disabled:opacity-50"
-    >
-      {loading ? 'Generating...' : 'Generate content'}
-    </button>
+    <div>
+      <button
+        onClick={handleGenerate}
+        disabled={loading}
+        className="text-sm text-blue-600 hover:underline disabled:opacity-50"
+      >
+        {loading ? 'Generating...' : 'Generate content'}
+      </button>
+      {error && (
+        <p className="mt-2 text-sm text-amber-700">
+          {error} <a href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</a>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -82,6 +100,8 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
   const [previewItem, setPreviewItem] = useState<ContentItem | null>(null);
   const [editCaption, setEditCaption] = useState('');
   const [editTitle, setEditTitle] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editVideoUrl, setEditVideoUrl] = useState('');
   const [scheduleDate, setScheduleDate] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -89,6 +109,8 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
     setPreviewItem(item);
     setEditCaption(item.caption);
     setEditTitle(item.title);
+    setEditImageUrl((item as { imageUrl?: string | null }).imageUrl || '');
+    setEditVideoUrl((item as { videoUrl?: string | null }).videoUrl || '');
     setScheduleDate(item.scheduledFor ? item.scheduledFor.slice(0, 10) : '');
   };
 
@@ -104,6 +126,8 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
           body: JSON.stringify({
             caption: editCaption,
             title: editTitle,
+            imageUrl: editImageUrl.trim() || null,
+            videoUrl: editVideoUrl.trim() || null,
             scheduledFor: scheduleDate || null,
           }),
         }
@@ -249,6 +273,21 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
               value={editCaption}
               onChange={(e) => setEditCaption(e.target.value)}
               rows={4}
+              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
+            />
+            <label className="block text-sm font-medium text-gray-700 mt-2">Image URL (optional)</label>
+            <input
+              type="url"
+              value={editImageUrl}
+              onChange={(e) => setEditImageUrl(e.target.value)}
+              placeholder="Paste or use a creative from Creatives tab"
+              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
+            />
+            <label className="block text-sm font-medium text-gray-700 mt-2">Video URL (optional)</label>
+            <input
+              type="url"
+              value={editVideoUrl}
+              onChange={(e) => setEditVideoUrl(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
             />
             <label className="block text-sm font-medium text-gray-700 mt-2">Schedule for</label>

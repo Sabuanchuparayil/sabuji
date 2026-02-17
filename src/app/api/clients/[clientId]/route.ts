@@ -1,120 +1,92 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
-import { NextRequest, NextResponse } from 'next/server';
+import { getTenantContext, canAccessClient } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
-  request: NextRequest,
-  { params }: { params: { clientId: string } }
+  _request: NextRequest,
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
-  try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  const ctx = await getTenantContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const { clientId } = await params;
+  if (!(await canAccessClient(clientId, ctx))) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  }
+
+  try {
     const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email }
-      },
+      where: { id: clientId },
       include: {
-        marketingStrategy: {
-          include: {
-            predictions: true
-          }
-        },
+        marketingStrategy: { include: { predictions: true } },
         campaigns: true,
         contentCalendar: true,
         connectedPlatforms: true,
-        performanceMetrics: {
-          orderBy: { date: 'desc' },
-          take: 30
-        }
-      }
+        performanceMetrics: { orderBy: { date: "desc" }, take: 30 },
+      },
     });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
-    }
-
+    if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
     return NextResponse.json(client);
-  } catch (error) {
-    console.error('Error fetching client:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch client' },
-      { status: 500 }
-    );
+  } catch (e) {
+    console.error("Error fetching client:", e);
+    return NextResponse.json({ error: "Failed to fetch client" }, { status: 500 });
   }
 }
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { clientId: string } }
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
+  const ctx = await getTenantContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { clientId } = await params;
+  if (!(await canAccessClient(clientId, ctx))) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  }
+
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const body = await request.json().catch(() => ({}));
+    const allowedFields = [
+      "businessName", "businessDescription", "industry", "targetAudience",
+      "websiteUrl", "competitorWebsites", "marketingGoals", "primaryGoal",
+      "targetMetrics", "budget",
+    ] as const;
+    const data: Record<string, unknown> = {};
+    for (const key of allowedFields) {
+      if (body[key] !== undefined) data[key] = body[key];
     }
-
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email }
-      }
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
     }
-
-    const body = await request.json();
     const updatedClient = await prisma.client.update({
-      where: { id: params.clientId },
-      data: body
+      where: { id: clientId },
+      data,
     });
-
     return NextResponse.json(updatedClient);
-  } catch (error) {
-    console.error('Error updating client:', error);
-    return NextResponse.json(
-      { error: 'Failed to update client' },
-      { status: 500 }
-    );
+  } catch (e) {
+    console.error("Error updating client:", e);
+    return NextResponse.json({ error: "Failed to update client" }, { status: 500 });
   }
 }
 
 export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { clientId: string } }
+  _request: NextRequest,
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
+  const ctx = await getTenantContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { clientId } = await params;
+  if (!(await canAccessClient(clientId, ctx))) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  }
+
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email }
-      }
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
-    }
-
-    await prisma.client.delete({
-      where: { id: params.clientId }
-    });
-
-    return NextResponse.json({ message: 'Client deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting client:', error);
-    return NextResponse.json(
-      { error: 'Failed to delete client' },
-      { status: 500 }
-    );
+    await prisma.client.delete({ where: { id: clientId } });
+    return NextResponse.json({ message: "Client deleted successfully" });
+  } catch (e) {
+    console.error("Error deleting client:", e);
+    return NextResponse.json({ error: "Failed to delete client" }, { status: 500 });
   }
 }

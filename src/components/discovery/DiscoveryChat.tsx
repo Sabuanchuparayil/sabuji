@@ -173,8 +173,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       };
       setMessages(prev => [...prev, completionMessage]);
 
-      try {
-        await fetch(`/api/clients/${clientId}/strategy`, {
+      const strategyRes = await fetch(`/api/clients/${clientId}/strategy`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -190,6 +189,14 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             painPoints: businessProfile.painPoints,
           }),
         });
+        if (strategyRes.status === 402) {
+          const data = await strategyRes.json().catch(() => ({}));
+          const msg: Message = {
+            role: 'assistant',
+            content: (data.error || 'Insufficient credits to generate strategy.') + ' Check Usage & billing or contact your admin. You can still view the client and regenerate strategy later when credits are added.'
+          };
+          setMessages(prev => [...prev, msg]);
+        }
       } catch (_) {
         // Strategy may fail; user can regenerate from Strategy tab
       }

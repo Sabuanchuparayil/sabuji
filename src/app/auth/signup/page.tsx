@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
 
 export default function SignupPage() {
@@ -45,9 +47,13 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold mb-6">Sign Up</h1>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+      <Link href="/" className="flex items-center gap-2 mb-8">
+        <Image src="/futureglob-logo.png" alt="Futureglob" width={140} height={32} className="h-8 w-auto" />
+        <span className="text-xl font-semibold text-slate-800">Sabuji</span>
+      </Link>
+      <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
+        <h1 className="text-2xl font-bold text-slate-900 mb-6">Sign Up — Sabuji by Futureglob</h1>
 
         {error && (
           <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">

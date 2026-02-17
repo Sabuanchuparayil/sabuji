@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import type { UsageResponse, UsageType } from "@/app/api/agency/usage/route";
+
+const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
+  { key: "strategy", label: "AI strategy" },
+  { key: "content_items", label: "Content items" },
+  { key: "campaigns", label: "Campaigns" },
+  { key: "creatives", label: "Creatives" },
+  { key: "platform_connections", label: "Connections" },
+  { key: "stakeholders", label: "Stakeholders" },
+  { key: "requirements", label: "Requirements" },
+  { key: "social_handles", label: "Social handles" },
+  { key: "brand_assets", label: "Brand assets" },
+];
+
+export default function UsagePage() {
+  const router = useRouter();
+  const [data, setData] = useState<UsageResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [expandedTypes, setExpandedTypes] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/agency/usage")
+      .then((res) => {
+        if (res.status === 401) {
+          router.push("/auth/login");
+          return null;
+        }
+        if (res.status === 400 || res.status === 403) {
+          return null;
+        }
+        return res.json();
+      })
+      .then(setData)
+      .catch(() => setData(null))
+      .finally(() => setLoading(false));
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <p className="text-slate-500 font-medium">Loading usage…</p>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-8">
+        <div className="max-w-4xl mx-auto">
+          <p className="text-slate-600">You don’t have access to usage data, or it’s only available for agency accounts.</p>
+          <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Clients</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { agency, usageTypes, byClient, totals } = data;
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-8">
+      <div className="max-w-6xl mx-auto">
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Usage &amp; billing</h1>
+        <p className="text-slate-600 mb-8">
+          Per-client usage breakdown for assessing effort and cost. Use this view to see how each usage type contributes across clients.
+        </p>
+
+        <section className="mb-8">
+          <div className="flex flex-wrap gap-4 mb-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Agency</p>
+              <p className="font-semibold text-slate-900">{agency.name}</p>
+              <p className="text-sm text-slate-500">Plan: {agency.plan} · Credits: {agency.credits ?? "—"}</p>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Clients</p>
+              <p className="font-semibold text-slate-900">{totals.clients}</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setExpandedTypes(!expandedTypes)}
+              className="w-full px-4 py-3 text-left flex items-center justify-between bg-slate-50 hover:bg-slate-100 border-b border-slate-200"
+            >
+              <span className="font-medium text-slate-900">Usage types — what counts toward effort and cost</span>
+              <span className="text-slate-500">{expandedTypes ? "▼" : "▶"}</span>
+            </button>
+            {expandedTypes && (
+              <div className="p-4 border-b border-slate-200 bg-slate-50/50">
+                <ul className="space-y-3 text-sm">
+                  {usageTypes.map((t) => (
+                    <li key={t.id} className="flex gap-3">
+                      <span className="font-medium text-slate-700 min-w-[140px]">{t.label}</span>
+                      <span className="text-slate-600">{t.description}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <h2 className="px-4 py-3 font-semibold text-slate-900 border-b border-slate-200">Usage by client</h2>
+          {byClient.length === 0 ? (
+            <p className="p-6 text-slate-500">No clients yet. Usage will appear here once you add clients.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50">
+                    <th className="text-left px-4 py-3 font-medium text-slate-700">Client</th>
+                    {COLUMNS.map((col) => (
+                      <th key={col.key} className="text-right px-3 py-3 font-medium text-slate-700 whitespace-nowrap" title={col.description}>
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {byClient.map((row) => (
+                    <tr key={row.clientId} className="border-b border-slate-100 hover:bg-slate-50/50">
+                      <td className="px-4 py-3">
+                        <Link href={`/dashboard/${row.clientId}`} className="font-medium text-indigo-600 hover:underline">
+                          {row.businessName}
+                        </Link>
+                      </td>
+                      {COLUMNS.map((col) => (
+                        <td key={col.key} className="text-right px-3 py-3 text-slate-700 tabular-nums">
+                          {row.usage[col.key]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-200 bg-slate-50 font-medium">
+                    <td className="px-4 py-3 text-slate-900">Total</td>
+                    {COLUMNS.map((col) => (
+                      <td key={col.key} className="text-right px-3 py-3 text-slate-900 tabular-nums">
+                        {totals[col.key]}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

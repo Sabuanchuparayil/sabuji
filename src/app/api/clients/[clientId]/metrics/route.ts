@@ -1,26 +1,17 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
-import { NextRequest, NextResponse } from 'next/server';
+import { getTenantContext, canAccessClient } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { clientId: string } }
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email },
-      },
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -29,17 +20,17 @@ export async function GET(
     if (aggregate) {
       const [performanceMetrics, contentMetrics, campaignPerformances] = await Promise.all([
         prisma.performanceMetric.findMany({
-          where: { clientId: params.clientId },
+          where: { clientId },
           orderBy: { date: 'desc' },
           take: 90,
         }),
         prisma.contentMetric.findMany({
-          where: { content: { clientId: params.clientId } },
+          where: { content: { clientId } },
           orderBy: { date: 'desc' },
           take: 90,
         }),
         prisma.campaignPerformance.findMany({
-          where: { campaign: { clientId: params.clientId } },
+          where: { campaign: { clientId } },
         }),
       ]);
 
@@ -77,7 +68,7 @@ export async function GET(
     }
 
     const metrics = await prisma.performanceMetric.findMany({
-      where: { clientId: params.clientId },
+      where: { clientId },
       orderBy: { date: 'desc' },
       take: 90,
     });

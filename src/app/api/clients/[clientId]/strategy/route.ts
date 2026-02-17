@@ -1,11 +1,17 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { getTenantContext, canAccessClient, checkAgencyCredits, deductAgencyCredits } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
 import Anthropic from '@anthropic-ai/sdk';
 import { NextRequest, NextResponse } from 'next/server';
 
-const anthropic = new Anthropic({
-  apiKey: process.env.CLAUDE_API_KEY,
-});
+function getAnthropicClient(): Anthropic {
+  const key = process.env.CLAUDE_API_KEY;
+  if (!key) throw new Error('CLAUDE_API_KEY environment variable is not set');
+  return new Anthropic({ apiKey: key });
+}
+
+function getAiModel(): string {
+  return process.env.AI_MODEL || 'claude-sonnet-4-20250514';
+}
 
 interface StrategyRequest {
   businessName: string;
@@ -36,23 +42,22 @@ interface StrategyResponse {
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { clientId: string } }
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email }
-      }
-    });
+    const client = await prisma.client.findFirst({ where: { id: clientId } });
+    if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    const creditCheck = await checkAgencyCredits(ctx, 1);
+    if (!creditCheck.allowed) {
+      return NextResponse.json({ error: creditCheck.reason ?? "Insufficient credits" }, { status: 402 });
     }
 
     const body = await request.json().catch(() => ({})) as Partial<StrategyRequest>;
@@ -72,17 +77,16 @@ export async function POST(
 
     const prompt = buildStrategyPrompt(strategyData);
 
+    const anthropic = getAnthropicClient();
     const response = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
+      model: getAiModel(),
       max_tokens: 4000,
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
+      messages: [{ role: 'user', content: prompt }],
     });
 
+    if (!response.content || response.content.length === 0) {
+      throw new Error('Empty response from AI service');
+    }
     const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
 
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
@@ -90,10 +94,15 @@ export async function POST(
       throw new Error('Failed to parse strategy response');
     }
 
-    const strategy: StrategyResponse = JSON.parse(jsonMatch[0]);
+    let strategy: StrategyResponse;
+    try {
+      strategy = JSON.parse(jsonMatch[0]);
+    } catch {
+      throw new Error('AI response was not valid JSON');
+    }
 
     const savedStrategy = await prisma.marketingStrategy.upsert({
-      where: { clientId: params.clientId },
+      where: { clientId },
       update: {
         strategyTitle: strategy.strategyTitle,
         executiveSummary: strategy.executiveSummary,
@@ -108,7 +117,7 @@ export async function POST(
         keyMilestones: strategy.keyMilestones,
       },
       create: {
-        clientId: params.clientId,
+        clientId,
         strategyTitle: strategy.strategyTitle,
         executiveSummary: strategy.executiveSummary,
         competitorAnalysis: strategy.competitorAnalysis,
@@ -123,7 +132,8 @@ export async function POST(
       },
     });
 
-    await generatePredictions(params.clientId, savedStrategy.id, strategyData);
+    await generatePredictions(clientId, savedStrategy.id, strategyData);
+    if (ctx.agencyId) await deductAgencyCredits(ctx.agencyId, 1);
 
     return NextResponse.json(savedStrategy, { status: 201 });
   } catch (error) {
@@ -136,18 +146,20 @@ export async function POST(
 }
 
 export async function GET(
-  request: NextRequest,
-  { params }: { params: { clientId: string } }
+  _request: NextRequest,
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
     const strategy = await prisma.marketingStrategy.findUnique({
-      where: { clientId: params.clientId },
-      include: { predictions: true }
+      where: { clientId },
+      include: { predictions: true },
     });
 
     if (!strategy) {
@@ -264,18 +276,25 @@ Return JSON:
 }`;
 
   try {
+    const anthropic = getAnthropicClient();
     const response = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
+      model: getAiModel(),
       max_tokens: 1000,
       messages: [{ role: 'user', content: prompt }],
     });
 
+    if (!response.content || response.content.length === 0) return;
     const responseText = response.content[0].type === 'text' ? response.content[0].text : '';
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
 
     if (!jsonMatch) return;
 
-    const predictionsData = JSON.parse(jsonMatch[0]);
+    let predictionsData: { predictions?: Array<{ type: string; timeframe: string; value: number; confidence: number }> };
+    try {
+      predictionsData = JSON.parse(jsonMatch[0]);
+    } catch {
+      return;
+    }
 
     if (predictionsData.predictions && Array.isArray(predictionsData.predictions)) {
       for (const pred of predictionsData.predictions) {

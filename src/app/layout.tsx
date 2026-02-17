@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
+import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
-  title: "Social Media AI Platform",
-  description: "AI-powered social media management solution",
+  title: "Sabuji by Futureglob",
+  description: "Multi-tenant social media management for agencies — by Futureglob",
 };
 
 export default function RootLayout({
@@ -17,7 +18,9 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <SessionProvider>
-          {children}
+          <CsrfProvider>
+            {children}
+          </CsrfProvider>
           <Toaster position="top-right" />
         </SessionProvider>
       </body>

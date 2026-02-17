@@ -7,6 +7,71 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum StakeholderRole {
+  CLIENT_ADMIN
+  CLIENT_EDITOR
+  CLIENT_VIEWER
+}
+
+enum AgencyRole {
+  PLATFORM_ADMIN
+  AGENCY_SUPER_ADMIN
+  AGENCY_ADMIN
+  AGENCY_EDITOR
+  AGENCY_VIEWER
+}
+
+model Agency {
+  id                    String    @id @default(cuid())
+  name                  String
+  slug                  String    @unique
+  logoUrl               String?
+  plan                  String    @default("free")
+  credits               Int?      @default(0)
+  creditExempt          Boolean   @default(false)
+  suspended             Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  users                 User[]
+  clients               Client[]
+  agencyInvites         AgencyInvite[]
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String
+  resourceType String
+  resourceId   String?
+  details      Json?
+  createdAt    DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model ApiProviderConfig {
+  id           String   @id @default(cuid())
+  provider     String   @unique
+  displayName  String
+  apiKey       String   @db.Text
+  model        String
+  isActive     Boolean  @default(true)
+  priority     Int      @default(0)
+  maxTokens    Int      @default(4000)
+  costPer1kIn  Float    @default(0)
+  costPer1kOut Float    @default(0)
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model User {
   id                    String    @id @default(cuid())
   email                 String    @unique
@@ -15,17 +80,39 @@ model User {
   profileImage          String?
   subscription          String    @default("free")
   stripeId              String?
+  agencyId              String?
+  agency                Agency?   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agencyRole            AgencyRole @default(AGENCY_VIEWER)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  clients               Client[]
+  createdClients        Client[]  @relation("ClientCreatedBy")
   insights              Insight[]
+  clientStakeholders    ClientStakeholder[]
+  createdInvites        ClientInvite[]     @relation("InviteCreatedBy")
+  createdAgencyInvites  AgencyInvite[]     @relation("AgencyInviteCreatedBy")
+}
+
+model AgencyInvite {
+  id                    String    @id @default(cuid())
+  token                 String    @unique
+  agencyId              String
+  agency                Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  email                 String
+  agencyRole            AgencyRole
+  expiresAt             DateTime
+  createdBy             String
+  creator               User      @relation("AgencyInviteCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  usedAt                DateTime?
+  createdAt             DateTime  @default(now())
 }
 
 model Client {
   id                    String    @id @default(cuid())
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agencyId              String
+  agency                Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  createdById            String?
+  createdBy              User?     @relation("ClientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   businessName          String
   businessDescription   String    @db.Text
@@ -45,7 +132,93 @@ model Client {
   campaigns             Campaign[]
   performanceMetrics    PerformanceMetric[]
   insights              ClientInsight[]
-  
+  stakeholders          ClientStakeholder[]
+  invites               ClientInvite[]
+  requirements          ClientRequirement[]
+  socialHandles         ClientSocialHandle[]
+  brandAssets           ClientBrandAsset[]
+  creatives             Creative[]
+
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Creative {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name                  String?
+  type                  String
+  url                   String?   @db.Text
+  fileKey               String?
+  uploadedBy            String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model ClientStakeholder {
+  id                    String          @id @default(cuid())
+  clientId              String
+  client                Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId                String
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                  StakeholderRole
+  invitedBy             String?
+  inviteAcceptedAt      DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@unique([clientId, userId])
+}
+
+model ClientInvite {
+  id                    String    @id @default(cuid())
+  token                 String    @unique
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  email                 String
+  role                  StakeholderRole
+  expiresAt             DateTime
+  createdBy             String
+  creator               User      @relation("InviteCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  usedAt                DateTime?
+  createdAt             DateTime  @default(now())
+}
+
+model ClientRequirement {
+  id                    String    @id @default(cuid())
+  clientId              String    @unique
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  requirementsText      String?   @db.Text
+  preferredChannels     String[]
+  timeline              String?   @db.Text
+  additionalNotes       String?   @db.Text
+  submittedAt           DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model ClientSocialHandle {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  platform              String
+  handle                String?
+  profileUrl            String?
+  notes                 String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model ClientBrandAsset {
+  id                    String    @id @default(cuid())
+  clientId              String
+  client                Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type                  String
+  name                  String?
+  url                   String?   @db.Text
+  fileKey               String?
+  notes                 String?   @db.Text
+  uploadedBy             String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 }

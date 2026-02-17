@@ -1,33 +1,26 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
-import { NextRequest, NextResponse } from 'next/server';
+import { getTenantContext, canAccessClient } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { clientId: string } }
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email }
-      }
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
-    }
+    const client = await prisma.client.findFirst({ where: { id: clientId } });
+    if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
     const discoveryData = await request.json();
 
-    // Update client with discovery data
     const updatedClient = await prisma.client.update({
-      where: { id: params.clientId },
+      where: { id: clientId },
       data: {
         businessName: discoveryData.businessName || client.businessName,
         businessDescription: discoveryData.businessDescription || client.businessDescription,

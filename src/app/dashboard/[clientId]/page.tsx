@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
+import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
+import { CreativesTab } from '@/components/dashboard/CreativesTab';
 
-type Tab = 'overview' | 'strategy' | 'content' | 'analytics';
+type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'stakeholders' | 'creatives';
 
 interface Client {
   id: string;
@@ -90,6 +92,8 @@ export default function ClientDetailPage() {
     { id: 'strategy', label: 'Strategy' },
     { id: 'content', label: 'Content' },
     { id: 'analytics', label: 'Analytics' },
+    { id: 'stakeholders', label: 'Stakeholders' },
+    { id: 'creatives', label: 'Creatives' },
   ];
 
   return (
@@ -195,6 +199,14 @@ export default function ClientDetailPage() {
               <p className="text-gray-500 mt-4">No performance data yet.</p>
             )}
           </div>
+        )}
+
+        {activeTab === 'stakeholders' && (
+          <StakeholdersTab clientId={clientId} />
+        )}
+
+        {activeTab === 'creatives' && (
+          <CreativesTab clientId={clientId} />
         )}
       </div>
     </div>

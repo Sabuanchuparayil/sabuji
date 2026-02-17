@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -42,12 +43,19 @@ export function StrategyDisplay({
       const res = await fetch(`/api/clients/${clientId}/strategy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}), // In a full flow, you'd pass discovery data or re-fetch from client
+        body: JSON.stringify({}),
       });
-      if (!res.ok) throw new Error('Failed to regenerate');
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 402) {
+          setError(data.error || 'Insufficient credits. Contact your Sabuji admin or check Usage & billing.');
+          return;
+        }
+        throw new Error(data.error || 'Failed to regenerate');
+      }
       onRegenerate?.();
-    } catch {
-      setError('Failed to regenerate strategy');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to regenerate strategy');
     } finally {
       setRegenerating(false);
     }
@@ -83,7 +91,10 @@ export function StrategyDisplay({
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>
+        <div className="p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
+          <span>{error}</span>
+          <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
+        </div>
       )}
       <div className="bg-white rounded-lg shadow p-6">
         <div className="flex justify-between items-start mb-4">

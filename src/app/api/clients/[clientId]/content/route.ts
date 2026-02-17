@@ -1,60 +1,47 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
-import { generateContent } from '@/lib/ai/contentGenerator';
-import { NextRequest, NextResponse } from 'next/server';
+import { getTenantContext, canAccessClient, checkAgencyCredits, deductAgencyCredits } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
+import { generateContent } from "@/lib/ai/contentGenerator";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
-  request: NextRequest,
-  { params }: { params: { clientId: string } }
+  _request: NextRequest,
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
-  try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email },
-      },
-      include: { contentCalendar: true },
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
-    }
-
-    return NextResponse.json(client.contentCalendar);
-  } catch (error) {
-    console.error('Error fetching content:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch content' },
-      { status: 500 }
-    );
+  const ctx = await getTenantContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { clientId } = await params;
+  if (!(await canAccessClient(clientId, ctx))) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
+  const client = await prisma.client.findFirst({
+    where: { id: clientId },
+    include: { contentCalendar: true },
+  });
+  if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  return NextResponse.json(client.contentCalendar);
 }
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { clientId: string } }
+  { params }: { params: Promise<{ clientId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
     const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email },
-      },
+      where: { id: clientId },
       include: { marketingStrategy: true },
     });
+    if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    const creditCheck = await checkAgencyCredits(ctx, 1);
+    if (!creditCheck.allowed) {
+      return NextResponse.json({ error: creditCheck.reason ?? "Insufficient credits" }, { status: 402 });
     }
 
     const body = await request.json().catch(() => ({}));
@@ -88,7 +75,7 @@ export async function POST(
 
     const item = await prisma.contentItem.create({
       data: {
-        clientId: params.clientId,
+        clientId,
         contentType,
         platform,
         title: contentTheme || theme,
@@ -99,6 +86,7 @@ export async function POST(
       },
     });
 
+    if (ctx.agencyId) await deductAgencyCredits(ctx.agencyId, 1);
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
     console.error('Content generation error:', error);

@@ -1,32 +1,23 @@
-import { auth } from '@/lib/auth';
-import { prisma } from '@/lib/db';
-import { NextRequest, NextResponse } from 'next/server';
+import { getTenantContext, canAccessClient } from "@/lib/tenant";
+import { prisma } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { clientId: string; contentId: string } }
+  { params }: { params: Promise<{ clientId: string; contentId: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const client = await prisma.client.findFirst({
-      where: {
-        id: params.clientId,
-        user: { email: session.user.email },
-      },
-    });
-
-    if (!client) {
-      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    const ctx = await getTenantContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { clientId, contentId } = await params;
+    if (!(await canAccessClient(clientId, ctx))) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
     const body = await request.json().catch(() => ({}));
-    const { scheduledFor, posted, caption, title } = body;
+    const { scheduledFor, posted, caption, title, imageUrl, videoUrl } = body;
 
-    const updateData: { scheduledFor?: Date; posted?: boolean; postedAt?: Date; caption?: string; title?: string } = {};
+    const updateData: { scheduledFor?: Date; posted?: boolean; postedAt?: Date; caption?: string; title?: string; imageUrl?: string | null; videoUrl?: string | null } = {};
     if (scheduledFor !== undefined) {
       updateData.scheduledFor = scheduledFor ? new Date(scheduledFor) : null;
     }
@@ -36,11 +27,13 @@ export async function PATCH(
     }
     if (caption !== undefined) updateData.caption = caption;
     if (title !== undefined) updateData.title = title;
+    if (imageUrl !== undefined) updateData.imageUrl = imageUrl ?? null;
+    if (videoUrl !== undefined) updateData.videoUrl = videoUrl ?? null;
 
     const item = await prisma.contentItem.updateMany({
       where: {
-        id: params.contentId,
-        clientId: params.clientId,
+        id: contentId,
+        clientId,
       },
       data: updateData,
     });
@@ -50,7 +43,7 @@ export async function PATCH(
     }
 
     const updated = await prisma.contentItem.findUnique({
-      where: { id: params.contentId },
+      where: { id: contentId },
     });
     return NextResponse.json(updated);
   } catch (error) {
