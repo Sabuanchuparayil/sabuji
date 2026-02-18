@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 import { messageFromApi } from '@/lib/errors';
 
-export default function NewClientPage() {
+function NewClientContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const existingClientId = searchParams.get('clientId');
@@ -19,6 +19,23 @@ export default function NewClientPage() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [creditsWarning, setCreditsWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/agency/usage')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.agency && !data.agency.creditExempt) {
+          const credits = data.agency.credits ?? 0;
+          if (credits < 1) {
+            setCreditsWarning('insufficient');
+          } else if (credits < 3) {
+            setCreditsWarning('low');
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,6 +86,18 @@ onComplete={() => {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
         <h1 className="text-2xl font-bold text-gray-900 mb-6">New Client</h1>
+        {creditsWarning === 'insufficient' && (
+          <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+            <p className="text-amber-800 font-medium">Insufficient credits</p>
+            <p className="text-amber-700 text-sm mt-1">You need at least 1 credit to create a client. Contact your admin or upgrade your plan.</p>
+            <a href="/dashboard/usage" className="block mt-2 text-indigo-600 hover:underline font-medium">Usage & billing</a>
+          </div>
+        )}
+        {creditsWarning === 'low' && (
+          <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+            You have few credits left. <a href="/dashboard/usage" className="underline">View usage</a>
+          </div>
+        )}
         <form onSubmit={handleCreateClient} className="space-y-4">
           {error && (
             <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg">
@@ -134,7 +163,7 @@ onComplete={() => {
           </div>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || creditsWarning === 'insufficient'}
             className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
           >
             {loading ? 'Creating...' : 'Create & start discovery'}
@@ -151,5 +180,17 @@ onComplete={() => {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function NewClientPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <p className="text-gray-600">Loading…</p>
+      </div>
+    }>
+      <NewClientContent />
+    </Suspense>
   );
 }

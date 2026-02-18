@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Prisma } from "@prisma/client";
 import { requireAuth, requireAgencyOrPortal } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 
@@ -41,8 +42,8 @@ router.post("/campaigns", async (req, res) => {
       name,
       objective,
       budget: budget ?? { currency: "USD" },
-      targeting: targeting ?? {},
-      schedule: schedule ?? null,
+      targeting: (targeting ?? {}) as Prisma.InputJsonValue,
+      schedule: schedule ? (schedule as object) : undefined,
       status: "draft",
     },
   });

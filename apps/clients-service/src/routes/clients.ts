@@ -15,6 +15,22 @@ import { getServiceUrl } from "../lib/env";
 const router = Router();
 router.use(requireAuth);
 
+const MAX_LENGTHS = {
+  businessName: 255,
+  businessDescription: 5000,
+  industry: 255,
+  targetAudience: 1000,
+  websiteUrl: 2048,
+  primaryGoal: 500,
+} as const;
+
+function truncateOrValidate(value: unknown, max: number, field: string): string {
+  if (value == null) return "";
+  const s = String(value).trim();
+  if (s.length > max) return s.slice(0, max);
+  return s;
+}
+
 async function canAccessClient(req: any): Promise<boolean> {
   return checkAccess(req.user, req.params.clientId);
 }
@@ -38,9 +54,9 @@ router.get("/", async (req: any, res) => {
   return res.json(withAgency);
 });
 
-/** POST /clients - create client (credit check via Platform) */
+/** POST /clients - create client (deduct first, then create; refund on failure) */
 router.post("/", async (req: any, res) => {
-  const { agencyId, isPlatformAdmin, user } = req.user;
+  const { agencyId, isPlatformAdmin } = req.user;
   if (!agencyId && !isPlatformAdmin) return res.status(403).json({ error: "Forbidden" });
   if (!agencyId) {
     return res.status(403).json({
@@ -48,15 +64,6 @@ router.post("/", async (req: any, res) => {
     });
   }
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-  const checkRes = await internalFetch(`${platformUrl}/internal/credits/check`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agencyId, required: 1 }),
-  });
-  const checkData = await checkRes.json();
-  if (!checkData.allowed) {
-    return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
-  }
   const body = req.body ?? {};
   const {
     businessName,
@@ -72,28 +79,51 @@ router.post("/", async (req: any, res) => {
   if (!businessName || !industry) {
     return res.status(400).json({ error: "Business name and industry are required" });
   }
-  const client = await prisma.client.create({
-    data: {
-      agencyId,
-      createdById: req.user.sub,
-      businessName,
-      businessDescription: businessDescription ?? "",
-      industry,
-      targetAudience: targetAudience ?? "",
-      websiteUrl: websiteUrl ?? null,
-      competitorWebsites: competitorWebsites ?? [],
-      marketingGoals: marketingGoals ?? [],
-      primaryGoal: primaryGoal ?? "",
-      targetMetrics: {},
-      budget: budget ?? {},
-    },
-  });
-  await internalFetch(`${platformUrl}/internal/credits/deduct`, {
+  const safeBusinessName = truncateOrValidate(businessName, MAX_LENGTHS.businessName, "businessName");
+  const safeIndustry = truncateOrValidate(industry, MAX_LENGTHS.industry, "industry");
+  const safeBusinessDescription = truncateOrValidate(businessDescription, MAX_LENGTHS.businessDescription, "businessDescription");
+  const safeTargetAudience = truncateOrValidate(targetAudience, MAX_LENGTHS.targetAudience, "targetAudience");
+  const safeWebsiteUrl = websiteUrl ? truncateOrValidate(websiteUrl, MAX_LENGTHS.websiteUrl, "websiteUrl") : null;
+  const safePrimaryGoal = truncateOrValidate(primaryGoal, MAX_LENGTHS.primaryGoal, "primaryGoal");
+  const safeCompetitorWebsites = Array.isArray(competitorWebsites) ? competitorWebsites.slice(0, 20).map((x) => String(x).slice(0, 2048)) : [];
+  const safeMarketingGoals = Array.isArray(marketingGoals) ? marketingGoals.slice(0, 10).map((x) => String(x).slice(0, 255)) : [];
+  const safeBudget = budget && typeof budget === "object" && !Array.isArray(budget) ? budget : {};
+
+  const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ agencyId, amount: 1 }),
   });
-  return res.status(201).json(client);
+  if (!deductRes.ok) {
+    const errData = await deductRes.json().catch(() => ({}));
+    return res.status(402).json({ error: errData.error ?? "Insufficient credits" });
+  }
+  try {
+    const client = await prisma.client.create({
+      data: {
+        agencyId,
+        createdById: req.user.sub,
+        businessName: safeBusinessName,
+        businessDescription: safeBusinessDescription,
+        industry: safeIndustry,
+        targetAudience: safeTargetAudience,
+        websiteUrl: safeWebsiteUrl,
+        competitorWebsites: safeCompetitorWebsites,
+        marketingGoals: safeMarketingGoals,
+        primaryGoal: safePrimaryGoal,
+        targetMetrics: {},
+        budget: safeBudget,
+      },
+    });
+    return res.status(201).json(client);
+  } catch (createErr) {
+    await internalFetch(`${platformUrl}/internal/credits/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agencyId, amount: 1 }),
+    }).catch(() => {});
+    throw createErr;
+  }
 });
 
 /** Mount nested routes (mergeParams so :clientId is available) */
@@ -129,12 +159,29 @@ router.patch("/:clientId", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
+  const fieldMax: Record<string, number> = {
+    businessName: MAX_LENGTHS.businessName,
+    businessDescription: MAX_LENGTHS.businessDescription,
+    industry: MAX_LENGTHS.industry,
+    targetAudience: MAX_LENGTHS.targetAudience,
+    websiteUrl: MAX_LENGTHS.websiteUrl,
+    primaryGoal: MAX_LENGTHS.primaryGoal,
+  };
   const fields = [
     "businessName", "businessDescription", "industry", "targetAudience", "websiteUrl",
     "competitorWebsites", "marketingGoals", "primaryGoal", "targetMetrics", "budget",
   ];
   for (const f of fields) {
-    if (body[f] !== undefined) data[f] = body[f];
+    if (body[f] === undefined) continue;
+    if (f === "competitorWebsites" || f === "marketingGoals") {
+      data[f] = Array.isArray(body[f]) ? body[f].slice(0, f === "competitorWebsites" ? 20 : 10).map((x) => String(x).slice(0, 2048)) : [];
+    } else if (f === "targetMetrics" || f === "budget") {
+      data[f] = body[f] && typeof body[f] === "object" && !Array.isArray(body[f]) ? body[f] : (f === "targetMetrics" ? {} : {});
+    } else if (fieldMax[f]) {
+      data[f] = truncateOrValidate(body[f], fieldMax[f], f);
+    } else {
+      data[f] = body[f];
+    }
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);

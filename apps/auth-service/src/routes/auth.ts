@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
+import { sendPasswordResetEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
 import type { JwtPayload } from "@sabuji/types";
 
@@ -37,7 +38,7 @@ async function getStakeholderMemberships(userId: string): Promise<{ clientId: st
 }
 
 function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
 }
 
 /** POST /login */
@@ -75,12 +76,20 @@ router.post("/login", async (req, res) => {
   }
 });
 
+const MIN_PASSWORD_LENGTH = 8;
+
 /** POST /signup */
 router.post("/signup", async (req, res) => {
   try {
     const { name, email, password } = req.body ?? {};
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Missing required fields" });
+    }
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" });
+    }
+    if (!/[0-9]/.test(password) && !/[^A-Za-z0-9]/.test(password)) {
+      return res.status(400).json({ error: "Password should include a number or special character" });
     }
     const existing = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
@@ -164,7 +173,10 @@ router.post("/forgot-password", async (req, res) => {
     if (process.env.NODE_ENV !== "production") {
       return res.json({ message: msg, resetLink });
     }
-    // TODO: send email via Resend or similar
+    const sent = await sendPasswordResetEmail(user.email, resetLink);
+    if (!sent) {
+      console.error("Failed to send password reset email to", user.email);
+    }
     return res.json({ message: msg });
   } catch (e) {
     console.error("Forgot password error:", e);
@@ -181,6 +193,9 @@ router.post("/reset-password", async (req, res) => {
     }
     if (typeof newPassword !== "string" || newPassword.length < 8) {
       return res.status(400).json({ error: "Password must be at least 8 characters" });
+    }
+    if (!/[0-9]/.test(newPassword) && !/[^A-Za-z0-9]/.test(newPassword)) {
+      return res.status(400).json({ error: "Password should include a number or special character" });
     }
     const record = await prisma.passwordResetToken.findUnique({ where: { token } });
     if (!record || record.expiresAt < new Date()) {
@@ -206,12 +221,16 @@ function requireAuth(
 ): void {
   const auth = req.headers.authorization;
   const token = auth?.replace(/^Bearer\s+/i, "") ?? req.body?.token;
-  if (!token) return res.status(401).json({ error: "Unauthorized" });
+  if (!token) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
   try {
     req.user = jwt.verify(token, JWT_SECRET) as JwtPayload;
     next();
   } catch {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 }
 
@@ -268,62 +287,6 @@ router.get("/agency/users", requireAuth as any, async (req: any, res) => {
     where: { agencyId: payload.agencyId },
     select: { id: true, email: true, name: true, agencyRole: true, createdAt: true },
     orderBy: { createdAt: "asc" },
-  });
-  return res.json(users);
-});
-
-/** POST /internal/create-user - called by Platform when accepting agency invite */
-router.post("/internal/create-user", async (req, res) => {
-  const { email, name, password, agencyId, agencyRole } = req.body ?? {};
-  if (!email || !name || !password || !agencyId || !agencyRole) {
-    return res.status(400).json({ error: "email, name, password, agencyId, agencyRole required" });
-  }
-  const existing = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } });
-  if (existing) return res.status(400).json({ error: "Email already registered" });
-  const hashed = await bcrypt.hash(String(password), 10);
-  const user = await prisma.user.create({
-    data: {
-      email: String(email).trim().toLowerCase(),
-      name: String(name).trim(),
-      password: hashed,
-      agencyId: String(agencyId),
-      agencyRole: String(agencyRole) as any,
-    },
-  });
-  return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
-});
-
-/** POST /internal/ensure-user - create user if not exists, else verify password. For client invite accept. */
-router.post("/internal/ensure-user", async (req, res) => {
-  const { email, name, password } = req.body ?? {};
-  if (!email || !password) return res.status(400).json({ error: "email and password required" });
-  const normalized = String(email).trim().toLowerCase();
-  let user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, password: true } });
-  if (user) {
-    const match = await bcrypt.compare(String(password), user.password);
-    if (!match) return res.status(400).json({ error: "Existing user: wrong password" });
-    return res.json({ userId: user.id });
-  }
-  const hashed = await bcrypt.hash(String(password), 10);
-  const created = await prisma.user.create({
-    data: {
-      email: normalized,
-      name: typeof name === "string" && name.trim() ? name.trim() : normalized.split("@")[0],
-      password: hashed,
-    },
-  });
-  return res.status(201).json({ userId: created.id });
-});
-
-/** GET /internal/users?ids=id1,id2 - batch resolve user id -> { id, email, name } for stakeholder lists */
-router.get("/internal/users", async (req, res) => {
-  const ids = req.query.ids;
-  if (!ids || typeof ids !== "string") return res.status(400).json({ error: "ids query required" });
-  const idList = ids.split(",").map((s) => s.trim()).filter(Boolean);
-  if (idList.length === 0) return res.json([]);
-  const users = await prisma.user.findMany({
-    where: { id: { in: idList } },
-    select: { id: true, email: true, name: true },
   });
   return res.json(users);
 });

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { canAccessClient, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
+import { sendClientInviteEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
 
 const router = Router({ mergeParams: true });
@@ -32,7 +33,9 @@ router.get("/", async (req: any, res) => {
     try {
       const uRes = await internalFetch(`${getAuthUrl()}/internal/users?ids=${userIds.join(",")}`);
       if (uRes.ok) users = await uRes.json();
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Failed to fetch user details for stakeholders:", err);
+    }
   }
   const userMap = Object.fromEntries(users.map((u) => [u.id, u]));
   const stakeholders = list.map((s) => ({
@@ -60,6 +63,12 @@ router.post("/", async (req: any, res) => {
   const body = req.body ?? {};
   const email = body.email;
   if (!email || typeof email !== "string") return res.status(400).json({ error: "Email is required" });
+  const MAX_INVITES_PER_CLIENT = 50;
+  const inviteCount = await prisma.clientInvite.count({ where: { clientId, usedAt: null, expiresAt: { gt: new Date() } } });
+  const stakeholderCount = await prisma.clientStakeholder.count({ where: { clientId } });
+  if (inviteCount + stakeholderCount >= MAX_INVITES_PER_CLIENT) {
+    return res.status(400).json({ error: `Maximum ${MAX_INVITES_PER_CLIENT} stakeholders per client. Remove some before adding more.` });
+  }
   const r = body.role === "CLIENT_ADMIN" || body.role === "CLIENT_EDITOR" ? body.role : "CLIENT_VIEWER";
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date();
@@ -75,6 +84,8 @@ router.post("/", async (req: any, res) => {
     },
   });
   const inviteLink = `${getBaseUrl()}/auth/accept-invite?token=${token}`;
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
+  await sendClientInviteEmail(invite.email, inviteLink, client?.businessName ?? "the client").catch(() => {});
   return res.status(201).json({
     invite: { id: invite.id, email: invite.email, role: invite.role, expiresAt: invite.expiresAt },
     inviteLink,

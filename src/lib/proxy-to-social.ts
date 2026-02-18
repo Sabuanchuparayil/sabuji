@@ -28,7 +28,10 @@ export async function proxyToSocial(
   let body: string | undefined;
   try {
     body = await request.text();
-  } catch (_) {}
+  } catch (err) {
+    console.error("Social proxy: failed to read request body", err);
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
   let res: Response;
   try {
     res = await fetch(url.toString(), {

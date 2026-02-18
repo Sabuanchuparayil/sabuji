@@ -9,8 +9,13 @@ import { Request, Response, NextFunction } from "express";
  */
 export function requireInternalToken(req: Request, res: Response, next: NextFunction): void {
   const expected = process.env.INTERNAL_SERVICE_TOKEN;
+  const isProduction = process.env.NODE_ENV === "production";
+
   if (!expected) {
-    // If token is not configured, allow requests only from loopback (dev mode)
+    if (isProduction) {
+      res.status(503).json({ error: "Internal routes unavailable: INTERNAL_SERVICE_TOKEN not configured" });
+      return;
+    }
     const ip = req.ip ?? req.socket.remoteAddress ?? "";
     if (ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1") {
       return next();

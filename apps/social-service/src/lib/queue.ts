@@ -14,7 +14,8 @@ function getRedisUrl(): string {
 
 const connection = new IORedis(getRedisUrl(), { maxRetriesPerRequest: null });
 
-export const connectionOptions = { connection };
+// BullMQ bundles its own ioredis; use type assertion to avoid version mismatch
+export const connectionOptions = { connection } as import("bullmq").QueueOptions;
 
 export const publishQueue = new Queue<{ jobId: string }>("publish", connectionOptions);
 export const insightsQueue = new Queue<{ connectionId: string; clientId: string }>("insights", connectionOptions);

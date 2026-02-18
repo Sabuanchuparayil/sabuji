@@ -5,6 +5,7 @@ import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
+import { sendAgencyInviteEmail } from "../lib/email";
 
 const router = Router();
 router.use(requireAuth);
@@ -28,7 +29,7 @@ router.get("/usage", async (req: any, res) => {
   if (!agencyId) return res.status(400).json({ error: "Platform admin: view usage per agency" });
   const agency = await prisma.agency.findUnique({
     where: { id: agencyId },
-    select: { id: true, name: true, plan: true, credits: true },
+    select: { id: true, name: true, plan: true, credits: true, creditExempt: true },
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
@@ -41,7 +42,9 @@ router.get("/usage", async (req: any, res) => {
       byClient = data.byClient ?? [];
       totals = data.totals ?? {};
     }
-  } catch (_) {}
+  } catch (err) {
+    console.warn("Failed to fetch agency usage:", err);
+  }
   const usageTypes = [
     { id: "clients", label: "Clients", description: "Number of active clients." },
     { id: "strategy", label: "AI strategy", description: "Marketing strategy generated." },
@@ -55,7 +58,7 @@ router.get("/usage", async (req: any, res) => {
     { id: "brand_assets", label: "Brand assets", description: "Uploaded brand files." },
   ];
   return res.json({
-    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits },
+    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt },
     usageTypes,
     byClient,
     totals,
@@ -240,10 +243,18 @@ router.post("/invites", async (req: any, res) => {
   if (!email || typeof email !== "string") {
     return res.status(400).json({ error: "Email is required" });
   }
+  const MAX_PENDING_INVITES = 50;
+  const pendingCount = await prisma.agencyInvite.count({
+    where: { agencyId, usedAt: null, expiresAt: { gt: new Date() } },
+  });
+  if (pendingCount >= MAX_PENDING_INVITES) {
+    return res.status(400).json({ error: `Maximum ${MAX_PENDING_INVITES} pending invites. Some invites may have expired; remove old ones before adding more.` });
+  }
   const r = agencyRole === "AGENCY_SUPER_ADMIN" || agencyRole === "AGENCY_ADMIN" || agencyRole === "AGENCY_EDITOR" ? agencyRole : "AGENCY_VIEWER";
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { name: true } });
   const invite = await prisma.agencyInvite.create({
     data: {
       token,
@@ -256,6 +267,7 @@ router.post("/invites", async (req: any, res) => {
   });
   const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
   const inviteLink = `${baseUrl}/auth/accept-agency-invite?token=${token}`;
+  await sendAgencyInviteEmail(invite.email, inviteLink, agency?.name ?? "Agency").catch(() => {});
   return res.status(201).json({
     invite: { id: invite.id, email: invite.email, agencyRole: invite.agencyRole, expiresAt: invite.expiresAt },
     inviteLink,
@@ -300,7 +312,24 @@ router.post("/invites/:token/accept", async (req, res) => {
   });
   if (!createRes.ok) {
     const err = await createRes.json().catch(() => ({}));
-    return res.status(createRes.status).json(err);
+    if (err.code === "USER_EXISTS") {
+      const linkRes = await internalFetch(`${authUrl}/internal/link-user-to-agency`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: invite.email,
+          password: String(password),
+          agencyId: invite.agencyId,
+          agencyRole: invite.agencyRole,
+        }),
+      });
+      if (!linkRes.ok) {
+        const linkErr = await linkRes.json().catch(() => ({}));
+        return res.status(linkRes.status).json(linkErr);
+      }
+    } else {
+      return res.status(createRes.status).json(err);
+    }
   }
   await prisma.agencyInvite.update({
     where: { id: invite.id },

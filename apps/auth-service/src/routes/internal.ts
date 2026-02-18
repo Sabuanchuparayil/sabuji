@@ -1,0 +1,107 @@
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import { prisma } from "../lib/db";
+
+const router = Router();
+
+const MIN_PASSWORD_LENGTH = 8;
+
+function validatePassword(password: unknown): { valid: boolean; message?: string } {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    return { valid: false, message: "Password must be at least 8 characters" };
+  }
+  if (!/[0-9]/.test(password) && !/[^A-Za-z0-9]/.test(password)) {
+    return { valid: false, message: "Password should include a number or special character" };
+  }
+  return { valid: true };
+}
+
+/** POST /internal/create-user - called by Platform when accepting agency invite */
+router.post("/create-user", async (req, res) => {
+  const { email, name, password, agencyId, agencyRole } = req.body ?? {};
+  if (!email || !name || !password || !agencyId || !agencyRole) {
+    return res.status(400).json({ error: "email, name, password, agencyId, agencyRole required" });
+  }
+  const pwCheck = validatePassword(password);
+  if (!pwCheck.valid) {
+    return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
+  }
+  const existing = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } });
+  if (existing) {
+    return res.status(400).json({
+      error: "Email already registered",
+      code: "USER_EXISTS",
+      hint: "Use link-user-to-agency to add existing user to agency",
+    });
+  }
+  const hashed = await bcrypt.hash(String(password), 10);
+  const user = await prisma.user.create({
+    data: {
+      email: String(email).trim().toLowerCase(),
+      name: String(name).trim(),
+      password: hashed,
+      agencyId: String(agencyId),
+      agencyRole: String(agencyRole) as any,
+    },
+  });
+  return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
+});
+
+/** POST /internal/link-user-to-agency - add existing user to agency (verify password). For agency invite when user exists. */
+router.post("/link-user-to-agency", async (req, res) => {
+  const { email, password, agencyId, agencyRole } = req.body ?? {};
+  if (!email || !password || !agencyId || !agencyRole) {
+    return res.status(400).json({ error: "email, password, agencyId, agencyRole required" });
+  }
+  const normalized = String(email).trim().toLowerCase();
+  const user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, password: true } });
+  if (!user) return res.status(404).json({ error: "User not found" });
+  const match = await bcrypt.compare(String(password), user.password);
+  if (!match) return res.status(400).json({ error: "Invalid password" });
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { agencyId: String(agencyId), agencyRole: String(agencyRole) as any },
+  });
+  return res.json({ user: { id: user.id, email: normalized } });
+});
+
+/** POST /internal/ensure-user - create user if not exists, else verify password. For client invite accept. */
+router.post("/ensure-user", async (req, res) => {
+  const { email, name, password } = req.body ?? {};
+  if (!email || !password) return res.status(400).json({ error: "email and password required" });
+  const pwCheck = validatePassword(password);
+  if (!pwCheck.valid) {
+    return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
+  }
+  const normalized = String(email).trim().toLowerCase();
+  let user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, password: true } });
+  if (user) {
+    const match = await bcrypt.compare(String(password), user.password);
+    if (!match) return res.status(400).json({ error: "Existing user: wrong password" });
+    return res.json({ userId: user.id });
+  }
+  const hashed = await bcrypt.hash(String(password), 10);
+  const created = await prisma.user.create({
+    data: {
+      email: normalized,
+      name: typeof name === "string" && name.trim() ? name.trim() : normalized.split("@")[0],
+      password: hashed,
+    },
+  });
+  return res.status(201).json({ userId: created.id });
+});
+
+/** GET /internal/users?ids=id1,id2 - batch resolve user id -> { id, email, name } for stakeholder lists */
+router.get("/users", async (req, res) => {
+  const ids = req.query.ids;
+  if (!ids || typeof ids !== "string") return res.status(400).json({ error: "ids query required" });
+  const idList = ids.split(",").map((s) => s.trim()).filter(Boolean);
+  if (idList.length === 0) return res.json([]);
+  const users = await prisma.user.findMany({
+    where: { id: { in: idList } },
+    select: { id: true, email: true, name: true },
+  });
+  return res.json(users);
+});
+
+export { router as internalRoutes };

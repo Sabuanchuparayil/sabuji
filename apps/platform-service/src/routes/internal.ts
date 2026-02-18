@@ -36,8 +36,31 @@ router.post("/credits/check", async (req, res) => {
   return res.json({ allowed: true, agency: { credits, creditExempt: false } });
 });
 
-/** POST /internal/credits/deduct - body: { agencyId, amount } */
+/** POST /internal/credits/deduct - body: { agencyId, amount }. Returns 402 if insufficient. */
 router.post("/credits/deduct", async (req, res) => {
+  const { agencyId, amount } = req.body ?? {};
+  if (!agencyId || typeof amount !== "number" || amount < 0) {
+    return res.status(400).json({ error: "agencyId and amount required" });
+  }
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { creditExempt: true, credits: true },
+  });
+  if (!agency || agency.creditExempt) return res.json({ ok: true });
+  const balance = agency.credits ?? 0;
+  if (balance < amount) {
+    return res.status(402).json({ error: "Insufficient credits", allowed: false });
+  }
+  await prisma.$executeRaw`
+    UPDATE "Agency"
+    SET credits = GREATEST(0, COALESCE(credits, 0) - ${amount})
+    WHERE id = ${agencyId}
+  `;
+  return res.json({ ok: true });
+});
+
+/** POST /internal/credits/refund - body: { agencyId, amount }. For rollback when create fails after deduct. */
+router.post("/credits/refund", async (req, res) => {
   const { agencyId, amount } = req.body ?? {};
   if (!agencyId || typeof amount !== "number" || amount < 0) {
     return res.status(400).json({ error: "agencyId and amount required" });
@@ -47,11 +70,10 @@ router.post("/credits/deduct", async (req, res) => {
     select: { creditExempt: true },
   });
   if (!agency || agency.creditExempt) return res.json({ ok: true });
-  await prisma.$executeRaw`
-    UPDATE "Agency"
-    SET credits = GREATEST(0, COALESCE(credits, 0) - ${amount})
-    WHERE id = ${agencyId}
-  `;
+  await prisma.agency.update({
+    where: { id: agencyId },
+    data: { credits: { increment: amount } },
+  });
   return res.json({ ok: true });
 });
 

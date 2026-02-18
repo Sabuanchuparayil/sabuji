@@ -25,7 +25,19 @@ app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
   credentials: true,
 }));
-app.use(express.json());
+
+// Webhooks need raw body for signature verification
+app.use("/webhooks", express.raw({ type: "application/json" }), (req, res, next) => {
+  if (req.body && Buffer.isBuffer(req.body)) {
+    (req as any).rawBody = req.body.toString("utf8");
+  }
+  next();
+});
+
+app.use((req, res, next) => {
+  if (req.path.startsWith("/webhooks")) return next();
+  return express.json()(req, res, next);
+});
 
 app.use("/connections", connectionsRoutes);
 app.use("/publish", publishingRoutes);

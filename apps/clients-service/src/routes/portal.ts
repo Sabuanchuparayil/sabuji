@@ -175,7 +175,9 @@ router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
     try {
       const uRes = await internalFetch(`${getAuthUrl()}/internal/users?ids=${userIds.join(",")}`);
       if (uRes.ok) users = await uRes.json();
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Failed to fetch user details for stakeholders:", err);
+    }
   }
   const userMap = Object.fromEntries(users.map((u) => [u.id, u]));
   return res.json(list.map((s) => ({ id: s.id, userId: s.userId, email: userMap[s.userId]?.email, name: userMap[s.userId]?.name, role: s.role })));

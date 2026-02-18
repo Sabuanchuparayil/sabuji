@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { validatePassword } from '@/lib/passwordValidation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
@@ -23,6 +24,11 @@ export default function SignupPage() {
     e.preventDefault();
     const { valid } = validate({ email, password });
     if (!valid) return;
+    const pwCheck = validatePassword(password);
+    if (!pwCheck.valid) {
+      setError(pwCheck.message ?? 'Invalid password');
+      return;
+    }
     setLoading(true);
     setError('');
 

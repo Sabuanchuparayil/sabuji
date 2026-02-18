@@ -18,7 +18,9 @@ export async function getAiConfig(agencyId: string | null): Promise<{ apiKey: st
     if (!data.useSystemApi && data.apiKey) {
       return { apiKey: data.apiKey, model: data.model || "claude-sonnet-4-20250514" };
     }
-  } catch (_) {}
+  } catch (err) {
+    console.warn("Failed to fetch AI config:", err);
+  }
   const key = process.env.CLAUDE_API_KEY;
   if (!key) throw new Error("CLAUDE_API_KEY not set");
   return { apiKey: key, model: process.env.AI_MODEL || "claude-sonnet-4-20250514" };

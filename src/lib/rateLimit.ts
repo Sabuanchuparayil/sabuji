@@ -130,10 +130,20 @@ export function recordAttempt(ip: string, suffix?: string): void {
   memoryRecord(ip, suffix);
 }
 
+/**
+ * Get client IP for rate limiting.
+ * When behind a trusted proxy (e.g. Vercel, Railway), use the rightmost forwarded IP
+ * (last proxy before us). Set TRUSTED_PROXY=1 to use x-forwarded-for; otherwise
+ * we only trust x-real-ip when set by our own proxy.
+ */
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
   const real = request.headers.get('x-real-ip');
-  if (forwarded) return forwarded.split(',')[0].trim();
+  const useForwarded = process.env.TRUSTED_PROXY === '1' || process.env.TRUSTED_PROXY === 'true';
+  if (useForwarded && forwarded) {
+    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    return parts[parts.length - 1] ?? 'unknown';
+  }
   if (real) return real;
   return 'unknown';
 }

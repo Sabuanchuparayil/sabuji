@@ -3,6 +3,8 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { authRoutes } from "./routes/auth";
+import { internalRoutes } from "./routes/internal";
+import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -19,6 +21,7 @@ app.use(cors({
 }));
 app.use(express.json());
 
+app.use("/internal", requireInternalToken, internalRoutes);
 app.use("/", authRoutes);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "auth" }));

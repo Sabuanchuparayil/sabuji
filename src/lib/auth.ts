@@ -4,8 +4,13 @@ import { prisma } from "./db";
 import bcrypt from "bcryptjs";
 import { getStakeholderMemberships } from "./rbac";
 
+const authSecret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
+if (process.env.NODE_ENV === "production" && !authSecret) {
+  throw new Error("NEXTAUTH_SECRET or AUTH_SECRET must be set in production");
+}
+
 export const { auth, handlers, signIn, signOut } = NextAuth({
-  secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
+  secret: authSecret,
   providers: [
     CredentialsProvider({
       credentials: {

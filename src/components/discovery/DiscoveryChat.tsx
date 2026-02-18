@@ -198,7 +198,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           };
           setMessages(prev => [...prev, msg]);
         }
-      } catch (_) {
+      } catch {
         // Strategy may fail; user can regenerate from Strategy tab
       }
 
@@ -216,6 +216,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         content: 'Oops! There was an error. Please try again.'
       };
       setMessages(prev => [...prev, errorMessage]);
+    } finally {
       setIsLoading(false);
     }
   };

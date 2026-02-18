@@ -7,9 +7,54 @@ import { getAdapter } from "../platforms";
 import type { ConnectionForAdapter, PublishPayload } from "../platforms/types";
 
 import { getServiceUrl } from "../lib/env";
+import { internalFetch } from "../lib/internal-fetch";
 
 function getClientsServiceUrl(): string {
   return getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+}
+
+const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000; // 5 min before expiry
+
+async function ensureValidToken(conn: {
+  id: string;
+  accessToken: string;
+  refreshToken: string | null;
+  tokenExpiresAt: Date | null;
+  platform: string;
+}): Promise<{ accessToken: string; refreshToken: string | null; tokenExpiresAt: Date | null }> {
+  const adapter = getAdapter(conn.platform);
+  const hasRefresh = adapter && "refreshAccessToken" in adapter && typeof adapter.refreshAccessToken === "function";
+  if (!hasRefresh || !conn.refreshToken) {
+    return {
+      accessToken: decrypt(conn.accessToken),
+      refreshToken: conn.refreshToken ? decrypt(conn.refreshToken) : null,
+      tokenExpiresAt: conn.tokenExpiresAt,
+    };
+  }
+  const expiresAt = conn.tokenExpiresAt?.getTime() ?? 0;
+  const now = Date.now();
+  if (expiresAt > now + TOKEN_REFRESH_BUFFER_MS) {
+    return {
+      accessToken: decrypt(conn.accessToken),
+      refreshToken: conn.refreshToken ? decrypt(conn.refreshToken) : null,
+      tokenExpiresAt: conn.tokenExpiresAt,
+    };
+  }
+  const tokens = await adapter.refreshAccessToken(decrypt(conn.refreshToken));
+  const { encrypt } = await import("../lib/encryption");
+  await prisma.platformConnection.update({
+    where: { id: conn.id },
+    data: {
+      accessToken: encrypt(tokens.accessToken),
+      refreshToken: tokens.refreshToken ? encrypt(tokens.refreshToken) : null,
+      tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+    },
+  });
+  return {
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken ?? null,
+    tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+  };
 }
 
 export function startPublishWorker() {
@@ -62,6 +107,20 @@ export function startPublishWorker() {
         });
         return;
       }
+      const approvalRes = await internalFetch(
+        `${getClientsServiceUrl()}/internal/approvals/check?contentId=${encodeURIComponent(publishJob.contentItemId)}`
+      );
+      if (approvalRes.ok) {
+        const approvalData = await approvalRes.json().catch(() => ({}));
+        if (approvalData.approved === false) {
+          await prisma.publishJob.update({
+            where: { id: jobId },
+            data: { status: "failed", error: "Content has not been approved for publishing" },
+          });
+          return;
+        }
+      }
+      const tokens = await ensureValidToken(conn);
       const connectionForAdapter: ConnectionForAdapter = {
         id: conn.id,
         clientId: conn.clientId,
@@ -70,9 +129,9 @@ export function startPublishWorker() {
         accountName: conn.accountName,
         accountHandle: conn.accountHandle,
         platformUserId: conn.platformUserId,
-        accessToken: decrypt(conn.accessToken),
-        refreshToken: conn.refreshToken ? decrypt(conn.refreshToken) : null,
-        tokenExpiresAt: conn.tokenExpiresAt,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        tokenExpiresAt: tokens.tokenExpiresAt,
         metadata: (conn.metadata as Record<string, unknown>) ?? undefined,
       };
       const payload: PublishPayload = {

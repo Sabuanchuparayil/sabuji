@@ -1,6 +1,6 @@
 import { handlers } from "@/lib/auth";
 import { proxyToAuth } from "@/lib/proxy-to-auth";
-import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
+import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
 import { NextRequest, NextResponse } from "next/server";
 
 // Handled by explicit routes (login, session)
@@ -9,7 +9,7 @@ const SKIP_PROXY = new Set(["login", "session"]);
 const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers"]);
 
 function useNextAuth(path: string[] | undefined): boolean {
-  return !path?.length || (path[0] && NEXTAUTH_PATHS.has(path[0]));
+  return !path?.length || (path[0] ? NEXTAUTH_PATHS.has(path[0]) : false);
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
@@ -18,6 +18,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (useNextAuth(path)) return handlers.GET(request);
   return proxyToAuth(request, path);
 }
+
+const RATE_LIMIT_PROXY_PATHS: Record<string, string> = {
+  signup: "signup",
+  "forgot-password": "forgot",
+  "reset-password": "forgot",
+};
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
@@ -31,7 +37,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
       );
     }
+    recordAttempt(ip, "login");
     return handlers.POST(request);
+  }
+  const first = path?.[0];
+  const suffix = first && RATE_LIMIT_PROXY_PATHS[first];
+  if (suffix) {
+    const ip = getClientIp(request);
+    const { allowed, retryAfter } = await checkRateLimitAsync(ip, suffix);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "Too many attempts. Try again later." },
+        { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
+      );
+    }
+    recordAttempt(ip, suffix);
   }
   return proxyToAuth(request, path);
 }

@@ -4,6 +4,7 @@
  * Otherwise uses NextAuth auth().
  * This ensures dashboard/admin work after login via auth service.
  */
+import type { Session } from "next-auth";
 import { auth as nextAuth } from "@/lib/auth";
 import { getToken } from "@/lib/bff-token";
 import jwt from "jsonwebtoken";
@@ -18,7 +19,7 @@ interface JwtPayload {
   stakeholderClients?: { clientId: string; role: string }[];
 }
 
-export type Session = Awaited<ReturnType<typeof nextAuth>>;
+export type { Session };
 
 export async function getSession(): Promise<Session | null> {
   const authServiceUrl = process.env.AUTH_SERVICE_URL;
@@ -26,9 +27,16 @@ export async function getSession(): Promise<Session | null> {
     const token = await getToken();
     if (!token) return null;
     const secret = process.env.JWT_SECRET;
-    if (!secret) return null;
+    if (!secret) {
+      if (process.env.NODE_ENV === "production") {
+        console.error("JWT_SECRET is not set; session will not work");
+      }
+      return null;
+    }
     try {
-      const payload = jwt.verify(token, secret) as JwtPayload;
+      const decoded = jwt.verify(token, secret) as JwtPayload & { exp?: number };
+      const payload = decoded as JwtPayload;
+      const expires = decoded.exp ? new Date(decoded.exp * 1000).toISOString() : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       return {
         user: {
           id: payload.sub,
@@ -36,6 +44,7 @@ export async function getSession(): Promise<Session | null> {
           name: payload.name ?? null,
           image: null,
         },
+        expires,
         agencyId: payload.agencyId,
         agencyRole: payload.agencyRole,
         isPlatformAdmin: payload.isPlatformAdmin,

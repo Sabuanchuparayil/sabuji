@@ -22,7 +22,7 @@ export default async function PortalLayout({
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center p-8 bg-white rounded-2xl border border-slate-200 shadow-sm max-w-md">
           <h1 className="text-xl font-semibold text-slate-900 mb-2">No client access</h1>
-          <p className="text-slate-600 mb-4">You don't have access to any client portal. Ask your agency for an invite link.</p>
+          <p className="text-slate-600 mb-4">You don&apos;t have access to any client portal. Ask your agency to send you an invite link, or check your email for a pending invite.</p>
           <form action={async () => {
             "use server";
             if (useAuthService) redirect("/api/auth/signout");

@@ -8,8 +8,8 @@ const SALT_LEN = 32;
 
 function getKey(): Buffer {
   const raw = process.env.ENCRYPTION_KEY;
-  if (!raw || raw.length < 64) {
-    throw new Error("ENCRYPTION_KEY must be set and at least 32 bytes (64 hex chars)");
+  if (!raw || raw.length < 32) {
+    throw new Error("ENCRYPTION_KEY must be set (at least 32 chars; 64 hex chars recommended)");
   }
   if (/^[0-9a-fA-F]+$/.test(raw) && raw.length >= 64) {
     return Buffer.from(raw.slice(0, 64), "hex");

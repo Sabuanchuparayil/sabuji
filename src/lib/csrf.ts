@@ -46,9 +46,9 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
   // Only validate state-changing methods
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
 
-  // Skip CSRF for NextAuth internal callbacks (they use their own protection)
   const pathname = new URL(request.url).pathname;
-  if (pathname.startsWith('/api/auth/')) return null;
+  // Skip CSRF only for OAuth callback and providers (GET) - require CSRF for login/signup/signin POST
+  if (pathname.startsWith('/api/auth/callback') || pathname === '/api/auth/providers') return null;
 
   // Skip if not an API route
   if (!pathname.startsWith('/api/')) return null;
