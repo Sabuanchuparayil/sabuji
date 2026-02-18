@@ -5,12 +5,11 @@ import bcrypt from "bcryptjs";
 import { getStakeholderMemberships } from "./rbac";
 
 const authSecret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
-if (process.env.NODE_ENV === "production" && !authSecret) {
-  throw new Error("NEXTAUTH_SECRET or AUTH_SECRET must be set in production");
-}
+// Don't throw at module load - build may not have env vars; runtime check in auth route
+const secret = authSecret || (process.env.NODE_ENV === "production" ? "build-placeholder" : undefined);
 
 export const { auth, handlers, signIn, signOut } = NextAuth({
-  secret: authSecret,
+  secret,
   providers: [
     CredentialsProvider({
       credentials: {

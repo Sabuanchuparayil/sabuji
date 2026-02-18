@@ -12,10 +12,19 @@ function useNextAuth(path: string[] | undefined): boolean {
   return !path?.length || (path[0] ? NEXTAUTH_PATHS.has(path[0]) : false);
 }
 
+function ensureAuthSecret(): void {
+  if (process.env.NODE_ENV === "production" && !process.env.NEXTAUTH_SECRET && !process.env.AUTH_SECRET) {
+    throw new Error("NEXTAUTH_SECRET or AUTH_SECRET must be set in production");
+  }
+}
+
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (useNextAuth(path)) return handlers.GET(request);
+  if (useNextAuth(path)) {
+    ensureAuthSecret();
+    return handlers.GET(request);
+  }
   return proxyToAuth(request, path);
 }
 
@@ -29,6 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { path } = await params;
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (useNextAuth(path)) {
+    ensureAuthSecret();
     const ip = getClientIp(request);
     const { allowed, retryAfter } = await checkRateLimitAsync(ip, "login");
     if (!allowed) {
