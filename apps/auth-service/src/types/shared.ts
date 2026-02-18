@@ -1,0 +1,31 @@
+/** Shared enums and types across Auth, Platform, Clients, and BFF */
+
+export type AgencyRole =
+  | "PLATFORM_ADMIN"
+  | "AGENCY_SUPER_ADMIN"
+  | "AGENCY_ADMIN"
+  | "AGENCY_EDITOR"
+  | "AGENCY_VIEWER";
+
+export type StakeholderRole = "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER";
+
+/** JWT payload (claims) set by Auth service and validated by BFF + services */
+export interface JwtPayload {
+  sub: string;           // userId
+  email: string;
+  name?: string;
+  agencyId: string | null;
+  agencyRole: AgencyRole;
+  isPlatformAdmin: boolean;
+  /** For client portal: list of { clientId, role } */
+  stakeholderClients?: { clientId: string; role: StakeholderRole }[];
+  iat?: number;
+  exp?: number;
+}
+
+/** Tenant context derived from JWT (used in BFF and passed to services via headers) */
+export interface TenantContext {
+  user: { id: string; email: string; agencyId: string | null; agencyRole: string };
+  agencyId: string | null;
+  isPlatformAdmin: boolean;
+}

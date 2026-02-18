@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import type { JwtPayload } from "@sabuji/types";
+import type { JwtPayload } from "../types/shared";
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 

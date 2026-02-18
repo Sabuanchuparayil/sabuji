@@ -6,7 +6,7 @@ import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
-import type { JwtPayload } from "@sabuji/types";
+import type { JwtPayload } from "../types/shared";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET!;

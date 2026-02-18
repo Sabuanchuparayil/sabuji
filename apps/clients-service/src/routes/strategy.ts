@@ -122,7 +122,7 @@ router.post("/", async (req: any, res) => {
     const anthropic = new Anthropic({ apiKey });
     let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
     try {
-      strategy = await generateStrategyChain(anthropic, model, strategyData, trends);
+      strategy = await generateStrategyChain(anthropic as any, model, strategyData, trends);
     } catch (chainErr) {
       console.error("Strategy chain error:", chainErr);
       return res.status(500).json({ error: "Failed to generate strategy. Please try again." });

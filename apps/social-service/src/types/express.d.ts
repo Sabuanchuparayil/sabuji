@@ -1,4 +1,4 @@
-import type { JwtPayload } from "@sabuji/types";
+import type { JwtPayload } from "./shared";
 
 declare global {
   namespace Express {

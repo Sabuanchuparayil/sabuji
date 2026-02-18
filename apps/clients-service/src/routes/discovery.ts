@@ -46,9 +46,7 @@ router.post("/", async (req: any, res) => {
     const platforms = discoveryData.platforms ?? client.preferredPlatforms ?? [];
     const painPointsArr = discoveryData.painPoints ?? client.painPoints ?? [];
     const discoveryExtras = discoveryData.discoveryExtras ?? (client as { discoveryExtras?: unknown }).discoveryExtras;
-    const updated = await prisma.client.update({
-      where: { id: req.params.clientId },
-      data: {
+    const updateData: Record<string, unknown> = {
         businessName: discoveryData.businessName ?? client.businessName,
         businessDescription: discoveryData.businessDescription ?? client.businessDescription,
         industry: discoveryData.industry ?? client.industry,
@@ -60,7 +58,10 @@ router.post("/", async (req: any, res) => {
         brandTone: discoveryData.tone ?? client.brandTone ?? undefined,
         painPoints: Array.isArray(painPointsArr) ? painPointsArr : [],
         discoveryExtras: discoveryExtras as Prisma.InputJsonValue | undefined,
-      },
+    };
+    const updated = await prisma.client.update({
+      where: { id: req.params.clientId },
+      data: updateData as any,
     });
     return res.json(updated);
   } catch (e) {
