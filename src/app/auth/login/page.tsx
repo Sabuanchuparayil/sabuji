@@ -23,8 +23,8 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
-    // When BFF uses auth service (AUTH_SERVICE_URL), login via /api/auth/login so JWT cookie is set
-    const loginRes = await fetch('/api/auth/login', {
+    // When BFF uses auth service (AUTH_SERVICE_URL), login via /api/login so JWT cookie is set
+    const loginRes = await fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
