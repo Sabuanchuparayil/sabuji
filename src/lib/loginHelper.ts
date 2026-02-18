@@ -1,0 +1,113 @@
+/**
+ * Shared login and role-based redirect logic for Admin, Agency, and Client login pages.
+ */
+
+export interface SessionPayload {
+  user: { id: string; email: string; name?: string } | null;
+  agencyId: string | null;
+  agencyRole?: string;
+  isPlatformAdmin?: boolean;
+  stakeholderClients?: { clientId: string; role: string }[];
+}
+
+export interface LoginResult {
+  ok: boolean;
+  user?: { id: string; email: string; name?: string };
+  error?: string;
+  status?: number;
+  code?: string;
+}
+
+/** Call POST /api/login and return result. Does not set cookie; server sets it. */
+export async function performLogin(
+  email: string,
+  password: string
+): Promise<LoginResult> {
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+  if (res.ok) {
+    const user = data.user as { id: string; email: string; name?: string } | undefined;
+    return { ok: true, user };
+  }
+  return {
+    ok: false,
+    error: (data.error as string) || 'Invalid email or password',
+    status: res.status,
+    code: data.code as string | undefined,
+  };
+}
+
+/** Fetch current session (role info) from /api/auth/session. Call after login to get redirect. */
+export async function getSession(): Promise<SessionPayload | null> {
+  const res = await fetch('/api/auth/session', { credentials: 'include' });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return data as SessionPayload;
+}
+
+export type LoginType = 'admin' | 'agency' | 'client';
+
+export interface RedirectResult {
+  path: string;
+  denied: boolean;
+  message?: string;
+}
+
+/**
+ * Determine where to send the user after login based on session and which login page they used.
+ */
+export function getPostLoginRedirect(
+  session: SessionPayload | null,
+  loginType: LoginType
+): RedirectResult {
+  if (!session?.user) {
+    return { path: '/auth/login', denied: false };
+  }
+
+  const isPlatformAdmin = session.isPlatformAdmin === true;
+  const hasAgency = session.agencyId != null && session.agencyId !== '';
+  const hasStakeholderAccess =
+    Array.isArray(session.stakeholderClients) && session.stakeholderClients.length > 0;
+
+  switch (loginType) {
+    case 'admin':
+      if (!isPlatformAdmin) {
+        return {
+          path: '/auth/admin-login',
+          denied: true,
+          message: 'Access denied. This login is for platform administrators only.',
+        };
+      }
+      return { path: '/admin', denied: false };
+
+    case 'agency':
+      if (isPlatformAdmin && !hasAgency) {
+        return { path: '/admin', denied: false };
+      }
+      if (!hasAgency) {
+        return {
+          path: '/auth/login',
+          denied: true,
+          message: 'No agency account. Use Platform Admin or Client Portal login.',
+        };
+      }
+      return { path: '/dashboard', denied: false };
+
+    case 'client':
+      if (!hasStakeholderAccess) {
+        return {
+          path: '/portal/login',
+          denied: true,
+          message: 'No client access. Contact your agency for an invite.',
+        };
+      }
+      return { path: '/portal', denied: false };
+
+    default:
+      return { path: '/dashboard', denied: false };
+  }
+}

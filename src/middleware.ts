@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateCsrf, ensureCsrfCookie } from '@/lib/csrf';
+import { checkRateLimitAsync, recordAttempt, getClientIp } from '@/lib/rateLimit';
 
 const TOKEN_COOKIE = 'sabuji_token';
 
@@ -8,6 +9,16 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === '/api/login' && request.method === 'POST') {
     const csrfError = validateCsrf(request);
     if (csrfError) return csrfError;
+
+    const ip = getClientIp(request);
+    const { allowed, retryAfter } = await checkRateLimitAsync(ip, 'login');
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Too many login attempts. Try again later.' },
+        { status: 429, headers: retryAfter ? { 'Retry-After': String(retryAfter) } : undefined }
+      );
+    }
+    recordAttempt(ip, 'login');
 
     const authUrl = process.env.AUTH_SERVICE_URL;
     if (!authUrl) {
@@ -49,8 +60,10 @@ export async function middleware(request: NextRequest) {
   const csrfError = validateCsrf(request);
   if (csrfError) return csrfError;
 
-  // 2. Continue with normal response and ensure CSRF cookie is set
-  const response = NextResponse.next();
+  // 2. Forward pathname so server components (e.g. portal layout) can read it
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-pathname', request.nextUrl.pathname);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   return ensureCsrfCookie(request, response);
 }
 

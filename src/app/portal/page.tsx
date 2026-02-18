@@ -8,7 +8,7 @@ export default async function PortalPage() {
   const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
 
   if (!session?.user?.email || !stakeholderClients.length) {
-    redirect("/auth/login?callbackUrl=/portal");
+    redirect("/portal/login");
   }
 
   const clientIds = stakeholderClients.map((s) => s.clientId);

@@ -7,6 +7,11 @@ import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useFormValidation } from '@/lib/useFormValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import {
+  performLogin,
+  getSession,
+  getPostLoginRedirect,
+} from '@/lib/loginHelper';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -23,47 +28,45 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
-    // When BFF uses auth service (AUTH_SERVICE_URL), login via /api/login so JWT cookie is set
-    const loginRes = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    const result = await performLogin(email, password);
 
-    if (loginRes.ok) {
-      router.push('/dashboard');
-      router.refresh();
-      setLoading(false);
-      return;
-    }
-
-    const data = await loginRes.json().catch(() => ({}));
-
-    // 503 + SERVICE_UNREACHABLE = auth service not running
-    if (loginRes.status === 503 && data.code === 'SERVICE_UNREACHABLE') {
-      setError('Auth service is not running. Start it in a terminal: npm run dev:auth');
-      setLoading(false);
-      return;
-    }
-
-    // 503 = auth service not configured; fall back to NextAuth (single-DB mode)
-    if (loginRes.status === 503) {
-      const result = await signIn('credentials', {
-        email,
-        password,
-        redirect: false,
-      });
-      if (result?.error) {
-        setError('Invalid email or password');
-      } else {
-        router.push('/dashboard');
-        router.refresh();
+    if (!result.ok) {
+      if (result.status === 503 && result.code === 'SERVICE_UNREACHABLE') {
+        setError('Auth service is not running. Start it in a terminal: npm run dev:auth');
+        setLoading(false);
+        return;
       }
+      if (result.status === 503) {
+        const signInResult = await signIn('credentials', {
+          email,
+          password,
+          redirect: false,
+        });
+        if (signInResult?.error) {
+          setError('Invalid email or password');
+        } else {
+          router.push('/dashboard');
+          router.refresh();
+        }
+        setLoading(false);
+        return;
+      }
+      setError(result.error || 'Invalid email or password');
       setLoading(false);
       return;
     }
 
-    setError(data.error || 'Invalid email or password');
+    const session = await getSession();
+    const redirect = getPostLoginRedirect(session, 'agency');
+
+    if (redirect.denied && redirect.message) {
+      setError(redirect.message);
+      setLoading(false);
+      return;
+    }
+
+    router.push(redirect.path);
+    router.refresh();
     setLoading(false);
   };
 
@@ -74,8 +77,13 @@ export default function LoginPage() {
         <span className="text-xl font-semibold text-slate-800">Sabuji</span>
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 mb-6">Sign in</h1>
-        <p className="text-slate-600 text-sm mb-6">Sign in to your Sabuji account (admin or agency)</p>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Agency sign in</h1>
+        <p className="text-slate-600 text-sm mb-6">
+          Sign in to your agency or team account. Not an agency user?{' '}
+          <Link href="/portal/login" className="text-blue-600 hover:underline">Client portal</Link>
+          {' · '}
+          <Link href="/auth/admin-login" className="text-blue-600 hover:underline">Admin</Link>
+        </p>
 
         {error && (
           <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">
@@ -112,7 +120,7 @@ export default function LoginPage() {
           disabled={loading}
           className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
         >
-          {loading ? 'Logging in...' : 'Login'}
+          {loading ? 'Signing in...' : 'Sign in'}
         </button>
 
         <p className="mt-3 text-center text-sm text-gray-500">
@@ -120,10 +128,10 @@ export default function LoginPage() {
         </p>
 
         <p className="mt-4 text-center text-gray-600">
-          Don't have an account?{' '}
-          <a href="/auth/signup" className="text-blue-600 hover:underline">
+          Don&apos;t have an account?{' '}
+          <Link href="/auth/signup" className="text-blue-600 hover:underline">
             Sign up
-          </a>
+          </Link>
         </p>
       </form>
     </div>

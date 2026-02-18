@@ -24,16 +24,22 @@ export default function Home() {
               Agency Login
             </Link>
             <Link
+              href="/portal/login"
+              className="text-slate-600 hover:text-slate-900 font-medium"
+            >
+              Client Portal
+            </Link>
+            <Link
+              href="/auth/admin-login"
+              className="text-slate-600 hover:text-slate-900 font-medium"
+            >
+              Admin
+            </Link>
+            <Link
               href="/auth/signup"
               className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
             >
               Sign up
-            </Link>
-            <Link
-              href="/portal"
-              className="text-slate-600 hover:text-slate-900 font-medium"
-            >
-              Client Portal
             </Link>
           </nav>
         </div>
@@ -58,10 +64,16 @@ export default function Home() {
                 Agency Login
               </Link>
               <Link
-                href="/portal"
+                href="/portal/login"
                 className="inline-flex px-6 py-3 border-2 border-slate-300 text-slate-700 rounded-xl font-medium hover:border-slate-400 hover:bg-slate-50"
               >
                 Client Portal
+              </Link>
+              <Link
+                href="/auth/admin-login"
+                className="inline-flex px-6 py-3 border-2 border-slate-300 text-slate-700 rounded-xl font-medium hover:border-slate-400 hover:bg-slate-50"
+              >
+                Admin
               </Link>
             </div>
           </div>

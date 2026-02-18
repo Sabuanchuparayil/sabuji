@@ -1,6 +1,7 @@
 import { signOut } from "@/lib/auth";
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 
 export default async function PortalLayout({
@@ -8,11 +9,19 @@ export default async function PortalLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const headersList = await headers();
+  const pathname = headersList.get("x-pathname") || "";
+
+  // Skip auth check for the login page to avoid infinite redirect loop
+  if (pathname === "/portal/login") {
+    return <>{children}</>;
+  }
+
   const session = await getSession();
   const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
 
   if (!session?.user?.email) {
-    redirect("/auth/login?callbackUrl=/portal");
+    redirect("/portal/login");
   }
 
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
