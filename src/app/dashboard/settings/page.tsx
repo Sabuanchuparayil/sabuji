@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { messageFromApi } from "@/lib/errors";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 interface AgencyMe {
   email: string;
@@ -199,32 +200,29 @@ export default function SettingsPage() {
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Current password</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
                 required
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">New password</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
                 minLength={8}
                 required
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Confirm new password</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
                 minLength={8}
                 required
               />
@@ -302,12 +300,11 @@ export default function SettingsPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">API Key</label>
-                <input
-                  type="password"
+                <PasswordInput
                   value={apiForm.apiKey}
                   onChange={(e) => setApiForm((f) => ({ ...f, apiKey: e.target.value }))}
                   placeholder="sk-..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
+                  className="border-slate-300 text-sm font-mono"
                 />
               </div>
               <div>

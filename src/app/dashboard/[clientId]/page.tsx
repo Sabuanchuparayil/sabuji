@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
+import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
 import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
 import { CreativesTab } from '@/components/dashboard/CreativesTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
+import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 
 type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'trends' | 'stakeholders' | 'creatives';
 
@@ -22,6 +24,7 @@ interface Client {
     strategyTitle: string;
     executiveSummary: string;
     contentThemes: string[];
+    contentPillars?: Array<{ name: string; allocationPercent: number; description: string }>;
     keyMessages: string[];
     platformStrategies: Record<string, unknown>;
     budgetAllocation: Record<string, unknown>;
@@ -50,6 +53,14 @@ export default function ClientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
 
+  const refetchClient = () => {
+    if (!clientId) return;
+    fetch(`/api/clients/${clientId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data && setClient(data))
+      .catch(console.error);
+  };
+
   useEffect(() => {
     if (!clientId) return;
     fetch(`/api/clients/${clientId}`)
@@ -67,13 +78,7 @@ export default function ClientDetailPage() {
       .finally(() => setLoading(false));
   }, [clientId, router]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-lg">Loading...</div>
-      </div>
-    );
-  }
+  if (loading) return <ClientDetailSkeleton />;
 
   if (!client) {
     return (
@@ -176,7 +181,10 @@ export default function ClientDetailPage() {
         )}
 
         {activeTab === 'content' && (
-          <ContentCalendar clientId={clientId} contentItems={client.contentCalendar || []} />
+          <>
+            <PendingApprovals clientId={clientId} onUpdated={refetchClient} />
+            <ContentCalendar clientId={clientId} contentItems={client.contentCalendar || []} onContentUpdated={refetchClient} />
+          </>
         )}
 
         {activeTab === 'analytics' && (

@@ -118,6 +118,100 @@ router.post("/", async (req: any, res) => {
   }
 });
 
+/** POST /clients/:clientId/content/batch — generate multiple content items (e.g. a week) */
+router.post("/batch", async (req: any, res) => {
+  try {
+    const { clientId } = req.params;
+    const allowed = await canAccessClient(req.user, clientId);
+    if (!allowed) return res.status(404).json({ error: "Client not found" });
+    const client = await prisma.client.findFirst({
+      where: { id: clientId },
+      include: { marketingStrategy: true },
+    });
+    if (!client) return res.status(404).json({ error: "Client not found" });
+
+    const body = req.body ?? {};
+    const count = Math.min(Math.max(Number(body.count) || 5, 1), 14);
+    const platform = body.platform ?? "instagram";
+    const spreadDays = body.spreadDays ?? 7;
+
+    const agencyId = req.user.agencyId;
+    if (agencyId) {
+      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      const checkRes = await internalFetch(`${url}/internal/credits/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, required: count }),
+      });
+      const checkData = await checkRes.json();
+      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+    }
+
+    const themes = Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
+      ? client.marketingStrategy!.contentThemes
+      : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
+    const keyMessages = Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : [];
+    const tone = client.brandTone ?? "professional";
+
+    const created: Awaited<ReturnType<typeof prisma.contentItem.create>>[] = [];
+    const startDate = new Date();
+    startDate.setHours(10, 0, 0, 0);
+
+    for (let i = 0; i < count; i++) {
+      try {
+        const theme = themes[i % themes.length];
+        const scheduledFor = new Date(startDate);
+        scheduledFor.setDate(startDate.getDate() + Math.floor((i / Math.max(1, count - 1)) * Math.min(spreadDays, count)));
+        const generated = await generateContent({
+          agencyId: req.user.agencyId ?? null,
+          platform,
+          contentType: "post",
+          contentTheme: theme,
+          businessDescription: client.businessDescription,
+          targetAudience: client.targetAudience,
+          tone,
+          goal: "engagement",
+          keyMessages: keyMessages.length > 0 ? keyMessages : undefined,
+        });
+        const item = await prisma.contentItem.create({
+          data: {
+            clientId,
+            contentType: "post",
+            platform,
+            title: theme,
+            caption: generated.caption,
+            contentTheme: theme,
+            cta: generated.cta,
+            hashtags: generated.hashtags ?? [],
+            scheduledFor: spreadDays > 0 ? scheduledFor : null,
+          },
+        });
+        created.push(item);
+      } catch (itemErr) {
+        console.error(`Batch item ${i + 1}/${count} failed:`, itemErr);
+        break;
+      }
+    }
+
+    if (created.length === 0) {
+      return res.status(500).json({ error: "Failed to generate any content" });
+    }
+
+    if (agencyId) {
+      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      await internalFetch(`${url}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: created.length }),
+      });
+    }
+    return res.status(201).json(created);
+  } catch (e) {
+    console.error("Batch content error:", e);
+    return res.status(500).json({ error: "Failed to generate batch content" });
+  }
+});
+
 /** PATCH /clients/:clientId/content/:contentId */
 router.patch("/:contentId", async (req: any, res) => {
   const { clientId, contentId } = req.params;

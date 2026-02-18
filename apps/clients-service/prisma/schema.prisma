@@ -29,6 +29,10 @@ model Client {
   primaryGoal          String
   targetMetrics        Json
   budget               Json
+  preferredPlatforms   String[]  @default([])
+  brandTone            String?
+  painPoints           String[]  @default([])
+  discoveryExtras      Json?     // adaptive Q&A: { followUpQa: [{ q, a }] }
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -180,6 +184,7 @@ model MarketingStrategy {
   competitorAnalysis     String   @db.Text
   targetAudienceProfile  String   @db.Text
   contentThemes          String[]
+  contentPillars         Json?   // [{ name, allocationPercent, description }]
   keyMessages            String[]
   platformStrategies     Json
   budgetAllocation       Json

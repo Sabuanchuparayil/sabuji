@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -86,22 +87,18 @@ function ResetPasswordForm() {
 
       <div className="mb-4">
         <label className="block text-gray-700 font-semibold mb-2">New password</label>
-        <input
-          type="password"
+        <PasswordInput
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           minLength={8}
           required
         />
       </div>
       <div className="mb-6">
         <label className="block text-gray-700 font-semibold mb-2">Confirm password</label>
-        <input
-          type="password"
+        <PasswordInput
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
-          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           minLength={8}
           required
         />

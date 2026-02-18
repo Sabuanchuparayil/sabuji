@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { MediaPicker } from '@/components/cms/MediaPicker';
 
 function GenerateContentButton({
   clientId,
@@ -10,6 +11,7 @@ function GenerateContentButton({
   onCreated: () => void;
 }) {
   const [loading, setLoading] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
   const [error, setError] = useState('');
   const handleGenerate = async () => {
     setLoading(true);
@@ -34,17 +36,48 @@ function GenerateContentButton({
       setLoading(false);
     }
   };
+  const handleGenerateWeek = async () => {
+    setBatchLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/clients/${clientId}/content/batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 7, spreadDays: 7, platform: 'instagram' }),
+      });
+      if (res.ok) {
+        onCreated();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402) {
+        setError(data.error || 'Insufficient credits (7 needed). Check Usage & billing.');
+        return;
+      }
+      setError(data.error || 'Failed to generate batch');
+    } finally {
+      setBatchLoading(false);
+    }
+  };
   return (
-    <div>
+    <div className="flex flex-wrap items-center gap-3">
       <button
         onClick={handleGenerate}
-        disabled={loading}
+        disabled={loading || batchLoading}
         className="text-sm text-blue-600 hover:underline disabled:opacity-50"
       >
-        {loading ? 'Generating...' : 'Generate content'}
+        {loading ? 'Generating...' : 'Generate 1 post'}
+      </button>
+      <span className="text-gray-300">|</span>
+      <button
+        onClick={handleGenerateWeek}
+        disabled={loading || batchLoading}
+        className="text-sm text-indigo-600 hover:underline disabled:opacity-50 font-medium"
+      >
+        {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
       </button>
       {error && (
-        <p className="mt-2 text-sm text-amber-700">
+        <p className="w-full mt-2 text-sm text-amber-700">
           {error} <a href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</a>
         </p>
       )}
@@ -65,6 +98,7 @@ export interface ContentItem {
 interface ContentCalendarProps {
   clientId: string;
   contentItems: ContentItem[];
+  onContentUpdated?: () => void;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -87,8 +121,30 @@ function getWeekDates(from: Date): Date[] {
   });
 }
 
+function getMonthDays(monthStart: Date): Date[] {
+  const year = monthStart.getFullYear();
+  const month = monthStart.getMonth();
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month + 1, 0);
+  const startPad = first.getDay();
+  const daysInMonth = last.getDate();
+  const result: Date[] = [];
+  for (let i = 0; i < startPad; i++) {
+    const d = new Date(first);
+    d.setDate(d.getDate() - (startPad - i));
+    result.push(d);
+  }
+  for (let i = 1; i <= daysInMonth; i++) result.push(new Date(year, month, i));
+  const remainder = 42 - result.length;
+  for (let i = 1; i <= remainder; i++) result.push(new Date(year, month + 1, i));
+  return result;
+}
+
 function formatDayKey(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 interface SocialConnection {
@@ -98,13 +154,21 @@ interface SocialConnection {
   tokenStatus: string;
 }
 
-export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps) {
+type ViewMode = 'week' | 'month';
+export function ContentCalendar({ clientId, contentItems, onContentUpdated }: ContentCalendarProps) {
+  const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - d.getDay());
     return d;
   });
+  const [monthStart, setMonthStart] = useState(() => {
+    const d = new Date();
+    d.setDate(1);
+    return d;
+  });
   const [previewItem, setPreviewItem] = useState<ContentItem | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editImageUrl, setEditImageUrl] = useState('');
@@ -157,7 +221,7 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
       );
       if (res.ok) {
         setPreviewItem(null);
-        window.location.reload();
+        onContentUpdated?.();
       }
     } finally {
       setSaving(false);
@@ -178,7 +242,7 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
       );
       if (res.ok) {
         setPreviewItem(null);
-        window.location.reload();
+        onContentUpdated?.();
       }
     } finally {
       setSaving(false);
@@ -202,7 +266,7 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
       });
       if (res.ok) {
         setPublishStatus(scheduledFor ? 'Scheduled' : 'Queued for publish');
-        if (!scheduledFor) setTimeout(() => window.location.reload(), 1500);
+        if (!scheduledFor) setTimeout(() => onContentUpdated?.(), 1500);
       } else {
         const data = await res.json().catch(() => ({}));
         setPublishStatus(data.error || 'Failed');
@@ -213,11 +277,12 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
   };
 
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
+  const monthDays = useMemo(() => getMonthDays(monthStart), [monthStart]);
   const itemsByDay = useMemo(() => {
     const map: Record<string, ContentItem[]> = {};
     contentItems.forEach((item) => {
       const key = item.scheduledFor
-        ? item.scheduledFor.slice(0, 10)
+        ? formatDayKey(new Date(item.scheduledFor))
         : 'unscheduled';
       if (!map[key]) map[key] = [];
       map[key].push(item);
@@ -226,85 +291,129 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
   }, [contentItems]);
 
   const goPrev = () => {
-    const next = new Date(weekStart);
-    next.setDate(next.getDate() - 7);
-    setWeekStart(next);
+    if (viewMode === 'week') {
+      const next = new Date(weekStart);
+      next.setDate(next.getDate() - 7);
+      setWeekStart(next);
+    } else {
+      const next = new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1);
+      setMonthStart(next);
+    }
   };
 
   const goNext = () => {
-    const next = new Date(weekStart);
-    next.setDate(next.getDate() + 7);
-    setWeekStart(next);
+    if (viewMode === 'week') {
+      const next = new Date(weekStart);
+      next.setDate(next.getDate() + 7);
+      setWeekStart(next);
+    } else {
+      const next = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+      setMonthStart(next);
+    }
+  };
+
+  const handleDragStart = (e: React.DragEvent, itemId: string) => {
+    setDraggingId(itemId);
+    e.dataTransfer.setData('text/plain', itemId);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+  const handleDragEnd = () => setDraggingId(null);
+  const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
+  const handleDrop = async (e: React.DragEvent, targetDateKey: string) => {
+    e.preventDefault();
+    setDraggingId(null);
+    const itemId = e.dataTransfer.getData('text/plain');
+    if (!itemId || targetDateKey === 'unscheduled') return;
+    try {
+      const res = await fetch(`/api/clients/${clientId}/content/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduledFor: targetDateKey }),
+      });
+      if (res.ok) onContentUpdated?.();
+    } catch {}
+  };
+
+  const renderDayCell = (d: Date, items: ContentItem[], isMonthView: boolean) => {
+    const key = formatDayKey(d);
+    const isToday = formatDayKey(new Date()) === key;
+    const isCurrentMonth = !isMonthView || d.getMonth() === monthStart.getMonth();
+    return (
+      <div
+        key={key}
+        onDragOver={handleDragOver}
+        onDrop={(e) => handleDrop(e, key)}
+        className={`p-2 border rounded-lg ${isMonthView ? 'min-h-[80px]' : 'min-h-[120px]'} ${
+          isToday ? 'border-blue-500 bg-blue-50/50' : 'border-gray-200'
+        } ${!isCurrentMonth && isMonthView ? 'bg-gray-50 opacity-70' : ''}`}
+      >
+        <p className="text-xs font-medium text-gray-600 mb-2">
+          {d.getMonth() + 1}/{d.getDate()}
+        </p>
+        <div className="space-y-2">
+          {items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              draggable
+              onDragStart={(e) => handleDragStart(e, item.id)}
+              onDragEnd={handleDragEnd}
+              onClick={() => openPreview(item)}
+              className={`w-full text-left text-xs p-2 rounded truncate cursor-grab active:cursor-grabbing ${
+                PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-gray-100 text-gray-800'
+              } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
+              title={item.title || item.caption}
+            >
+              {item.platform}: {item.title || item.contentType}
+              {item.posted && ' ✓'}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   return (
     <div className="bg-white rounded-lg shadow p-6">
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
         <h2 className="text-lg font-semibold text-gray-900">Content calendar</h2>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <span className="text-sm text-gray-500">View:</span>
           <button
-            onClick={goPrev}
-            className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50"
+            onClick={() => setViewMode('week')}
+            className={`px-3 py-1 rounded text-sm ${viewMode === 'week' ? 'bg-indigo-100 text-indigo-800' : 'border border-gray-300 hover:bg-gray-50'}`}
           >
-            ← Prev
+            Week
           </button>
           <button
-            onClick={goNext}
-            className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50"
+            onClick={() => setViewMode('month')}
+            className={`px-3 py-1 rounded text-sm ${viewMode === 'month' ? 'bg-indigo-100 text-indigo-800' : 'border border-gray-300 hover:bg-gray-50'}`}
           >
+            Month
+          </button>
+          <button onClick={goPrev} className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50">
+            ← Prev
+          </button>
+          <button onClick={goNext} className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50">
             Next →
           </button>
         </div>
       </div>
       <div className="grid grid-cols-7 gap-2">
         {DAYS.map((day) => (
-          <div
-            key={day}
-            className="text-center text-sm font-medium text-gray-500 py-2"
-          >
+          <div key={day} className="text-center text-sm font-medium text-gray-500 py-2">
             {day}
           </div>
         ))}
-        {weekDates.map((d) => {
-          const key = formatDayKey(d);
-          const items = itemsByDay[key] || [];
-          const isToday = formatDayKey(new Date()) === key;
-          return (
-            <div
-              key={key}
-              className={`min-h-[120px] p-2 border rounded-lg ${
-                isToday ? 'border-blue-500 bg-blue-50/50' : 'border-gray-200'
-              }`}
-            >
-              <p className="text-xs font-medium text-gray-600 mb-2">
-                {d.getMonth() + 1}/{d.getDate()}
-              </p>
-              <div className="space-y-2">
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => openPreview(item)}
-                    className={`w-full text-left text-xs p-2 rounded truncate ${
-                      PLATFORM_COLORS[item.platform.toLowerCase()] ||
-                      'bg-gray-100 text-gray-800'
-                    } hover:opacity-90`}
-                    title={item.title || item.caption}
-                  >
-                    {item.platform}: {item.title || item.contentType}
-                    {item.posted && ' ✓'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        {viewMode === 'week'
+          ? weekDates.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], false))
+          : monthDays.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], true))}
       </div>
       <div className="mt-4 flex items-center gap-4">
         <p className="text-sm text-gray-500">
           {contentItems.length} item(s). Generate content from the strategy to fill the calendar.
         </p>
-        <GenerateContentButton clientId={clientId} onCreated={() => window.location.reload()} />
+        <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />
       </div>
 
       {previewItem && (
@@ -318,28 +427,37 @@ export function ContentCalendar({ clientId, contentItems }: ContentCalendarProps
               onChange={(e) => setEditTitle(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
             />
-            <label className="block text-sm font-medium text-gray-700 mt-2">Caption</label>
-            <textarea
-              value={editCaption}
-              onChange={(e) => setEditCaption(e.target.value)}
-              rows={4}
-              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
-            />
-            <label className="block text-sm font-medium text-gray-700 mt-2">Image URL (optional)</label>
-            <input
-              type="url"
-              value={editImageUrl}
-              onChange={(e) => setEditImageUrl(e.target.value)}
-              placeholder="Paste or use a creative from Creatives tab"
-              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
-            />
-            <label className="block text-sm font-medium text-gray-700 mt-2">Video URL (optional)</label>
-            <input
-              type="url"
-              value={editVideoUrl}
-              onChange={(e) => setEditVideoUrl(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
-            />
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Caption</label>
+              <textarea
+                value={editCaption}
+                onChange={(e) => setEditCaption(e.target.value)}
+                rows={4}
+                placeholder="Write your post caption..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p className="text-xs text-gray-500 mt-1">{editCaption.length} characters</p>
+            </div>
+            <div className="mb-4">
+              <MediaPicker
+                clientId={clientId}
+                value={editImageUrl}
+                onChange={setEditImageUrl}
+                accept="image"
+                label="Image (optional)"
+                placeholder="Select from library or paste URL"
+              />
+            </div>
+            <div className="mb-4">
+              <MediaPicker
+                clientId={clientId}
+                value={editVideoUrl}
+                onChange={setEditVideoUrl}
+                accept="video"
+                label="Video URL (optional)"
+                placeholder="Select from library or paste URL"
+              />
+            </div>
             <label className="block text-sm font-medium text-gray-700 mt-2">Schedule for</label>
             <input
               type="date"

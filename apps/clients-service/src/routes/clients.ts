@@ -47,10 +47,16 @@ router.get("/", async (req: any, res) => {
     },
     orderBy: { createdAt: "desc" },
   });
-  const withAgency = clients.map((c) => ({
-    ...c,
-    agency: c.agencyId ? { id: c.agencyId, name: "", slug: "" } : undefined,
-  }));
+  const withAgency = clients.map((c) => {
+    const contentCount = c._count?.contentCalendar ?? 0;
+    const hasStrategy = !!c.marketingStrategy;
+    const healthScore = Math.min(100, (hasStrategy ? 50 : 0) + Math.min(contentCount * 5, 50));
+    return {
+      ...c,
+      agency: c.agencyId ? { id: c.agencyId, name: "", slug: "" } : undefined,
+      healthScore,
+    };
+  });
   return res.json(withAgency);
 });
 
@@ -143,8 +149,9 @@ router.get("/:clientId", async (req: any, res) => {
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     include: {
-      marketingStrategy: true,
+      marketingStrategy: { include: { predictions: true } },
       requirements: true,
+      contentCalendar: { orderBy: { createdAt: "desc" } },
       _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true } },
     },
   });

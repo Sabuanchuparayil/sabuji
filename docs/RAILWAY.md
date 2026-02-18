@@ -60,12 +60,18 @@ Use Railway’s **Variables** to reference the Postgres and Redis connection str
 
 ## Set variables via CLI
 
-After `railway link`, run the script to set generated secrets and URLs:
+**First deploy:** Add minimal vars in dashboard for build to succeed:
+
+```bash
+railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
+```
+
+**After first deploy:** Get service URLs from Railway dashboard, then run:
 
 ```bash
 cd /path/to/Sabuji
 railway link
-./scripts/railway-set-variables.sh
+BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... ./scripts/railway-set-variables.sh
 ```
 
 This sets `JWT_SECRET`, `NEXTAUTH_SECRET`, `INTERNAL_SERVICE_TOKEN`, `ENCRYPTION_KEY`/`SALT`, and service URLs. You must still add in the dashboard:
@@ -74,13 +80,6 @@ This sets `JWT_SECRET`, `NEXTAUTH_SECRET`, `INTERNAL_SERVICE_TOKEN`, `ENCRYPTION
 - **CLAUDE_API_KEY**: For clients and social services
 - **RESEND_API_KEY**: For auth, platform, clients (emails)
 - **REDIS_URL**: For social service (if using Redis)
-
-**BFF-only (quick fix for build):** If you only need the build to succeed:
-
-```bash
-railway link
-railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
-```
 
 ## Note
 

@@ -1,0 +1,195 @@
+interface AnthropicClient {
+  messages: { create: (opts: { model: string; max_tokens: number; messages: { role: string; content: string }[] }) => Promise<{ content: Array<{ type: string; text?: string }> }> };
+}
+
+export interface StrategyRequest {
+  businessName: string;
+  businessDescription: string;
+  industry: string;
+  targetAudience: string;
+  competitors: string[];
+  goals: string[];
+  budget: number;
+  platforms: string[];
+  tone: string;
+  painPoints: string[];
+}
+
+export interface ContentPillar {
+  name: string;
+  allocationPercent: number;
+  description: string;
+}
+
+export interface ChainOutput {
+  strategyTitle: string;
+  executiveSummary: string;
+  competitorAnalysis: string;
+  targetAudienceProfile: string;
+  contentThemes: string[];
+  contentPillars: ContentPillar[];
+  keyMessages: string[];
+  platformStrategies: Record<string, unknown>;
+  budgetAllocation: Record<string, unknown>;
+  expectedResults: Record<string, unknown>;
+  implementationTimeline: string;
+  keyMilestones: string[];
+}
+
+const BASE_CTX = (d: StrategyRequest) =>
+  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: $${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}.`;
+
+async function aiJson<T>(
+  anthropic: AnthropicClient,
+  model: string,
+  prompt: string,
+  maxTokens = 1500
+): Promise<T> {
+  const response = await anthropic.messages.create({
+    model,
+    max_tokens: maxTokens,
+    messages: [{ role: "user", content: prompt }],
+  });
+  const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error("No JSON in response");
+  return JSON.parse(jsonMatch[0]) as T;
+}
+
+/** Step 1: Market & competitor analysis */
+async function step1Market(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  trends?: Record<string, unknown>
+) {
+  const trendBlock = trends && Array.isArray(trends.trendingTopics) && trends.trendingTopics.length
+    ? `\nCurrent trends: ${(trends.trendingTopics as string[]).join(", ")}.`
+    : "";
+  return aiJson<{ marketOverview: string; competitorPositioning: string; opportunities: string[] }>(
+    anthropic,
+    model,
+    `You are a digital marketing strategist. Analyze the market for this business. ${BASE_CTX(data)}${trendBlock}
+Return ONLY valid JSON: { "marketOverview": "2-3 sentences", "competitorPositioning": "2-3 sentences on how competitors are positioned", "opportunities": ["opportunity1", "opportunity2", "opportunity3"] }`
+  );
+}
+
+/** Step 2: Audience personas */
+async function step2Audience(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  step1: { marketOverview: string; opportunities: string[] }
+) {
+  return aiJson<{ audiencePersonas: string; demographics: string; painPoints: string[]; motivations: string[] }>(
+    anthropic,
+    model,
+    `Based on this market analysis, define the target audience in detail.
+Market: ${step1.marketOverview}. Opportunities: ${step1.opportunities.join(", ")}.
+Business: ${data.businessName}. Industry: ${data.industry}. Target audience (brief): ${data.targetAudience}.
+Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
+  );
+}
+
+/** Step 3: Content pillars and themes */
+async function step3ContentPillars(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  step2: { audiencePersonas: string; motivations: string[] }
+) {
+  return aiJson<{ contentPillars: ContentPillar[]; contentThemes: string[]; keyMessages: string[] }>(
+    anthropic,
+    model,
+    `Define content strategy. Audience: ${step2.audiencePersonas}. Motivations: ${step2.motivations.join(", ")}.
+Business: ${data.businessName}. Goals: ${data.goals.join(", ")}. Tone: ${data.tone}.
+Return ONLY valid JSON: {
+  "contentPillars": [ { "name": "Pillar name", "allocationPercent": 25, "description": "1 sentence" } ],
+  "contentThemes": ["theme1", "theme2", "theme3"],
+  "keyMessages": ["message1", "message2"]
+}. Have 4-6 content pillars; allocationPercent must sum to 100.`
+  );
+}
+
+/** Step 4: Platform-specific tactics */
+async function step4Platforms(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  step3: { contentPillars: ContentPillar[]; contentThemes: string[] }
+) {
+  return aiJson<{ platformStrategies: Record<string, { tactics: string[]; contentTypes: string[]; frequency: string; bestTimes: string }> }>(
+    anthropic,
+    model,
+    `Create platform-specific tactics. Platforms: ${data.platforms.join(", ")}.
+Content pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}. Themes: ${step3.contentThemes.join(", ")}.
+Business: ${data.businessName}. Tone: ${data.tone}.
+Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "", "bestTimes": "" }, ... for each platform } }`
+  );
+}
+
+/** Step 5: Budget, timeline, milestones */
+async function step5BudgetTimeline(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  step1: { competitorPositioning: string },
+  step3: { contentPillars: ContentPillar[] }
+) {
+  return aiJson<{
+    budgetAllocation: Record<string, unknown>;
+    implementationTimeline: string;
+    keyMilestones: string[];
+    expectedResults: Record<string, unknown>;
+  }>(
+    anthropic,
+    model,
+    `Create budget allocation and 90-day implementation plan. Budget: $${data.budget}/month. Competitor context: ${step1.competitorPositioning}.
+Content pillars: ${step3.contentPillars.map((p) => `${p.name} (${p.allocationPercent}%)`).join(", ")}.
+Return ONLY valid JSON: {
+  "budgetAllocation": { "content": 40, "ads": 30, "tools": 20, "other": 10 },
+  "implementationTimeline": "Phase 1 (Days 1-30): ... Phase 2 (31-60): ... Phase 3 (61-90): ...",
+  "keyMilestones": ["milestone1", "milestone2", ...],
+  "expectedResults": { "reach": "description", "engagement": "description" }
+}`
+  );
+}
+
+/** Run full 5-step chain and merge into final strategy */
+export async function generateStrategyChain(
+  anthropic: AnthropicClient,
+  model: string,
+  data: StrategyRequest,
+  trends?: Record<string, unknown>
+): Promise<ChainOutput> {
+  const step1 = await step1Market(anthropic, model, data, trends);
+  const step2 = await step2Audience(anthropic, model, data, step1);
+  const step3 = await step3ContentPillars(anthropic, model, data, step2);
+  const [step4, step5] = await Promise.all([
+    step4Platforms(anthropic, model, data, step3),
+    step5BudgetTimeline(anthropic, model, data, step1, step3),
+  ]);
+
+  const strategyTitle = `${data.businessName} — ${data.industry} Growth Strategy`;
+  const executiveSummary = [
+    step1.marketOverview,
+    step2.audiencePersonas,
+    `Content is organized around ${step3.contentPillars.length} pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}.`,
+    `Implementation follows a 90-day timeline with clear milestones.`,
+  ].join(" ");
+
+  return {
+    strategyTitle,
+    executiveSummary,
+    competitorAnalysis: step1.competitorPositioning,
+    targetAudienceProfile: [step2.audiencePersonas, step2.demographics, "Pain points: " + (step2.painPoints || []).join(", "), "Motivations: " + (step2.motivations || []).join(", ")].join(". "),
+    contentThemes: step3.contentThemes ?? [],
+    contentPillars: Array.isArray(step3.contentPillars) ? step3.contentPillars : [],
+    keyMessages: step3.keyMessages ?? [],
+    platformStrategies: step4.platformStrategies ?? {},
+    budgetAllocation: step5.budgetAllocation ?? {},
+    expectedResults: step5.expectedResults ?? {},
+    implementationTimeline: step5.implementationTimeline ?? "",
+    keyMilestones: Array.isArray(step5.keyMilestones) ? step5.keyMilestones : [],
+  };
+}

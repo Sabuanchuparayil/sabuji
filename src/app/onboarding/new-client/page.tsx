@@ -3,6 +3,7 @@
 import { useState, Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
+import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
 
 function NewClientContent() {
@@ -13,7 +14,7 @@ function NewClientContent() {
   const [clientId, setClientId] = useState<string | null>(existingClientId);
   const [formData, setFormData] = useState({
     businessName: '',
-    industry: '',
+    industry: [] as string[],
     businessDescription: '',
     targetAudience: '',
   });
@@ -39,6 +40,10 @@ function NewClientContent() {
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.industry.length === 0) {
+      setError('Please select at least one industry');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -47,7 +52,7 @@ function NewClientContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           businessName: formData.businessName,
-          industry: formData.industry,
+          industry: formData.industry.join(', '),
           businessDescription: formData.businessDescription,
           targetAudience: formData.targetAudience,
         }),
@@ -125,13 +130,10 @@ onComplete={() => {
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Industry *
             </label>
-            <input
-              type="text"
+            <IndustryMultiSelect
               value={formData.industry}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, industry: e.target.value }))
-              }
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onChange={(v) => setFormData((prev) => ({ ...prev, industry: v }))}
+              placeholder="Select industries..."
               required
             />
           </div>

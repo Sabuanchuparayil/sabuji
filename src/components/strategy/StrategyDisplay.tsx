@@ -12,6 +12,7 @@ interface StrategyDisplayProps {
     competitorAnalysis?: string;
     targetAudienceProfile?: string;
     contentThemes: string[];
+    contentPillars?: Array<{ name: string; allocationPercent: number; description: string }>;
     keyMessages: string[];
     platformStrategies: Record<string, unknown>;
     budgetAllocation: Record<string, unknown>;
@@ -130,6 +131,22 @@ export function StrategyDisplay({
               ))}
             </ul>
           </section>
+          {strategy.contentPillars && strategy.contentPillars.length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Content Pillars</h3>
+              <div className="space-y-3">
+                {strategy.contentPillars.map((p, i) => (
+                  <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <div className="flex justify-between items-start">
+                      <h4 className="font-medium text-gray-900">{p.name}</h4>
+                      <span className="text-sm font-semibold text-indigo-600">{p.allocationPercent}%</span>
+                    </div>
+                    <p className="text-sm text-gray-600 mt-1">{p.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Key Messages</h3>
             <ul className="list-disc pl-6">

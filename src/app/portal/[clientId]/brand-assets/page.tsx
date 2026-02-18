@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MediaPicker } from "@/components/cms/MediaPicker";
 
 const ASSET_TYPES = ["brand_guidelines", "logo", "imagery", "other"];
 
@@ -100,13 +101,13 @@ export default function BrandAssetsPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">URL <span className="text-gray-400">(optional)</span></label>
-          <input
-            type="url"
+          <MediaPicker
+            clientId={clientId}
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            placeholder="https://drive.google.com/... or Figma link"
+            onChange={setUrl}
+            accept="all"
+            label="URL (optional)"
+            placeholder="Select from library or paste link (Drive, Figma, etc.)"
           />
         </div>
         <div>

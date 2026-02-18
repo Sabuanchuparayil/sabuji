@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { getBaseUrl } from "@/lib/env";
 
 const TOKEN_COOKIE = "sabuji_token";
 
@@ -15,5 +16,5 @@ export async function GET() {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
   });
-  return NextResponse.redirect(new URL("/", process.env.NEXTAUTH_URL || "http://localhost:3000"));
+  return NextResponse.redirect(new URL("/", getBaseUrl()));
 }

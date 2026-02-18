@@ -5,8 +5,8 @@ import bcrypt from "bcryptjs";
 import { getStakeholderMemberships } from "./rbac";
 
 const authSecret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
-// Don't throw at module load - build may not have env vars; runtime check in auth route
-const secret = authSecret || (process.env.NODE_ENV === "production" ? "build-placeholder" : undefined);
+// Build-time only: env may be unavailable during next build; runtime throws via ensureAuthSecret() if missing
+const secret = authSecret || (process.env.NODE_ENV === "production" ? "__build_only__" : undefined);
 
 export const { auth, handlers, signIn, signOut } = NextAuth({
   secret,

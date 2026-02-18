@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 interface ApiConfig {
   id: string;
@@ -290,12 +291,11 @@ export default function ApiSettingsPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">API Key</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={form.apiKey}
                 onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
                 placeholder={editId ? "Leave blank to keep current" : "sk-..."}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono"
+                className="border-slate-300 text-sm font-mono"
               />
             </div>
             <div>

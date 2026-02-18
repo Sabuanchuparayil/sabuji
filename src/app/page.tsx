@@ -67,7 +67,7 @@ export default function Home() {
           </div>
           <div className="relative rounded-2xl overflow-hidden shadow-xl border border-slate-200/80 aspect-video bg-slate-100">
             <Image
-              src={process.env.NEXT_PUBLIC_PLACEHOLDER_HERO_URL || "/images/placeholder-hero.svg"}
+              src="/images/placeholder-hero.svg"
               alt="Dashboard preview"
               fill
               className="object-cover"
@@ -127,7 +127,7 @@ export default function Home() {
       <section className="max-w-6xl mx-auto px-6 py-16">
         <div className="rounded-2xl overflow-hidden border border-slate-200/80 shadow-lg bg-slate-100 aspect-video max-h-[400px] relative">
           <Image
-            src={process.env.NEXT_PUBLIC_PLACEHOLDER_HERO_URL || "/images/placeholder-hero.svg"}
+            src="/images/placeholder-hero.svg"
             alt="Product overview"
             fill
             className="object-cover"

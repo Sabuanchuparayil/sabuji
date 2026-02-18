@@ -21,6 +21,8 @@ interface BusinessProfile {
   painPoints: string[];
 }
 
+const ADAPTIVE_TRIGGER_KEYS = ['industry', 'goals'];
+
 const DISCOVERY_QUESTIONS = [
   {
     id: 'intro',
@@ -86,10 +88,16 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [userInput, setUserInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [adaptiveQuestions, setAdaptiveQuestions] = useState<string[]>([]);
+  const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
+  const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const inAdaptivePhase = adaptiveQuestions.length > 0;
+  const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
   const currentQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex];
-  const isComplete = currentQuestionIndex >= DISCOVERY_QUESTIONS.length;
+  const displayQuestion = currentAdaptiveQuestion ?? currentQuestion?.question ?? '';
+  const isComplete = !inAdaptivePhase && currentQuestionIndex >= DISCOVERY_QUESTIONS.length;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -105,64 +113,93 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
   }, []);
 
+  const advanceToNextMain = (nextIndex: number) => {
+    if (nextIndex >= DISCOVERY_QUESTIONS.length) {
+      handleDiscoveryComplete();
+      return;
+    }
+    const next = DISCOVERY_QUESTIONS[nextIndex];
+    setMessages(prev => [...prev, { role: 'assistant', content: next.question }]);
+    setCurrentQuestionIndex(nextIndex);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userInput.trim()) return;
 
-    const newUserMessage: Message = {
-      role: 'user',
-      content: userInput
-    };
+    const newUserMessage: Message = { role: 'user', content: userInput };
     setMessages(prev => [...prev, newUserMessage]);
-
-    const key = currentQuestion.key as keyof BusinessProfile;
-    
-    // Handle array fields
-    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints') {
-      const arrayValue = userInput.split(',').map(item => item.trim()).filter(Boolean);
-      setBusinessProfile(prev => ({
-        ...prev,
-        [key]: arrayValue
-      }));
-    } else if (key === 'budget') {
-      const budgetValue = parseFloat(userInput.replace(/[^0-9.]/g, ''));
-      setBusinessProfile(prev => ({
-        ...prev,
-        [key]: budgetValue
-      }));
-    } else {
-      setBusinessProfile(prev => ({
-        ...prev,
-        [key]: userInput
-      }));
-    }
-
+    const inputVal = userInput.trim();
     setUserInput('');
 
-    if (currentQuestionIndex < DISCOVERY_QUESTIONS.length - 1) {
+    if (inAdaptivePhase && currentAdaptiveQuestion) {
+      setFollowUpQa(prev => [...prev, { q: currentAdaptiveQuestion, a: inputVal }]);
+      if (adaptiveQuestionIndex + 1 < adaptiveQuestions.length) {
+        setMessages(prev => [...prev, { role: 'assistant', content: adaptiveQuestions[adaptiveQuestionIndex + 1] }]);
+        setAdaptiveQuestionIndex(prev => prev + 1);
+      } else {
+        setAdaptiveQuestions([]);
+        setAdaptiveQuestionIndex(0);
+        advanceToNextMain(currentQuestionIndex + 1);
+      }
+      return;
+    }
+
+    const key = currentQuestion.key as keyof BusinessProfile;
+    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints') {
+      const arrayValue = inputVal.split(',').map(item => item.trim()).filter(Boolean);
+      setBusinessProfile(prev => ({ ...prev, [key]: arrayValue }));
+    } else if (key === 'budget') {
+      setBusinessProfile(prev => ({ ...prev, [key]: parseFloat(inputVal.replace(/[^0-9.]/g, '')) }));
+    } else {
+      setBusinessProfile(prev => ({ ...prev, [key]: inputVal }));
+    }
+
+    if (ADAPTIVE_TRIGGER_KEYS.includes(key) && clientId) {
       setIsLoading(true);
-      setTimeout(() => {
-        const nextQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex + 1];
-        const assistantMessage: Message = {
-          role: 'assistant',
-          content: nextQuestion.question
-        };
-        setMessages(prev => [...prev, assistantMessage]);
-        setCurrentQuestionIndex(prev => prev + 1);
+      try {
+        const profileForApi = key === 'goals' ? { ...businessProfile, goals: inputVal.split(',').map(s => s.trim()).filter(Boolean) } : { ...businessProfile, [key]: key === 'budget' ? parseFloat(inputVal.replace(/[^0-9.]/g, '')) : inputVal };
+        const res = await fetch(`/api/clients/${clientId}/discovery/follow-ups`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lastKey: key, lastValue: inputVal, businessProfile: profileForApi }),
+        });
+        const data = res.ok ? await res.json() : {};
+        const questions: string[] = Array.isArray(data.questions) ? data.questions : [];
+        if (questions.length > 0) {
+          setAdaptiveQuestions(questions);
+          setAdaptiveQuestionIndex(0);
+          setMessages(prev => [...prev, { role: 'assistant', content: questions[0] }]);
+        } else {
+          advanceToNextMain(currentQuestionIndex + 1);
+        }
+      } catch {
+        advanceToNextMain(currentQuestionIndex + 1);
+      } finally {
         setIsLoading(false);
-      }, 800);
+      }
     } else {
       setIsLoading(true);
-      handleDiscoveryComplete();
+      const nextIdx = currentQuestionIndex + 1;
+      setTimeout(() => {
+        if (nextIdx >= DISCOVERY_QUESTIONS.length) {
+          advanceToNextMain(nextIdx);
+        } else {
+          advanceToNextMain(nextIdx);
+          setIsLoading(false);
+        }
+      }, 800);
     }
   };
 
   const handleDiscoveryComplete = async () => {
     try {
+      const payload: Record<string, unknown> = { ...businessProfile };
+      if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
       const response = await fetch(`/api/clients/${clientId}/discovery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(businessProfile)
+        body: JSON.stringify(payload)
       });
 
       if (!response.ok) throw new Error('Failed to save discovery data');
@@ -221,7 +258,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
   };
 
-  const progress = ((currentQuestionIndex + 1) / DISCOVERY_QUESTIONS.length) * 100;
+  const totalSteps = DISCOVERY_QUESTIONS.length + (adaptiveQuestions.length || 0);
+  const doneSteps = currentQuestionIndex + (inAdaptivePhase ? adaptiveQuestionIndex : 0) + 1;
+  const progress = totalSteps > 0 ? Math.min(100, (doneSteps / totalSteps) * 100) : ((currentQuestionIndex + 1) / DISCOVERY_QUESTIONS.length) * 100;
 
   return (
     <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">

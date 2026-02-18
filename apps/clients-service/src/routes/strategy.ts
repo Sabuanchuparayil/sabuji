@@ -5,6 +5,7 @@ import { canAccessClient } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { generateStrategyChain } from "../lib/strategy-chain";
 
 const router = Router({ mergeParams: true });
 
@@ -102,6 +103,8 @@ router.post("/", async (req: any, res) => {
       } catch (_) {}
     }
     const budgetObj = client.budget && typeof client.budget === "object" ? (client.budget as { monthly?: number }) : {};
+    const clientPlatforms = Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [];
+    const clientPainPoints = Array.isArray(client.painPoints) ? client.painPoints : [];
     const strategyData: StrategyRequest = {
       businessName: body.businessName ?? client.businessName,
       businessDescription: body.businessDescription ?? client.businessDescription,
@@ -110,51 +113,51 @@ router.post("/", async (req: any, res) => {
       competitors: body.competitors ?? client.competitorWebsites ?? [],
       goals: body.goals ?? client.marketingGoals ?? [],
       budget: body.budget ?? budgetObj.monthly ?? 0,
-      platforms: body.platforms ?? [],
-      tone: body.tone ?? "professional",
-      painPoints: body.painPoints ?? [],
+      platforms: body.platforms?.length ? body.platforms : clientPlatforms,
+      tone: body.tone ?? client.brandTone ?? "professional",
+      painPoints: body.painPoints?.length ? body.painPoints : clientPainPoints,
     };
 
     const { apiKey, model } = await getAiConfig(req.user.agencyId ?? null);
     const anthropic = new Anthropic({ apiKey });
-    const response = await anthropic.messages.create({
-      model,
-      max_tokens: 4000,
-      messages: [{ role: "user", content: buildStrategyPrompt(strategyData, trends) }],
-    });
-    const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return res.status(500).json({ error: "Failed to parse strategy response" });
-    const strategy = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+    let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
+    try {
+      strategy = await generateStrategyChain(anthropic, model, strategyData, trends);
+    } catch (chainErr) {
+      console.error("Strategy chain error:", chainErr);
+      return res.status(500).json({ error: "Failed to generate strategy. Please try again." });
+    }
 
     const saved = await prisma.marketingStrategy.upsert({
       where: { clientId },
       update: {
-        strategyTitle: String(strategy.strategyTitle ?? ""),
-        executiveSummary: String(strategy.executiveSummary ?? ""),
-        competitorAnalysis: String(strategy.competitorAnalysis ?? ""),
-        targetAudienceProfile: String(strategy.targetAudienceProfile ?? ""),
-        contentThemes: Array.isArray(strategy.contentThemes) ? strategy.contentThemes : [],
-        keyMessages: Array.isArray(strategy.keyMessages) ? strategy.keyMessages : [],
-        platformStrategies: strategy.platformStrategies ?? {},
-        budgetAllocation: strategy.budgetAllocation ?? {},
-        expectedResults: strategy.expectedResults ?? {},
-        implementationTimeline: String(strategy.implementationTimeline ?? ""),
-        keyMilestones: Array.isArray(strategy.keyMilestones) ? strategy.keyMilestones : [],
+        strategyTitle: strategy.strategyTitle,
+        executiveSummary: strategy.executiveSummary,
+        competitorAnalysis: strategy.competitorAnalysis,
+        targetAudienceProfile: strategy.targetAudienceProfile,
+        contentThemes: strategy.contentThemes,
+        contentPillars: strategy.contentPillars as object,
+        keyMessages: strategy.keyMessages,
+        platformStrategies: strategy.platformStrategies as object,
+        budgetAllocation: strategy.budgetAllocation as object,
+        expectedResults: strategy.expectedResults as object,
+        implementationTimeline: strategy.implementationTimeline,
+        keyMilestones: strategy.keyMilestones,
       },
       create: {
         clientId,
-        strategyTitle: String(strategy.strategyTitle ?? ""),
-        executiveSummary: String(strategy.executiveSummary ?? ""),
-        competitorAnalysis: String(strategy.competitorAnalysis ?? ""),
-        targetAudienceProfile: String(strategy.targetAudienceProfile ?? ""),
-        contentThemes: Array.isArray(strategy.contentThemes) ? strategy.contentThemes : [],
-        keyMessages: Array.isArray(strategy.keyMessages) ? strategy.keyMessages : [],
-        platformStrategies: strategy.platformStrategies ?? {},
-        budgetAllocation: strategy.budgetAllocation ?? {},
-        expectedResults: strategy.expectedResults ?? {},
-        implementationTimeline: String(strategy.implementationTimeline ?? ""),
-        keyMilestones: Array.isArray(strategy.keyMilestones) ? strategy.keyMilestones : [],
+        strategyTitle: strategy.strategyTitle,
+        executiveSummary: strategy.executiveSummary,
+        competitorAnalysis: strategy.competitorAnalysis,
+        targetAudienceProfile: strategy.targetAudienceProfile,
+        contentThemes: strategy.contentThemes,
+        contentPillars: strategy.contentPillars as object,
+        keyMessages: strategy.keyMessages,
+        platformStrategies: strategy.platformStrategies as object,
+        budgetAllocation: strategy.budgetAllocation as object,
+        expectedResults: strategy.expectedResults as object,
+        implementationTimeline: strategy.implementationTimeline,
+        keyMilestones: strategy.keyMilestones,
       },
     });
 

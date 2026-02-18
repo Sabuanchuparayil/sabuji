@@ -1,9 +1,39 @@
 import { Router } from "express";
+import Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
+import { getAiConfig } from "../lib/ai";
 
 const router = Router({ mergeParams: true });
+
+/** POST /clients/:clientId/discovery/follow-ups — get 0-2 adaptive follow-up questions */
+router.post("/follow-ups", async (req: any, res) => {
+  try {
+    const allowed = await canAccessClient(req.user, req.params.clientId);
+    if (!allowed) return res.status(404).json({ error: "Client not found" });
+    const { lastKey, lastValue, businessProfile } = req.body ?? {};
+    if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
+    const { apiKey, model } = await getAiConfig(req.user?.agencyId ?? null);
+    const anthropic = new Anthropic({ apiKey });
+    const profile = typeof businessProfile === "object" ? businessProfile : {};
+    const response = await anthropic.messages.create({
+      model,
+      max_tokens: 300,
+      messages: [{
+        role: "user",
+        content: `You are a marketing strategist conducting discovery. The user just answered the question "${lastKey}" with: "${String(lastValue)}". Business context: ${JSON.stringify(profile)}. Return ONLY a JSON object with one key "questions" (array of 0-2 short follow-up questions to dig deeper, or empty if no follow-up is needed). Example: {"questions":["What's your main differentiator?"]}`,
+      }],
+    });
+    const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    const questions: string[] = jsonMatch ? (JSON.parse(jsonMatch[0]) as { questions?: string[] }).questions ?? [] : [];
+    return res.json({ questions: Array.isArray(questions) ? questions.slice(0, 2) : [] });
+  } catch (e) {
+    console.error("Follow-ups error:", e);
+    return res.status(500).json({ questions: [] });
+  }
+});
 
 /** POST /clients/:clientId/discovery */
 router.post("/", async (req: any, res) => {
@@ -13,6 +43,9 @@ router.post("/", async (req: any, res) => {
     const client = await prisma.client.findFirst({ where: { id: req.params.clientId } });
     if (!client) return res.status(404).json({ error: "Client not found" });
     const discoveryData = req.body ?? {};
+    const platforms = discoveryData.platforms ?? client.preferredPlatforms ?? [];
+    const painPointsArr = discoveryData.painPoints ?? client.painPoints ?? [];
+    const discoveryExtras = discoveryData.discoveryExtras ?? (client as { discoveryExtras?: unknown }).discoveryExtras;
     const updated = await prisma.client.update({
       where: { id: req.params.clientId },
       data: {
@@ -23,6 +56,10 @@ router.post("/", async (req: any, res) => {
         competitorWebsites: discoveryData.competitors ?? client.competitorWebsites,
         marketingGoals: discoveryData.goals ?? client.marketingGoals,
         budget: (discoveryData.budget ? { monthly: discoveryData.budget } : client.budget) as Prisma.InputJsonValue,
+        preferredPlatforms: Array.isArray(platforms) ? platforms : [],
+        brandTone: discoveryData.tone ?? client.brandTone ?? undefined,
+        painPoints: Array.isArray(painPointsArr) ? painPointsArr : [],
+        discoveryExtras: discoveryExtras as Prisma.InputJsonValue | undefined,
       },
     });
     return res.json(updated);

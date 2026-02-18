@@ -6,6 +6,7 @@ import { validatePassword } from '@/lib/passwordValidation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -97,11 +98,9 @@ export default function SignupPage() {
           <label className="block text-gray-700 font-semibold mb-2">
             Password
           </label>
-          <input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
         </div>

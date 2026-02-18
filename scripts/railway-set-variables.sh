@@ -5,14 +5,15 @@
 #   1. railway login
 #   2. railway link   (from repo root, link to your sabuji project)
 #   3. Create services in Railway: bff, auth-service, platform-service, clients-service, social-service
+#   4. First deploy to get service URLs (add NEXTAUTH_SECRET, JWT_SECRET in dashboard for build)
 #
-# Usage:
+# Usage (production - requires real URLs from Railway dashboard):
 #   cd /path/to/Sabuji
-#   railway link          # if not already linked
-#   ./scripts/railway-set-variables.sh
+#   railway link
+#   BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... ./scripts/railway-set-variables.sh
 #
-# BFF-only (minimal for build to succeed):
-#   railway link && railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
+# First deploy only (minimal for build):
+#   railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
 #
 # Optional: pass BFF_URL (your BFF public URL) and service URLs if you have them after first deploy:
 #   BFF_URL=https://your-app.up.railway.app \
@@ -45,16 +46,21 @@ INTERNAL_TOKEN=$(openssl rand -hex 32)
 ENCRYPTION_KEY=$(openssl rand -hex 32)
 ENCRYPTION_SALT=$(openssl rand -hex 16)
 
-# URLs - use env vars if provided, else placeholders (user must update after first deploy)
-BFF_URL="${BFF_URL:-https://your-bff.up.railway.app}"
-AUTH_URL="${AUTH_URL:-https://your-auth-service.up.railway.app}"
-PLATFORM_URL="${PLATFORM_URL:-https://your-platform-service.up.railway.app}"
-CLIENTS_URL="${CLIENTS_URL:-https://your-clients-service.up.railway.app}"
-SOCIAL_URL="${SOCIAL_URL:-https://your-social-service.up.railway.app}"
+# URLs - required for production; no placeholder fallbacks
+BFF_URL="${BFF_URL:-}"
+AUTH_URL="${AUTH_URL:-}"
+PLATFORM_URL="${PLATFORM_URL:-}"
+CLIENTS_URL="${CLIENTS_URL:-}"
+SOCIAL_URL="${SOCIAL_URL:-}"
 
-echo "Generated secrets. Setting variables per service..."
-echo "  JWT_SECRET, NEXTAUTH_SECRET, INTERNAL_SERVICE_TOKEN, ENCRYPTION_KEY/SALT"
-echo "  URLs: BFF=$BFF_URL (set BFF_URL, AUTH_URL, etc. to override placeholders)"
+if [[ -z "$BFF_URL" || -z "$AUTH_URL" || -z "$PLATFORM_URL" || -z "$CLIENTS_URL" || -z "$SOCIAL_URL" ]]; then
+  echo "Error: All service URLs are required for production. Get them from Railway dashboard after first deploy, then run:"
+  echo "  BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... $0"
+  exit 1
+fi
+
+echo "Setting production variables..."
+echo "  URLs: BFF=$BFF_URL"
 echo ""
 
 set_var() {

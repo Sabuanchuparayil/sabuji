@@ -18,6 +18,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, signOutAction }:
     ...(isPlatformAdmin
       ? [{ href: '/admin', label: 'Platform Admin', icon: '\u2699\uFE0F', matchPrefix: true }]
       : []),
+    { href: '/dashboard', label: 'Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
     { href: '/dashboard/clients', label: 'Clients', icon: '\uD83D\uDCBC', dataTour: 'nav-clients', matchPrefix: true },
     ...(canManageAgencyUsers(role) || isPlatformAdmin
       ? [{ href: '/dashboard/team', label: 'Team', icon: '\uD83D\uDC65', dataTour: 'nav-team' }]
@@ -30,7 +31,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, signOutAction }:
   return (
     <Sidebar
       items={items}
-      brandHref="/dashboard/clients"
+      brandHref="/dashboard"
       brandLabel="Sabuji"
       brandSub="by Futureglob"
       bottomSlot={

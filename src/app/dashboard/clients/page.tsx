@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { ClientListSkeleton } from "@/components/ui/Skeleton";
 
 interface Client {
   id: string;
   businessName: string;
   industry: string;
   createdAt: string;
+  healthScore?: number;
   marketingStrategy?: { id: string } | null;
   agency?: { id: string; name: string; slug: string };
   _count: {
@@ -53,13 +55,7 @@ export default function ClientsPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-slate-500 font-medium">Loading…</div>
-      </div>
-    );
-  }
+  if (loading) return <ClientListSkeleton />;
 
   if (error) {
     return (
@@ -132,7 +128,7 @@ export default function ClientsPage() {
               >
                 <div className="aspect-video relative bg-slate-100">
                   <Image
-                    src={process.env.NEXT_PUBLIC_PLACEHOLDER_CARD_URL || "/images/placeholder-card.svg"}
+                    src="/images/placeholder-card.svg"
                     alt=""
                     fill
                     className="object-cover group-hover:scale-105 transition-transform duration-200"
@@ -151,11 +147,18 @@ export default function ClientsPage() {
                     <span>{client._count.campaigns} campaigns</span>
                     <span>{client._count.contentCalendar} posts</span>
                   </div>
-                  {client.marketingStrategy && (
-                    <div className="mt-4 pt-4 border-t border-slate-100">
+                  <div className="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center">
+                    {client.marketingStrategy && (
                       <span className="text-xs font-medium text-emerald-600">Strategy Ready</span>
-                    </div>
-                  )}
+                    )}
+                    {typeof client.healthScore === 'number' && (
+                      <span className={`text-xs font-semibold ${
+                        client.healthScore >= 70 ? 'text-emerald-600' : client.healthScore >= 50 ? 'text-amber-600' : 'text-red-600'
+                      }`}>
+                        {client.healthScore}% health
+                      </span>
+                    )}
+                  </div>
                 </div>
               </Link>
             ))}
