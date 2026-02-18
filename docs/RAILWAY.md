@@ -58,6 +58,30 @@ Use Railway’s **Variables** to reference the Postgres and Redis connection str
 
 - **Root `railway.json`**: Used when the BFF service is deployed from repo root (build + start for Next.js). For the four backends, set **Root Directory** in the dashboard to each app (e.g. `apps/auth-service`) and set build/start there.
 
+## Set variables via CLI
+
+After `railway link`, run the script to set generated secrets and URLs:
+
+```bash
+cd /path/to/Sabuji
+railway link
+./scripts/railway-set-variables.sh
+```
+
+This sets `JWT_SECRET`, `NEXTAUTH_SECRET`, `INTERNAL_SERVICE_TOKEN`, `ENCRYPTION_KEY`/`SALT`, and service URLs. You must still add in the dashboard:
+
+- **Database URLs**: Add Postgres, then in each service reference `${{Postgres.DATABASE_URL}}` (or create separate DBs: `AUTH_DATABASE_URL`, `PLATFORM_DATABASE_URL`, etc.)
+- **CLAUDE_API_KEY**: For clients and social services
+- **RESEND_API_KEY**: For auth, platform, clients (emails)
+- **REDIS_URL**: For social service (if using Redis)
+
+**BFF-only (quick fix for build):** If you only need the build to succeed:
+
+```bash
+railway link
+railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
+```
+
 ## Note
 
 Railway will **not** “generate all services automatically” from the repo. You must create each of the 5 services, set root directory / build / start commands, and env vars as above. Use `.env.example` as the checklist for each service.
