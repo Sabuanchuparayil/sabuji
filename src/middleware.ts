@@ -1,60 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateCsrf, ensureCsrfCookie } from '@/lib/csrf';
-import { checkRateLimitAsync, recordAttempt, getClientIp } from '@/lib/rateLimit';
-
-const TOKEN_COOKIE = 'sabuji_token';
 
 export async function middleware(request: NextRequest) {
-  // Handle POST /api/login in middleware (bypasses route resolution issues on some platforms)
-  if (request.nextUrl.pathname === '/api/login' && request.method === 'POST') {
-    const csrfError = validateCsrf(request);
-    if (csrfError) return csrfError;
-
-    const ip = getClientIp(request);
-    const { allowed, retryAfter } = await checkRateLimitAsync(ip, 'login');
-    if (!allowed) {
-      return NextResponse.json(
-        { error: 'Too many login attempts. Try again later.' },
-        { status: 429, headers: retryAfter ? { 'Retry-After': String(retryAfter) } : undefined }
-      );
-    }
-    recordAttempt(ip, 'login');
-
-    const authUrl = process.env.AUTH_SERVICE_URL;
-    if (!authUrl) {
-      return NextResponse.json({ error: 'Auth service not configured' }, { status: 503 });
-    }
-    try {
-      const body = await request.text();
-      const res = await fetch(`${authUrl.replace(/\/$/, '')}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      });
-      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        return NextResponse.json(data, { status: res.status });
-      }
-      const token = data.token as string | undefined;
-      if (!token || typeof token !== 'string') {
-        return NextResponse.json(data, { status: res.status });
-      }
-      const response = NextResponse.json({ user: data.user ?? data });
-      response.cookies.set(TOKEN_COOKIE, token, {
-        httpOnly: true,
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-      });
-      return response;
-    } catch {
-      return NextResponse.json(
-        { error: 'Auth service unavailable', code: 'SERVICE_UNREACHABLE' },
-        { status: 503 }
-      );
-    }
-  }
+  // Let /api/login be handled by the route handler (Node.js runtime) - middleware
+  // Edge runtime can cause 404 on some platforms (e.g. Railway) for POST requests.
 
   // 1. Validate CSRF on state-changing API requests
   const csrfError = validateCsrf(request);
