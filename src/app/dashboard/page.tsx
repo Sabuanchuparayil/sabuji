@@ -16,7 +16,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/clients')
+    fetch('/api/clients', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => { setClients(Array.isArray(data) ? data : []); })
       .catch(() => setClients([]))

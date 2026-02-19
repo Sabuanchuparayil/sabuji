@@ -42,7 +42,7 @@ export default function UsagePage() {
   const [expandedTypes, setExpandedTypes] = useState(false);
 
   useEffect(() => {
-    fetch("/api/agency/usage")
+    fetch("/api/agency/usage", { credentials: "include" })
       .then((res) => {
         if (res.status === 401) {
           router.push("/auth/login");

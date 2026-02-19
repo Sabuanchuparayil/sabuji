@@ -27,6 +27,7 @@ export async function performLogin(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
+    credentials: 'include',
   });
   const data = await res.json().catch(() => ({})) as Record<string, unknown>;
   if (res.ok) {

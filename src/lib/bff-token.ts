@@ -5,11 +5,27 @@
  */
 import { cookies } from "next/headers";
 
-const TOKEN_COOKIE = "sabuji_token";
+export const TOKEN_COOKIE = "sabuji_token";
 
 export async function getToken(): Promise<string | null> {
   const cookieStore = await cookies();
   return cookieStore.get(TOKEN_COOKIE)?.value ?? null;
+}
+
+export function getTokenCookieOptions(): {
+  httpOnly: boolean;
+  path: string;
+  maxAge: number;
+  secure: boolean;
+  sameSite: "lax";
+} {
+  return {
+    httpOnly: true,
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7, // 7 days
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  };
 }
 
 export function setTokenCookie(value: string): {

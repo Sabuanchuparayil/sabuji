@@ -32,7 +32,7 @@ export default function ClientsPage() {
 
   const fetchClients = async () => {
     try {
-      const response = await fetch("/api/clients");
+      const response = await fetch("/api/clients", { credentials: "include" });
       if (!response.ok) {
         if (response.status === 401) {
           router.push("/auth/login");

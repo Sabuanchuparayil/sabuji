@@ -41,7 +41,7 @@ export function StrategyDisplay({
     setRegenerating(true);
     setError('');
     try {
-      const res = await fetch(`/api/clients/${clientId}/strategy`, {
+      const res = await fetch(`/api/clients/${clientId}/strategy`, { credentials: "include",
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),

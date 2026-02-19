@@ -20,13 +20,16 @@ export async function proxyToClients(
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = await getToken();
+  if (!token) {
+    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+  }
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
       headers[key] = value;
     }
   });
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  headers["Authorization"] = `Bearer ${token}`;
   let body: string | undefined;
   try {
     body = await request.text();

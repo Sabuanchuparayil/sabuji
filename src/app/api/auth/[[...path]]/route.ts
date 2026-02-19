@@ -1,7 +1,7 @@
 import { handlers } from "@/lib/auth";
 import { proxyToAuth } from "@/lib/proxy-to-auth";
 import { proxyToService } from "@/lib/bff-proxy";
-import { setTokenCookie } from "@/lib/bff-token";
+import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -76,7 +76,7 @@ async function handleLogin(request: NextRequest): Promise<NextResponse> {
   const token = data.token as string | undefined;
   if (!token || typeof token !== "string") return NextResponse.json(data, { status: res.status });
   const response = NextResponse.json({ user: data.user ?? data });
-  response.cookies.set(setTokenCookie(token));
+  response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
   return response;
 }
 

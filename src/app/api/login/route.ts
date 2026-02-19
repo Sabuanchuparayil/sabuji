@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { proxyToService } from "@/lib/bff-proxy";
-import { setTokenCookie } from "@/lib/bff-token";
+import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
 
 /**
@@ -47,6 +47,6 @@ export async function POST(request: NextRequest) {
   const token = data.token as string | undefined;
   if (!token || typeof token !== "string") return NextResponse.json(data, { status: res.status });
   const response = NextResponse.json({ user: data.user ?? data });
-  response.cookies.set(setTokenCookie(token));
+  response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
   return response;
 }

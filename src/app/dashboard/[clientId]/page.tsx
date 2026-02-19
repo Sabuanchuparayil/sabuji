@@ -55,7 +55,7 @@ export default function ClientDetailPage() {
 
   const refetchClient = () => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}`)
+    fetch(`/api/clients/${clientId}`, { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => data && setClient(data))
       .catch(console.error);
@@ -63,7 +63,7 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}`)
+    fetch(`/api/clients/${clientId}`, { credentials: "include" })
       .then((res) => {
         if (res.status === 401) {
           router.push('/auth/login');
@@ -172,7 +172,7 @@ export default function ClientDetailPage() {
             strategy={client.marketingStrategy}
             onRegenerate={() => {
               setLoading(true);
-              fetch(`/api/clients/${clientId}`)
+              fetch(`/api/clients/${clientId}`, { credentials: "include" })
                 .then((r) => r.json())
                 .then(setClient)
                 .finally(() => setLoading(false));
