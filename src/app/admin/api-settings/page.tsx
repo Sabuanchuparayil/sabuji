@@ -17,6 +17,210 @@ interface ApiConfig {
   notes: string | null;
 }
 
+const AI_ACTIONS = [
+  { id: "strategy", label: "Strategy generation", desc: "Marketing strategy and plans" },
+  { id: "content", label: "Content generation", desc: "Captions, hashtags, posts" },
+  { id: "discovery", label: "Discovery / follow-ups", desc: "Client onboarding questions" },
+  { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends insights" },
+] as const;
+
+function AiActionAssignments({ configs }: { configs: ApiConfig[] }) {
+  const [data, setData] = useState<{
+    assignments: Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const fetchAssignments = async () => {
+    const res = await fetch("/api/admin/ai-actions");
+    if (res.ok) setData(await res.json());
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchAssignments();
+  }, []);
+
+  const handleEdit = (action: string) => {
+    setEditing(action);
+    const chain = data?.assignments?.[action] ?? [];
+    setSelected(chain.map((c) => c.configId));
+  };
+
+  const handleSave = async () => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/ai-actions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: editing, configIds: selected }),
+      });
+      if (res.ok) {
+        setEditing(null);
+        fetchAssignments();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleConfig = (id: string) => {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const moveUp = (idx: number) => {
+    if (idx <= 0) return;
+    setSelected((prev) => {
+      const next = [...prev];
+      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+      return next;
+    });
+  };
+
+  const moveDown = (idx: number) => {
+    if (idx >= selected.length - 1) return;
+    setSelected((prev) => {
+      const next = [...prev];
+      [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+      return next;
+    });
+  };
+
+  if (loading || !data) {
+    return <p className="text-sm text-slate-500">Loading assignments...</p>;
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      {AI_ACTIONS.map((action) => {
+        const chain = data.assignments[action.id] ?? [];
+        const isEditing = editing === action.id;
+
+        return (
+          <div
+            key={action.id}
+            className="border-b border-slate-100 last:border-b-0 px-5 py-4"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-medium text-slate-900">{action.label}</p>
+                <p className="text-xs text-slate-500">{action.desc}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {!isEditing ? (
+                  <>
+                    <div className="flex flex-wrap gap-1.5">
+                      {chain.length === 0 ? (
+                        <span className="text-xs text-slate-400">Env fallback</span>
+                      ) : (
+                        chain.map((c, i) => (
+                          <span
+                            key={c.configId}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs"
+                          >
+                            {i === 0 ? "1" : String(i + 1)}. {c.displayName}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                    <button
+                      onClick={() => handleEdit(action.id)}
+                      className="text-xs text-indigo-600 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setEditing(null);
+                      setSelected([]);
+                    }}
+                    className="text-xs text-slate-500 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isEditing && (
+              <div className="mt-4 p-3 bg-slate-50 rounded-lg">
+                <p className="text-xs text-slate-600 mb-2">
+                  Add providers in order (first = primary, then fallbacks). Only active providers shown.
+                </p>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {configs.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleConfig(c.id)}
+                      className={`px-2.5 py-1 rounded text-xs font-medium ${
+                        selected.includes(c.id)
+                          ? "bg-indigo-100 text-indigo-800"
+                          : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                      }`}
+                    >
+                      {c.displayName}
+                    </button>
+                  ))}
+                </div>
+                {selected.length > 0 && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-slate-500">Order:</span>
+                    {selected.map((id, i) => {
+                      const c = configs.find((x) => x.id === id);
+                      if (!c) return null;
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center gap-1 px-2 py-1 bg-white rounded border border-slate-200"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => moveUp(i)}
+                            className="text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                            disabled={i === 0}
+                          >
+                            ↑
+                          </button>
+                          <span className="text-xs">
+                            {i + 1}. {c.displayName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => moveDown(i)}
+                            className="text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                            disabled={i === selected.length - 1}
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="mt-3 px-3 py-1.5 bg-indigo-600 text-white rounded text-xs hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; defaultModel: string }> = {
   anthropic: {
     displayName: "Anthropic (Claude)",
@@ -398,6 +602,15 @@ export default function ApiSettingsPage() {
           </div>
         </div>
       )}
+
+      {/* AI Action Assignments — Platform admin only */}
+      <div className="mt-10 mb-8">
+        <h2 className="text-lg font-semibold text-slate-900 mb-2">AI Action Assignments</h2>
+        <p className="text-sm text-slate-500 mb-4">
+          Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried.
+        </p>
+        <AiActionAssignments configs={configs.filter((c) => c.isActive)} />
+      </div>
 
       {/* Strategy guide */}
       <div className="mt-8 bg-indigo-50/50 rounded-xl border border-indigo-100 p-6">

@@ -118,7 +118,7 @@ router.post("/", async (req: any, res) => {
       painPoints: body.painPoints?.length ? body.painPoints : clientPainPoints,
     };
 
-    const { apiKey, model } = await getAiConfig(req.user.agencyId ?? null);
+    const { apiKey, model } = await getAiConfig(req.user.agencyId ?? null, "strategy");
     const anthropic = new Anthropic({ apiKey });
     let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
     try {

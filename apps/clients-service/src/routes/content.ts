@@ -19,7 +19,7 @@ async function generateContent(params: {
   goal: string;
   keyMessages?: string[];
 }): Promise<{ caption: string; hashtags: string[]; cta: string }> {
-  const { apiKey, model } = await getAiConfig(params.agencyId);
+  const { apiKey, model } = await getAiConfig(params.agencyId, "content");
   const anthropic = new Anthropic({ apiKey });
   const prompt = `Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}. Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "..." }`;
   const response = await anthropic.messages.create({

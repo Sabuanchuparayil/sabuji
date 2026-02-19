@@ -266,4 +266,68 @@ router.delete("/api-settings", async (req, res) => {
   return res.json({ ok: true });
 });
 
+const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
+
+/** GET /admin/ai-actions - list action assignments with fallback chains */
+router.get("/ai-actions", async (_req, res) => {
+  const assignments = await prisma.aiActionAssignment.findMany({
+    orderBy: [{ action: "asc" }, { priority: "asc" }],
+    include: {
+      config: { select: { id: true, provider: true, displayName: true, model: true, isActive: true } },
+    },
+  });
+  const byAction: Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]> = {};
+  for (const a of AI_ACTIONS) byAction[a] = [];
+  for (const a of assignments) {
+    if (AI_ACTIONS.includes(a.action as any)) {
+      byAction[a.action].push({
+        configId: a.config.id,
+        provider: a.config.provider,
+        displayName: a.config.displayName,
+        model: a.config.model,
+        isActive: a.config.isActive,
+      });
+    }
+  }
+  return res.json({
+    actions: AI_ACTIONS,
+    assignments: byAction,
+  });
+});
+
+/** PUT /admin/ai-actions - set fallback chain for an action. Body: { action, configIds: [id1, id2, ...] } */
+router.put("/ai-actions", async (req: any, res) => {
+  const { action, configIds } = req.body ?? {};
+  if (!action || !Array.isArray(configIds)) {
+    return res.status(400).json({ error: "action and configIds (array) required" });
+  }
+  if (!AI_ACTIONS.includes(action)) {
+    return res.status(400).json({ error: `action must be one of: ${AI_ACTIONS.join(", ")}` });
+  }
+  const ids = configIds.filter((id: unknown) => typeof id === "string") as string[];
+  const configs = await prisma.apiProviderConfig.findMany({
+    where: { id: { in: ids } },
+    select: { id: true },
+  });
+  const validIds = new Set(configs.map((c) => c.id));
+  const ordered = ids.filter((id) => validIds.has(id));
+
+  await prisma.$transaction([
+    prisma.aiActionAssignment.deleteMany({ where: { action } }),
+    ...ordered.map((configId, i) =>
+      prisma.aiActionAssignment.create({
+        data: { action, configId, priority: i },
+      })
+    ),
+  ]);
+
+  const assignments = await prisma.aiActionAssignment.findMany({
+    where: { action },
+    orderBy: { priority: "asc" },
+    include: { config: { select: { id: true, provider: true, displayName: true, model: true, isActive: true } } },
+  });
+  await logAdminAction(req.user.sub, "ai_action.update", "AiActionAssignment", null, { action, configIds: ordered });
+  return res.json(assignments);
+});
+
 export { router as adminRoutes };

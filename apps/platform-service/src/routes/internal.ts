@@ -102,13 +102,38 @@ router.get("/agency/:agencyId/feature/:feature", async (req, res) => {
   return res.json({ enabled: row?.enabled ?? false });
 });
 
-/** GET /internal/agency/:agencyId/ai-config - for AI key resolution; returns agency config or { useSystemApi: true } */
+/** GET /internal/agency/:agencyId/ai-config - for AI key resolution. Query: ?action=strategy|content|discovery|trend_analysis */
 router.get("/agency/:agencyId/ai-config", async (req, res) => {
   const { agencyId } = req.params;
+  const action = (req.query.action as string) || "content";
+
   const ownApi = await prisma.agencyFeature.findUnique({
     where: { agencyId_feature: { agencyId, feature: "own_api" } },
   });
-  if (!ownApi?.enabled) return res.json({ useSystemApi: true });
+  if (!ownApi?.enabled) {
+    const assignments = await prisma.aiActionAssignment.findMany({
+      where: { action },
+      orderBy: { priority: "asc" },
+      include: {
+        config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
+      },
+    });
+    const providers: { apiKey: string; model: string; provider: string }[] = [];
+    for (const a of assignments) {
+      if (!a.config || !a.config.isActive) continue;
+      try {
+        const apiKey = decrypt(a.config.apiKey);
+        providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
+      } catch {
+        /* skip invalid config */
+      }
+    }
+    if (providers.length > 0) {
+      return res.json({ useSystemApi: true, providers });
+    }
+    return res.json({ useSystemApi: true });
+  }
+
   const config = await prisma.agencyApiConfig.findFirst({
     where: { agencyId, isActive: true },
     orderBy: { provider: "asc" },

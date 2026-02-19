@@ -40,7 +40,7 @@ export function startTrendWorker() {
         }
       }
 
-      const { apiKey, model } = await getAiConfig(agencyId);
+      const { apiKey, model } = await getAiConfig(agencyId, "trend_analysis");
       const anthropic = new Anthropic({ apiKey });
       const prompt = `You are a social media trends analyst. Analyze current trends for:
 - Platform: ${platform}

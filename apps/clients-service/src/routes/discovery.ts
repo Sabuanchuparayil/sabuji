@@ -14,7 +14,7 @@ router.post("/follow-ups", async (req: any, res) => {
     if (!allowed) return res.status(404).json({ error: "Client not found" });
     const { lastKey, lastValue, businessProfile } = req.body ?? {};
     if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
-    const { apiKey, model } = await getAiConfig(req.user?.agencyId ?? null);
+    const { apiKey, model } = await getAiConfig(req.user?.agencyId ?? null, "discovery");
     const anthropic = new Anthropic({ apiKey });
     const profile = typeof businessProfile === "object" ? businessProfile : {};
     const response = await anthropic.messages.create({
