@@ -23,9 +23,9 @@ export default async function DashboardLayout({
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
-          signOutAction={async () => {
+          signOutHref={useAuthService ? "/api/auth/signout" : undefined}
+          signOutAction={useAuthService ? undefined : async () => {
             "use server";
-            if (useAuthService) redirect("/api/auth/signout");
             await signOut({ redirectTo: "/" });
           }}
         />

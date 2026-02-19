@@ -10,7 +10,7 @@ function NewClientContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const existingClientId = searchParams.get('clientId');
-  const [step, setStep] = useState<'form' | 'discovery'>('form');
+  const [step, setStep] = useState<'form' | 'discovery'>(existingClientId ? 'discovery' : 'form');
   const [clientId, setClientId] = useState<string | null>(existingClientId);
   const [formData, setFormData] = useState({
     businessName: '',

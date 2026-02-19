@@ -19,9 +19,9 @@ export default async function AdminLayout({
     <div className="min-h-screen flex flex-col bg-gray-50">
       <div className="flex flex-1 overflow-hidden">
         <AdminSidebar
-          signOutAction={async () => {
+          signOutHref={useAuthService ? "/api/auth/signout" : undefined}
+          signOutAction={useAuthService ? undefined : async () => {
             "use server";
-            if (useAuthService) redirect("/api/auth/signout");
             await signOut({ redirectTo: "/" });
           }}
         />

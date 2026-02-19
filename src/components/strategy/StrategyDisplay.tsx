@@ -65,13 +65,30 @@ export function StrategyDisplay({
   if (!strategy) {
     return (
       <div className="bg-white rounded-lg shadow p-6">
-        <p className="text-gray-500 mb-4">No strategy generated yet. Run the discovery flow to generate one.</p>
-        <a
-          href={`/onboarding/new-client?clientId=${clientId}`}
-          className="text-blue-600 hover:underline"
-        >
-          Run discovery →
-        </a>
+        <p className="text-gray-500 mb-4">
+          No strategy generated yet. Generate one from existing client data, or run discovery to answer questions again.
+        </p>
+        {error && (
+          <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
+            <span>{error}</span>
+            <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={handleRegenerate}
+            disabled={regenerating}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium text-sm"
+          >
+            {regenerating ? 'Generating...' : 'Generate strategy'}
+          </button>
+          <a
+            href={`/onboarding/new-client?clientId=${clientId}`}
+            className="px-4 py-2 text-blue-600 hover:underline font-medium text-sm"
+          >
+            Run discovery →
+          </a>
+        </div>
       </div>
     );
   }
