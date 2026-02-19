@@ -37,7 +37,7 @@ export async function sendPasswordResetEmail(
         <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
           <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
             <div style="background:#4f46e5;padding:24px 32px;">
-              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:600;">Sabuji by Futureglob</h1>
+              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">Sabuji</h1>
             </div>
             <div style="padding:32px;">
               <h2 style="color:#1e293b;margin:0 0 16px;font-size:18px;">Reset your password</h2>
@@ -100,7 +100,7 @@ export async function sendAgencyInviteEmail(
         <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
           <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
             <div style="background:#4f46e5;padding:24px 32px;">
-              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:600;">Sabuji by Futureglob</h1>
+              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">Sabuji</h1>
             </div>
             <div style="padding:32px;">
               <h2 style="color:#1e293b;margin:0 0 16px;font-size:18px;">You've been invited!</h2>

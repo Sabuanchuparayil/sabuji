@@ -3,6 +3,8 @@ import type { Prisma } from "../generated/platform-client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
+import { getServiceUrl } from "../lib/env";
+import { internalFetch } from "../lib/internal-fetch";
 
 const router = Router();
 router.use(requireAuth);
@@ -35,15 +37,45 @@ router.get("/agencies", async (_req, res) => {
 
 /** POST /admin/agencies */
 router.post("/agencies", async (req: any, res) => {
-  const { name, slug } = req.body ?? {};
+  const { name, slug, plan, credits, adminEmail, adminName, adminPassword } = req.body ?? {};
   if (!name || !slug) return res.status(400).json({ error: "name and slug are required" });
   const normalized = String(slug).trim().toLowerCase().replace(/\s+/g, "-");
   const existing = await prisma.agency.findUnique({ where: { slug: normalized } });
-  if (existing) return res.status(400).json({ error: "An agency with this slug already exists" });
+  if (existing) return res.status(400).json({ error: "An agency with this identifier already exists" });
   const agency = await prisma.agency.create({
-    data: { name: String(name).trim(), slug: normalized, plan: "free", credits: 0 },
+    data: {
+      name: String(name).trim(),
+      slug: normalized,
+      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "free",
+      credits: typeof credits === "number" && credits >= 0 ? credits : 0,
+    },
   });
   await logAdminAction(req.user.sub, "agency.create", "Agency", agency.id, { name: agency.name, slug: agency.slug });
+
+  if (adminEmail && adminPassword) {
+    try {
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const userRes = await internalFetch(`${authUrl}/internal/create-user`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: String(adminEmail).trim(),
+          password: String(adminPassword),
+          name: adminName ? String(adminName).trim() : String(adminEmail).split("@")[0],
+          agencyId: agency.id,
+          agencyRole: "AGENCY_SUPER_ADMIN",
+        }),
+      });
+      if (!userRes.ok) {
+        const err = await userRes.json().catch(() => ({}));
+        return res.status(201).json({ ...agency, adminWarning: err.error || "User creation failed — invite them manually" });
+      }
+      await logAdminAction(req.user.sub, "agency.create_admin", "User", null, { agencyId: agency.id, email: adminEmail });
+    } catch {
+      return res.status(201).json({ ...agency, adminWarning: "Could not create admin user — invite them manually" });
+    }
+  }
+
   return res.status(201).json(agency);
 });
 
@@ -123,12 +155,31 @@ router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
 /** GET /admin/audit-logs */
 router.get("/audit-logs", async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 100);
-  const offset = Number(req.query.offset) || 0;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const offset = (page - 1) * limit;
   const [logs, total] = await Promise.all([
     prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: limit, skip: offset }),
     prisma.adminAuditLog.count(),
   ]);
-  return res.json({ logs, total });
+  const userIds = [...new Set(logs.map((l) => l.userId))];
+  let userMap: Record<string, { name: string; email: string }> = {};
+  if (userIds.length > 0) {
+    try {
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const uRes = await internalFetch(`${authUrl}/internal/users?ids=${userIds.join(",")}`);
+      if (uRes.ok) {
+        const users = (await uRes.json()) as { id: string; name: string; email: string }[];
+        userMap = Object.fromEntries(users.map((u) => [u.id, { name: u.name, email: u.email }]));
+      }
+    } catch {
+      // ignore; frontend falls back to userId
+    }
+  }
+  const enriched = logs.map((log) => ({
+    ...log,
+    user: userMap[log.userId] ?? undefined,
+  }));
+  return res.json({ logs: enriched, total, page });
 });
 
 /** GET /admin/api-settings - list API provider configs */

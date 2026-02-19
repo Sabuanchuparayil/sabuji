@@ -12,15 +12,14 @@ export function AdminSidebar({ signOutAction }: Props) {
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
     { href: '/admin/audit-logs', label: 'Audit Logs', icon: '\uD83D\uDCDD' },
     { href: '/dashboard/clients', label: 'Dashboard', icon: '\uD83D\uDCBC', matchPrefix: false },
-    { href: '/', label: 'Home', icon: '\uD83C\uDFE0' },
   ];
 
   return (
     <Sidebar
       items={items}
       brandHref="/admin"
-      brandLabel="Sabuji Admin"
-      brandSub="Platform Management"
+      brandLabel="Sabuji"
+      brandSub="Platform Admin"
       bottomSlot={
         <form action={signOutAction}>
           <button

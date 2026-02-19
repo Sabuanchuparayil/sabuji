@@ -124,7 +124,7 @@ export default function ResetPasswordPage() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-2 mb-8">
         <Image src="/futureglob-logo.png" alt="Futureglob" width={140} height={32} className="h-8 w-auto" />
-        <span className="text-xl font-semibold text-slate-800">Sabuji</span>
+        <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
       </Link>
       <Suspense fallback={<div className="text-slate-600">Loading...</div>}>
         <ResetPasswordForm />

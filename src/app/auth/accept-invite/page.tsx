@@ -81,10 +81,10 @@ function AcceptInviteContent() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-2 mb-6">
         <Image src="/futureglob-logo.png" alt="Futureglob" width={120} height={28} className="h-7 w-auto" />
-        <span className="text-lg font-semibold text-slate-800">Sabuji</span>
+        <span className="text-lg font-bold text-slate-800 font-brand">Sabuji</span>
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Join {invite?.clientName} — Sabuji by Futureglob</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Join {invite?.clientName}</h1>
         <p className="text-gray-600 mb-6">Create your account to access the client portal.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (

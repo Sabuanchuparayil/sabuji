@@ -27,7 +27,7 @@ export function Sidebar({
   bottomSlot,
   brandHref = '/dashboard/clients',
   brandLabel = 'Sabuji',
-  brandSub = 'by Futureglob',
+  brandSub,
 }: SidebarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -58,7 +58,7 @@ export function Sidebar({
         <Link href={brandHref} className="flex items-center gap-2">
           <img src="/futureglob-logo.png" alt="Futureglob" className="h-7 w-auto" />
           <div className="leading-tight">
-            <span className="text-sm font-semibold text-slate-800 block">{brandLabel}</span>
+            <span className="text-sm font-bold text-slate-800 block font-brand">{brandLabel}</span>
             {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
           </div>
         </Link>
@@ -99,7 +99,7 @@ export function Sidebar({
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 flex items-center justify-between px-4 py-3">
         <Link href={brandHref} className="flex items-center gap-2">
           <img src="/futureglob-logo.png" alt="Futureglob" className="h-6 w-auto" />
-          <span className="text-sm font-semibold text-slate-800">{brandLabel}</span>
+          <span className="text-sm font-bold text-slate-800 font-brand">{brandLabel}</span>
         </Link>
         <button
           onClick={() => setOpen(!open)}

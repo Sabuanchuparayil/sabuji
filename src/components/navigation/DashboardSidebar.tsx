@@ -25,7 +25,6 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, signOutAction }:
       : []),
     { href: '/dashboard/usage', label: 'Usage & billing', icon: '\uD83D\uDCCA' },
     { href: '/dashboard/settings', label: 'Settings', icon: '\u2699\uFE0F', dataTour: 'nav-settings' },
-    { href: '/', label: 'Home', icon: '\uD83C\uDFE0' },
   ];
 
   return (
@@ -33,7 +32,6 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, signOutAction }:
       items={items}
       brandHref="/dashboard"
       brandLabel="Sabuji"
-      brandSub="by Futureglob"
       bottomSlot={
         <>
           <DashboardTourTrigger />
