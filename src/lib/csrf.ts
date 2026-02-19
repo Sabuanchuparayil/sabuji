@@ -43,14 +43,17 @@ export function getCsrfTokenFromHeader(request: NextRequest): string | null {
  */
 export function validateCsrf(request: NextRequest): NextResponse | null {
   const method = request.method.toUpperCase();
-  // Only validate state-changing methods
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
 
   const pathname = new URL(request.url).pathname;
-  // Skip CSRF only for OAuth callback and providers (GET) - require CSRF for login/signup/signin POST
   if (pathname.startsWith('/api/auth/callback') || pathname === '/api/auth/providers') return null;
 
-  // Skip if not an API route
+  // Login/signup are credential-based and rate-limited; exempt from CSRF
+  // to avoid blocking the very first login when csrf-token cookie hasn't been set yet.
+  if (pathname === '/api/login') return null;
+  if (pathname === '/api/auth/login' || pathname === '/api/auth/signup') return null;
+  if (pathname === '/api/auth/forgot-password' || pathname === '/api/auth/reset-password') return null;
+
   if (!pathname.startsWith('/api/')) return null;
 
   const cookieToken = getCsrfTokenFromCookie(request);

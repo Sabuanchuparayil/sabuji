@@ -38,7 +38,7 @@ export default function PortalLoginPage() {
       return;
     }
 
-    const session = await getSession();
+    const session = result.session ?? await getSession();
     const redirect = getPostLoginRedirect(session, 'client');
 
     if (redirect.denied && redirect.message) {

@@ -17,7 +17,13 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetch('/api/clients', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => {
+        if (!r.ok) {
+          console.warn('[Dashboard] /api/clients returned', r.status);
+          return [];
+        }
+        return r.json();
+      })
       .then((data) => { setClients(Array.isArray(data) ? data : []); })
       .catch(() => setClients([]))
       .finally(() => setLoading(false));

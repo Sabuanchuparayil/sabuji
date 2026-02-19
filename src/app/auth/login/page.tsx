@@ -56,7 +56,8 @@ export default function LoginPage() {
       return;
     }
 
-    const session = await getSession();
+    // Use session from login response (avoids race condition with cookie storage)
+    const session = result.session ?? await getSession();
     const redirect = getPostLoginRedirect(session, 'agency');
 
     if (redirect.denied && redirect.message) {

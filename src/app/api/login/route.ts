@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 import { proxyToService } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
@@ -45,8 +46,33 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data, { status: res.status });
   }
   const token = data.token as string | undefined;
-  if (!token || typeof token !== "string") return NextResponse.json(data, { status: res.status });
-  const response = NextResponse.json({ user: data.user ?? data });
-  response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
+  if (!token || typeof token !== "string") {
+    console.error("[/api/login] Auth service response missing 'token'. Keys:", Object.keys(data));
+    return NextResponse.json(data, { status: res.status });
+  }
+  const cookieOpts = getTokenCookieOptions();
+
+  // Decode the JWT to include full session data in the response body.
+  // This allows the client to determine the redirect without a separate session fetch,
+  // avoiding any timing issues with cookie storage.
+  let session: Record<string, unknown> = { user: data.user ?? data };
+  try {
+    const secret = process.env.JWT_SECRET;
+    if (secret) {
+      const payload = jwt.verify(token, secret) as Record<string, unknown>;
+      session = {
+        user: { id: payload.sub, email: payload.email, name: payload.name },
+        agencyId: payload.agencyId ?? null,
+        agencyRole: payload.agencyRole,
+        isPlatformAdmin: payload.isPlatformAdmin,
+        stakeholderClients: payload.stakeholderClients,
+      };
+    }
+  } catch {
+    // Fall back to basic user data
+  }
+
+  const response = NextResponse.json(session);
+  response.cookies.set(TOKEN_COOKIE, token, cookieOpts);
   return response;
 }

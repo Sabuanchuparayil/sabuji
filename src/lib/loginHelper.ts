@@ -13,6 +13,7 @@ export interface SessionPayload {
 export interface LoginResult {
   ok: boolean;
   user?: { id: string; email: string; name?: string };
+  session?: SessionPayload;
   error?: string;
   status?: number;
   code?: string;
@@ -32,7 +33,14 @@ export async function performLogin(
   const data = await res.json().catch(() => ({})) as Record<string, unknown>;
   if (res.ok) {
     const user = data.user as { id: string; email: string; name?: string } | undefined;
-    return { ok: true, user };
+    const session: SessionPayload = {
+      user: user ?? null,
+      agencyId: (data.agencyId as string) ?? null,
+      agencyRole: data.agencyRole as string | undefined,
+      isPlatformAdmin: data.isPlatformAdmin as boolean | undefined,
+      stakeholderClients: data.stakeholderClients as { clientId: string; role: string }[] | undefined,
+    };
+    return { ok: true, user, session };
   }
   return {
     ok: false,
@@ -44,10 +52,17 @@ export async function performLogin(
 
 /** Fetch current session (role info) from /api/auth/session. Call after login to get redirect. */
 export async function getSession(): Promise<SessionPayload | null> {
-  const res = await fetch('/api/auth/session', { credentials: 'include' });
-  if (!res.ok) return null;
-  const data = await res.json().catch(() => null);
-  return data as SessionPayload;
+  // Small delay to ensure browser has processed Set-Cookie header from login response
+  await new Promise((r) => setTimeout(r, 100));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch('/api/auth/session', { credentials: 'include' });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null) as SessionPayload | null;
+    if (data?.user) return data;
+    // Cookie may not be stored yet; wait and retry
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return null;
 }
 
 export type LoginType = 'admin' | 'agency' | 'client';

@@ -21,6 +21,7 @@ export async function proxyToClients(
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = await getToken();
   if (!token) {
+    console.error("[proxy-to-clients] No sabuji_token cookie found. Path:", path, "Method:", request.method);
     return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
   }
   const headers: Record<string, string> = {};

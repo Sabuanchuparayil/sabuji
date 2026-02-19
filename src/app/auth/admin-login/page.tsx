@@ -38,7 +38,7 @@ export default function AdminLoginPage() {
       return;
     }
 
-    const session = await getSession();
+    const session = result.session ?? await getSession();
     const redirect = getPostLoginRedirect(session, 'admin');
 
     if (redirect.denied && redirect.message) {
