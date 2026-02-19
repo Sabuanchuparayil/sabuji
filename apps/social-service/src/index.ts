@@ -60,6 +60,6 @@ if (process.env.REDIS_URL) {
   console.log("Publish, trend, and insights workers started");
 }
 
-app.listen(port, () => {
+app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Social service listening on port ${port}`);
 });
