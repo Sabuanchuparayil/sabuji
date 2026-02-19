@@ -1,12 +1,14 @@
-// Social service — own database (SOCIAL_DATABASE_URL)
+// Social service — uses "social" schema in shared DB
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/social-client"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/social-client"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("SOCIAL_DATABASE_URL")
+  schemas  = ["social"]
 }
 
 model PlatformConnection {
@@ -30,6 +32,7 @@ model PlatformConnection {
   adCampaigns     AdCampaign[]
 
   @@unique([clientId, platform, platformUserId])
+  @@schema("social")
 }
 
 model PublishJob {
@@ -48,6 +51,8 @@ model PublishJob {
   retryCount       Int       @default(0)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+
+  @@schema("social")
 }
 
 model TrendReport {
@@ -61,6 +66,8 @@ model TrendReport {
   aiAnalysis  String?  @db.Text
   fetchedAt   DateTime @default(now())
   expiresAt   DateTime
+
+  @@schema("social")
 }
 
 model AdCampaign {
@@ -81,6 +88,8 @@ model AdCampaign {
   updatedAt            DateTime  @updatedAt
 
   adSets               AdSet[]
+
+  @@schema("social")
 }
 
 model AdSet {
@@ -96,6 +105,8 @@ model AdSet {
   updatedAt        DateTime    @updatedAt
 
   ads              Ad[]
+
+  @@schema("social")
 }
 
 model Ad {
@@ -112,4 +123,6 @@ model Ad {
   metrics         Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@schema("social")
 }

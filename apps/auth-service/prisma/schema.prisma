@@ -1,12 +1,14 @@
-// Auth service — own database (DATABASE_URL or AUTH_DATABASE_URL)
+// Auth service — uses "auth" schema in shared DB
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/auth-client"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/auth-client"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("AUTH_DATABASE_URL")
+  schemas  = ["auth"]
 }
 
 enum AgencyRole {
@@ -15,6 +17,8 @@ enum AgencyRole {
   AGENCY_ADMIN
   AGENCY_EDITOR
   AGENCY_VIEWER
+
+  @@schema("auth")
 }
 
 model User {
@@ -31,6 +35,8 @@ model User {
   updatedAt    DateTime   @updatedAt
 
   insights Insight[]
+
+  @@schema("auth")
 }
 
 model PasswordResetToken {
@@ -39,6 +45,8 @@ model PasswordResetToken {
   token     String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@schema("auth")
 }
 
 model Insight {
@@ -49,4 +57,6 @@ model Insight {
   description String   @db.Text
   category    String
   createdAt   DateTime @default(now())
+
+  @@schema("auth")
 }

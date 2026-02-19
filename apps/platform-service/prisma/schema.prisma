@@ -1,12 +1,14 @@
-// Platform service — own database (PLATFORM_DATABASE_URL)
+// Platform service — uses "platform" schema in shared DB
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/platform-client"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/platform-client"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("PLATFORM_DATABASE_URL")
+  schemas  = ["platform"]
 }
 
 enum AgencyRole {
@@ -15,6 +17,8 @@ enum AgencyRole {
   AGENCY_ADMIN
   AGENCY_EDITOR
   AGENCY_VIEWER
+
+  @@schema("platform")
 }
 
 model Agency {
@@ -31,6 +35,8 @@ model Agency {
   updatedAt    DateTime @updatedAt
 
   agencyInvites AgencyInvite[]
+
+  @@schema("platform")
 }
 
 model AdminAuditLog {
@@ -41,6 +47,8 @@ model AdminAuditLog {
   resourceId   String?
   details      Json?
   createdAt    DateTime @default(now())
+
+  @@schema("platform")
 }
 
 model ApiProviderConfig {
@@ -57,6 +65,8 @@ model ApiProviderConfig {
   notes        String?  @db.Text
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@schema("platform")
 }
 
 model AgencyInvite {
@@ -70,6 +80,8 @@ model AgencyInvite {
   createdBy  String
   usedAt     DateTime?
   createdAt  DateTime   @default(now())
+
+  @@schema("platform")
 }
 
 model AgencyFeature {
@@ -81,6 +93,7 @@ model AgencyFeature {
   updatedAt DateTime @updatedAt
 
   @@unique([agencyId, feature])
+  @@schema("platform")
 }
 
 model AgencyApiConfig {
@@ -96,4 +109,5 @@ model AgencyApiConfig {
   updatedAt   DateTime @updatedAt
 
   @@unique([agencyId, provider])
+  @@schema("platform")
 }

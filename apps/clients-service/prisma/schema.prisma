@@ -1,18 +1,22 @@
-// Clients service — own database (CLIENTS_DATABASE_URL)
+// Clients service — uses "clients" schema in shared DB
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/clients-client"
+  provider        = "prisma-client-js"
+  output          = "../src/generated/clients-client"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("CLIENTS_DATABASE_URL")
+  schemas  = ["clients"]
 }
 
 enum StakeholderRole {
   CLIENT_ADMIN
   CLIENT_EDITOR
   CLIENT_VIEWER
+
+  @@schema("clients")
 }
 
 model Client {
@@ -49,6 +53,8 @@ model Client {
   creatives           Creative[]
   connectedPlatforms   PlatformConnection[]
   approvalRequests    ApprovalRequest[]
+
+  @@schema("clients")
 }
 
 model ApprovalRequest {
@@ -65,6 +71,8 @@ model ApprovalRequest {
   comments    String?   @db.Text
   expiresAt   DateTime?
   createdAt   DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model Creative {
@@ -78,6 +86,8 @@ model Creative {
   uploadedBy String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@schema("clients")
 }
 
 model ClientStakeholder {
@@ -92,6 +102,7 @@ model ClientStakeholder {
   updatedAt      DateTime        @updatedAt
 
   @@unique([clientId, userId])
+  @@schema("clients")
 }
 
 model ClientInvite {
@@ -105,6 +116,8 @@ model ClientInvite {
   createdBy String
   usedAt    DateTime?
   createdAt DateTime        @default(now())
+
+  @@schema("clients")
 }
 
 model ClientRequirement {
@@ -117,6 +130,8 @@ model ClientRequirement {
   additionalNotes  String?  @db.Text
   submittedAt      DateTime @default(now())
   updatedAt        DateTime @updatedAt
+
+  @@schema("clients")
 }
 
 model ClientSocialHandle {
@@ -129,6 +144,8 @@ model ClientSocialHandle {
   notes      String?  @db.Text
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@schema("clients")
 }
 
 model ClientBrandAsset {
@@ -143,6 +160,8 @@ model ClientBrandAsset {
   uploadedBy String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@schema("clients")
 }
 
 model ClientInsight {
@@ -155,6 +174,8 @@ model ClientInsight {
   platform    String
   confidence  Float
   createdAt   DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model PlatformConnection {
@@ -173,6 +194,7 @@ model PlatformConnection {
   metrics        PlatformMetric[]
 
   @@unique([clientId, platform, platformUserId])
+  @@schema("clients")
 }
 
 model MarketingStrategy {
@@ -194,6 +216,8 @@ model MarketingStrategy {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   predictions            Prediction[]
+
+  @@schema("clients")
 }
 
 model ContentItem {
@@ -215,6 +239,8 @@ model ContentItem {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   metrics      ContentMetric[]
+
+  @@schema("clients")
 }
 
 model Campaign {
@@ -231,6 +257,8 @@ model Campaign {
   performance  CampaignPerformance?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@schema("clients")
 }
 
 model AdCreative {
@@ -246,6 +274,8 @@ model AdCreative {
   variant     Int
   metrics     AdMetric[]
   createdAt   DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model AdMetric {
@@ -258,6 +288,8 @@ model AdMetric {
   conversions Int
   spend       Float
   createdAt   DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model Prediction {
@@ -272,6 +304,8 @@ model Prediction {
   actualValue    Float?
   actualDate     DateTime?
   createdAt      DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model PerformanceMetric {
@@ -287,6 +321,8 @@ model PerformanceMetric {
   spend        Float
   revenue      Float?
   createdAt    DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model PlatformMetric {
@@ -300,6 +336,8 @@ model PlatformMetric {
   impressions   Int?
   profileVisits Int?
   createdAt     DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model ContentMetric {
@@ -315,6 +353,8 @@ model ContentMetric {
   reach       Int
   impressions Int
   createdAt   DateTime @default(now())
+
+  @@schema("clients")
 }
 
 model CampaignPerformance {
@@ -330,4 +370,6 @@ model CampaignPerformance {
   costPerConversion  Float
   roi                Float
   updatedAt         DateTime @updatedAt
+
+  @@schema("clients")
 }
