@@ -1,6 +1,6 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/clients-client";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
