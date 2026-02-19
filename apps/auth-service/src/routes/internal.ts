@@ -91,6 +91,30 @@ router.post("/ensure-user", async (req, res) => {
   return res.status(201).json({ userId: created.id });
 });
 
+/** GET /internal/agency/:agencyId/users - list users for agency (Platform admin) */
+router.get("/agency/:agencyId/users", async (req, res) => {
+  const { agencyId } = req.params;
+  const users = await prisma.user.findMany({
+    where: { agencyId },
+    select: { id: true, email: true, name: true, agencyRole: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return res.json(users);
+});
+
+/** POST /internal/set-password - set password for user (Platform admin reset) */
+router.post("/set-password", async (req, res) => {
+  const { userId, newPassword } = req.body ?? {};
+  if (!userId || !newPassword) return res.status(400).json({ error: "userId and newPassword required" });
+  const pwCheck = validatePassword(newPassword);
+  if (!pwCheck.valid) return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
+  const user = await prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true } });
+  if (!user) return res.status(404).json({ error: "User not found" });
+  const hashed = await bcrypt.hash(String(newPassword), 10);
+  await prisma.user.update({ where: { id: String(userId) }, data: { password: hashed } });
+  return res.json({ ok: true });
+});
+
 /** GET /internal/users?ids=id1,id2 - batch resolve user id -> { id, email, name } for stakeholder lists */
 router.get("/users", async (req, res) => {
   const ids = req.query.ids;

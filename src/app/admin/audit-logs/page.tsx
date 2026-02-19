@@ -10,7 +10,7 @@ interface AuditLog {
   resourceId: string | null;
   details: Record<string, unknown> | null;
   createdAt: string;
-  user: { name: string; email: string };
+  user?: { name: string; email: string };
 }
 
 export default function AuditLogsPage() {
@@ -66,8 +66,8 @@ export default function AuditLogsPage() {
                 }`} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-900">
-                    <span className="font-medium">{log.user.name}</span>
-                    <span className="text-slate-500"> ({log.user.email})</span>
+                    <span className="font-medium">{log.user?.name ?? "Unknown"}</span>
+                    <span className="text-slate-500"> ({log.user?.email ?? log.userId})</span>
                     <span className="text-slate-600"> {log.action}</span>
                     <span className="text-slate-400"> on {log.resourceType}</span>
                     {log.resourceId && (

@@ -39,6 +39,16 @@ export default function AdminPage() {
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
 
+  const [agencyUsers, setAgencyUsers] = useState<{ id: string; email: string; name: string; agencyRole: string }[]>([]);
+  const [createUserEmail, setCreateUserEmail] = useState("");
+  const [createUserName, setCreateUserName] = useState("");
+  const [createUserPassword, setCreateUserPassword] = useState("");
+  const [createUserRole, setCreateUserRole] = useState("AGENCY_EDITOR");
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [resetPasswordUserId, setResetPasswordUserId] = useState<string | null>(null);
+  const [resetPasswordNew, setResetPasswordNew] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
+
   const [expandedAgencyId, setExpandedAgencyId] = useState<string | null>(null);
   const [editCredits, setEditCredits] = useState<string>("");
   const [editPlan, setEditPlan] = useState("");
@@ -104,6 +114,10 @@ export default function AdminPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !slug.trim()) return;
+    if (adminEmail.trim() && (!adminPassword || adminPassword.length < 8)) {
+      alert("If you provide admin email, a password (min 8 characters) is required.");
+      return;
+    }
     setCreating(true);
     try {
       const res = await fetch("/api/admin/agencies", {
@@ -141,6 +155,62 @@ export default function AdminPage() {
     }
   };
 
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expandedAgencyId || !createUserEmail.trim() || !createUserPassword) return;
+    setCreatingUser(true);
+    try {
+      const res = await fetch(`/api/admin/agencies/${expandedAgencyId}/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: createUserEmail.trim(),
+          name: createUserName.trim() || undefined,
+          password: createUserPassword,
+          agencyRole: createUserRole,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Failed to create user");
+        return;
+      }
+      setCreateUserEmail("");
+      setCreateUserName("");
+      setCreateUserPassword("");
+      setAgencyUsers(Array.isArray(data) ? data : []);
+      fetchAgencies();
+    } catch {
+      alert("Request failed");
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPasswordUserId || !resetPasswordNew) return;
+    setResettingPassword(true);
+    try {
+      const res = await fetch(`/api/admin/users/${resetPasswordUserId}/set-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: resetPasswordNew }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Failed to reset password");
+        return;
+      }
+      setResetPasswordUserId(null);
+      setResetPasswordNew("");
+    } catch {
+      alert("Request failed");
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteAgencyId || !inviteEmail.trim()) return;
@@ -171,12 +241,28 @@ export default function AdminPage() {
     }
   };
 
+  const fetchAgencyUsers = async (agencyId: string) => {
+    try {
+      const res = await fetch(`/api/admin/agencies/${agencyId}/users`);
+      if (res.ok) setAgencyUsers(await res.json());
+      else setAgencyUsers([]);
+    } catch {
+      setAgencyUsers([]);
+    }
+  };
+
   const openAgencyPanel = async (a: Agency) => {
     if (expandedAgencyId === a.id) {
       setExpandedAgencyId(null);
       return;
     }
     setExpandedAgencyId(a.id);
+    setResetPasswordUserId(null);
+    setResetPasswordNew("");
+    setCreateUserEmail("");
+    setCreateUserName("");
+    setCreateUserPassword("");
+    fetchAgencyUsers(a.id);
     setEditCredits(String(a.credits ?? 0));
     setEditPlan(a.plan);
     setEditCreditExempt(Boolean(a.creditExempt));
@@ -479,7 +565,7 @@ export default function AdminPage() {
               <div className="flex items-center gap-3 pt-2">
                 <button
                   type="submit"
-                  disabled={creating || !name.trim() || !slug.trim()}
+                  disabled={creating || !name.trim() || !slug.trim() || (!!adminEmail.trim() && (!adminPassword || adminPassword.length < 8))}
                   className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium text-sm transition-colors"
                 >
                   {creating ? "Creating..." : "Create agency"}
@@ -801,6 +887,82 @@ export default function AdminPage() {
                                 </button>
                               </div>
                             </form>
+
+                            {/* Users section */}
+                            <div className="p-5 border-b border-slate-200">
+                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                                Agency users
+                              </h3>
+                              <div className="space-y-3 mb-4">
+                                {agencyUsers.length === 0 ? (
+                                  <p className="text-xs text-slate-500">No users yet. Create one or invite.</p>
+                                ) : (
+                                  agencyUsers.map((u) => (
+                                    <div key={u.id} className="flex items-center justify-between py-2 px-3 bg-white rounded-lg border border-slate-200">
+                                      <div>
+                                        <p className="text-sm font-medium text-slate-800">{u.name || u.email}</p>
+                                        <p className="text-xs text-slate-500">{u.email} · {(u.agencyRole || "").replace("AGENCY_", "")}</p>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => { setResetPasswordUserId(u.id); setResetPasswordNew(""); }}
+                                        className="text-xs text-indigo-600 hover:underline"
+                                      >
+                                        Reset password
+                                      </button>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                              {resetPasswordUserId && (
+                                <form onSubmit={handleResetPassword} className="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                                  <p className="text-xs font-medium text-amber-800 mb-2">Set new password</p>
+                                  <div className="flex gap-2 items-end">
+                                    <input
+                                      type="password"
+                                      value={resetPasswordNew}
+                                      onChange={(e) => setResetPasswordNew(e.target.value)}
+                                      placeholder="New password (min 8 chars)"
+                                      minLength={8}
+                                      className="border border-slate-300 rounded px-2 py-1.5 text-sm w-48"
+                                    />
+                                    <button type="submit" disabled={resettingPassword || resetPasswordNew.length < 8} className="px-3 py-1.5 bg-amber-600 text-white rounded text-xs disabled:opacity-50">
+                                      {resettingPassword ? "Saving..." : "Save"}
+                                    </button>
+                                    <button type="button" onClick={() => { setResetPasswordUserId(null); setResetPasswordNew(""); }} className="text-slate-500 text-xs">Cancel</button>
+                                  </div>
+                                </form>
+                              )}
+                              <div className="pt-2 border-t border-slate-200">
+                                <p className="text-xs text-slate-500 mb-2">Create user with password</p>
+                                <form onSubmit={handleCreateUser} className="flex flex-wrap gap-3 items-end">
+                                  <div>
+                                    <label className="block text-xs text-slate-500 mb-1">Email *</label>
+                                    <input type="email" value={createUserEmail} onChange={(e) => setCreateUserEmail(e.target.value)} placeholder="user@agency.com" required className="border border-slate-300 rounded px-2 py-1.5 text-sm w-44" />
+                                  </div>
+                                  <div>
+                                    <label className="block text-xs text-slate-500 mb-1">Name</label>
+                                    <input type="text" value={createUserName} onChange={(e) => setCreateUserName(e.target.value)} placeholder="John Doe" className="border border-slate-300 rounded px-2 py-1.5 text-sm w-32" />
+                                  </div>
+                                  <div>
+                                    <label className="block text-xs text-slate-500 mb-1">Password *</label>
+                                    <input type="password" value={createUserPassword} onChange={(e) => setCreateUserPassword(e.target.value)} placeholder="Min 8 chars" minLength={8} required className="border border-slate-300 rounded px-2 py-1.5 text-sm w-36" />
+                                  </div>
+                                  <div>
+                                    <label className="block text-xs text-slate-500 mb-1">Role</label>
+                                    <select value={createUserRole} onChange={(e) => setCreateUserRole(e.target.value)} className="border border-slate-300 rounded px-2 py-1.5 text-sm">
+                                      <option value="AGENCY_SUPER_ADMIN">Super Admin</option>
+                                      <option value="AGENCY_ADMIN">Admin</option>
+                                      <option value="AGENCY_EDITOR">Editor</option>
+                                      <option value="AGENCY_VIEWER">Viewer</option>
+                                    </select>
+                                  </div>
+                                  <button type="submit" disabled={creatingUser || !createUserEmail.trim() || !createUserPassword} className="px-3 py-1.5 bg-indigo-600 text-white rounded text-sm disabled:opacity-50">
+                                    {creatingUser ? "Creating..." : "Create user"}
+                                  </button>
+                                </form>
+                              </div>
+                            </div>
 
                             {/* Invite user section */}
                             <div className="p-5">

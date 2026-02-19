@@ -154,6 +154,66 @@ router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
   return res.json(updated);
 });
 
+/** GET /admin/agencies/:agencyId/users - list agency users */
+router.get("/agencies/:agencyId/users", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const uRes = await internalFetch(`${authUrl}/internal/agency/${agencyId}/users`);
+  if (!uRes.ok) return res.status(uRes.status).json(await uRes.json().catch(() => ({ error: "Failed to fetch users" })));
+  const users = await uRes.json();
+  return res.json(users);
+});
+
+/** POST /admin/agencies/:agencyId/users - create user with password */
+router.post("/agencies/:agencyId/users", async (req: any, res) => {
+  const { agencyId } = req.params;
+  const { email, name, password, agencyRole } = req.body ?? {};
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  if (!email || !password) return res.status(400).json({ error: "email and password required" });
+  const role = agencyRole && ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR", "AGENCY_VIEWER"].includes(agencyRole) ? agencyRole : "AGENCY_EDITOR";
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const createRes = await internalFetch(`${authUrl}/internal/create-user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: String(email).trim(),
+      name: typeof name === "string" && name.trim() ? name.trim() : String(email).split("@")[0],
+      password: String(password),
+      agencyId,
+      agencyRole: role,
+    }),
+  });
+  const data = await createRes.json().catch(() => ({}));
+  if (!createRes.ok) {
+    if (data.code === "USER_EXISTS") return res.status(400).json({ error: "Email already registered. Use invite or reset password." });
+    return res.status(createRes.status).json(data);
+  }
+  await logAdminAction(req.user.sub, "agency.user.create", "User", null, { agencyId, email: String(email).trim() });
+  const uRes = await internalFetch(`${authUrl}/internal/agency/${agencyId}/users`);
+  const users = uRes.ok ? await uRes.json() : [];
+  return res.status(201).json(users);
+});
+
+/** POST /admin/users/:userId/set-password - reset user password */
+router.post("/users/:userId/set-password", async (req: any, res) => {
+  const { userId } = req.params;
+  const { newPassword } = req.body ?? {};
+  if (!newPassword) return res.status(400).json({ error: "newPassword required" });
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const pwRes = await internalFetch(`${authUrl}/internal/set-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, newPassword: String(newPassword) }),
+  });
+  const data = await pwRes.json().catch(() => ({}));
+  if (!pwRes.ok) return res.status(pwRes.status).json(data);
+  await logAdminAction(req.user.sub, "user.password.reset", "User", userId, {});
+  return res.json({ ok: true });
+});
+
 /** GET /admin/audit-logs */
 router.get("/audit-logs", async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 100);
