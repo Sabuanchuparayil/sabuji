@@ -24,28 +24,24 @@ const AI_ACTIONS = [
   { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends insights" },
 ] as const;
 
-function AiActionAssignments({ configs }: { configs: ApiConfig[] }) {
-  const [data, setData] = useState<{
-    assignments: Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+type AiAssignments = Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
+
+function AiActionAssignments({
+  configs,
+  assignments,
+  onSave,
+}: {
+  configs: ApiConfig[];
+  assignments: AiAssignments;
+  onSave: () => void;
+}) {
   const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const fetchAssignments = async () => {
-    const res = await fetch("/api/admin/ai-actions");
-    if (res.ok) setData(await res.json());
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchAssignments();
-  }, []);
-
   const handleEdit = (action: string) => {
     setEditing(action);
-    const chain = data?.assignments?.[action] ?? [];
+    const chain = assignments?.[action] ?? [];
     setSelected(chain.map((c) => c.configId));
   };
 
@@ -60,7 +56,7 @@ function AiActionAssignments({ configs }: { configs: ApiConfig[] }) {
       });
       if (res.ok) {
         setEditing(null);
-        fetchAssignments();
+        onSave();
       }
     } finally {
       setSaving(false);
@@ -91,14 +87,10 @@ function AiActionAssignments({ configs }: { configs: ApiConfig[] }) {
     });
   };
 
-  if (loading || !data) {
-    return <p className="text-sm text-slate-500">Loading assignments...</p>;
-  }
-
   return (
     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
       {AI_ACTIONS.map((action) => {
-        const chain = data.assignments[action.id] ?? [];
+        const chain = assignments[action.id] ?? [];
         const isEditing = editing === action.id;
 
         return (
@@ -249,8 +241,16 @@ const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; 
   },
 };
 
+const EMPTY_AI_ASSIGNMENTS: AiAssignments = {
+  strategy: [],
+  content: [],
+  discovery: [],
+  trend_analysis: [],
+};
+
 export default function ApiSettingsPage() {
   const [configs, setConfigs] = useState<ApiConfig[]>([]);
+  const [aiAssignments, setAiAssignments] = useState<AiAssignments>(EMPTY_AI_ASSIGNMENTS);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -272,7 +272,16 @@ export default function ApiSettingsPage() {
 
   const fetchConfigs = async () => {
     const res = await fetch("/api/admin/api-settings");
-    if (res.ok) setConfigs(await res.json());
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setConfigs(data);
+        setAiAssignments(EMPTY_AI_ASSIGNMENTS);
+      } else {
+        setConfigs(data.configs ?? []);
+        setAiAssignments(data.aiAssignments ?? EMPTY_AI_ASSIGNMENTS);
+      }
+    }
     setLoading(false);
   };
 
@@ -609,7 +618,11 @@ export default function ApiSettingsPage() {
         <p className="text-sm text-slate-500 mb-4">
           Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried.
         </p>
-        <AiActionAssignments configs={configs.filter((c) => c.isActive)} />
+        <AiActionAssignments
+          configs={configs.filter((c) => c.isActive)}
+          assignments={aiAssignments}
+          onSave={fetchConfigs}
+        />
       </div>
 
       {/* Strategy guide */}

@@ -10,6 +10,8 @@ const router = Router();
 router.use(requireAuth);
 router.use(requirePlatformAdmin);
 
+const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
+
 async function logAdminAction(
   userId: string,
   action: string,
@@ -182,11 +184,15 @@ router.get("/audit-logs", async (req, res) => {
   return res.json({ logs: enriched, total, page });
 });
 
-/** GET /admin/api-settings - list API provider configs */
+/** GET /admin/api-settings - list API provider configs and AI action assignments */
 router.get("/api-settings", async (_req, res) => {
-  const configs = await prisma.apiProviderConfig.findMany({
-    orderBy: [{ priority: "asc" }, { provider: "asc" }],
-  });
+  const [configs, assignments] = await Promise.all([
+    prisma.apiProviderConfig.findMany({ orderBy: [{ priority: "asc" }, { provider: "asc" }] }),
+    prisma.aiActionAssignment.findMany({
+      orderBy: [{ action: "asc" }, { priority: "asc" }],
+      include: { config: { select: { id: true, provider: true, displayName: true, model: true, isActive: true } } },
+    }),
+  ]);
   const masked = configs.map((c) => {
     let keyPreview = "";
     try {
@@ -197,7 +203,20 @@ router.get("/api-settings", async (_req, res) => {
     }
     return { ...c, apiKey: keyPreview };
   });
-  return res.json(masked);
+  const byAction: Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]> = {};
+  for (const a of AI_ACTIONS) byAction[a] = [];
+  for (const a of assignments) {
+    if (AI_ACTIONS.includes(a.action as any) && a.config) {
+      byAction[a.action].push({
+        configId: a.config.id,
+        provider: a.config.provider,
+        displayName: a.config.displayName,
+        model: a.config.model,
+        isActive: a.config.isActive,
+      });
+    }
+  }
+  return res.json({ configs: masked, aiAssignments: byAction });
 });
 
 /** POST /admin/api-settings - create API provider config */
@@ -265,8 +284,6 @@ router.delete("/api-settings", async (req, res) => {
   await prisma.apiProviderConfig.delete({ where: { id } });
   return res.json({ ok: true });
 });
-
-const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
 
 /** GET /admin/ai-actions - list action assignments with fallback chains */
 router.get("/ai-actions", async (_req, res) => {
