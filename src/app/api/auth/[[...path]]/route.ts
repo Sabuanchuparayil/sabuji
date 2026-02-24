@@ -2,7 +2,7 @@ import { handlers } from "@/lib/auth";
 import { proxyToAuth } from "@/lib/proxy-to-auth";
 import { proxyToService } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
-import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
+import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { NextRequest, NextResponse } from "next/server";
 
 // Session has its own route; login is handled here when catch-all matches (dedicated route may not in some deployments)
@@ -49,7 +49,6 @@ async function handleLogin(request: NextRequest): Promise<NextResponse> {
       { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
     );
   }
-  recordAttempt(ip, "login");
   const body = await request.text();
   let res: Response;
   try {
@@ -94,7 +93,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
       );
     }
-    recordAttempt(ip, "login");
     return handlers.POST(request);
   }
   const first = path?.[0];
@@ -108,7 +106,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
       );
     }
-    recordAttempt(ip, suffix);
   }
   return proxyToAuth(request, path);
 }

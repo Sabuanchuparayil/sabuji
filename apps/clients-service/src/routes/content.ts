@@ -1,7 +1,7 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "../lib/db";
-import { canAccessClient } from "../lib/access";
+import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
@@ -43,19 +43,33 @@ async function deductCredit(agencyId: string | null) {
   });
 }
 
-/** GET /clients/:clientId/content */
+/** GET /clients/:clientId/content — agency sees all; stakeholder sees only shared items */
 router.get("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const clientId = req.params.clientId;
+  if (!isAgencyUser(req.user)) {
+    const shared = await prisma.clientShare.findMany({
+      where: { clientId, resourceType: "content" },
+      select: { resourceId: true },
+    });
+    const ids = shared.map((s) => s.resourceId);
+    const items = ids.length === 0 ? [] : await prisma.contentItem.findMany({
+      where: { clientId, id: { in: ids } },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(items);
+  }
   const items = await prisma.contentItem.findMany({
-    where: { clientId: req.params.clientId },
+    where: { clientId },
     orderBy: { createdAt: "desc" },
   });
   return res.json(items);
 });
 
-/** POST /clients/:clientId/content */
+/** POST /clients/:clientId/content — agency only */
 router.post("/", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can create content" });
   try {
     const { clientId } = req.params;
     const allowed = await canAccessClient(req.user, clientId);
@@ -118,8 +132,9 @@ router.post("/", async (req: any, res) => {
   }
 });
 
-/** POST /clients/:clientId/content/batch — generate multiple content items (e.g. a week) */
+/** POST /clients/:clientId/content/batch — agency only */
 router.post("/batch", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate batch content" });
   try {
     const { clientId } = req.params;
     const allowed = await canAccessClient(req.user, clientId);
@@ -212,8 +227,9 @@ router.post("/batch", async (req: any, res) => {
   }
 });
 
-/** PATCH /clients/:clientId/content/:contentId */
+/** PATCH /clients/:clientId/content/:contentId — agency only */
 router.patch("/:contentId", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can edit content" });
   const { clientId, contentId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });

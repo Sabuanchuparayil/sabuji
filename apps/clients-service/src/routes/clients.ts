@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
-import { canAccessClient as checkAccess } from "../lib/access";
+import { canAccessClient as checkAccess, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { strategyRoutes } from "./strategy";
 import { contentRoutes } from "./content";
 import { creativesRoutes } from "./creatives";
@@ -9,6 +9,9 @@ import { stakeholdersRoutes } from "./stakeholders";
 import { discoveryRoutes } from "./discovery";
 import { metricsRoutes } from "./metrics";
 import { approvalsRoutes } from "./approvals";
+import { sharesRoutes } from "./shares";
+import { brandAssetsRoutes } from "./brand-assets";
+import { analysisRoutes } from "./analysis";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 
@@ -29,10 +32,6 @@ function truncateOrValidate(value: unknown, max: number, field: string): string 
   const s = String(value).trim();
   if (s.length > max) return s.slice(0, max);
   return s;
-}
-
-async function canAccessClient(req: any): Promise<boolean> {
-  return checkAccess(req.user, req.params.clientId);
 }
 
 /** GET /clients - list clients for tenant */
@@ -62,8 +61,8 @@ router.get("/", async (req: any, res) => {
 
 /** POST /clients - create client (deduct first, then create; refund on failure) */
 router.post("/", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can create clients" });
   const { agencyId, isPlatformAdmin } = req.user;
-  if (!agencyId && !isPlatformAdmin) return res.status(403).json({ error: "Forbidden" });
   if (!agencyId) {
     return res.status(403).json({
       error: "Platform admin cannot create clients here. Create an agency first and use the agency account.",
@@ -140,29 +139,47 @@ router.use("/:clientId/stakeholders", stakeholdersRoutes);
 router.use("/:clientId/discovery", discoveryRoutes);
 router.use("/:clientId/metrics", metricsRoutes);
 router.use("/:clientId/approvals", approvalsRoutes);
+router.use("/:clientId/shares", sharesRoutes);
+router.use("/:clientId/brand-assets", brandAssetsRoutes);
+router.use("/:clientId/analysis", analysisRoutes);
 
-/** GET /clients/:clientId */
+/** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {
   const { clientId } = req.params;
-  const allowed = await canAccessClient(req);
+  const allowed = await checkAccess(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const agencyView = isAgencyUser(req.user);
+  if (agencyView) {
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+      include: {
+        marketingStrategy: { include: { predictions: true } },
+        requirements: true,
+        contentCalendar: { orderBy: { createdAt: "desc" } },
+        _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true } },
+      },
+    });
+    if (!client) return res.status(404).json({ error: "Client not found" });
+    return res.json(client);
+  }
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     include: {
-      marketingStrategy: { include: { predictions: true } },
       requirements: true,
-      contentCalendar: { orderBy: { createdAt: "desc" } },
-      _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true } },
+      socialHandles: true,
+      brandAssets: true,
+      _count: { select: { stakeholders: true } },
     },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
   return res.json(client);
 });
 
-/** PATCH /clients/:clientId */
+/** PATCH /clients/:clientId — agency only (stakeholders edit via portal routes) */
 router.patch("/:clientId", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can edit client details" });
   const { clientId } = req.params;
-  const allowed = await canAccessClient(req);
+  const allowed = await checkAccess(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};

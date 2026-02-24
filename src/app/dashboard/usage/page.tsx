@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 export type UsageType =
@@ -37,9 +37,27 @@ const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
 
 export default function UsagePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [data, setData] = useState<UsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedTypes, setExpandedTypes] = useState(false);
+  const [topupLoading, setTopupLoading] = useState(false);
+  const [topupMessage, setTopupMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const topup = searchParams.get("topup");
+    if (topup === "success") {
+      setTopupMessage("Credits added successfully. Your balance has been updated.");
+      window.history.replaceState({}, "", "/dashboard/usage");
+      fetch("/api/agency/usage", { credentials: "include" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => d && setData(d))
+        .catch(() => {});
+    } else if (topup === "cancelled") {
+      setTopupMessage("Checkout was cancelled.");
+      window.history.replaceState({}, "", "/dashboard/usage");
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     fetch("/api/agency/usage", { credentials: "include" })
@@ -57,6 +75,25 @@ export default function UsagePage() {
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [router]);
+
+  const handleTopUp = async () => {
+    setTopupMessage(null);
+    setTopupLoading(true);
+    try {
+      const res = await fetch("/api/billing/checkout-session", {
+        method: "POST",
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.url) {
+        window.location.href = json.url;
+        return;
+      }
+      setTopupMessage(json.error || "Unable to start checkout. Contact your administrator.");
+    } finally {
+      setTopupLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -87,12 +124,26 @@ export default function UsagePage() {
           Per-client usage breakdown for assessing effort and cost. Use this view to see how each usage type contributes across clients.
         </p>
 
+        {topupMessage && (
+          <div className="mb-6 p-4 rounded-lg bg-slate-100 border border-slate-200 text-slate-800">
+            {topupMessage}
+          </div>
+        )}
+
         <section className="mb-8">
           <div className="flex flex-wrap gap-4 mb-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Agency</p>
               <p className="font-semibold text-slate-900">{agency.name}</p>
               <p className="text-sm text-slate-500">Plan: {agency.plan} · Credits: {agency.credits ?? "—"}</p>
+              <button
+                type="button"
+                onClick={handleTopUp}
+                disabled={topupLoading}
+                className="mt-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+              >
+                {topupLoading ? "Redirecting…" : "Top up credits"}
+              </button>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Clients</p>

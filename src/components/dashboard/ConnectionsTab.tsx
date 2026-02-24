@@ -20,7 +20,7 @@ const PLATFORMS = [
   { id: 'youtube', label: 'YouTube', supported: false },
 ];
 
-export function ConnectionsTab({ clientId }: { clientId: string }) {
+export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
@@ -109,6 +109,7 @@ export function ConnectionsTab({ clientId }: { clientId: string }) {
               </div>
               <div>
                 {conn ? (
+                  canEdit && (
                   <button
                     type="button"
                     onClick={() => handleDisconnect(conn.id)}
@@ -117,7 +118,8 @@ export function ConnectionsTab({ clientId }: { clientId: string }) {
                   >
                     {disconnecting === conn.id ? 'Disconnecting...' : 'Disconnect'}
                   </button>
-                ) : p.supported ? (
+                  )
+                ) : p.supported && canEdit ? (
                   <button
                     type="button"
                     onClick={() => handleConnect(p.id)}

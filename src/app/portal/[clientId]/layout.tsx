@@ -53,6 +53,14 @@ export default async function PortalClientLayout({
         <Link href={`/portal/${clientId}/brand-assets`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-brand">
           Brand & assets
         </Link>
+        <Link href={`/portal/${clientId}/shared`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-shared">
+          Shared with you
+        </Link>
+        {isAdmin && (
+          <Link href={`/portal/${clientId}/approvals`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-approvals">
+            Approvals
+          </Link>
+        )}
         {isAdmin && (
           <Link href={`/portal/${clientId}/stakeholders`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-stakeholders">
             Stakeholders

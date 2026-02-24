@@ -8,10 +8,12 @@ import { ContentCalendar } from '@/components/content/ContentCalendar';
 import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
 import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
 import { CreativesTab } from '@/components/dashboard/CreativesTab';
+import { BrandAssetsTab } from '@/components/dashboard/BrandAssetsTab';
+import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 
-type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'trends' | 'stakeholders' | 'creatives';
+type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'trends' | 'stakeholders' | 'creatives' | 'brand-assets' | 'analysis';
 
 interface Client {
   id: string;
@@ -19,6 +21,8 @@ interface Client {
   industry: string;
   businessDescription: string;
   targetAudience: string;
+  websiteUrl?: string | null;
+  competitorWebsites?: string[];
   marketingStrategy?: {
     id: string;
     strategyTitle: string;
@@ -52,6 +56,18 @@ export default function ClientDetailPage() {
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [canEdit, setCanEdit] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/auth/session", { credentials: "include" })
+      .then((r) => r.json())
+      .then((data: { agencyRole?: string; isPlatformAdmin?: boolean }) => {
+        const role = data.agencyRole ?? null;
+        const isPlatformAdmin = data.isPlatformAdmin === true;
+        setCanEdit(isPlatformAdmin || (role !== null && role !== "AGENCY_VIEWER"));
+      })
+      .catch(() => setCanEdit(false));
+  }, []);
 
   const refetchClient = () => {
     if (!clientId) return;
@@ -102,6 +118,8 @@ export default function ClientDetailPage() {
     { id: 'trends', label: 'Trends' },
     { id: 'stakeholders', label: 'Stakeholders' },
     { id: 'creatives', label: 'Creatives' },
+    { id: 'brand-assets', label: 'Brand assets' },
+    { id: 'analysis', label: 'Analysis' },
   ];
 
   return (
@@ -155,12 +173,14 @@ export default function ClientDetailPage() {
             ) : (
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                 <p className="text-amber-800 font-medium">No strategy yet</p>
+                {canEdit && (
                 <Link
                   href={`/onboarding/new-client?clientId=${clientId}`}
                   className="text-amber-700 text-sm hover:underline"
                 >
                   Run discovery to generate strategy
                 </Link>
+                )}
               </div>
             )}
           </div>
@@ -170,6 +190,7 @@ export default function ClientDetailPage() {
           <StrategyDisplay
             clientId={clientId}
             strategy={client.marketingStrategy}
+            canEdit={canEdit}
             onRegenerate={() => {
               setLoading(true);
               fetch(`/api/clients/${clientId}`, { credentials: "include" })
@@ -182,8 +203,8 @@ export default function ClientDetailPage() {
 
         {activeTab === 'content' && (
           <>
-            <PendingApprovals clientId={clientId} onUpdated={refetchClient} />
-            <ContentCalendar clientId={clientId} contentItems={client.contentCalendar || []} onContentUpdated={refetchClient} />
+            <PendingApprovals clientId={clientId} canEdit={canEdit} onUpdated={refetchClient} />
+            <ContentCalendar clientId={clientId} contentItems={client.contentCalendar || []} onContentUpdated={refetchClient} canEdit={canEdit} />
           </>
         )}
 
@@ -213,7 +234,7 @@ export default function ClientDetailPage() {
         )}
 
         {activeTab === 'connections' && (
-          <ConnectionsTab clientId={clientId} />
+          <ConnectionsTab clientId={clientId} canEdit={canEdit} />
         )}
 
         {activeTab === 'trends' && (
@@ -227,11 +248,24 @@ export default function ClientDetailPage() {
         )}
 
         {activeTab === 'stakeholders' && (
-          <StakeholdersTab clientId={clientId} />
+          <StakeholdersTab clientId={clientId} canEdit={canEdit} />
         )}
 
         {activeTab === 'creatives' && (
-          <CreativesTab clientId={clientId} />
+          <CreativesTab clientId={clientId} canEdit={canEdit} />
+        )}
+
+        {activeTab === 'brand-assets' && (
+          <BrandAssetsTab clientId={clientId} canEdit={canEdit} />
+        )}
+
+        {activeTab === 'analysis' && (
+          <AnalysisTab
+            clientId={clientId}
+            clientWebsiteUrl={client.websiteUrl}
+            competitorWebsites={client.competitorWebsites}
+            canEdit={canEdit}
+          />
         )}
       </div>
     </div>

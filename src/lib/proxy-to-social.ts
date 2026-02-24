@@ -18,6 +18,11 @@ export async function proxyToSocial(
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = await getToken();
+  const isOAuthCallback = pathSegments?.[0] === "connections" && pathSegments?.[1] === "callback";
+  if (!token && !isOAuthCallback) {
+    console.error("[proxy-to-social] No sabuji_token cookie found. Path:", path, "Method:", request.method);
+    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+  }
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {

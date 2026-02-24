@@ -23,7 +23,7 @@ interface Invite {
   expiresAt: string;
 }
 
-export function StakeholdersTab({ clientId }: { clientId: string }) {
+export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,6 +90,7 @@ export function StakeholdersTab({ clientId }: { clientId: string }) {
         <Link href="/portal" className="text-blue-600 hover:underline">Client portal</Link> (for client users)
       </p>
 
+      {canEdit && (
       <form onSubmit={handleInvite} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
@@ -124,6 +125,7 @@ export function StakeholdersTab({ clientId }: { clientId: string }) {
           </div>
         )}
       </form>
+      )}
 
       <h3 className="font-medium text-gray-900 mb-2">Stakeholders</h3>
       <ul className="space-y-2 mb-6">
@@ -133,9 +135,11 @@ export function StakeholdersTab({ clientId }: { clientId: string }) {
               <p className="font-medium text-gray-900">{s.name || s.email}</p>
               <p className="text-sm text-gray-600">{s.email} · {s.role.replace('CLIENT_', '').toLowerCase()}</p>
             </div>
+            {canEdit && (
             <button type="button" onClick={() => handleRemove(s.id)} className="text-sm text-red-600 hover:underline">
               Remove
             </button>
+            )}
           </li>
         ))}
       </ul>

@@ -56,6 +56,9 @@ async function proxyRequest(
   }
   const path = "/" + pathSegments.join("/");
   const token = await getToken();
+  if (!token && service !== "auth") {
+    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+  }
   const body = method !== "GET" ? await request.text() : undefined;
   const res = await proxyToService(service, path, {
     method,

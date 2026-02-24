@@ -24,6 +24,7 @@ const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
   login:  { windowMs: 15 * 60 * 1000, maxAttempts: 10 },
   signup: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   forgot: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
+  invite_accept: { windowMs: 60 * 60 * 1000, maxAttempts: 20 },
 };
 
 // ─── Redis-backed limiter (Upstash) ───────────────────────────────────────────
@@ -105,7 +106,7 @@ export async function checkRateLimitAsync(
   ip: string,
   suffix?: string
 ): Promise<{ allowed: boolean; retryAfter?: number }> {
-  const redisLimiter = getRedisLimiter(suffix || 'default');
+  const redisLimiter = getRedisLimiter(suffix || '');
   if (redisLimiter) {
     const result = await redisLimiter.limit(ip);
     if (!result.success) {
@@ -114,16 +115,21 @@ export async function checkRateLimitAsync(
     }
     return { allowed: true };
   }
-  // Fallback to in-memory
-  return memoryCheck(ip, suffix);
+  // Fallback to in-memory: check first, then record this attempt if allowed
+  const result = memoryCheck(ip, suffix);
+  if (result.allowed) memoryRecord(ip, suffix);
+  return result;
 }
 
 /**
  * Synchronous check + record (for backward compat with existing code).
  * Uses in-memory store only. For Redis use checkRateLimitAsync().
+ * When allowed, records this attempt so the limit is enforced.
  */
 export function checkRateLimit(ip: string, suffix?: string): { allowed: boolean; retryAfter?: number } {
-  return memoryCheck(ip, suffix);
+  const result = memoryCheck(ip, suffix);
+  if (result.allowed) memoryRecord(ip, suffix);
+  return result;
 }
 
 export function recordAttempt(ip: string, suffix?: string): void {

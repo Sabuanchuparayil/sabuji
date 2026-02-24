@@ -5,6 +5,7 @@ import { addTrendJob } from "../lib/queue";
 import { internalFetch } from "../lib/internal-fetch";
 
 import { getServiceUrl } from "../lib/env";
+import { verifyClientAccess } from "../lib/verify-client-access";
 
 function getPlatformServiceUrl(): string {
   return getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
@@ -13,13 +14,6 @@ function getPlatformServiceUrl(): string {
 const router = Router();
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
-
-function canAccessClient(user: { agencyId?: string | null; isPlatformAdmin?: boolean; stakeholderClients?: { clientId: string }[] }, clientId: string): boolean {
-  if (user.isPlatformAdmin) return true;
-  if (user.agencyId) return true;
-  if (user.stakeholderClients?.some((s) => s.clientId === clientId)) return true;
-  return false;
-}
 
 async function isTrendIntelligenceEnabled(agencyId: string | null): Promise<boolean> {
   if (!agencyId) return false;
@@ -37,7 +31,8 @@ router.get("/:clientId", async (req, res) => {
   const clientId = req.params.clientId;
   const platform = (req.query.platform as string) || "instagram";
   const trigger = req.query.trigger === "true";
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await verifyClientAccess(req.user!, clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
 
   if (!req.user!.isPlatformAdmin) {
     const enabled = await isTrendIntelligenceEnabled(req.user!.agencyId ?? null);

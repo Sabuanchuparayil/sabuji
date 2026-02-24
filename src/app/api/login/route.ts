@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { proxyToService } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
-import { checkRateLimitAsync, recordAttempt, getClientIp } from "@/lib/rateLimit";
+import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 
 /**
  * POST /api/login - Login via Auth service, set JWT cookie.
@@ -21,7 +21,6 @@ export async function POST(request: NextRequest) {
       { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
     );
   }
-  recordAttempt(ip, "login");
   const body = await request.text();
   let res: Response;
   try {

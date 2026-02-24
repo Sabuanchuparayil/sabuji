@@ -77,6 +77,24 @@ router.post("/credits/refund", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** POST /internal/credits/add - body: { agencyId, amount }. Add credits (e.g. after Stripe purchase). */
+router.post("/credits/add", async (req, res) => {
+  const { agencyId, amount } = req.body ?? {};
+  if (!agencyId || typeof amount !== "number" || amount <= 0) {
+    return res.status(400).json({ error: "agencyId and positive amount required" });
+  }
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { id: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  await prisma.agency.update({
+    where: { id: agencyId },
+    data: { credits: { increment: amount } },
+  });
+  return res.json({ ok: true });
+});
+
 const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
 
 /** GET /internal/agency/:agencyId/features - returns { own_api, trend_intelligence, ad_management } booleans */

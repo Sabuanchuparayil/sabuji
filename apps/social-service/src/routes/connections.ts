@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireAgencyOrPortal } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
@@ -8,18 +8,12 @@ import jwt from "jsonwebtoken";
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET!;
 import { getServiceUrl } from "../lib/env";
+import { verifyClientAccess } from "../lib/verify-client-access";
 
 function getBaseUrl(): string {
   return getServiceUrl("BASE_URL", "http://localhost:3000");
 }
 const STATE_EXPIRY = "10m";
-
-function canAccessClient(user: { agencyId?: string | null; isPlatformAdmin?: boolean; stakeholderClients?: { clientId: string }[] }, clientId: string): boolean {
-  if (user.isPlatformAdmin) return true;
-  if (user.agencyId) return true;
-  if (user.stakeholderClients?.some((s) => s.clientId === clientId)) return true;
-  return false;
-}
 
 /** GET /connections/callback — OAuth callback (public; redirect from provider) */
 router.get("/callback", async (req, res) => {
@@ -200,7 +194,8 @@ router.use(requireAgencyOrPortal);
 router.get("/", async (req, res) => {
   const clientId = req.query.clientId as string;
   if (!clientId) return res.status(400).json({ error: "clientId required" });
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await verifyClientAccess(req.user!, clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.platformConnection.findMany({
     where: { clientId },
     select: {
@@ -221,12 +216,13 @@ router.get("/", async (req, res) => {
   res.json(withStatus);
 });
 
-/** GET /connections/auth-url — generate OAuth URL */
-router.get("/auth-url", async (req, res) => {
+/** GET /connections/auth-url — generate OAuth URL (editors only, initiates connection) */
+router.get("/auth-url", requireWriteAccess, async (req, res) => {
   const platform = (req.query.platform as string)?.toLowerCase();
   const clientId = req.query.clientId as string;
   if (!platform || !clientId) return res.status(400).json({ error: "platform and clientId required" });
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedAuth = await verifyClientAccess(req.user!, clientId);
+  if (!allowedAuth) return res.status(403).json({ error: "Forbidden" });
   const adapter = getAdapter(platform);
   if (!adapter) return res.status(400).json({ error: "Unsupported platform", platform });
   const agencyId = req.user!.agencyId ?? "platform";
@@ -241,22 +237,24 @@ router.get("/auth-url", async (req, res) => {
   res.json({ url, state });
 });
 
-/** DELETE /connections/:id — disconnect */
-router.delete("/:id", async (req, res) => {
+/** DELETE /connections/:id — disconnect (editors only) */
+router.delete("/:id", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
   const conn = await prisma.platformConnection.findUnique({ where: { id } });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
-  if (!canAccessClient(req.user!, conn.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedDel = await verifyClientAccess(req.user!, conn.clientId);
+  if (!allowedDel) return res.status(403).json({ error: "Forbidden" });
   await prisma.platformConnection.delete({ where: { id } });
   res.json({ ok: true });
 });
 
-/** POST /connections/:id/refresh — force token refresh */
-router.post("/:id/refresh", async (req, res) => {
+/** POST /connections/:id/refresh — force token refresh (editors only) */
+router.post("/:id/refresh", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
   const conn = await prisma.platformConnection.findUnique({ where: { id } });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
-  if (!canAccessClient(req.user!, conn.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedRefresh = await verifyClientAccess(req.user!, conn.clientId);
+  if (!allowedRefresh) return res.status(403).json({ error: "Forbidden" });
   if (!conn.refreshToken) return res.status(400).json({ error: "No refresh token" });
   const adapter = getAdapter(conn.platform);
   if (!adapter) return res.status(400).json({ error: "Unsupported platform" });

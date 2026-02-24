@@ -15,9 +15,10 @@ interface ApprovalRequest {
 interface PendingApprovalsProps {
   clientId: string;
   onUpdated?: () => void;
+  canEdit?: boolean;
 }
 
-export function PendingApprovals({ clientId, onUpdated }: PendingApprovalsProps) {
+export function PendingApprovals({ clientId, onUpdated, canEdit = true }: PendingApprovalsProps) {
   const [list, setList] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -58,6 +59,7 @@ export function PendingApprovals({ clientId, onUpdated }: PendingApprovalsProps)
             <span className="text-amber-800">
               {a.type === 'content_publish' && a.contentId ? `Content publish (${a.contentId.slice(0, 8)}…)` : a.type}
             </span>
+            {canEdit && (
             <div className="flex gap-2">
               <button
                 type="button"
@@ -76,6 +78,7 @@ export function PendingApprovals({ clientId, onUpdated }: PendingApprovalsProps)
                 Reject
               </button>
             </div>
+            )}
           </li>
         ))}
       </ul>

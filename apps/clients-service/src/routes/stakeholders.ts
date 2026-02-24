@@ -56,7 +56,12 @@ router.post("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const stakeholderRole = req.user.stakeholderClients?.find((s: any) => s.clientId === req.params.clientId)?.role;
-  if (!canManageStakeholders(stakeholderRole) && !["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(req.user.agencyRole)) {
+  const agencyRole = req.user.agencyRole;
+  const hasAgencyManageRole =
+    agencyRole != null
+      ? ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(agencyRole)
+      : (req.user.agencyId != null && req.user.agencyId !== "");
+  if (!req.user.isPlatformAdmin && !canManageStakeholders(stakeholderRole) && !hasAgencyManageRole) {
     return res.status(403).json({ error: "Forbidden" });
   }
   const { clientId } = req.params;
@@ -97,7 +102,12 @@ router.delete("/:id", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const role = req.user.stakeholderClients?.find((s: any) => s.clientId === req.params.clientId)?.role;
-  if (!canManageStakeholders(role) && !["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(req.user.agencyRole)) {
+  const agencyRole = req.user.agencyRole;
+  const hasAgencyManageRole =
+    agencyRole != null
+      ? ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(agencyRole)
+      : (req.user.agencyId != null && req.user.agencyId !== "");
+  if (!req.user.isPlatformAdmin && !canManageStakeholders(role) && !hasAgencyManageRole) {
     return res.status(403).json({ error: "Forbidden" });
   }
   const target = await prisma.clientStakeholder.findFirst({

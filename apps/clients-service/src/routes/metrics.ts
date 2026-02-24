@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
-import { canAccessClient } from "../lib/access";
+import { canAccessClient, isAgencyUser } from "../lib/access";
 
 const router = Router({ mergeParams: true });
 
-/** GET /clients/:clientId/metrics?aggregate=true */
+/** GET /clients/:clientId/metrics?aggregate=true — agency only */
 router.get("/", async (req: any, res) => {
+  if (!isAgencyUser(req.user)) return res.status(403).json({ error: "Metrics are agency-only" });
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });

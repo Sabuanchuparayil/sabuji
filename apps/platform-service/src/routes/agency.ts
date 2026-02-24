@@ -13,7 +13,11 @@ router.use(requireAuth);
 const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
 
 function canManageAgencyUsers(role: string): boolean {
-  return ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(role);
+  return role === "AGENCY_SUPER_ADMIN" || role === "AGENCY_ADMIN";
+}
+
+function isViewer(user: { isPlatformAdmin?: boolean; agencyRole?: string }): boolean {
+  return !user.isPlatformAdmin && user.agencyRole === "AGENCY_VIEWER";
 }
 
 async function isFeatureEnabled(agencyId: string, feature: string): Promise<boolean> {
@@ -133,8 +137,9 @@ router.get("/api-settings", async (req: any, res) => {
   return res.json(masked);
 });
 
-/** POST /agency/api-settings - create or upsert agency API config (requires own_api) */
+/** POST /agency/api-settings - create or upsert agency API config (requires own_api, editors+) */
 router.post("/api-settings", async (req: any, res) => {
+  if (isViewer(req.user)) return res.status(403).json({ error: "Viewers cannot modify API settings" });
   const agencyId = req.user.agencyId;
   if (!agencyId) return res.status(400).json({ error: "Agency context required" });
   const allowed = await isFeatureEnabled(agencyId, "own_api");
@@ -173,8 +178,9 @@ router.post("/api-settings", async (req: any, res) => {
   });
 });
 
-/** PATCH /agency/api-settings/:id - update agency API config (requires own_api) */
+/** PATCH /agency/api-settings/:id - update agency API config (requires own_api, editors+) */
 router.patch("/api-settings/:id", async (req: any, res) => {
+  if (isViewer(req.user)) return res.status(403).json({ error: "Viewers cannot modify API settings" });
   const agencyId = req.user.agencyId;
   if (!agencyId) return res.status(400).json({ error: "Agency context required" });
   const allowed = await isFeatureEnabled(agencyId, "own_api");
@@ -203,8 +209,9 @@ router.patch("/api-settings/:id", async (req: any, res) => {
   });
 });
 
-/** DELETE /agency/api-settings/:id - delete agency API config (requires own_api) */
+/** DELETE /agency/api-settings/:id - delete agency API config (requires own_api, editors+) */
 router.delete("/api-settings/:id", async (req: any, res) => {
+  if (isViewer(req.user)) return res.status(403).json({ error: "Viewers cannot modify API settings" });
   const agencyId = req.user.agencyId;
   if (!agencyId) return res.status(400).json({ error: "Agency context required" });
   const allowed = await isFeatureEnabled(agencyId, "own_api");

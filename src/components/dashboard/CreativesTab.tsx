@@ -10,13 +10,34 @@ interface Creative {
   createdAt: string;
 }
 
-export function CreativesTab({ clientId }: { clientId: string }) {
+interface ShareRecord {
+  id: string;
+  resourceType: string;
+  resourceId: string;
+}
+
+interface CreativeTemplate {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+}
+
+export function CreativesTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const [list, setList] = useState<Creative[]>([]);
+  const [shares, setShares] = useState<ShareRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [shareLoadingId, setShareLoadingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [type, setType] = useState<"image" | "video">("image");
+  const [templates, setTemplates] = useState<CreativeTemplate[]>([]);
+  const [genPrompt, setGenPrompt] = useState("");
+  const [genTemplateId, setGenTemplateId] = useState("square");
+  const [genName, setGenName] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
 
   const fetchList = () => {
     fetch(`/api/clients/${clientId}/creatives`)
@@ -26,9 +47,51 @@ export function CreativesTab({ clientId }: { clientId: string }) {
       .finally(() => setLoading(false));
   };
 
+  const fetchShares = () => {
+    fetch(`/api/clients/${clientId}/shares`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: ShareRecord[]) => setShares(Array.isArray(list) ? list : []))
+      .catch(() => setShares([]));
+  };
+
   useEffect(() => {
     fetchList();
+    fetchShares();
   }, [clientId]);
+
+  useEffect(() => {
+    fetch(`/api/clients/${clientId}/creatives/templates`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => setTemplates(Array.isArray(data) ? data : []))
+      .catch(() => setTemplates([]));
+  }, [clientId]);
+
+  const getShareForCreative = (creativeId: string) => shares.find((s) => s.resourceType === "creative" && s.resourceId === creativeId);
+
+  const handleShare = async (creativeId: string, creativeName: string | null) => {
+    setShareLoadingId(creativeId);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/shares`, {
+        credentials: "include",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resourceType: "creative", resourceId: creativeId, title: creativeName || "Creative" }),
+      });
+      if (res.ok) fetchShares();
+    } finally {
+      setShareLoadingId(null);
+    }
+  };
+
+  const handleUnshare = async (shareId: string) => {
+    setShareLoadingId(shareId);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/shares/${shareId}`, { credentials: "include", method: "DELETE" });
+      if (res.ok) fetchShares();
+    } finally {
+      setShareLoadingId(null);
+    }
+  };
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,15 +119,98 @@ export function CreativesTab({ clientId }: { clientId: string }) {
     }
   };
 
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!genPrompt.trim()) return;
+    setGenerating(true);
+    setGenError(null);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/creatives/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: genPrompt.trim(),
+          templateId: genTemplateId,
+          name: genName.trim() || undefined,
+        }),
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setGenError(data.error || "Generation failed");
+        return;
+      }
+      setGenPrompt("");
+      setGenName("");
+      fetchList();
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   if (loading) {
     return <div className="text-gray-500">Loading…</div>;
   }
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
+    <div className="space-y-8 max-w-2xl">
+      {canEdit && (
+      <div className="bg-white rounded-lg shadow p-6">
+        <h2 className="text-lg font-semibold text-gray-900 mb-2">Generate with AI</h2>
+        <p className="text-gray-600 mb-4">Create an image from a text prompt. Uses DALL·E 3 when configured, or a placeholder image.</p>
+        {genError && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{genError}</div>
+        )}
+        <form onSubmit={handleGenerate} className="p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Template</label>
+            <select
+              value={genTemplateId}
+              onChange={(e) => setGenTemplateId(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              {templates.length === 0 ? (
+                <option value="square">Square (1:1)</option>
+              ) : (
+                templates.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name} ({t.width}×{t.height})</option>
+                ))
+              )}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Prompt *</label>
+            <textarea
+              value={genPrompt}
+              onChange={(e) => setGenPrompt(e.target.value)}
+              rows={3}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g. Modern minimalist product shot on white background, soft lighting"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Name (optional)</label>
+            <input
+              type="text"
+              value={genName}
+              onChange={(e) => setGenName(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g. Hero image Q1"
+            />
+          </div>
+          <button type="submit" disabled={generating || !genPrompt.trim()} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+            {generating ? "Generating…" : "Generate image"}
+          </button>
+        </form>
+      </div>
+      )}
+
+      <div className="bg-white rounded-lg shadow p-6">
       <h2 className="text-lg font-semibold text-gray-900 mb-2">Upload creatives</h2>
       <p className="text-gray-600 mb-6">Upload images or videos to use in content and ads. They will appear in the creative library for this client.</p>
 
+      {canEdit && (
       <form onSubmit={handleUpload} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
@@ -101,32 +247,64 @@ export function CreativesTab({ clientId }: { clientId: string }) {
           {uploading ? "Uploading…" : "Upload"}
         </button>
       </form>
+      )}
 
       <h3 className="font-medium text-gray-900 mb-2">Creative library</h3>
+      <p className="text-sm text-gray-500 mb-3">Share with client to make a creative visible in their portal.</p>
       <ul className="space-y-3">
-        {list.map((c) => (
-          <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
-            {c.type === "image" && c.url && (
-              <img src={c.url} alt={c.name || ""} className="w-16 h-16 object-cover rounded" />
-            )}
-            {c.type === "video" && (
-              <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center text-xs text-gray-500">Video</div>
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-gray-900 truncate">{c.name || "Unnamed"}</p>
-              <p className="text-sm text-gray-500">{c.type}</p>
-              {c.url && (
-                <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate block">
-                  {c.url}
-                </a>
+        {list.map((c) => {
+          const share = getShareForCreative(c.id);
+          return (
+            <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+              {c.type === "image" && c.url && (
+                <img src={c.url} alt={c.name || ""} className="w-16 h-16 object-cover rounded" />
               )}
-            </div>
-          </li>
-        ))}
+              {c.type === "video" && (
+                <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center text-xs text-gray-500">Video</div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-gray-900 truncate">{c.name || "Unnamed"}</p>
+                <p className="text-sm text-gray-500">{c.type}</p>
+                {c.url && (
+                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate block">
+                    {c.url}
+                  </a>
+                )}
+              </div>
+              {canEdit && (
+              <div className="flex items-center gap-2 shrink-0">
+                {share ? (
+                  <>
+                    <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to client</span>
+                    <button
+                      type="button"
+                      onClick={() => handleUnshare(share.id)}
+                      disabled={shareLoadingId === share.id}
+                      className="text-sm text-gray-600 hover:underline disabled:opacity-50"
+                    >
+                      Unshare
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleShare(c.id, c.name)}
+                    disabled={shareLoadingId === c.id}
+                    className="px-2 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
+                  >
+                    {shareLoadingId === c.id ? "…" : "Share with client"}
+                  </button>
+                )}
+              </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {list.length === 0 && (
-        <p className="text-gray-500">No creatives uploaded yet.</p>
+        <p className="text-gray-500">No creatives yet. Generate one above or upload a file.</p>
       )}
+      </div>
     </div>
   );
 }

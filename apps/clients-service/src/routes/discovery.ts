@@ -2,13 +2,14 @@ import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "../generated/clients-client";
 import { prisma } from "../lib/db";
-import { canAccessClient } from "../lib/access";
+import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
 
 const router = Router({ mergeParams: true });
 
-/** POST /clients/:clientId/discovery/follow-ups — get 0-2 adaptive follow-up questions */
+/** POST /clients/:clientId/discovery/follow-ups — agency editors only */
 router.post("/follow-ups", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Discovery is restricted to agency editors" });
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
@@ -35,8 +36,9 @@ router.post("/follow-ups", async (req: any, res) => {
   }
 });
 
-/** POST /clients/:clientId/discovery */
+/** POST /clients/:clientId/discovery — agency editors only */
 router.post("/", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Discovery is restricted to agency editors" });
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });

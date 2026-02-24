@@ -99,6 +99,7 @@ interface ContentCalendarProps {
   clientId: string;
   contentItems: ContentItem[];
   onContentUpdated?: () => void;
+  canEdit?: boolean;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -155,7 +156,7 @@ interface SocialConnection {
 }
 
 type ViewMode = 'week' | 'month';
-export function ContentCalendar({ clientId, contentItems, onContentUpdated }: ContentCalendarProps) {
+export function ContentCalendar({ clientId, contentItems, onContentUpdated, canEdit = true }: ContentCalendarProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
@@ -411,9 +412,9 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
       </div>
       <div className="mt-4 flex items-center gap-4">
         <p className="text-sm text-gray-500">
-          {contentItems.length} item(s). Generate content from the strategy to fill the calendar.
+          {contentItems.length} item(s). {canEdit ? 'Generate content from the strategy to fill the calendar.' : 'View only.'}
         </p>
-        <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />
+        {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
       </div>
 
       {previewItem && (
@@ -425,6 +426,7 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
             <input
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
+              readOnly={!canEdit}
               className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
             />
             <div className="mb-4">
@@ -432,12 +434,15 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
               <textarea
                 value={editCaption}
                 onChange={(e) => setEditCaption(e.target.value)}
+                readOnly={!canEdit}
                 rows={4}
                 placeholder="Write your post caption..."
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">{editCaption.length} characters</p>
             </div>
+            {canEdit && (
+            <>
             <div className="mb-4">
               <MediaPicker
                 clientId={clientId}
@@ -465,7 +470,9 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
               onChange={(e) => setScheduleDate(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded mb-4"
             />
-            {!previewItem.posted && connections.length > 0 && (
+            </>
+            )}
+            {canEdit && !previewItem.posted && connections.length > 0 && (
               <div className="border-t border-gray-200 pt-4 mt-4">
                 <h4 className="text-sm font-medium text-gray-900 mb-2">Publish to platform</h4>
                 <p className="text-xs text-gray-500 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
@@ -509,6 +516,8 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
               <button type="button" onClick={() => setPreviewItem(null)} className="px-4 py-2 border border-gray-300 rounded hover:bg-gray-50">
                 Cancel
               </button>
+              {canEdit && (
+              <>
               <button type="button" onClick={saveEdits} disabled={saving} className="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-800 disabled:opacity-50">
                 {saving ? 'Saving...' : 'Save & schedule'}
               </button>
@@ -516,6 +525,8 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated }: Co
                 <button type="button" onClick={publishItem} disabled={saving} className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 disabled:opacity-50" title="Mark as posted without sending to a platform">
                   {saving ? '...' : 'Mark as posted'}
                 </button>
+              )}
+              </>
               )}
             </div>
           </div>

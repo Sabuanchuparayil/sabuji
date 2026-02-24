@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
-import { canAccessClient, canApproveContent, getStakeholderRole } from "../lib/access";
+import { canAccessClient, canApproveContent, getStakeholderRole, canEditAsAgency } from "../lib/access";
 
 const router = Router({ mergeParams: true });
 
@@ -20,8 +20,9 @@ router.get("/", ensureAccess, async (req: any, res) => {
   return res.json(list);
 });
 
-/** POST /clients/:clientId/approvals - create approval request */
+/** POST /clients/:clientId/approvals - create approval request (agency only) */
 router.post("/", ensureAccess, async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can create approval requests" });
   const { clientId } = req.params;
   const { contentId, campaignId, type, expiresAt } = req.body ?? {};
   const typeVal = type ?? "content_publish";

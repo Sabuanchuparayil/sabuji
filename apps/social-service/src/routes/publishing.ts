@@ -1,27 +1,22 @@
 import { Router } from "express";
-import { requireAuth, requireAgencyOrPortal } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
+import { verifyClientAccess } from "../lib/verify-client-access";
 
 const router = Router();
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
-function canAccessClient(user: { agencyId?: string | null; isPlatformAdmin?: boolean; stakeholderClients?: { clientId: string }[] }, clientId: string): boolean {
-  if (user.isPlatformAdmin) return true;
-  if (user.agencyId) return true;
-  if (user.stakeholderClients?.some((s) => s.clientId === clientId)) return true;
-  return false;
-}
-
-/** POST /publish — queue content for publishing */
-router.post("/", async (req, res) => {
+/** POST /publish — queue content for publishing (editors only) */
+router.post("/", requireWriteAccess, async (req, res) => {
   const body = req.body ?? {};
   const { contentItemId, connectionId, scheduledFor } = body as { contentItemId: string; connectionId: string; scheduledFor?: string };
   if (!contentItemId || !connectionId) return res.status(400).json({ error: "contentItemId and connectionId required" });
   const conn = await prisma.platformConnection.findUnique({ where: { id: connectionId } });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
-  if (!canAccessClient(req.user!, conn.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await verifyClientAccess(req.user!, conn.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
   if (!conn.isActive) return res.status(400).json({ error: "Connection is inactive" });
   const job = await prisma.publishJob.create({
     data: {
@@ -46,7 +41,8 @@ router.get("/:jobId", async (req, res) => {
     include: { connection: { select: { platform: true, accountName: true } } },
   });
   if (!job) return res.status(404).json({ error: "Job not found" });
-  if (!canAccessClient(req.user!, job.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await verifyClientAccess(req.user!, job.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
   res.json({
     id: job.id,
     status: job.status,
@@ -59,12 +55,13 @@ router.get("/:jobId", async (req, res) => {
   });
 });
 
-/** DELETE /publish/:jobId — cancel scheduled job */
-router.delete("/:jobId", async (req, res) => {
+/** DELETE /publish/:jobId — cancel scheduled job (editors only) */
+router.delete("/:jobId", requireWriteAccess, async (req, res) => {
   const jobId = req.params.jobId;
   const job = await prisma.publishJob.findUnique({ where: { id: jobId } });
   if (!job) return res.status(404).json({ error: "Job not found" });
-  if (!canAccessClient(req.user!, job.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedCancel = await verifyClientAccess(req.user!, job.clientId);
+  if (!allowedCancel) return res.status(403).json({ error: "Forbidden" });
   if (job.status !== "pending" && job.status !== "queued") return res.status(400).json({ error: "Job cannot be cancelled" });
   await prisma.publishJob.update({ where: { id: jobId }, data: { status: "cancelled" } });
   res.json({ ok: true });
@@ -73,7 +70,8 @@ router.delete("/:jobId", async (req, res) => {
 /** GET /publish/client/:clientId — list jobs for client */
 router.get("/client/:clientId", async (req, res) => {
   const clientId = req.params.clientId;
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedList = await verifyClientAccess(req.user!, clientId);
+  if (!allowedList) return res.status(403).json({ error: "Forbidden" });
   const jobs = await prisma.publishJob.findMany({
     where: { clientId },
     orderBy: { createdAt: "desc" },

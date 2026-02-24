@@ -1,21 +1,15 @@
 import { Router } from "express";
 import { Prisma } from "../generated/social-client";
-import { requireAuth, requireAgencyOrPortal } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
+import { verifyClientAccess } from "../lib/verify-client-access";
 
 const router = Router();
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
-function canAccessClient(user: { agencyId?: string | null; isPlatformAdmin?: boolean; stakeholderClients?: { clientId: string }[] }, clientId: string): boolean {
-  if (user.isPlatformAdmin) return true;
-  if (user.agencyId) return true;
-  if (user.stakeholderClients?.some((s) => s.clientId === clientId)) return true;
-  return false;
-}
-
-/** POST /ads/campaigns — create campaign (draft) */
-router.post("/campaigns", async (req, res) => {
+/** POST /ads/campaigns — create campaign (draft, editors only) */
+router.post("/campaigns", requireWriteAccess, async (req, res) => {
   const body = req.body ?? {};
   const { clientId, connectionId, name, objective, budget, targeting, schedule } = body as {
     clientId: string;
@@ -29,7 +23,8 @@ router.post("/campaigns", async (req, res) => {
   if (!clientId || !connectionId || !name || !objective) {
     return res.status(400).json({ error: "clientId, connectionId, name, objective required" });
   }
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await verifyClientAccess(req.user!, clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const conn = await prisma.platformConnection.findFirst({
     where: { id: connectionId, clientId },
   });
@@ -54,7 +49,8 @@ router.post("/campaigns", async (req, res) => {
 router.get("/campaigns", async (req, res) => {
   const clientId = req.query.clientId as string;
   if (!clientId) return res.status(400).json({ error: "clientId required" });
-  if (!canAccessClient(req.user!, clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedList = await verifyClientAccess(req.user!, clientId);
+  if (!allowedList) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.adCampaign.findMany({
     where: { clientId },
     orderBy: { createdAt: "desc" },
@@ -63,12 +59,13 @@ router.get("/campaigns", async (req, res) => {
   res.json(list);
 });
 
-/** PATCH /ads/campaigns/:id — update campaign */
-router.patch("/campaigns/:id", async (req, res) => {
+/** PATCH /ads/campaigns/:id — update campaign (editors only) */
+router.patch("/campaigns/:id", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
   const campaign = await prisma.adCampaign.findUnique({ where: { id } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-  if (!canAccessClient(req.user!, campaign.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedPatch = await verifyClientAccess(req.user!, campaign.clientId);
+  if (!allowedPatch) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
   if (body.name !== undefined) data.name = body.name;
@@ -84,12 +81,13 @@ router.patch("/campaigns/:id", async (req, res) => {
   res.json(updated);
 });
 
-/** POST /ads/campaigns/:id/launch — launch campaign (push to platform; Meta stub) */
-router.post("/campaigns/:id/launch", async (req, res) => {
+/** POST /ads/campaigns/:id/launch — launch campaign (editors only) */
+router.post("/campaigns/:id/launch", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
   const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-  if (!canAccessClient(req.user!, campaign.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedLaunch = await verifyClientAccess(req.user!, campaign.clientId);
+  if (!allowedLaunch) return res.status(403).json({ error: "Forbidden" });
   if (campaign.status !== "draft" && campaign.status !== "paused") {
     return res.status(400).json({ error: "Campaign must be draft or paused to launch" });
   }
@@ -113,12 +111,13 @@ router.post("/campaigns/:id/launch", async (req, res) => {
   res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
 });
 
-/** POST /ads/campaigns/:id/pause — pause campaign */
-router.post("/campaigns/:id/pause", async (req, res) => {
+/** POST /ads/campaigns/:id/pause — pause campaign (editors only) */
+router.post("/campaigns/:id/pause", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
   const campaign = await prisma.adCampaign.findUnique({ where: { id } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-  if (!canAccessClient(req.user!, campaign.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedPause = await verifyClientAccess(req.user!, campaign.clientId);
+  if (!allowedPause) return res.status(403).json({ error: "Forbidden" });
   await prisma.adCampaign.update({
     where: { id },
     data: { status: "paused" },
@@ -131,7 +130,8 @@ router.get("/campaigns/:id/insights", async (req, res) => {
   const id = req.params.id;
   const campaign = await prisma.adCampaign.findUnique({ where: { id } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-  if (!canAccessClient(req.user!, campaign.clientId)) return res.status(403).json({ error: "Forbidden" });
+  const allowedInsights = await verifyClientAccess(req.user!, campaign.clientId);
+  if (!allowedInsights) return res.status(403).json({ error: "Forbidden" });
   if (!campaign.platformCampaignId) {
     return res.json({ impressions: 0, reach: 0, spend: 0, clicks: 0, conversions: 0 });
   }

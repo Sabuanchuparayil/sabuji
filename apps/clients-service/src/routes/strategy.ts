@@ -1,7 +1,7 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "../lib/db";
-import { canAccessClient } from "../lib/access";
+import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
@@ -60,8 +60,9 @@ async function deductCredit(agencyId: string | null) {
   });
 }
 
-/** GET /clients/:clientId/strategy */
+/** GET /clients/:clientId/strategy — agency only; clients see shared strategy via GET /shares?forStakeholder=true */
 router.get("/", async (req: any, res) => {
+  if (!isAgencyUser(req.user)) return res.status(403).json({ error: "Strategy is agency-only. Ask your agency to share it with you." });
   const allowed = await canAccessClient(req.user, req.params.clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const strategy = await prisma.marketingStrategy.findUnique({
@@ -72,8 +73,9 @@ router.get("/", async (req: any, res) => {
   return res.json(strategy);
 });
 
-/** POST /clients/:clientId/strategy */
+/** POST /clients/:clientId/strategy — agency only */
 router.post("/", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate strategy" });
   try {
     const { clientId } = req.params;
     const allowed = await canAccessClient(req.user, clientId);

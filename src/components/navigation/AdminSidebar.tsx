@@ -10,10 +10,10 @@ interface Props {
 
 export function AdminSidebar({ signOutAction, signOutHref }: Props) {
   const items = [
+    { href: '/dashboard', label: 'Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
     { href: '/admin', label: 'Agencies', icon: '\uD83C\uDFE2' },
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
     { href: '/admin/audit-logs', label: 'Audit Logs', icon: '\uD83D\uDCDD' },
-    { href: '/dashboard/clients', label: 'Dashboard', icon: '\uD83D\uDCBC', matchPrefix: false },
   ];
 
   const signOutButton = (

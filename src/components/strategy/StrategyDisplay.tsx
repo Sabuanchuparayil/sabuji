@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 
 interface StrategyDisplayProps {
   clientId: string;
+  canEdit?: boolean;
   strategy: {
     id: string;
     strategyTitle: string;
@@ -33,9 +34,53 @@ export function StrategyDisplay({
   clientId,
   strategy,
   onRegenerate,
+  canEdit = true,
 }: StrategyDisplayProps) {
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
+  const [shareId, setShareId] = useState<string | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+
+  useEffect(() => {
+    if (!strategy?.id) return;
+    fetch(`/api/clients/${clientId}/shares`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: { id: string; resourceType: string; resourceId: string }[]) => {
+        const s = list.find((x) => x.resourceType === 'strategy' && x.resourceId === strategy.id);
+        setShareId(s ? s.id : null);
+      })
+      .catch(() => setShareId(null));
+  }, [clientId, strategy?.id]);
+
+  const handleShareWithClient = async () => {
+    if (!strategy?.id) return;
+    setShareLoading(true);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/shares`, {
+        credentials: 'include',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resourceType: 'strategy', resourceId: strategy.id, title: strategy.strategyTitle }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setShareId(created.id);
+      }
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const handleUnshare = async () => {
+    if (!shareId) return;
+    setShareLoading(true);
+    try {
+      const res = await fetch(`/api/clients/${clientId}/shares/${shareId}`, { credentials: 'include', method: 'DELETE' });
+      if (res.ok) setShareId(null);
+    } finally {
+      setShareLoading(false);
+    }
+  };
 
   const handleRegenerate = async () => {
     setRegenerating(true);
@@ -74,6 +119,7 @@ export function StrategyDisplay({
             <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
           </div>
         )}
+        {canEdit && (
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handleRegenerate}
@@ -89,6 +135,7 @@ export function StrategyDisplay({
             Run discovery →
           </a>
         </div>
+        )}
       </div>
     );
   }
@@ -115,16 +162,42 @@ export function StrategyDisplay({
         </div>
       )}
       <div className="bg-white rounded-lg shadow p-6">
-        <div className="flex justify-between items-start mb-4">
+        <div className="flex justify-between items-start gap-3 flex-wrap mb-4">
           <h2 className="text-xl font-semibold text-gray-900">{strategy.strategyTitle}</h2>
-          {onRegenerate && (
-            <button
-              onClick={handleRegenerate}
-              disabled={regenerating}
-              className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50"
-            >
-              {regenerating ? 'Regenerating...' : 'Regenerate'}
-            </button>
+          {canEdit && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {shareId ? (
+              <>
+                <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to client</span>
+                <button
+                  type="button"
+                  onClick={handleUnshare}
+                  disabled={shareLoading}
+                  className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded disabled:opacity-50"
+                >
+                  {shareLoading ? '…' : 'Unshare'}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleShareWithClient}
+                disabled={shareLoading}
+                className="px-3 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
+              >
+                {shareLoading ? '…' : 'Share with client'}
+              </button>
+            )}
+            {onRegenerate && (
+              <button
+                onClick={handleRegenerate}
+                disabled={regenerating}
+                className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50"
+              >
+                {regenerating ? 'Regenerating...' : 'Regenerate'}
+              </button>
+            )}
+          </div>
           )}
         </div>
         <div className="prose prose-sm max-w-none text-gray-700">

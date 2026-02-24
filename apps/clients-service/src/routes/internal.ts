@@ -66,6 +66,17 @@ router.get("/agency/:agencyId/usage", async (req, res) => {
   return res.json({ byClient, totals });
 });
 
+/** GET /internal/clients/:clientId/owner - returns { agencyId } for access verification (e.g. Social service) */
+router.get("/clients/:clientId/owner", async (req, res) => {
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { agencyId: true },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+  return res.json({ agencyId: client.agencyId });
+});
+
 /** GET /internal/clients/:clientId/trend-context - used by Social service for trend analysis */
 router.get("/clients/:clientId/trend-context", async (req, res) => {
   const { clientId } = req.params;

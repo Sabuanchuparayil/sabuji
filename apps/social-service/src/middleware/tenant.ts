@@ -25,3 +25,11 @@ export function requireAgencyOrPortal(req: Request & { user?: JwtPayload }, res:
   if (req.user.stakeholderClients && req.user.stakeholderClients.length > 0) return next();
   res.status(403).json({ error: "Forbidden" });
 }
+
+/** Blocks AGENCY_VIEWER from write operations. Use after requireAuth. */
+export function requireWriteAccess(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
+  if (!req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (req.user.isPlatformAdmin) return next();
+  if (req.user.agencyRole === "AGENCY_VIEWER") { res.status(403).json({ error: "Viewers cannot perform write operations" }); return; }
+  next();
+}
