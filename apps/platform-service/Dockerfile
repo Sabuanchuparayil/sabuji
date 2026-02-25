@@ -8,6 +8,7 @@ COPY packages/ ./packages/
 COPY apps/platform-service/ ./apps/platform-service/
 
 RUN pnpm install --frozen-lockfile
+ENV PLATFORM_DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 RUN pnpm --filter platform-service exec prisma generate
 RUN pnpm --filter platform-service run build
 RUN cp -r apps/platform-service/src/generated apps/platform-service/dist/

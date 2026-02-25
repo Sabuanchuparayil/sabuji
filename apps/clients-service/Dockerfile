@@ -8,6 +8,7 @@ COPY packages/ ./packages/
 COPY apps/clients-service/ ./apps/clients-service/
 
 RUN pnpm install --frozen-lockfile
+ENV CLIENTS_DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 RUN pnpm --filter clients-service exec prisma generate
 RUN pnpm --filter clients-service run build
 RUN cp -r apps/clients-service/src/generated apps/clients-service/dist/

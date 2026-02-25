@@ -8,6 +8,7 @@ COPY packages/ ./packages/
 COPY apps/auth-service/ ./apps/auth-service/
 
 RUN pnpm install --frozen-lockfile
+ENV AUTH_DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 RUN pnpm --filter auth-service exec prisma generate
 RUN pnpm --filter auth-service run build
 RUN cp -r apps/auth-service/src/generated apps/auth-service/dist/

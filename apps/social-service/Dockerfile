@@ -8,6 +8,7 @@ COPY packages/ ./packages/
 COPY apps/social-service/ ./apps/social-service/
 
 RUN pnpm install --frozen-lockfile
+ENV SOCIAL_DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
 RUN pnpm --filter social-service exec prisma generate
 RUN pnpm --filter social-service run build
 RUN cp -r apps/social-service/src/generated apps/social-service/dist/
