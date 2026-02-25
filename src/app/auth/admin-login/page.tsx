@@ -58,14 +58,14 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md p-8 bg-slate-800 rounded-xl shadow-xl border border-slate-700">
         <div className="flex items-center gap-2 mb-6">
           <span className="px-2 py-0.5 text-xs font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 rounded">
-            Platform Admin
+            Glob Admin
           </span>
         </div>
         <h1 className="text-2xl font-bold text-white mb-2">Admin sign in</h1>
         <p className="text-slate-400 text-sm mb-6">
-          Platform administrators only. Not an admin?{' '}
+          Glob administrators only. Not an admin?{' '}
           <Link href="/auth/login" className="text-amber-400 hover:underline">
-            Agency login
+            Partner login
           </Link>
         </p>
 
@@ -114,11 +114,11 @@ export default function AdminLoginPage() {
 
         <p className="mt-4 text-center text-slate-500 text-sm">
           <Link href="/auth/login" className="text-amber-400 hover:underline">
-            Agency or team login
+            Partner or team login
           </Link>
           {' · '}
           <Link href="/portal/login" className="text-slate-400 hover:underline">
-            Client portal
+            Brand Portal
           </Link>
         </p>
       </div>

@@ -211,7 +211,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
 
       <div className="bg-white rounded-lg shadow p-6">
       <h2 className="text-lg font-semibold text-gray-900 mb-2">Upload creatives</h2>
-      <p className="text-gray-600 mb-6">Upload images or videos to use in content and ads. They will appear in the creative library for this client.</p>
+      <p className="text-gray-600 mb-6">Upload images or videos to use in content and ads. They will appear in the creative library for this brand.</p>
 
       {canEdit && (
       <form onSubmit={handleUpload} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
@@ -254,7 +254,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
       )}
 
       <h3 className="font-medium text-gray-900 mb-2">Creative library</h3>
-      <p className="text-sm text-gray-500 mb-3">Share with client to make a creative visible in their portal.</p>
+      <p className="text-sm text-gray-500 mb-3">Share with brand to make a creative visible in their portal.</p>
       <ul className="space-y-3">
         {list.map((c) => {
           const share = getShareForCreative(c.id);
@@ -279,7 +279,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
               <div className="flex items-center gap-2 shrink-0">
                 {share ? (
                   <>
-                    <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to client</span>
+                    <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to brand</span>
                     <button
                       type="button"
                       onClick={() => handleUnshare(share.id)}
@@ -296,7 +296,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
                     disabled={shareLoadingId === c.id}
                     className="px-2 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
                   >
-                    {shareLoadingId === c.id ? "…" : "Share with client"}
+                    {shareLoadingId === c.id ? "…" : "Share with brand"}
                   </button>
                 )}
               </div>

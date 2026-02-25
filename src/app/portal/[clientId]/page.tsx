@@ -24,9 +24,9 @@ export default async function PortalClientDashboard({
   if (!client) redirect("/portal");
 
   const items = [
-    { label: "Requirements", filled: !!requirements?.requirementsText || (!!requirements && (!!requirements.timeline || (requirements.preferredChannels?.length ?? 0) > 0)), href: `/portal/${clientId}/requirements` },
-    { label: "Social handles", filled: socialHandles.length > 0, href: `/portal/${clientId}/social-handles` },
-    { label: "Brand & assets", filled: brandAssets.length > 0, href: `/portal/${clientId}/brand-assets` },
+    { label: "Project Brief", filled: !!requirements?.requirementsText || (!!requirements && (!!requirements.timeline || (requirements.preferredChannels?.length ?? 0) > 0)), href: `/portal/${clientId}/requirements` },
+    { label: "Connected Channels", filled: socialHandles.length > 0, href: `/portal/${clientId}/social-handles` },
+    { label: "Brand Vault", filled: brandAssets.length > 0, href: `/portal/${clientId}/brand-assets` },
   ];
 
   return (

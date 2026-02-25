@@ -22,6 +22,7 @@ router.get("/", async (req: any, res) => {
   const list = await prisma.clientStakeholder.findMany({
     where: { clientId },
     orderBy: { createdAt: "asc" },
+    take: 100,
   });
   const invites = await prisma.clientInvite.findMany({
     where: { clientId, usedAt: null, expiresAt: { gt: new Date() } },

@@ -98,6 +98,12 @@ router.post("/", async (req: any, res) => {
     marketingGoals,
     primaryGoal,
     budget,
+    businessLocation,
+    serviceArea,
+    targetGeographies,
+    languages,
+    currency,
+    timezone,
   } = body;
   if (!businessName || !industry) {
     return res.status(400).json({ error: "Business name and industry are required" });
@@ -111,6 +117,8 @@ router.post("/", async (req: any, res) => {
   const safeCompetitorWebsites = Array.isArray(competitorWebsites) ? competitorWebsites.slice(0, 20).map((x) => String(x).slice(0, 2048)) : [];
   const safeMarketingGoals = Array.isArray(marketingGoals) ? marketingGoals.slice(0, 10).map((x) => String(x).slice(0, 255)) : [];
   const safeBudget = budget && typeof budget === "object" && !Array.isArray(budget) ? budget : {};
+  const safeTargetGeographies = Array.isArray(targetGeographies) ? targetGeographies.slice(0, 20).map((x) => String(x).slice(0, 128)) : [];
+  const safeLanguages = Array.isArray(languages) ? languages.slice(0, 10).map((x) => String(x).slice(0, 64)) : [];
 
   const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
     method: "POST",
@@ -136,6 +144,12 @@ router.post("/", async (req: any, res) => {
         primaryGoal: safePrimaryGoal,
         targetMetrics: {},
         budget: safeBudget,
+        businessLocation: businessLocation ? truncateOrValidate(businessLocation, 255, "businessLocation") : undefined,
+        serviceArea: serviceArea ? truncateOrValidate(serviceArea, 64, "serviceArea") : undefined,
+        targetGeographies: safeTargetGeographies,
+        languages: safeLanguages,
+        currency: currency ? truncateOrValidate(currency, 8, "currency") : "USD",
+        timezone: timezone ? truncateOrValidate(timezone, 64, "timezone") : "UTC",
       },
     });
     return res.status(201).json(client);

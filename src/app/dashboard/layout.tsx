@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { LowCreditBanner } from "@/components/dashboard/LowCreditBanner";
 import { DashboardSidebar } from "@/components/navigation/DashboardSidebar";
 import { DashboardTokenProvider } from "./DashboardTokenProvider";
+import { WhiteLabelProvider } from "@/components/providers/WhiteLabelProvider";
 
 export default async function DashboardLayout({
   children,
@@ -16,6 +17,7 @@ export default async function DashboardLayout({
 
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;
   const agencyRole = (session as { agencyRole?: string })?.agencyRole ?? null;
+  const permissions = (session as { permissions?: string[] })?.permissions;
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
   const token = (await getToken()) ?? "";
 
@@ -23,11 +25,13 @@ export default async function DashboardLayout({
     <div className="min-h-screen flex flex-col bg-gray-50">
       <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
+        <WhiteLabelProvider>
         <LowCreditBanner />
         <div className="flex flex-1 overflow-hidden">
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
+          permissions={permissions}
           signOutHref={useAuthService ? "/api/auth/signout" : undefined}
           signOutAction={useAuthService ? undefined : async () => {
             "use server";
@@ -36,6 +40,7 @@ export default async function DashboardLayout({
         />
         <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0">{children}</main>
         </div>
+        </WhiteLabelProvider>
         </DashboardTokenProvider>
       </div>
     </div>

@@ -10,11 +10,32 @@ interface PlanLimit {
   id: string;
   plan: string;
   displayName: string;
+  description: string | null;
   maxClients: number | null;
   maxContentPerMonth: number | null;
+  maxCampaigns: number | null;
+  maxTeamMembers: number | null;
+  maxPlatformConnections: number | null;
+  maxApiCallsPerMonth: number | null;
+  priceMonthlyCents: number | null;
+  priceAnnualCents: number | null;
+  stripePriceIdMonthly: string | null;
+  stripePriceIdAnnual: string | null;
+  adManagement: boolean;
+  trendIntelligence: boolean;
+  ownApiKeys: boolean;
+  apiAccess: boolean;
+  whiteLabel: boolean;
+  prioritySupport: boolean;
   isActive: boolean;
   sortOrder: number;
 }
+
+const NUM_FIELDS = [
+  "maxClients", "maxContentPerMonth", "maxCampaigns", "maxTeamMembers",
+  "maxPlatformConnections", "maxApiCallsPerMonth", "priceMonthlyCents", "priceAnnualCents",
+] as const;
+const BOOL_FIELDS = ["adManagement", "trendIntelligence", "ownApiKeys", "apiAccess", "whiteLabel", "prioritySupport"] as const;
 
 export default function AdminPlansPage() {
   const token = useAdminToken();
@@ -22,7 +43,15 @@ export default function AdminPlansPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [newPlan, setNewPlan] = useState({ plan: "", displayName: "", maxClients: "", maxContentPerMonth: "" });
+  const [newPlan, setNewPlan] = useState({
+    plan: "", displayName: "", description: "",
+    maxClients: "", maxContentPerMonth: "", maxCampaigns: "", maxTeamMembers: "",
+    maxPlatformConnections: "", maxApiCallsPerMonth: "",
+    priceMonthlyCents: "", priceAnnualCents: "",
+    stripePriceIdMonthly: "", stripePriceIdAnnual: "",
+    adManagement: false, trendIntelligence: false, ownApiKeys: false,
+    apiAccess: false, whiteLabel: false, prioritySupport: false,
+  });
   const [creating, setCreating] = useState(false);
   const router = useRouter();
 
@@ -59,26 +88,48 @@ export default function AdminPlansPage() {
     fetchPlans();
   }, [fetchPlans]);
 
+  const toPayload = (form: Record<string, string | boolean>) => {
+    const p: Record<string, unknown> = {
+      plan: form.plan?.toString().trim().toLowerCase(),
+      displayName: form.displayName?.toString().trim(),
+      description: form.description ? String(form.description).trim() : null,
+    };
+    for (const f of NUM_FIELDS) {
+      const v = form[f];
+      if (v === "" || v === undefined) { p[f] = null; continue; }
+      const n = typeof v === "number" ? v : parseInt(String(v), 10);
+      p[f] = Number.isFinite(n) ? n : null;
+    }
+    for (const f of BOOL_FIELDS) p[f] = !!form[f];
+    p.stripePriceIdMonthly = form.stripePriceIdMonthly ? String(form.stripePriceIdMonthly).trim() : null;
+    p.stripePriceIdAnnual = form.stripePriceIdAnnual ? String(form.stripePriceIdAnnual).trim() : null;
+    return p;
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlan.plan.trim() || !newPlan.displayName.trim()) return;
     setCreating(true);
     try {
+      const payload = toPayload(newPlan as any);
       const res = await apiFetch("/api/admin/plans", {
         method: "POST",
-        body: JSON.stringify({
-          plan: newPlan.plan.trim().toLowerCase(),
-          displayName: newPlan.displayName.trim(),
-          maxClients: newPlan.maxClients ? parseInt(newPlan.maxClients, 10) : null,
-          maxContentPerMonth: newPlan.maxContentPerMonth ? parseInt(newPlan.maxContentPerMonth, 10) : null,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         toast.error(messageFromApi(res.status, data?.error));
         return;
       }
-      setNewPlan({ plan: "", displayName: "", maxClients: "", maxContentPerMonth: "" });
+      setNewPlan({
+        plan: "", displayName: "", description: "",
+        maxClients: "", maxContentPerMonth: "", maxCampaigns: "", maxTeamMembers: "",
+        maxPlatformConnections: "", maxApiCallsPerMonth: "",
+        priceMonthlyCents: "", priceAnnualCents: "",
+        stripePriceIdMonthly: "", stripePriceIdAnnual: "",
+        adManagement: false, trendIntelligence: false, ownApiKeys: false,
+        apiAccess: false, whiteLabel: false, prioritySupport: false,
+      });
       fetchPlans();
     } catch {
       toast.error("Request failed");
@@ -109,7 +160,7 @@ export default function AdminPlansPage() {
   };
 
   const handleDelete = async (id: string, plan: string) => {
-    if (!confirm(`Delete plan "${plan}"? Agencies using it will fall back to default limits.`)) return;
+    if (!confirm(`Delete plan "${plan}"? Partners using it will fall back to default limits.`)) return;
     try {
       const res = await apiFetch(`/api/admin/plans/${id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -133,56 +184,95 @@ export default function AdminPlansPage() {
 
   return (
     <div className="p-6 md:p-8">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Plan limits</h1>
         <p className="text-sm text-slate-500 mb-8">
-          Define standard plans and their limits. Agencies inherit limits from their plan. Use agency overrides to customize per agency.
+          Define plans, limits, pricing, Stripe IDs, and feature flags. Partners inherit limits from their plan.
         </p>
 
         <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
           <h2 className="text-lg font-semibold text-slate-800 mb-4">Add plan</h2>
-          <form onSubmit={handleCreate} className="flex flex-wrap gap-4 items-end">
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Plan key</label>
+                <input
+                  type="text"
+                  value={newPlan.plan}
+                  onChange={(e) => setNewPlan((p) => ({ ...p, plan: e.target.value }))}
+                  placeholder="e.g. growth"
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Display name</label>
+                <input
+                  type="text"
+                  value={newPlan.displayName}
+                  onChange={(e) => setNewPlan((p) => ({ ...p, displayName: e.target.value }))}
+                  placeholder="e.g. Growth"
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
+                />
+              </div>
+            </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Plan key</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Description (optional)</label>
               <input
                 type="text"
-                value={newPlan.plan}
-                onChange={(e) => setNewPlan((p) => ({ ...p, plan: e.target.value }))}
-                placeholder="e.g. growth"
-                className="border border-slate-300 rounded-lg px-3 py-2 w-32 text-sm font-mono"
+                value={newPlan.description}
+                onChange={(e) => setNewPlan((p) => ({ ...p, description: e.target.value }))}
+                placeholder="Short plan description"
+                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Display name</label>
-              <input
-                type="text"
-                value={newPlan.displayName}
-                onChange={(e) => setNewPlan((p) => ({ ...p, displayName: e.target.value }))}
-                placeholder="e.g. Growth"
-                className="border border-slate-300 rounded-lg px-3 py-2 w-36 text-sm"
-              />
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+              {NUM_FIELDS.map((f) => (
+                <div key={f}>
+                  <label className="block text-xs font-medium text-slate-500 mb-1">{f.replace(/([A-Z])/g, " $1").trim()}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={(newPlan as any)[f]}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.value }))}
+                    placeholder="∞"
+                    className="border border-slate-300 rounded-lg px-2 py-1.5 w-full text-sm"
+                  />
+                </div>
+              ))}
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Max clients</label>
-              <input
-                type="number"
-                min={0}
-                value={newPlan.maxClients}
-                onChange={(e) => setNewPlan((p) => ({ ...p, maxClients: e.target.value }))}
-                placeholder="Unlimited"
-                className="border border-slate-300 rounded-lg px-3 py-2 w-24 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Stripe price ID (monthly)</label>
+                <input
+                  type="text"
+                  value={newPlan.stripePriceIdMonthly}
+                  onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdMonthly: e.target.value }))}
+                  placeholder="price_xxx"
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Stripe price ID (annual)</label>
+                <input
+                  type="text"
+                  value={newPlan.stripePriceIdAnnual}
+                  onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdAnnual: e.target.value }))}
+                  placeholder="price_xxx"
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Max content/month</label>
-              <input
-                type="number"
-                min={0}
-                value={newPlan.maxContentPerMonth}
-                onChange={(e) => setNewPlan((p) => ({ ...p, maxContentPerMonth: e.target.value }))}
-                placeholder="Unlimited"
-                className="border border-slate-300 rounded-lg px-3 py-2 w-24 text-sm"
-              />
+            <div className="flex flex-wrap gap-4">
+              {BOOL_FIELDS.map((f) => (
+                <label key={f} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={(newPlan as any)[f]}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.checked }))}
+                  />
+                  <span className="text-sm text-slate-700">{f.replace(/([A-Z])/g, " $1").trim()}</span>
+                </label>
+              ))}
             </div>
             <button
               type="submit"
@@ -205,42 +295,31 @@ export default function AdminPlansPage() {
               {plans.map((p) => (
                 <div key={p.id} className="px-5 py-4">
                   {editing === p.id ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const form = e.currentTarget;
-                        const displayName = (form.querySelector('[name="displayName"]') as HTMLInputElement)?.value;
-                        const maxClients = (form.querySelector('[name="maxClients"]') as HTMLInputElement)?.value;
-                        const maxContentPerMonth = (form.querySelector('[name="maxContentPerMonth"]') as HTMLInputElement)?.value;
-                        handleUpdate(p.id, {
-                          displayName: displayName?.trim() ?? p.displayName,
-                          maxClients: maxClients === "" ? null : parseInt(maxClients, 10) || null,
-                          maxContentPerMonth: maxContentPerMonth === "" ? null : parseInt(maxContentPerMonth, 10) || null,
-                        });
-                      }}
-                      className="flex flex-wrap gap-3 items-end"
-                    >
-                      <span className="font-mono text-sm font-medium text-slate-600 w-24">{p.plan}</span>
-                      <input name="displayName" defaultValue={p.displayName} className="border rounded px-2 py-1.5 w-32 text-sm" placeholder="Display name" />
-                      <input name="maxClients" type="number" min={0} defaultValue={p.maxClients ?? ""} className="border rounded px-2 py-1.5 w-20 text-sm" placeholder="∞" />
-                      <input name="maxContentPerMonth" type="number" min={0} defaultValue={p.maxContentPerMonth ?? ""} className="border rounded px-2 py-1.5 w-20 text-sm" placeholder="∞" />
-                      <button type="submit" disabled={saving === p.id} className="px-2 py-1 text-xs bg-indigo-600 text-white rounded disabled:opacity-50">
-                        {saving === p.id ? "Saving…" : "Save"}
-                      </button>
-                      <button type="button" onClick={() => setEditing(null)} className="px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 rounded">
-                        Cancel
-                      </button>
-                    </form>
+                    <PlanEditForm
+                      plan={p}
+                      saving={saving === p.id}
+                      onSave={(data) => handleUpdate(p.id, data)}
+                      onCancel={() => setEditing(null)}
+                    />
                   ) : (
-                    <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
                       <div className="flex items-center gap-4 min-w-0">
                         <span className="font-mono text-sm font-medium text-slate-800 w-24">{p.plan}</span>
                         <span className="text-slate-700">{p.displayName}</span>
-                        <span className="text-slate-500 text-sm">
-                          {p.maxClients != null ? `${p.maxClients} clients` : "∞ clients"}
-                          {" · "}
-                          {p.maxContentPerMonth != null ? `${p.maxContentPerMonth} content/mo` : "∞ content/mo"}
+                        <span className="text-slate-500 text-xs">
+                          {p.maxClients ?? "∞"} clients · {p.maxContentPerMonth ?? "∞"} content/mo · {p.maxCampaigns ?? "∞"} campaigns · {p.maxTeamMembers ?? "∞"} team
                         </span>
+                        {p.priceMonthlyCents != null && (
+                          <span className="text-emerald-600 text-xs font-medium">
+                            ${(p.priceMonthlyCents / 100).toFixed(0)}/mo
+                          </span>
+                        )}
+                        <div className="flex gap-1">
+                          {p.adManagement && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">Ads</span>}
+                          {p.trendIntelligence && <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">Trends</span>}
+                          {p.apiAccess && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">API</span>}
+                          {p.whiteLabel && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 text-xs rounded">White-label</span>}
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -267,5 +346,170 @@ export default function AdminPlansPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+function PlanEditForm({
+  plan,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  plan: PlanLimit;
+  saving: boolean;
+  onSave: (data: Partial<PlanLimit>) => void;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    displayName: plan.displayName,
+    description: plan.description ?? "",
+    maxClients: plan.maxClients ?? "",
+    maxContentPerMonth: plan.maxContentPerMonth ?? "",
+    maxCampaigns: plan.maxCampaigns ?? "",
+    maxTeamMembers: plan.maxTeamMembers ?? "",
+    maxPlatformConnections: plan.maxPlatformConnections ?? "",
+    maxApiCallsPerMonth: plan.maxApiCallsPerMonth ?? "",
+    priceMonthlyCents: plan.priceMonthlyCents ?? "",
+    priceAnnualCents: plan.priceAnnualCents ?? "",
+    stripePriceIdMonthly: plan.stripePriceIdMonthly ?? "",
+    stripePriceIdAnnual: plan.stripePriceIdAnnual ?? "",
+    adManagement: plan.adManagement,
+    trendIntelligence: plan.trendIntelligence,
+    ownApiKeys: plan.ownApiKeys,
+    apiAccess: plan.apiAccess,
+    whiteLabel: plan.whiteLabel,
+    prioritySupport: plan.prioritySupport,
+    isActive: plan.isActive,
+    sortOrder: plan.sortOrder,
+  });
+
+  const parseIntOrNull = (v: string | number): number | null => {
+    if (v === "" || v === undefined) return null;
+    const n = parseInt(String(v), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const data: Partial<PlanLimit> = {
+      displayName: form.displayName.trim(),
+      description: form.description.trim() || null,
+      maxClients: parseIntOrNull(form.maxClients),
+      maxContentPerMonth: parseIntOrNull(form.maxContentPerMonth),
+      maxCampaigns: parseIntOrNull(form.maxCampaigns),
+      maxTeamMembers: parseIntOrNull(form.maxTeamMembers),
+      maxPlatformConnections: parseIntOrNull(form.maxPlatformConnections),
+      maxApiCallsPerMonth: parseIntOrNull(form.maxApiCallsPerMonth),
+      priceMonthlyCents: parseIntOrNull(form.priceMonthlyCents),
+      priceAnnualCents: parseIntOrNull(form.priceAnnualCents),
+      stripePriceIdMonthly: form.stripePriceIdMonthly.trim() || null,
+      stripePriceIdAnnual: form.stripePriceIdAnnual.trim() || null,
+      adManagement: form.adManagement,
+      trendIntelligence: form.trendIntelligence,
+      ownApiKeys: form.ownApiKeys,
+      apiAccess: form.apiAccess,
+      whiteLabel: form.whiteLabel,
+      prioritySupport: form.prioritySupport,
+      isActive: form.isActive,
+      sortOrder: Number(form.sortOrder) || 0,
+    };
+    onSave(data);
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <span className="font-mono text-sm text-slate-600 col-span-2">{plan.plan}</span>
+        <div>
+          <label className="block text-xs text-slate-500 mb-0.5">Display name</label>
+          <input
+            value={form.displayName}
+            onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+            className="border rounded px-2 py-1.5 w-full text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-500 mb-0.5">Description</label>
+          <input
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            placeholder="Optional"
+            className="border rounded px-2 py-1.5 w-full text-sm"
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
+        {NUM_FIELDS.map((f) => (
+          <div key={f}>
+            <label className="block text-xs text-slate-500 mb-0.5">{f.replace(/([A-Z])/g, " $1").trim()}</label>
+            <input
+              type="number"
+              min={0}
+              value={(form as any)[f]}
+              onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.value }))}
+              placeholder="∞"
+              className="border rounded px-2 py-1 w-full text-sm"
+            />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="block text-xs text-slate-500 mb-0.5">Stripe monthly</label>
+          <input
+            value={form.stripePriceIdMonthly}
+            onChange={(e) => setForm((f) => ({ ...f, stripePriceIdMonthly: e.target.value }))}
+            placeholder="price_xxx"
+            className="border rounded px-2 py-1 w-full text-sm font-mono"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-500 mb-0.5">Stripe annual</label>
+          <input
+            value={form.stripePriceIdAnnual}
+            onChange={(e) => setForm((f) => ({ ...f, stripePriceIdAnnual: e.target.value }))}
+            placeholder="price_xxx"
+            className="border rounded px-2 py-1 w-full text-sm font-mono"
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {BOOL_FIELDS.map((f) => (
+          <label key={f} className="flex items-center gap-2 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={(form as any)[f]}
+              onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.checked }))}
+            />
+            {f.replace(/([A-Z])/g, " $1").trim()}
+          </label>
+        ))}
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={form.isActive}
+            onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+          />
+          Active
+        </label>
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-slate-600">Sort</label>
+          <input
+            type="number"
+            value={form.sortOrder}
+            onChange={(e) => setForm((f) => ({ ...f, sortOrder: Number(e.target.value) || 0 }))}
+            className="border rounded px-2 py-1 w-16 text-sm"
+          />
+        </div>
+      </div>
+      <div className="flex gap-2 pt-2">
+        <button type="submit" disabled={saving} className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded disabled:opacity-50">
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

@@ -80,7 +80,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
     <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
       <h2 className="text-lg font-semibold text-gray-900 mb-2">Brand assets</h2>
       <p className="text-gray-600 mb-6">
-        Store logos, guidelines, and imagery for this client. Clients can also add assets from their portal. Use URLs (e.g. Google Drive, Figma) until file upload is enabled.
+        Store logos, guidelines, and imagery for this brand. Brands can also add assets from their portal. Use URLs (e.g. Google Drive, Figma) until file upload is enabled.
       </p>
 
       {canEdit && (

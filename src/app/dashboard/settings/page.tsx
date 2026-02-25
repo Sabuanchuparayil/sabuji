@@ -171,7 +171,7 @@ export default function SettingsPage() {
   };
 
   const handleDeleteApiConfig = async (id: string) => {
-    if (!confirm("Remove this API config? AI will use platform default for your agency.")) return;
+    if (!confirm("Remove this API config? AI will use platform default for your partner account.")) return;
     await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
     setApiConfigs((prev) => prev.filter((c) => c.id !== id));
   };
@@ -246,12 +246,12 @@ export default function SettingsPage() {
 
         {me?.agency && (
           <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-            <h2 className="text-lg font-semibold text-slate-900 mb-3">Agency</h2>
+            <h2 className="text-lg font-semibold text-slate-900 mb-3">Partner</h2>
             <p className="text-sm font-medium text-slate-700">{me.agency.name}</p>
             <p className="text-sm text-slate-500 mb-4">{me.agency.slug}</p>
             {features && (
               <p className="text-xs text-slate-600 mb-3">
-                Your agency has access to:{" "}
+                Your partner account has access to:{" "}
                 {[features.own_api && "Own API keys", features.trend_intelligence && "Trend Intelligence", features.ad_management && "Ad Management"]
                   .filter(Boolean)
                   .join(", ") || "—"}
@@ -336,17 +336,17 @@ export default function SettingsPage() {
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Integrations</h2>
           <p className="text-sm text-slate-600 mb-2">
-            Connect Facebook and Instagram (and more soon) from each client&apos;s <strong>Connections</strong> tab to schedule and publish content.
+            Connect Facebook and Instagram (and more soon) from each brand&apos;s <strong>Connections</strong> tab to schedule and publish content.
           </p>
           <a href="/dashboard/clients" className="text-sm text-indigo-600 hover:underline font-medium">
-            Go to clients →
+            Go to brands →
           </a>
         </section>
 
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Data & privacy</h2>
           <p className="text-sm text-slate-600 mb-4">
-            Download a copy of your data (GDPR right to export). Includes profile, agency info, notifications, client memberships, and content you created.
+            Download a copy of your data (GDPR right to export). Includes profile, partner info, Pulse Alerts, brand memberships, and content you created.
           </p>
           {exportError && <p className="text-sm text-red-600 mb-2">{exportError}</p>}
           <button

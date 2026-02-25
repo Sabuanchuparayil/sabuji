@@ -6,6 +6,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
+import { prisma } from "./lib/db";
 import { internalRoutes } from "./routes/internal";
 import { adminRoutes } from "./routes/admin";
 import { agencyRoutes } from "./routes/agency";
@@ -25,11 +26,25 @@ app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
+app.get("/plans", async (_req, res) => {
+  const plans = await prisma.planLimit.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
+    select: {
+      plan: true, displayName: true, description: true,
+      priceMonthlyCents: true, priceAnnualCents: true,
+      stripePriceIdMonthly: true, stripePriceIdAnnual: true,
+      maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
+      adManagement: true, trendIntelligence: true, apiAccess: true, whiteLabel: true,
+    },
+  });
+  return res.json(plans);
+});
 app.use("/admin", adminRoutes);
 app.use("/agency", agencyRoutes);
 app.use("/notifications", notificationsRoutes);

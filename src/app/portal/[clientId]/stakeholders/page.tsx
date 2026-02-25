@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 const ROLES = [
   { value: "CLIENT_VIEWER", label: "Viewer" },
@@ -20,6 +21,7 @@ interface Stakeholder {
 }
 
 export default function StakeholdersPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const clientId = params.clientId as string;
   const [list, setList] = useState<Stakeholder[]>([]);
@@ -30,7 +32,7 @@ export default function StakeholdersPage() {
   const [inviteLink, setInviteLink] = useState<string | null>(null);
 
   const fetchList = () => {
-    fetch(`/api/portal/clients/${clientId}/stakeholders`)
+    apiFetch(`/api/portal/clients/${clientId}/stakeholders`)
       .then((r) => r.json())
       .then(setList)
       .finally(() => setLoading(false));
@@ -46,7 +48,7 @@ export default function StakeholdersPage() {
     setInviting(true);
     setInviteLink(null);
     try {
-      const res = await fetch(`/api/portal/clients/${clientId}/stakeholders`, {
+      const res = await apiFetch(`/api/portal/clients/${clientId}/stakeholders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), role: inviteRole }),
@@ -66,7 +68,7 @@ export default function StakeholdersPage() {
 
   const handleRemove = async (id: string) => {
     if (!confirm("Remove this stakeholder?")) return;
-    await fetch(`/api/portal/clients/${clientId}/stakeholders/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/portal/clients/${clientId}/stakeholders/${id}`, { method: "DELETE" });
     fetchList();
   };
 
@@ -76,8 +78,8 @@ export default function StakeholdersPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-4">Stakeholders</h2>
-      <p className="text-gray-600 mb-6">Invite team members to access this client portal. They will receive a link to sign up.</p>
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">Brand Team</h2>
+      <p className="text-gray-600 mb-6">Invite team members to access this Brand Portal. They will receive a link to sign up.</p>
 
       <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">
         <div>

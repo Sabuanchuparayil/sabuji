@@ -8,6 +8,7 @@ import { sendPasswordResetEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
+import { resolvePermissions } from "@sabuji/types";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET!;
@@ -38,8 +39,21 @@ async function getStakeholderMemberships(userId: string): Promise<{ clientId: st
   }
 }
 
+async function getCustomRolePermissions(customRoleId: string | null): Promise<string[] | undefined> {
+  if (!customRoleId) return undefined;
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  try {
+    const res = await internalFetch(`${platformUrl}/internal/roles/${customRoleId}`);
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    return Array.isArray(data.permissions) ? data.permissions : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+  return jwt.sign(payload, JWT_SECRET, { algorithm: "HS256", expiresIn: JWT_EXPIRY } as jwt.SignOptions);
 }
 
 /** POST /login */
@@ -51,6 +65,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
     }
     const user = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
+      select: { id: true, email: true, name: true, password: true, agencyId: true, agencyRole: true, customRoleId: true },
     });
     if (!user) return res.status(401).json({ error: "Invalid credentials" });
 
@@ -61,6 +76,11 @@ router.post("/login", loginRateLimit, async (req, res) => {
     if (!match) return res.status(401).json({ error: "Invalid credentials" });
 
     const memberships = await getStakeholderMemberships(user.id);
+    const customPerms = await getCustomRolePermissions(user.customRoleId);
+    const perms = resolvePermissions(user.agencyRole, {
+      isPlatformAdmin: user.agencyId === null,
+      customPermissions: customPerms,
+    });
     const token = signToken({
       sub: user.id,
       email: user.email,
@@ -68,6 +88,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
       isPlatformAdmin: user.agencyId === null,
+      permissions: [...perms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
     });
     return res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
@@ -127,15 +148,20 @@ router.post("/refresh", async (req, res) => {
   try {
     const token = req.body?.token ?? req.headers.authorization?.replace(/^Bearer\s+/i, "");
     if (!token) return res.status(401).json({ error: "Token required" });
-    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true },
+      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true },
     });
     if (!user) return res.status(401).json({ error: "User not found" });
     const suspended = await isAgencySuspended(user.agencyId);
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
     const memberships = await getStakeholderMemberships(user.id);
+    const customPerms = await getCustomRolePermissions(user.customRoleId);
+    const refreshPerms = resolvePermissions(user.agencyRole, {
+      isPlatformAdmin: user.agencyId === null,
+      customPermissions: customPerms,
+    });
     const newToken = signToken({
       sub: user.id,
       email: user.email,
@@ -143,6 +169,7 @@ router.post("/refresh", async (req, res) => {
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
       isPlatformAdmin: user.agencyId === null,
+      permissions: [...refreshPerms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
     });
     return res.json({ token: newToken });
@@ -227,7 +254,7 @@ function requireAuth(
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });

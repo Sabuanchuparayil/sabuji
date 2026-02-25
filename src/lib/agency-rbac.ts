@@ -1,3 +1,5 @@
+import type { Permission } from "./permissions";
+
 export type AgencyRole = "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER";
 
 export function canManageAgencyUsers(role: AgencyRole | null): boolean {
@@ -26,4 +28,9 @@ export function canUploadCreatives(role: AgencyRole | null): boolean {
 
 export function isSuperAdmin(role: AgencyRole | null): boolean {
   return role === "AGENCY_SUPER_ADMIN";
+}
+
+export function hasUiPermission(permissions: string[] | undefined, permission: Permission): boolean {
+  if (!permissions || permissions.length === 0) return false;
+  return permissions.includes(permission);
 }

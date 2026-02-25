@@ -1,7 +1,7 @@
 import { PrismaClient } from "../generated/social-client/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const DEFAULT_DB = "postgresql://localhost:5432/sabuji_clients";
+const DEFAULT_DB = "postgresql://localhost:5432/sabuji_social";
 const connectionString = process.env.SOCIAL_DATABASE_URL ?? DEFAULT_DB;
 if (!process.env.SOCIAL_DATABASE_URL && process.env.NODE_ENV === "production") {
   console.warn("SOCIAL_DATABASE_URL is not set; using default. Set SOCIAL_DATABASE_URL in production.");

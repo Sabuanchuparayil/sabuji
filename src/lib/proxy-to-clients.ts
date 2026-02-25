@@ -40,7 +40,7 @@ export async function proxyToClients(
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
-      payload = jwt.verify(token, secret) as PayloadShape;
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
       return NextResponse.json({ error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" }, { status: 401 });
     }
@@ -132,7 +132,7 @@ export async function postToClientsService(
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
-      payload = jwt.verify(token, secret) as PayloadShape;
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
       throw new Error("TOKEN_INVALID");
     }

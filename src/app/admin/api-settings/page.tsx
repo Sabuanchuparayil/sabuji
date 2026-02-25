@@ -22,7 +22,7 @@ interface ApiConfig {
 const AI_ACTIONS = [
   { id: "strategy", label: "Strategy generation", desc: "Marketing strategy and plans" },
   { id: "content", label: "Content generation", desc: "Captions, hashtags, posts" },
-  { id: "discovery", label: "Discovery / follow-ups", desc: "Client onboarding questions" },
+  { id: "discovery", label: "Discovery / follow-ups", desc: "Brand onboarding questions" },
   { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends insights" },
 ] as const;
 

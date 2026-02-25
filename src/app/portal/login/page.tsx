@@ -56,11 +56,11 @@ export default function PortalLoginPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100">
       <div className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Client portal</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Brand Portal</h1>
         <p className="text-slate-600 text-sm mb-6">
-          Sign in to view your client projects and assets. Agency user?{' '}
+          Sign in to view your brand projects and assets. Growth partner?{' '}
           <Link href="/auth/login" className="text-blue-600 hover:underline">
-            Agency login
+            Partner login
           </Link>
         </p>
 
@@ -108,7 +108,7 @@ export default function PortalLoginPage() {
 
         <p className="mt-4 text-center text-slate-500 text-sm">
           <Link href="/auth/login" className="text-blue-600 hover:underline">
-            Agency or team login
+            Partner or team login
           </Link>
         </p>
       </div>

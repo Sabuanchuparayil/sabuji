@@ -7,27 +7,40 @@ import { addInsightsJob } from "./queue";
 
 const INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+const SUPPORTED_PLATFORMS = [
+  "facebook",
+  "instagram",
+  "meta",
+  "twitter",
+  "linkedin",
+  "tiktok",
+  "youtube",
+];
+
 export function startInsightsScheduler() {
   const run = async () => {
     try {
       const connections = await prisma.platformConnection.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          platform: { in: SUPPORTED_PLATFORMS },
+        },
         select: { id: true, clientId: true, platform: true },
       });
+      let queued = 0;
       for (const c of connections) {
-        if (c.platform === "facebook" || c.platform === "instagram" || c.platform === "meta") {
-          await addInsightsJob(c.id, c.clientId);
-        }
+        await addInsightsJob(c.id, c.clientId);
+        queued++;
       }
-      if (connections.length > 0) {
-        console.log(`[insights-scheduler] Queued ${connections.filter((x) => ["facebook", "instagram", "meta"].includes(x.platform)).length} insights jobs`);
+      if (queued > 0) {
+        console.log(`[insights-scheduler] Queued ${queued} insights jobs across ${new Set(connections.map((c) => c.platform)).size} platforms`);
       }
     } catch (e) {
       console.error("[insights-scheduler] Error:", (e as Error)?.message);
     }
   };
 
-  run(); // Run once on startup (after a short delay to let DB connect)
+  run();
   const t = setTimeout(run, INTERVAL_MS);
   t.unref?.();
   setInterval(run, INTERVAL_MS);

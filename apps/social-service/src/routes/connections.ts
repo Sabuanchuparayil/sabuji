@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
@@ -27,7 +27,7 @@ router.get("/callback", async (req, res) => {
   const jwtState = state.includes("::") ? state.split("::")[0] : state;
   let payload: { clientId: string; userId: string; agencyId: string; platform: string };
   try {
-    payload = jwt.verify(jwtState, JWT_SECRET) as typeof payload;
+    payload = jwt.verify(jwtState, JWT_SECRET, { algorithms: ["HS256"] }) as typeof payload;
   } catch {
     return res.redirect(`${getBaseUrl()}/dashboard/settings?error=invalid_state`);
   }
@@ -370,6 +370,7 @@ router.get("/", async (req, res) => {
       isActive: true,
       createdAt: true,
     },
+    take: 100,
   });
   const withStatus = list.map((c) => ({
     ...c,

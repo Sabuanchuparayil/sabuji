@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface SharedItem {
   id: string;
@@ -14,31 +15,32 @@ interface SharedItem {
 }
 
 export default function PortalSharedPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const clientId = params.clientId as string;
   const [items, setItems] = useState<SharedItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/clients/${clientId}/shares`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/shares`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => setItems(Array.isArray(list) ? list : []))
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   if (loading) return <div className="text-slate-500">Loading…</div>;
 
   return (
     <div className="max-w-3xl">
-      <h2 className="text-lg font-semibold text-slate-900 mb-2">Shared with you</h2>
+      <h2 className="text-lg font-semibold text-slate-900 mb-2">Growth Blueprint</h2>
       <p className="text-slate-600 text-sm mb-6">
-        Your agency has shared the following strategy, content, or creatives with you. Nothing is visible here until they share it.
+        Your growth partner has shared the following strategy, content, or creatives with you. Nothing is visible here until they share it.
       </p>
       {items.length === 0 ? (
         <div className="p-6 bg-white rounded-xl border border-slate-200 text-center text-slate-500">
           <p>No items shared yet.</p>
-          <p className="text-sm mt-1">Ask your agency to share the strategy or content they want you to see.</p>
+          <p className="text-sm mt-1">Ask your growth partner to share the strategy or content they want you to see.</p>
         </div>
       ) : (
         <ul className="space-y-4">

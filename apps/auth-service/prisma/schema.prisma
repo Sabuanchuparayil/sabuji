@@ -11,6 +11,7 @@ datasource db {
 
 enum AgencyRole {
   PLATFORM_ADMIN
+  PLATFORM_SUPPORT
   AGENCY_SUPER_ADMIN
   AGENCY_ADMIN
   AGENCY_EDITOR
@@ -29,6 +30,7 @@ model User {
   stripeId     String?
   agencyId     String?
   agencyRole   AgencyRole @default(AGENCY_VIEWER)
+  customRoleId String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 

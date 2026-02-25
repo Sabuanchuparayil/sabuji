@@ -43,6 +43,47 @@ router.post("/release-publish", async (req, res) => {
   return res.json({ jobId: job.id, status: "queued" });
 });
 
+/** POST /internal/ads/campaigns/:id/launch — called by Clients service when campaign_launch approval is granted. Performs actual platform launch. */
+router.post("/ads/campaigns/:id/launch", async (req, res) => {
+  const id = req.params.id;
+  const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
+  if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+  if (campaign.status !== "pending_review") {
+    return res.status(400).json({ error: "Campaign must be pending_review to launch via approval" });
+  }
+  const adapter = (await import("../platforms")).getAdapter(campaign.platform);
+  if (adapter && "createCampaign" in adapter && typeof (adapter as any).createCampaign === "function") {
+    try {
+      const { decrypt } = await import("../lib/encryption");
+      const result = await (adapter as any).createCampaign(
+        { ...campaign.connection, accessToken: decrypt(campaign.connection.accessToken), refreshToken: campaign.connection.refreshToken ? decrypt(campaign.connection.refreshToken) : null },
+        { name: campaign.name, objective: campaign.objective, budget: campaign.budget as any, targeting: campaign.targeting as any, schedule: campaign.schedule as any }
+      );
+      await prisma.adCampaign.update({
+        where: { id },
+        data: { status: "active", platformCampaignId: result.platformCampaignId, platformData: result.platformData ?? undefined },
+      });
+      return res.json({ ok: true, platformCampaignId: result.platformCampaignId });
+    } catch (e) {
+      return res.status(502).json({ error: e instanceof Error ? e.message : "Launch failed" });
+    }
+  }
+  res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
+});
+
+/** POST /internal/ads/campaigns/:id/revert-review — called by Clients service when campaign_launch is rejected. Moves campaign back to draft. */
+router.post("/ads/campaigns/:id/revert-review", async (req, res) => {
+  const id = req.params.id;
+  const campaign = await prisma.adCampaign.findUnique({ where: { id } });
+  if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+  if (campaign.status !== "pending_review") return res.status(400).json({ error: "Campaign is not pending_review" });
+  await prisma.adCampaign.update({
+    where: { id },
+    data: { status: "draft" },
+  });
+  return res.json({ ok: true });
+});
+
 /** GET /internal/agency/:agencyId/connection-counts — returns { [clientId]: count } for usage aggregation */
 router.get("/agency/:agencyId/connection-counts", async (req, res) => {
   const { agencyId } = req.params;

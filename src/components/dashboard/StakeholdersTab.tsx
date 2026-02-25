@@ -86,12 +86,12 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
   return (
     <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-2">Client portal stakeholders</h2>
+      <h2 className="text-lg font-semibold text-gray-900 mb-2">Brand Portal team</h2>
       <p className="text-gray-600 mb-6">
-        Invite client users to the portal. They can submit requirements, social handles, and brand assets. Share the invite link after creating it.
+        Invite brand users to the portal. They can submit requirements, social handles, and brand assets. Share the invite link after creating it.
       </p>
       <p className="text-sm text-gray-500 mb-4">
-        <Link href="/portal" className="text-blue-600 hover:underline">Client portal</Link> (for client users)
+        <Link href="/portal" className="text-blue-600 hover:underline">Brand Portal</Link> (for brand users)
       </p>
 
       {canEdit && (
@@ -104,7 +104,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
             onChange={(e) => setEmail(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
             required
-            placeholder="client@company.com"
+            placeholder="brand@company.com"
           />
         </div>
         <div>
@@ -124,7 +124,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
         </button>
         {inviteLink && (
           <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-            <p className="text-sm font-medium text-green-800 mb-1">Share this link with the client:</p>
+            <p className="text-sm font-medium text-green-800 mb-1">Share this link with the brand:</p>
             <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-green-300 rounded bg-white" />
           </div>
         )}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 import Stripe from "stripe";
+import { getBaseUrl } from "@/lib/env";
 
 const CREDITS_PER_PACK = 10;
 const UNIT_AMOUNT_CENTS = 500; // $5.00
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
   }
 
   const stripe = new Stripe(stripeSecret);
-  const baseUrl = process.env.NEXTAUTH_URL?.trim() || "http://localhost:3000";
+  const baseUrl = getBaseUrl();
 
   try {
     const session = await stripe.checkout.sessions.create({

@@ -19,7 +19,7 @@ export function PortalSidebar({ signOutAction, signOutHref }: Props) {
       items={items}
       brandHref="/portal"
       brandLabel="Sabuji"
-      brandSub="Client Portal"
+      brandSub="Brand Portal"
       bottomSlot={
         <>
           <PortalTourTrigger />

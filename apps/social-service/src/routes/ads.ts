@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { Prisma } from "../generated/social-client/client";
-import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
 
@@ -9,7 +9,7 @@ router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
 /** POST /ads/campaigns — create campaign (draft, editors only) */
-router.post("/campaigns", requireWriteAccess, async (req, res) => {
+router.post("/campaigns", requireWriteAccess, requirePermission("campaigns.create"), async (req, res) => {
   const body = req.body ?? {};
   const { clientId, connectionId, name, objective, budget, targeting, schedule } = body as {
     clientId: string;
@@ -51,12 +51,20 @@ router.get("/campaigns", async (req, res) => {
   if (!clientId) return res.status(400).json({ error: "clientId required" });
   const allowedList = await verifyClientAccess(req.user!, clientId);
   if (!allowedList) return res.status(403).json({ error: "Forbidden" });
-  const list = await prisma.adCampaign.findMany({
-    where: { clientId },
-    orderBy: { createdAt: "desc" },
-    include: { connection: { select: { platform: true, accountName: true } }, adSets: { include: { _count: { select: { ads: true } } } } },
-  });
-  res.json(list);
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const skip = (page - 1) * limit;
+  const [list, total] = await Promise.all([
+    prisma.adCampaign.findMany({
+      where: { clientId },
+      orderBy: { createdAt: "desc" },
+      include: { connection: { select: { platform: true, accountName: true } }, adSets: { include: { _count: { select: { ads: true } } } } },
+      take: limit,
+      skip,
+    }),
+    prisma.adCampaign.count({ where: { clientId } }),
+  ]);
+  res.json({ items: list, total, page, limit });
 });
 
 /** PATCH /ads/campaigns/:id — update campaign (editors only) */
@@ -81,8 +89,8 @@ router.patch("/campaigns/:id", requireWriteAccess, async (req, res) => {
   res.json(updated);
 });
 
-/** POST /ads/campaigns/:id/launch — launch campaign (editors only) */
-router.post("/campaigns/:id/launch", requireWriteAccess, async (req, res) => {
+/** POST /ads/campaigns/:id/launch — request campaign launch (editors only). Creates approval request; brand must approve before actual launch. */
+router.post("/campaigns/:id/launch", requireWriteAccess, requirePermission("campaigns.launch"), async (req, res) => {
   const id = req.params.id;
   const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
@@ -91,24 +99,31 @@ router.post("/campaigns/:id/launch", requireWriteAccess, async (req, res) => {
   if (campaign.status !== "draft" && campaign.status !== "paused") {
     return res.status(400).json({ error: "Campaign must be draft or paused to launch" });
   }
-  const adapter = (await import("../platforms")).getAdapter(campaign.platform);
-  if (adapter && "createCampaign" in adapter && typeof (adapter as any).createCampaign === "function") {
-    try {
-      const { decrypt } = await import("../lib/encryption");
-      const result = await (adapter as any).createCampaign(
-        { ...campaign.connection, accessToken: decrypt(campaign.connection.accessToken), refreshToken: campaign.connection.refreshToken ? decrypt(campaign.connection.refreshToken) : null },
-        { name: campaign.name, objective: campaign.objective, budget: campaign.budget as any, targeting: campaign.targeting as any, schedule: campaign.schedule as any }
-      );
-      await prisma.adCampaign.update({
-        where: { id },
-        data: { status: "active", platformCampaignId: result.platformCampaignId, platformData: result.platformData ?? undefined },
-      });
-      return res.json({ ok: true, platformCampaignId: result.platformCampaignId });
-    } catch (e) {
-      return res.status(502).json({ error: e instanceof Error ? e.message : "Launch failed" });
-    }
+  const userId = req.user!.sub ?? req.user!.id;
+  if (!userId) return res.status(401).json({ error: "User ID missing from session" });
+  const { internalFetch } = await import("../lib/internal-fetch");
+  const { getServiceUrl } = await import("../lib/env");
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  const approvalRes = await internalFetch(`${clientsUrl}/internal/approvals/create`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      clientId: campaign.clientId,
+      campaignId: id,
+      type: "campaign_launch",
+      requestedBy: userId,
+    }),
+  });
+  if (!approvalRes.ok) {
+    const err = await approvalRes.json().catch(() => ({}));
+    return res.status(approvalRes.status).json({ error: (err as { error?: string }).error ?? "Failed to create approval request" });
   }
-  res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
+  const approvalRequest = (await approvalRes.json()) as { id: string };
+  await prisma.adCampaign.update({
+    where: { id },
+    data: { status: "pending_review" },
+  });
+  res.json({ ok: true, status: "pending_review", approvalRequestId: approvalRequest.id });
 });
 
 /** POST /ads/campaigns/:id/pause — pause campaign (editors only) */

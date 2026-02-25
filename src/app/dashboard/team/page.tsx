@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { canManageAgencyUsers } from "@/lib/agency-rbac";
-import { useDashboardFetch } from "../DashboardTokenProvider";
+import { canManageAgencyUsers, hasUiPermission } from "@/lib/agency-rbac";
+import { useDashboardFetch, useDashboardToken } from "../DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
 const ROLES = [
@@ -29,8 +29,21 @@ interface InviteRow {
   expiresAt: string;
 }
 
+function parseJwtPermissions(token: string): string[] {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return [];
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return Array.isArray(payload.permissions) ? payload.permissions : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function TeamPage() {
   const apiFetch = useDashboardFetch();
+  const token = useDashboardToken();
+  const permissions = parseJwtPermissions(token);
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
@@ -68,7 +81,7 @@ export default function TeamPage() {
       .catch(() => {});
   }, [router, apiFetch]);
 
-  const canInvite = agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER");
+  const canInvite = (agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER")) || hasUiPermission(permissions, "team.invite");
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,8 +122,8 @@ export default function TeamPage() {
 
   return (
     <div className="p-6 max-w-3xl">
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">Team (Agency users)</h1>
-      <p className="text-gray-600 mb-6">Manage agency users and permissions. Only Admins and Super Admin can invite or change roles.</p>
+      <h1 className="text-2xl font-bold text-gray-900 mb-2">Team Hub</h1>
+      <p className="text-gray-600 mb-6">Manage partner users and permissions. Only Admins and Super Admin can invite or change roles.</p>
 
       {canInvite && (
         <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">

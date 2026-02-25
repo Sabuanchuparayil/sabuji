@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MediaPicker } from "@/components/cms/MediaPicker";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 const ASSET_TYPES = ["brand_guidelines", "logo", "imagery", "other"];
 
@@ -15,6 +16,7 @@ interface Asset {
 }
 
 export default function BrandAssetsPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const clientId = params.clientId as string;
   const [list, setList] = useState<Asset[]>([]);
@@ -26,7 +28,7 @@ export default function BrandAssetsPage() {
   const [adding, setAdding] = useState(false);
 
   const fetchList = () => {
-    fetch(`/api/portal/clients/${clientId}/brand-assets`)
+    apiFetch(`/api/portal/clients/${clientId}/brand-assets`)
       .then((r) => r.json())
       .then(setList)
       .finally(() => setLoading(false));
@@ -41,7 +43,7 @@ export default function BrandAssetsPage() {
     if (!type.trim()) return;
     setAdding(true);
     try {
-      await fetch(`/api/portal/clients/${clientId}/brand-assets`, {
+      await apiFetch(`/api/portal/clients/${clientId}/brand-assets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -62,7 +64,7 @@ export default function BrandAssetsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/portal/clients/${clientId}/brand-assets/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/portal/clients/${clientId}/brand-assets/${id}`, { method: "DELETE" });
     fetchList();
   };
 
@@ -72,7 +74,7 @@ export default function BrandAssetsPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-4">Brand & assets</h2>
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">Brand Vault</h2>
       <p className="text-gray-600 mb-6">Add links to your brand guidelines, logos, or other assets. Only type is required.</p>
 
       <form onSubmit={handleAdd} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">

@@ -38,7 +38,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });
@@ -51,4 +51,16 @@ export function requirePlatformAdmin(req: Request & { user?: JwtPayload }, res: 
     return;
   }
   next();
+}
+
+/** Permission-based access control. Checks JWT permissions array. */
+export function requirePermission(...perms: string[]) {
+  return (req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void => {
+    if (!req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
+    if (req.user.isPlatformAdmin) return next();
+    const userPerms = req.user.permissions ?? [];
+    const hasAll = perms.every((p) => userPerms.includes(p));
+    if (!hasAll) { res.status(403).json({ error: "Insufficient permissions" }); return; }
+    next();
+  };
 }

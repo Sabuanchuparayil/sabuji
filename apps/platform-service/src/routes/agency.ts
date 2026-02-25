@@ -34,7 +34,7 @@ router.get("/usage", async (req: any, res) => {
   if (!agencyId) return res.status(400).json({ error: "Platform admin: view usage per agency" });
   const agency = await prisma.agency.findUnique({
     where: { id: agencyId },
-    select: { id: true, name: true, plan: true, credits: true, creditExempt: true },
+    select: { id: true, name: true, plan: true, credits: true, creditExempt: true, whiteLabelConfig: true, partnerType: true, partnerStatus: true },
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
@@ -64,7 +64,7 @@ router.get("/usage", async (req: any, res) => {
   ];
   const planLimits = await getPlanLimitsForAgency(agency.id);
   return res.json({
-    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt, planLimits },
+    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt, planLimits, whiteLabelConfig: agency.whiteLabelConfig, partnerType: agency.partnerType, partnerStatus: agency.partnerStatus },
     usageTypes,
     byClient,
     totals,
@@ -89,7 +89,7 @@ router.get("/me", async (req: any, res) => {
   if (agencyId) {
     agency = await prisma.agency.findUnique({
       where: { id: agencyId },
-      select: { id: true, name: true, slug: true, plan: true, credits: true, creditExempt: true },
+      select: { id: true, name: true, slug: true, plan: true, credits: true, creditExempt: true, whiteLabelConfig: true, partnerType: true, partnerStatus: true },
     });
   }
   return res.json({ agency });
@@ -235,6 +235,7 @@ router.get("/invites", async (req: any, res) => {
   const invites = await prisma.agencyInvite.findMany({
     where: { agencyId, usedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
+    take: 100,
   });
   return res.json(invites);
 });
@@ -244,7 +245,7 @@ router.post("/invites", async (req: any, res) => {
   if (!canManageAgencyUsers(req.user.agencyRole)) {
     return res.status(403).json({ error: "Forbidden" });
   }
-  const { email, agencyRole, agencyId: bodyAgencyId } = req.body ?? {};
+  const { email, agencyRole, customRoleId, agencyId: bodyAgencyId } = req.body ?? {};
   const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? bodyAgencyId : null);
   if (!agencyId || typeof agencyId !== "string") {
     return res.status(400).json({ error: "Agency context or agencyId (for platform admin) is required" });
@@ -270,6 +271,7 @@ router.post("/invites", async (req: any, res) => {
       agencyId,
       email: email.trim().toLowerCase(),
       agencyRole: r,
+      customRoleId: customRoleId && typeof customRoleId === "string" ? customRoleId : null,
       expiresAt,
       createdBy: req.user.sub,
     },
@@ -317,6 +319,7 @@ router.post("/invites/:token/accept", async (req, res) => {
       password: String(password),
       agencyId: invite.agencyId,
       agencyRole: invite.agencyRole,
+      customRoleId: invite.customRoleId ?? undefined,
     }),
   });
   if (!createRes.ok) {
@@ -330,6 +333,7 @@ router.post("/invites/:token/accept", async (req, res) => {
           password: String(password),
           agencyId: invite.agencyId,
           agencyRole: invite.agencyRole,
+          customRoleId: invite.customRoleId ?? undefined,
         }),
       });
       if (!linkRes.ok) {

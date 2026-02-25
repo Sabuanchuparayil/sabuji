@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
+import { getServiceBaseUrl } from "@/lib/env";
 
 export const runtime = "nodejs";
 
@@ -26,47 +27,91 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  if (event.type !== "checkout.session.completed") {
-    return NextResponse.json({ received: true });
-  }
-
-  const session = event.data.object as Stripe.Checkout.Session;
-  const agencyId = session.metadata?.agencyId;
-  const creditsStr = session.metadata?.credits;
-  const credits = creditsStr ? parseInt(creditsStr, 10) : 10;
-  if (!agencyId || !Number.isInteger(credits) || credits <= 0) {
-    console.error("Webhook metadata missing agencyId or credits:", session.metadata);
-    return NextResponse.json({ error: "Invalid metadata" }, { status: 400 });
-  }
-
-  const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
+  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
   const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
-  const addUrl = `${platformUrl.replace(/\/$/, "")}/internal/credits/add`;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (internalToken) headers["x-internal-token"] = internalToken;
 
-  try {
-    const res = await fetch(addUrl, {
+  const callPlatform = async (path: string, body: object) => {
+    const res = await fetch(`${platformUrl}${path}`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ agencyId, amount: credits }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const text = await res.text();
-      console.error("Platform credits/add failed:", res.status, text);
-      return NextResponse.json(
-        { error: "Failed to add credits" },
-        { status: 502 }
-      );
+      console.error("Platform call failed:", path, res.status, text);
+      throw new Error(`Platform ${path} failed: ${res.status}`);
     }
-  } catch (e) {
-    console.error("Platform service unreachable:", e);
-    return NextResponse.json(
-      { error: "Service unavailable" },
-      { status: 502 }
-    );
+  };
+
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const agencyId = session.metadata?.agencyId;
+    if (!agencyId) {
+      console.error("Webhook metadata missing agencyId:", session.metadata);
+      return NextResponse.json({ error: "Invalid metadata" }, { status: 400 });
+    }
+    try {
+      if (session.mode === "subscription" && session.subscription) {
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!.trim());
+        const sub = await stripe.subscriptions.retrieve(session.subscription as string);
+        const plan = session.metadata?.plan ?? "free";
+        let customerId: string | null = null;
+        if (typeof session.customer === "string") {
+          customerId = session.customer;
+        } else if (session.customer && typeof session.customer === "object" && "id" in session.customer) {
+          customerId = session.customer.id;
+        }
+        await callPlatform("/internal/subscription/sync", {
+          agencyId,
+          stripeCustomerId: customerId,
+          stripeSubscriptionId: sub.id,
+          plan,
+        });
+      } else {
+        const creditsStr = session.metadata?.credits;
+        const credits = creditsStr ? parseInt(creditsStr, 10) : 10;
+        if (!Number.isInteger(credits) || credits <= 0) {
+          console.error("Webhook metadata missing credits:", session.metadata);
+          return NextResponse.json({ error: "Invalid metadata" }, { status: 400 });
+        }
+        await callPlatform("/internal/credits/add", { agencyId, amount: credits });
+      }
+    } catch (e) {
+      console.error("checkout.session.completed processing failed:", e instanceof Error ? e.message : e);
+      return NextResponse.json({ error: "Processing failed" }, { status: 502 });
+    }
+    return NextResponse.json({ received: true });
+  }
+
+  if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
+    const sub = event.data.object as Stripe.Subscription;
+    const agencyId = sub.metadata?.agencyId;
+    if (!agencyId) {
+      console.warn("Subscription metadata missing agencyId:", sub.metadata);
+      return NextResponse.json({ received: true });
+    }
+    try {
+      if (event.type === "customer.subscription.deleted" || sub.status === "canceled" || sub.status === "unpaid") {
+        await callPlatform("/internal/subscription/sync", {
+          agencyId,
+          stripeSubscriptionId: null,
+          plan: "free",
+        });
+      } else if (sub.status === "active") {
+        const plan = sub.metadata?.plan ?? "free";
+        await callPlatform("/internal/subscription/sync", {
+          agencyId,
+          stripeSubscriptionId: sub.id,
+          plan,
+        });
+      }
+    } catch (e) {
+      console.error("Subscription sync failed:", e instanceof Error ? e.message : e);
+      return NextResponse.json({ error: "Subscription sync failed" }, { status: 502 });
+    }
+    return NextResponse.json({ received: true });
   }
 
   return NextResponse.json({ received: true });

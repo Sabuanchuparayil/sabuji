@@ -3,8 +3,10 @@
 import { useParams, useRouter } from "next/navigation";
 import { messageFromApi } from "@/lib/errors";
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 export default function RequirementsPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const router = useRouter();
   const clientId = params.clientId as string;
@@ -17,7 +19,7 @@ export default function RequirementsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/portal/clients/${clientId}/requirements`)
+    apiFetch(`/api/portal/clients/${clientId}/requirements`)
       .then((r) => r.json())
       .then((data) => {
         if (data?.requirementsText) setRequirementsText(data.requirementsText);
@@ -29,7 +31,7 @@ export default function RequirementsPage() {
         console.error("Failed to load requirements:", err);
       })
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +39,7 @@ export default function RequirementsPage() {
     setError(null);
     try {
       const channels = preferredChannels.split(",").map((s) => s.trim()).filter(Boolean);
-      const res = await fetch(`/api/portal/clients/${clientId}/requirements`, {
+      const res = await apiFetch(`/api/portal/clients/${clientId}/requirements`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -67,7 +69,7 @@ export default function RequirementsPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-4">Requirements</h2>
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">Project Brief</h2>
       <p className="text-gray-600 mb-6">Share your goals and preferences. All fields are optional.</p>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -79,7 +81,7 @@ export default function RequirementsPage() {
             onChange={(e) => setRequirementsText(e.target.value)}
             rows={5}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            placeholder="What do you want to achieve with social media?"
+            placeholder="What do you want to achieve with your digital presence?"
           />
         </div>
         <div>

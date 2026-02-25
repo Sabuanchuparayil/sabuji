@@ -18,7 +18,8 @@ function validatePassword(password: unknown): { valid: boolean; message?: string
 
 /** POST /internal/create-user - called by Platform when accepting agency invite */
 router.post("/create-user", async (req, res) => {
-  const { email, name, password, agencyId, agencyRole } = req.body ?? {};
+  const body = req.body ?? {};
+  const { email, name, password, agencyId, agencyRole } = body;
   if (!email || !name || !password || !agencyId || !agencyRole) {
     return res.status(400).json({ error: "email, name, password, agencyId, agencyRole required" });
   }
@@ -42,6 +43,7 @@ router.post("/create-user", async (req, res) => {
       password: hashed,
       agencyId: String(agencyId),
       agencyRole: String(agencyRole) as any,
+      customRoleId: body.customRoleId ?? null,
     },
   });
   return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
@@ -49,7 +51,8 @@ router.post("/create-user", async (req, res) => {
 
 /** POST /internal/link-user-to-agency - add existing user to agency (verify password). For agency invite when user exists. */
 router.post("/link-user-to-agency", async (req, res) => {
-  const { email, password, agencyId, agencyRole } = req.body ?? {};
+  const body = req.body ?? {};
+  const { email, password, agencyId, agencyRole } = body;
   if (!email || !password || !agencyId || !agencyRole) {
     return res.status(400).json({ error: "email, password, agencyId, agencyRole required" });
   }
@@ -60,7 +63,7 @@ router.post("/link-user-to-agency", async (req, res) => {
   if (!match) return res.status(400).json({ error: "Invalid password" });
   await prisma.user.update({
     where: { id: user.id },
-    data: { agencyId: String(agencyId), agencyRole: String(agencyRole) as any },
+    data: { agencyId: String(agencyId), agencyRole: String(agencyRole) as any, customRoleId: body.customRoleId ?? undefined },
   });
   return res.json({ user: { id: user.id, email: normalized } });
 });

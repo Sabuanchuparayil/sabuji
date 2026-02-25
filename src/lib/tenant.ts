@@ -31,7 +31,7 @@ export async function checkAgencyCredits(ctx: TenantContext, requiredCredits: nu
   if (credits < requiredCredits) {
     return {
       allowed: false,
-      reason: "Insufficient credits. Contact your Sabuji admin or upgrade your plan.",
+      reason: "Insufficient credits. Contact your Glob admin or upgrade your plan.",
       agency: { credits, creditExempt: false },
     };
   }

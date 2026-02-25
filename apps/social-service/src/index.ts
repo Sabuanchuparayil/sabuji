@@ -13,6 +13,7 @@ import { adsRoutes } from "./routes/ads";
 import { webhooksRoutes } from "./routes/webhooks";
 import { internalRoutes } from "./routes/internal";
 import { requireInternalToken } from "./middleware/internal";
+import { rateLimit } from "./middleware/rate-limit";
 import { startPublishWorker } from "./workers/publishWorker";
 import { startTrendWorker } from "./workers/trendWorker";
 import { startInsightsWorker } from "./workers/insightsWorker";
@@ -44,14 +45,18 @@ app.use("/webhooks", express.raw({ type: "application/json" }), (req, res, next)
 
 app.use((req, res, next) => {
   if (req.path.startsWith("/webhooks")) return next();
-  return express.json()(req, res, next);
+  return express.json({ limit: "2mb" })(req, res, next);
 });
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
+app.use("/connections", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "conn" }));
 app.use("/connections", connectionsRoutes);
+app.use("/publish", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "pub" }));
 app.use("/publish", publishingRoutes);
+app.use("/trends", rateLimit({ max: 20, windowMs: 60_000, keyPrefix: "trends" }));
 app.use("/trends", trendsRoutes);
+app.use("/ads", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "ads" }));
 app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);

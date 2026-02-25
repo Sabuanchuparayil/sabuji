@@ -42,3 +42,18 @@ export function requestLogMiddleware(
   });
   next();
 }
+
+/** Structured error reporter for production monitoring. Logs errors with context for alerting/aggregation. */
+export function reportError(
+  error: Error | unknown,
+  context?: { service?: string; operation?: string; userId?: string; correlationId?: string; [key: string]: unknown }
+): void {
+  const err = error instanceof Error ? error : new Error(String(error));
+  baseLogger.error(
+    {
+      err: { message: err.message, stack: err.stack, name: err.name },
+      ...context,
+    },
+    `[ERROR] ${context?.operation ?? "unknown"}: ${err.message}`
+  );
+}

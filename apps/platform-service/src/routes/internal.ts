@@ -149,6 +149,69 @@ router.post("/credits/refund", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** POST /internal/api-usage/record - body: { agencyId, action, count? }. Records API usage for metering. */
+router.post("/api-usage/record", async (req, res) => {
+  const { agencyId, action, count = 1 } = req.body ?? {};
+  if (!agencyId || !action || typeof action !== "string") {
+    return res.status(400).json({ error: "agencyId and action required" });
+  }
+  const n = Math.max(1, Math.min(10000, typeof count === "number" ? count : 1));
+  const now = new Date();
+  const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  try {
+    await prisma.apiUsage.upsert({
+      where: {
+        agencyId_action_month: { agencyId, action, month },
+      },
+      create: { agencyId, action, month, count: n },
+      update: { count: { increment: n } },
+    });
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2003") {
+      return res.status(404).json({ error: "Agency not found" });
+    }
+    throw e;
+  }
+  return res.json({ ok: true });
+});
+
+/** GET /internal/api-usage/:agencyId - returns usage summary for agency (by month, by action). */
+router.get("/api-usage/:agencyId", async (req, res) => {
+  const { agencyId } = req.params;
+  const month = req.query.month as string | undefined;
+  const rows = await prisma.apiUsage.findMany({
+    where: { agencyId, ...(month ? { month } : {}) },
+    orderBy: [{ month: "desc" }, { action: "asc" }],
+    take: 100,
+  });
+  const byMonth: Record<string, Record<string, number>> = {};
+  let total = 0;
+  for (const r of rows) {
+    if (!byMonth[r.month]) byMonth[r.month] = {};
+    byMonth[r.month][r.action] = r.count;
+    total += r.count;
+  }
+  return res.json({ byMonth, total, rows });
+});
+
+/** POST /internal/subscription/sync - body: { agencyId, stripeCustomerId?, stripeSubscriptionId?, plan? }. Update agency subscription state. */
+router.post("/subscription/sync", async (req, res) => {
+  const { agencyId, stripeCustomerId, stripeSubscriptionId, plan } = req.body ?? {};
+  if (!agencyId) return res.status(400).json({ error: "agencyId required" });
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { id: true } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const data: Record<string, unknown> = {};
+  if (stripeCustomerId !== undefined) data.stripeCustomerId = stripeCustomerId ?? null;
+  if (stripeSubscriptionId !== undefined) data.stripeSubscriptionId = stripeSubscriptionId ?? null;
+  if (plan !== undefined) data.plan = plan ?? "free";
+  if (Object.keys(data).length === 0) return res.json({ ok: true });
+  await prisma.agency.update({
+    where: { id: agencyId },
+    data: data as any,
+  });
+  return res.json({ ok: true });
+});
+
 /** POST /internal/credits/add - body: { agencyId, amount }. Add credits (e.g. after Stripe purchase). */
 router.post("/credits/add", async (req, res) => {
   const { agencyId, amount } = req.body ?? {};
@@ -241,6 +304,14 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
     model: config.model,
     provider: config.provider,
   });
+});
+
+/** GET /internal/roles/:id - fetch custom role by ID (used by auth-service for JWT permissions) */
+router.get("/roles/:id", async (req, res) => {
+  const { id } = req.params;
+  const role = await prisma.customRole.findUnique({ where: { id } });
+  if (!role) return res.status(404).json({ error: "Role not found" });
+  return res.json({ id: role.id, name: role.name, permissions: role.permissions, tier: role.tier, isActive: role.isActive });
 });
 
 export { router as internalRoutes };

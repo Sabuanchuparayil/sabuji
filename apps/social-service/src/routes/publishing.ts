@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
 import { verifyClientAccess } from "../lib/verify-client-access";
@@ -9,7 +9,7 @@ router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
 /** POST /publish — queue content for publishing (editors only). Set needsApproval: true to require client approval before publish. */
-router.post("/", requireWriteAccess, async (req, res) => {
+router.post("/", requireWriteAccess, requirePermission("content.publish"), async (req, res) => {
   const body = req.body ?? {};
   const { contentItemId, connectionId, scheduledFor, needsApproval } = body as { contentItemId: string; connectionId: string; scheduledFor?: string; needsApproval?: boolean };
   if (!contentItemId || !connectionId) return res.status(400).json({ error: "contentItemId and connectionId required" });

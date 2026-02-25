@@ -174,25 +174,67 @@ export const tiktokAdapter: PlatformAdapter = {
   },
 
   async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
-    const res = await fetch(`${TIKTOK_API}/v2/post/publish/status/fetch/`, {
+    const res = await fetch(`${TIKTOK_API}/v2/video/query/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json; charset=UTF-8",
         Authorization: `Bearer ${connection.accessToken}`,
       },
-      body: JSON.stringify({ publish_id: platformPostId }),
+      body: JSON.stringify({
+        filters: { video_ids: [platformPostId] },
+        fields: ["id", "like_count", "comment_count", "share_count", "view_count"],
+      }),
     });
     if (!res.ok) return { platformPostId, fetchedAt: new Date() };
-    const data = (await res.json()) as { data?: { status?: string } };
+    const data = (await res.json()) as {
+      data?: {
+        videos?: Array<{
+          like_count?: number;
+          comment_count?: number;
+          share_count?: number;
+          view_count?: number;
+        }>;
+      };
+    };
+    const video = data.data?.videos?.[0];
+    const likes = video?.like_count ?? 0;
+    const comments = video?.comment_count ?? 0;
+    const shares = video?.share_count ?? 0;
+    const views = video?.view_count ?? 0;
     return {
       platformPostId,
+      impressions: views,
+      likes,
+      comments,
+      shares,
+      engagement: likes + comments + shares,
       fetchedAt: new Date(),
     };
   },
 
   async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
+    const res = await fetch(`${TIKTOK_API}/v2/user/info/?fields=follower_count,likes_count,video_count`, {
+      headers: {
+        Authorization: `Bearer ${connection.accessToken}`,
+      },
+    });
+    if (!res.ok) {
+      return { platformUserId: connection.platformUserId, dateRange, fetchedAt: new Date() };
+    }
+    const data = (await res.json()) as {
+      data?: {
+        user?: {
+          follower_count?: number;
+          likes_count?: number;
+          video_count?: number;
+        };
+      };
+    };
+    const user = data.data?.user;
     return {
       platformUserId: connection.platformUserId,
+      followers: user?.follower_count,
+      engagement: user?.likes_count,
       dateRange,
       fetchedAt: new Date(),
     };

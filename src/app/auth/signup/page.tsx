@@ -116,9 +116,9 @@ export default function SignupPage() {
 
         <p className="mt-4 text-center text-gray-600">
           Already have an account?{' '}
-          <Link href="/auth/login" className="text-blue-600 hover:underline">Agency</Link>
+          <Link href="/auth/login" className="text-blue-600 hover:underline">Partner</Link>
           {' · '}
-          <Link href="/portal/login" className="text-blue-600 hover:underline">Client portal</Link>
+          <Link href="/portal/login" className="text-blue-600 hover:underline">Brand Portal</Link>
           {' · '}
           <Link href="/auth/admin-login" className="text-blue-600 hover:underline">Admin</Link>
         </p>

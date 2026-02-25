@@ -125,9 +125,9 @@ export default function UsagePage() {
           {isBackendUnreachable ? (
             <p className="text-slate-600">Usage service is temporarily unavailable. Please try again in a few moments.</p>
           ) : (
-            <p className="text-slate-600">You don’t have access to usage data, or it’s only available for agency accounts.</p>
+            <p className="text-slate-600">You don’t have access to usage data, or it’s only available for partner accounts.</p>
           )}
-          <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Clients</Link>
+          <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Brands</Link>
         </div>
       </div>
     );
@@ -138,9 +138,9 @@ export default function UsagePage() {
   return (
     <div className="min-h-screen bg-slate-50 p-8">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Usage &amp; billing</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Credits &amp; Plans</h1>
         <p className="text-slate-600 mb-8">
-          Per-client usage breakdown for assessing effort and cost. Use this view to see how each usage type contributes across clients.
+          Per-brand usage breakdown for assessing effort and cost. Use this view to see how each usage type contributes across brands.
         </p>
 
         {topupMessage && (
@@ -152,7 +152,7 @@ export default function UsagePage() {
         <section className="mb-8">
           <div className="flex flex-wrap gap-4 mb-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Agency</p>
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
               <p className="font-semibold text-slate-900">{agency.name}</p>
               <p className="text-sm text-slate-500">Plan: {agency.plan} · Credits: {agency.credits ?? "—"}</p>
               <button
@@ -165,7 +165,7 @@ export default function UsagePage() {
               </button>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Clients</p>
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Brands</p>
               <p className="font-semibold text-slate-900">
                 {totals.clients}
                 {agency.planLimits?.maxClients != null && agency.planLimits.maxClients > 0 && (
@@ -208,15 +208,15 @@ export default function UsagePage() {
         </section>
 
         <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <h2 className="px-4 py-3 font-semibold text-slate-900 border-b border-slate-200">Usage by client</h2>
+          <h2 className="px-4 py-3 font-semibold text-slate-900 border-b border-slate-200">Usage by brand</h2>
           {byClient.length === 0 ? (
-            <p className="p-6 text-slate-500">No clients yet. Usage will appear here once you add clients.</p>
+            <p className="p-6 text-slate-500">No brands yet. Usage will appear here once you add brands.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
-                    <th className="text-left px-4 py-3 font-medium text-slate-700">Client</th>
+                    <th className="text-left px-4 py-3 font-medium text-slate-700">Brand</th>
                     {COLUMNS.map((col) => (
                       <th key={col.key} className="text-right px-3 py-3 font-medium text-slate-700 whitespace-nowrap" title={col.description}>
                         {col.label}

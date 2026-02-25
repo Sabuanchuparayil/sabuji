@@ -16,6 +16,7 @@ interface JwtPayload {
   agencyId: string | null;
   agencyRole: string;
   isPlatformAdmin: boolean;
+  permissions?: string[];
   stakeholderClients?: { clientId: string; role: string }[];
 }
 
@@ -48,6 +49,7 @@ export async function getSession(): Promise<Session | null> {
         agencyId: payload.agencyId,
         agencyRole: payload.agencyRole,
         isPlatformAdmin: payload.isPlatformAdmin,
+        permissions: payload.permissions,
         stakeholderClients: payload.stakeholderClients,
       } as Session;
     } catch {

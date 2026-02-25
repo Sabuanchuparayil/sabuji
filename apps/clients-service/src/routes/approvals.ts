@@ -15,11 +15,19 @@ async function ensureAccess(req: any, res: any, next: () => void) {
 /** GET /clients/:clientId/approvals - list approval requests for client */
 router.get("/", ensureAccess, async (req: any, res) => {
   const { clientId } = req.params;
-  const list = await prisma.approvalRequest.findMany({
-    where: { clientId },
-    orderBy: { createdAt: "desc" },
-  });
-  return res.json(list);
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const skip = (page - 1) * limit;
+  const [list, total] = await Promise.all([
+    prisma.approvalRequest.findMany({
+      where: { clientId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip,
+    }),
+    prisma.approvalRequest.count({ where: { clientId } }),
+  ]);
+  return res.json({ items: list, total, page, limit });
 });
 
 /** POST /clients/:clientId/approvals - create approval request (agency only) */
@@ -66,13 +74,75 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
       comments: comments ?? null,
     },
   });
-  if (status === "approved" && existing.contentId && existing.type === "content_publish") {
-    const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
-    internalFetch(`${socialUrl}/internal/release-publish`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contentId: existing.contentId }),
-    }).catch((e) => console.error("Release publish failed:", e?.message));
+  const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
+
+  const recordFollowUpError = async (msg: string) => {
+    try {
+      const current = await prisma.approvalRequest.findUnique({
+        where: { id },
+        select: { comments: true },
+      });
+      const existingComments = current?.comments ?? comments ?? null;
+      await prisma.approvalRequest.update({
+        where: { id },
+        data: { comments: [existingComments, msg].filter(Boolean).join(" | ") },
+      });
+    } catch (dbErr) {
+      console.error("Failed to record follow-up error on approval:", dbErr);
+    }
+  };
+
+  if (status === "approved") {
+    if (existing.contentId && existing.type === "content_publish") {
+      try {
+        const publishRes = await internalFetch(`${socialUrl}/internal/release-publish`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contentId: existing.contentId }),
+        });
+        if (!publishRes.ok) {
+          const errBody = await publishRes.json().catch(() => ({}));
+          console.error("Release publish failed:", publishRes.status, errBody);
+          await recordFollowUpError(`Approved but publish queue failed (${publishRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
+        }
+      } catch (e) {
+        console.error("Release publish call failed:", e instanceof Error ? e.message : e);
+        await recordFollowUpError(`Approved but publish call failed: ${e instanceof Error ? e.message : "Network error"}`);
+      }
+    } else if (existing.campaignId && existing.type === "campaign_launch") {
+      try {
+        const launchRes = await internalFetch(`${socialUrl}/internal/ads/campaigns/${existing.campaignId}/launch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!launchRes.ok) {
+          const errBody = await launchRes.json().catch(() => ({}));
+          console.error("Campaign launch failed:", launchRes.status, errBody);
+          await recordFollowUpError(`Approved but launch failed (${launchRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
+        }
+      } catch (e) {
+        console.error("Campaign launch call failed:", e instanceof Error ? e.message : e);
+        await recordFollowUpError(`Approved but launch call failed: ${e instanceof Error ? e.message : "Network error"}`);
+      }
+    }
+  } else if (status === "rejected") {
+    if (existing.campaignId && existing.type === "campaign_launch") {
+      try {
+        const revertRes = await internalFetch(`${socialUrl}/internal/ads/campaigns/${existing.campaignId}/revert-review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ comments }),
+        });
+        if (!revertRes.ok) {
+          const errBody = await revertRes.json().catch(() => ({}));
+          console.error("Campaign revert failed:", revertRes.status, errBody);
+          await recordFollowUpError(`Rejected but revert failed (${revertRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
+        }
+      } catch (e) {
+        console.error("Campaign revert call failed:", e instanceof Error ? e.message : e);
+        await recordFollowUpError(`Rejected but revert failed: ${e instanceof Error ? e.message : "Network error"}`);
+      }
+    }
   }
   return res.json(updated);
 });

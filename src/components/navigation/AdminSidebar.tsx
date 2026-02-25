@@ -10,10 +10,11 @@ interface Props {
 
 export function AdminSidebar({ signOutAction, signOutHref }: Props) {
   const items = [
-    { href: '/dashboard', label: 'Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
-    { href: '/admin', label: 'Agencies', icon: '\uD83C\uDFE2' },
+    { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
+    { href: '/admin', label: 'Partners', icon: '\uD83C\uDFE2' },
     { href: '/admin/plans', label: 'Plans', icon: '\uD83D\uDCC8' },
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
+    { href: '/admin/roles', label: 'Roles & Permissions', icon: '\uD83D\uDD10' },
     { href: '/admin/audit-logs', label: 'Audit Logs', icon: '\uD83D\uDCDD' },
   ];
 
@@ -29,7 +30,7 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
       items={items}
       brandHref="/admin"
       brandLabel="Sabuji"
-      brandSub="Platform Admin"
+      brandSub="Glob Admin"
       bottomSlot={
         signOutHref ? (
           <Link href={signOutHref} className="block w-full">

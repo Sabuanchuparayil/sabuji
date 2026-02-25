@@ -87,7 +87,7 @@ function AcceptAgencyInviteContent() {
         <span className="text-lg font-bold text-slate-800 font-brand">Sabuji</span>
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Join the agency team</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Join the partner team</h1>
         <p className="text-gray-600 mb-2">You’ve been invited as <span className="font-medium capitalize">{roleLabel.toLowerCase()}</span>.</p>
         <p className="text-gray-600 mb-6">Create your account to access the dashboard.</p>
         <form onSubmit={handleSubmit} className="space-y-4">

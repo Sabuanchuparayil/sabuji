@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 const PLATFORMS = ["Instagram", "Facebook", "TikTok", "Twitter", "LinkedIn", "YouTube", "Other"];
 
@@ -14,6 +15,7 @@ interface Handle {
 }
 
 export default function SocialHandlesPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const clientId = params.clientId as string;
   const [list, setList] = useState<Handle[]>([]);
@@ -25,7 +27,7 @@ export default function SocialHandlesPage() {
   const [adding, setAdding] = useState(false);
 
   const fetchList = () => {
-    fetch(`/api/portal/clients/${clientId}/social-handles`)
+    apiFetch(`/api/portal/clients/${clientId}/social-handles`)
       .then((r) => r.json())
       .then(setList)
       .finally(() => setLoading(false));
@@ -40,7 +42,7 @@ export default function SocialHandlesPage() {
     if (!platform.trim()) return;
     setAdding(true);
     try {
-      await fetch(`/api/portal/clients/${clientId}/social-handles`, {
+      await apiFetch(`/api/portal/clients/${clientId}/social-handles`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -61,7 +63,7 @@ export default function SocialHandlesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/portal/clients/${clientId}/social-handles/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/portal/clients/${clientId}/social-handles/${id}`, { method: "DELETE" });
     fetchList();
   };
 
@@ -71,8 +73,8 @@ export default function SocialHandlesPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-4">Social handles</h2>
-      <p className="text-gray-600 mb-6">Add your social media accounts. All fields except platform are optional.</p>
+      <h2 className="text-lg font-semibold text-gray-900 mb-4">Connected Channels</h2>
+      <p className="text-gray-600 mb-6">Add your social media and digital accounts. All fields except platform are optional.</p>
 
       <form onSubmit={handleAdd} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">
         <div>

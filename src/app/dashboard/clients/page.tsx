@@ -82,19 +82,19 @@ export default function ClientsPage() {
     <div className="min-h-screen bg-slate-50 p-8">
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">Clients</h1>
+          <h1 className="text-3xl font-bold text-slate-900">Brands</h1>
           <Link
             href="/onboarding/new-client"
             className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm"
             data-tour="create-client"
           >
-            Create New Client
+            Add New Brand
           </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
-            <h3 className="text-sm font-medium text-slate-500 mb-2">Total Clients</h3>
+            <h3 className="text-sm font-medium text-slate-500 mb-2">Total Brands</h3>
             <p className="text-3xl font-bold text-slate-900">{clients.length}</p>
           </div>
           <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -109,12 +109,12 @@ export default function ClientsPage() {
 
         {clients.length === 0 ? (
           <div className="bg-white p-12 rounded-2xl border border-slate-200/80 shadow-sm text-center">
-            <p className="text-slate-600 mb-4">No clients yet. Create your first client to get started.</p>
+            <p className="text-slate-600 mb-4">No brands yet. Add your first brand to get started.</p>
             <Link
               href="/onboarding/new-client"
               className="inline-block px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700"
             >
-              Create Client
+              Add Brand
             </Link>
           </div>
         ) : (
@@ -141,7 +141,7 @@ export default function ClientsPage() {
                   </h2>
                   <p className="text-sm text-slate-500 mb-3">{client.industry}</p>
                   {client.agency && (
-                    <p className="text-xs text-slate-400 mb-2">Agency: {client.agency.name}</p>
+                    <p className="text-xs text-slate-400 mb-2">Partner: {client.agency.name}</p>
                   )}
                   <div className="flex justify-between text-sm text-slate-600">
                     <span>{client._count.campaigns} campaigns</span>

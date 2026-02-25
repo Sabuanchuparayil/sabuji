@@ -57,8 +57,8 @@ export default function TrendsPage() {
       <div className="bg-white border-b border-gray-200 px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Link href={`/dashboard/${clientId}`} className="text-gray-500 hover:text-gray-700">← Client</Link>
-            <h1 className="text-2xl font-bold text-gray-900">Trends</h1>
+            <Link href={`/dashboard/${clientId}`} className="text-gray-500 hover:text-gray-700">← Brand</Link>
+            <h1 className="text-2xl font-bold text-gray-900">Trend Radar</h1>
             <select
               value={platform}
               onChange={(e) => setPlatform(e.target.value)}
@@ -89,10 +89,10 @@ export default function TrendsPage() {
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 text-center">
             <p className="text-amber-800 font-medium mb-2">Trend Intelligence is not available</p>
             <p className="text-sm text-amber-700">
-              Contact your platform administrator to enable this feature for your agency.
+              Contact your Glob administrator to enable this feature for your partner account.
             </p>
             <Link href={`/dashboard/${clientId}`} className="inline-block mt-4 text-sm text-blue-600 hover:underline">
-              Back to client
+              Back to brand
             </Link>
           </div>
         )}

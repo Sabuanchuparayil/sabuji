@@ -10,7 +10,7 @@ function getResend(): Resend | null {
   return resendClient;
 }
 
-const FROM_EMAIL = process.env.EMAIL_FROM || 'Sabuji <noreply@sabuji.com>';
+const FROM_EMAIL = process.env.EMAIL_FROM || 'Sabuji — The Digital Pulse Glob <noreply@sabuji.com>';
 
 export async function sendPasswordResetEmail(
   to: string,
@@ -89,7 +89,7 @@ export async function sendAgencyInviteEmail(
     const { error } = await resend.emails.send({
       from: FROM_EMAIL,
       to,
-      subject: `You're invited to ${agencyName} on Sabuji`,
+      subject: `You're invited to join ${agencyName} on Sabuji`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -105,7 +105,7 @@ export async function sendAgencyInviteEmail(
             <div style="padding:32px;">
               <h2 style="color:#1e293b;margin:0 0 16px;font-size:18px;">You've been invited!</h2>
               <p style="color:#475569;line-height:1.6;margin:0 0 24px;">
-                You've been invited to join <strong>${agencyName}</strong> on Sabuji.
+                You've been invited to join <strong>${agencyName}</strong> on Sabuji — The Digital Pulse Glob.
                 Click the button below to accept and set up your account.
               </p>
               <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">

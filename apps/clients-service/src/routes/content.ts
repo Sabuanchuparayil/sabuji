@@ -52,11 +52,19 @@ router.get("/", async (req: any, res) => {
     });
     return res.json(items);
   }
-  const items = await prisma.contentItem.findMany({
-    where: { clientId },
-    orderBy: { createdAt: "desc" },
-  });
-  return res.json(items);
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const skip = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    prisma.contentItem.findMany({
+      where: { clientId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip,
+    }),
+    prisma.contentItem.count({ where: { clientId } }),
+  ]);
+  return res.json({ items, total, page, limit });
 });
 
 /** POST /clients/:clientId/content — agency only */

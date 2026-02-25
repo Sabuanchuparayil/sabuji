@@ -92,12 +92,12 @@ onComplete={() => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">New Client</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-6">New Brand</h1>
         {creditsWarning === 'insufficient' && (
           <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-amber-800 font-medium">Insufficient credits</p>
-            <p className="text-amber-700 text-sm mt-1">You need at least 1 credit to create a client. Contact your admin or upgrade your plan.</p>
-            <a href="/dashboard/usage" className="block mt-2 text-indigo-600 hover:underline font-medium">Usage & billing</a>
+            <p className="text-amber-700 text-sm mt-1">You need at least 1 credit to add a brand. Contact your admin or upgrade your plan.</p>
+            <a href="/dashboard/usage" className="block mt-2 text-indigo-600 hover:underline font-medium">Credits & Plans</a>
           </div>
         )}
         {creditsWarning === 'low' && (

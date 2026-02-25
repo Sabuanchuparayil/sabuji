@@ -2,6 +2,7 @@
 
 export type AgencyRole =
   | "PLATFORM_ADMIN"
+  | "PLATFORM_SUPPORT"
   | "AGENCY_SUPER_ADMIN"
   | "AGENCY_ADMIN"
   | "AGENCY_EDITOR"
@@ -18,6 +19,8 @@ export interface JwtPayload {
   agencyId: string | null;
   agencyRole: AgencyRole;
   isPlatformAdmin: boolean;
+  /** Resolved permissions from role template or custom role */
+  permissions?: string[];
   /** For client portal: list of { clientId, role } */
   stakeholderClients?: { clientId: string; role: StakeholderRole }[];
   iat?: number;
@@ -30,3 +33,18 @@ export interface TenantContext {
   agencyId: string | null;
   isPlatformAdmin: boolean;
 }
+
+export {
+  PERMISSIONS,
+  ALL_PERMISSIONS,
+  ROLE_TEMPLATES,
+  PARTNER_TYPES,
+  COMMISSION_MODELS,
+  resolvePermissions,
+  hasPermission,
+  type Permission,
+  type PermissionTier,
+  type RoleTemplate,
+  type PartnerType,
+  type CommissionModel,
+} from "./permissions";

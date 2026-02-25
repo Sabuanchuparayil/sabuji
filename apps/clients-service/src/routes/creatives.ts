@@ -99,11 +99,19 @@ router.get("/", async (req: any, res) => {
     });
     return res.json(list);
   }
-  const list = await prisma.creative.findMany({
-    where: { clientId },
-    orderBy: { createdAt: "desc" },
-  });
-  return res.json(list);
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const skip = (page - 1) * limit;
+  const [list, total] = await Promise.all([
+    prisma.creative.findMany({
+      where: { clientId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip,
+    }),
+    prisma.creative.count({ where: { clientId } }),
+  ]);
+  return res.json({ items: list, total, page, limit });
 });
 
 /** POST /clients/:clientId/creatives — agency only. Body: { name?, type?, url?, fileKey?, uploadedBy? } (BFF handles file upload and sends url/fileKey) */

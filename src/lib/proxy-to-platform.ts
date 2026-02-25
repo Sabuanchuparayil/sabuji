@@ -52,7 +52,7 @@ export async function proxyToPlatform(
 
   if (secret) {
     try {
-      payload = jwt.verify(token, secret) as PayloadShape;
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
       return NextResponse.json({
         error: "Session expired or invalid. Please sign in again.",

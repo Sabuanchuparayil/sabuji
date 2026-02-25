@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface Notification {
   id: string;
@@ -14,6 +15,7 @@ interface Notification {
 }
 
 export function NotificationBell() {
+  const apiFetch = useDashboardFetch();
   const [count, setCount] = useState<number>(0);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Notification[]>([]);
@@ -21,7 +23,7 @@ export function NotificationBell() {
 
   const fetchCount = useCallback(async () => {
     try {
-      const res = await fetch("/api/notifications/unread-count", { credentials: "include" });
+      const res = await apiFetch("/api/notifications/unread-count");
       if (res.ok) {
         const data = await res.json();
         setCount(data.count ?? 0);
@@ -29,12 +31,12 @@ export function NotificationBell() {
     } catch {
       // ignore
     }
-  }, []);
+  }, [apiFetch]);
 
   const fetchList = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/notifications?limit=20", { credentials: "include" });
+      const res = await apiFetch("/api/notifications?limit=20");
       if (res.ok) {
         const data = await res.json();
         setList(Array.isArray(data) ? data : []);
@@ -44,7 +46,7 @@ export function NotificationBell() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apiFetch]);
 
   useEffect(() => {
     fetchCount();
@@ -58,7 +60,7 @@ export function NotificationBell() {
 
   const markRead = async (id: string) => {
     try {
-      await fetch(`/api/notifications/${id}/read`, { method: "PATCH", credentials: "include" });
+      await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
       setList((prev) => prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)));
       setCount((c) => Math.max(0, c - 1));
     } catch {
@@ -68,7 +70,7 @@ export function NotificationBell() {
 
   const markAllRead = async () => {
     try {
-      await fetch("/api/notifications/read-all", { method: "PATCH", credentials: "include" });
+      await apiFetch("/api/notifications/read-all", { method: "PATCH" });
       setList((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
       setCount(0);
     } catch {
@@ -82,7 +84,7 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="relative p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
-        aria-label={`Notifications${count > 0 ? ` (${count} unread)` : ""}`}
+        aria-label={`Pulse Alerts${count > 0 ? ` (${count} unread)` : ""}`}
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -99,7 +101,7 @@ export function NotificationBell() {
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden />
           <div className="absolute right-0 mt-1 w-80 max-h-96 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden z-50">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-semibold text-slate-900">Notifications</h3>
+              <h3 className="font-semibold text-slate-900">Pulse Alerts</h3>
               {count > 0 && (
                 <button
                   type="button"
@@ -114,7 +116,7 @@ export function NotificationBell() {
               {loading ? (
                 <div className="p-6 text-center text-slate-500 text-sm">Loading…</div>
               ) : list.length === 0 ? (
-                <div className="p-6 text-center text-slate-500 text-sm">No notifications yet.</div>
+                <div className="p-6 text-center text-slate-500 text-sm">No pulse alerts yet.</div>
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {list.map((n) => (

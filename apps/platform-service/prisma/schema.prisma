@@ -19,47 +19,117 @@ enum AgencyRole {
   @@schema("platform")
 }
 
+enum PartnerType {
+  AGENCY
+  FREELANCER
+  RESELLER
+  AFFILIATE
+
+  @@schema("platform")
+}
+
 model Agency {
-  id           String   @id @default(cuid())
-  name         String
-  slug         String   @unique
-  logoUrl      String?
-  plan         String   @default("free")
-  credits      Int?     @default(0)
-  creditExempt Boolean  @default(false)
-  suspended    Boolean  @default(false)
-  timezone     String?  @default("UTC")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  logoUrl          String?
+  plan             String   @default("free")
+  credits          Int?     @default(0)
+  creditExempt     Boolean  @default(false)
+  suspended        Boolean  @default(false)
+  timezone         String?  @default("UTC")
+  stripeCustomerId String?
+  stripeSubscriptionId String?
+  whiteLabelConfig Json?    // { domain?, logoUrl?, brandName?, primaryColor? } for enterprise
+  partnerType      PartnerType @default(AGENCY)
+  referredBy       String?
+  commissionPercent Float?
+  commissionModel  String?     // "revenue_share" | "per_client" | "flat_fee"
+  onboardedAt      DateTime?
+  partnerStatus    String?     @default("active") // active | pending | suspended | inactive
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   agencyInvites    AgencyInvite[]
   planOverride     AgencyPlanOverride?
+  apiUsage         ApiUsage[]
+  customRoles      CustomRole[]
 
   @@schema("platform")
 }
 
 model PlanLimit {
-  id                  String   @id @default(cuid())
-  plan                String   @unique
-  displayName         String
-  maxClients          Int?
-  maxContentPerMonth  Int?
-  isActive            Boolean  @default(true)
-  sortOrder           Int      @default(0)
-  createdAt           DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  plan                   String   @unique
+  displayName            String
+  description            String?  @db.Text
+  maxClients             Int?
+  maxContentPerMonth     Int?
+  maxCampaigns           Int?
+  maxTeamMembers         Int?
+  maxPlatformConnections Int?
+  maxApiCallsPerMonth    Int?
+  priceMonthlyCents      Int?
+  priceAnnualCents       Int?
+  stripePriceIdMonthly   String?
+  stripePriceIdAnnual    String?
+  adManagement           Boolean  @default(false)
+  trendIntelligence      Boolean  @default(false)
+  ownApiKeys             Boolean  @default(false)
+  apiAccess              Boolean  @default(false)
+  whiteLabel             Boolean  @default(false)
+  prioritySupport        Boolean  @default(false)
+  isActive               Boolean  @default(true)
+  sortOrder              Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@schema("platform")
 }
 
+model ApiUsage {
+  id       String   @id @default(cuid())
+  agencyId String
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  action   String
+  count    Int      @default(1)
+  month    String
+  createdAt DateTime @default(now())
+
+  @@unique([agencyId, action, month])
+  @@index([agencyId, month])
+  @@schema("platform")
+}
+
+model CustomRole {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  tier        String   // "platform" | "partner" | "client"
+  baseTemplate String? // predefined role this was cloned from
+  permissions String[] @default([])
+  agencyId    String?
+  agency      Agency?  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([agencyId, name])
+  @@schema("platform")
+}
+
 model AgencyPlanOverride {
-  id                 String   @id @default(cuid())
-  agencyId           String   @unique
-  agency             Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  maxClients         Int?
-  maxContentPerMonth Int?
-  createdAt          DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  agencyId               String   @unique
+  agency                 Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  maxClients             Int?
+  maxContentPerMonth     Int?
+  maxCampaigns           Int?
+  maxTeamMembers         Int?
+  maxPlatformConnections Int?
+  maxApiCallsPerMonth    Int?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@schema("platform")
 }
@@ -115,6 +185,7 @@ model AgencyInvite {
   agency     Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   email      String
   agencyRole AgencyRole
+  customRoleId String?
   expiresAt  DateTime
   createdBy  String
   usedAt     DateTime?

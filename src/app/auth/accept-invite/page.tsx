@@ -86,7 +86,7 @@ function AcceptInviteContent() {
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Join {invite?.clientName}</h1>
-        <p className="text-gray-600 mb-6">Create your account to access the client portal.</p>
+        <p className="text-gray-600 mb-6">Create your account to access the Brand Portal.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg">{error}</div>

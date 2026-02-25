@@ -193,14 +193,22 @@ export const youtubeAdapter: PlatformAdapter = {
       { headers: { Authorization: `Bearer ${connection.accessToken}` } }
     );
     if (!res.ok) return { platformUserId: connection.platformUserId, dateRange, fetchedAt: new Date() };
-    const data = (await res.json()) as { items?: Array<{ statistics?: { subscriberCount?: string; videoCount?: string } }> };
+    const data = (await res.json()) as {
+      items?: Array<{
+        statistics?: {
+          subscriberCount?: string;
+          viewCount?: string;
+          videoCount?: string;
+        };
+      }>;
+    };
     const stats = data.items?.[0]?.statistics ?? {};
     const subscribers = stats.subscriberCount ? parseInt(stats.subscriberCount, 10) : undefined;
-    const videoCount = stats.videoCount ? parseInt(stats.videoCount, 10) : undefined;
+    const totalViews = stats.viewCount ? parseInt(stats.viewCount, 10) : undefined;
     return {
       platformUserId: connection.platformUserId,
       followers: subscribers,
-      impressions: videoCount,
+      impressions: totalViews,
       dateRange,
       fetchedAt: new Date(),
     };

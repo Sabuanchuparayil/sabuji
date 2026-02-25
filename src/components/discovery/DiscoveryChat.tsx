@@ -20,6 +20,12 @@ interface BusinessProfile {
   platforms: string[];
   tone: string;
   painPoints: string[];
+  businessLocation?: string;
+  serviceArea?: string;
+  targetGeographies?: string[];
+  languages?: string[];
+  currency?: string;
+  timezone?: string;
 }
 
 const ADAPTIVE_TRIGGER_KEYS = ['industry', 'goals'];
@@ -37,7 +43,7 @@ const DISCOVERY_QUESTIONS = [
   },
   {
     id: 'industry',
-    question: "What industry are you in? (e.g., e-commerce, SaaS, agency, consulting, etc.)",
+    question: "What industry are you in? (e.g., e-commerce, SaaS, growth partner, consulting, etc.)",
     key: 'industry'
   },
   {
@@ -62,7 +68,7 @@ const DISCOVERY_QUESTIONS = [
   },
   {
     id: 'platforms',
-    question: "Which social media platforms are you interested in? (e.g., Instagram, Facebook, TikTok, LinkedIn, Twitter)",
+    question: "Which digital platforms are you interested in? (e.g., Instagram, Facebook, TikTok, LinkedIn, Twitter)",
     key: 'platforms'
   },
   {
@@ -74,6 +80,31 @@ const DISCOVERY_QUESTIONS = [
     id: 'painpoints',
     question: "What are your biggest marketing challenges right now?",
     key: 'painPoints'
+  },
+  {
+    id: 'location',
+    question: "Where is your business based? (city, state/province, country — e.g. Mumbai, Maharashtra, India)",
+    key: 'businessLocation'
+  },
+  {
+    id: 'serviceArea',
+    question: "What's your primary service area? (local, regional, national, or international)",
+    key: 'serviceArea'
+  },
+  {
+    id: 'targetMarkets',
+    question: "Which specific markets/regions do you target? (e.g. India - Mumbai, India - Delhi, UAE, UK)",
+    key: 'targetGeographies'
+  },
+  {
+    id: 'languages',
+    question: "What languages will your content use? (e.g. English, Hindi, Arabic)",
+    key: 'languages'
+  },
+  {
+    id: 'currency',
+    question: "What currency do you use for budgeting? (e.g. USD, INR, EUR)",
+    key: 'currency'
   }
 ];
 
@@ -148,7 +179,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
 
     const key = currentQuestion.key as keyof BusinessProfile;
-    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints') {
+    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints' || key === 'targetGeographies' || key === 'languages') {
       const arrayValue = inputVal.split(',').map(item => item.trim()).filter(Boolean);
       setBusinessProfile(prev => ({ ...prev, [key]: arrayValue }));
     } else if (key === 'budget') {
@@ -231,6 +262,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             platforms: businessProfile.platforms,
             tone: businessProfile.tone,
             painPoints: businessProfile.painPoints,
+            businessLocation: businessProfile.businessLocation,
+            serviceArea: businessProfile.serviceArea,
+            targetGeographies: businessProfile.targetGeographies,
+            languages: businessProfile.languages,
+            currency: businessProfile.currency ?? 'USD',
           }),
         });
         if (strategyRes.status === 402) {

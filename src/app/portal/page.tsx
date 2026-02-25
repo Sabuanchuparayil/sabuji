@@ -23,7 +23,7 @@ export default async function PortalPage() {
 
   return (
     <div className="p-6 max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-900 mb-4">Select a client</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-4">Select a brand</h1>
       <ul className="space-y-2">
         {clients.map((c) => (
           <li key={c.id}>

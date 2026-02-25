@@ -171,17 +171,18 @@ router.get("/clients/:clientId/trend-context", async (req, res) => {
   });
 });
 
-/** POST /internal/approvals/create - used by Social service when scheduling with needsApproval */
+/** POST /internal/approvals/create - used by Social service when scheduling with needsApproval or campaign launch */
 router.post("/approvals/create", async (req, res) => {
   const body = req.body ?? {};
-  const { clientId, contentId, type, requestedBy } = body;
-  if (!clientId || !contentId || !type || !requestedBy) return res.status(400).json({ error: "clientId, contentId, type, requestedBy required" });
+  const { clientId, contentId, campaignId, type, requestedBy } = body;
+  if (!clientId || !type || !requestedBy) return res.status(400).json({ error: "clientId, type, requestedBy required" });
+  if (!contentId && !campaignId) return res.status(400).json({ error: "contentId or campaignId required" });
   const created = await prisma.approvalRequest.create({
-    data: { clientId, contentId, type: type ?? "content_publish", status: "pending", requestedBy },
+    data: { clientId, contentId: contentId ?? null, campaignId: campaignId ?? null, type: type ?? "content_publish", status: "pending", requestedBy },
   });
   const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
   if (admins.length > 0) {
-    const authUrl = process.env.AUTH_SERVICE_URL?.trim() || "http://localhost:4001";
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
     const ids = admins.map((a) => a.userId).join(",");
     const uRes = await internalFetch(`${authUrl}/internal/users?ids=${ids}`);
     if (uRes.ok) {
@@ -189,7 +190,7 @@ router.post("/approvals/create", async (req, res) => {
       const emails = users.map((u) => u.email).filter(Boolean) as string[];
       const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true, agencyId: true } });
       const { sendApprovalRequestEmail } = await import("../lib/email");
-      sendApprovalRequestEmail(emails, client?.businessName ?? "Client", type === "content_publish" ? "content publish" : type).catch((err) => {
+      sendApprovalRequestEmail(emails, client?.businessName ?? "Brand", type === "content_publish" ? "content publish" : type === "campaign_launch" ? "campaign launch" : type).catch((err) => {
         console.warn("Approval email send failed:", err);
       });
     }
@@ -198,7 +199,7 @@ router.post("/approvals/create", async (req, res) => {
         userIds: admins.map((a) => a.userId),
         type: "approval_requested",
         title: "Approval requested",
-        body: `Content approval requested for ${type === "content_publish" ? "content publish" : type}.`,
+        body: `Approval requested for ${type === "content_publish" ? "content publish" : type === "campaign_launch" ? "campaign launch" : type}.`,
         link: `/portal/${clientId}/approvals`,
         metadata: { clientId, contentId, type },
         agencyId: undefined,

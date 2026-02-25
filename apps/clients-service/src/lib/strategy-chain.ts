@@ -13,6 +13,11 @@ export interface StrategyRequest {
   platforms: string[];
   tone: string;
   painPoints: string[];
+  businessLocation?: string;
+  serviceArea?: string;
+  targetGeographies?: string[];
+  languages?: string[];
+  currency?: string;
 }
 
 export interface ContentPillar {
@@ -36,8 +41,18 @@ export interface ChainOutput {
   keyMilestones: string[];
 }
 
+const GEO_CTX = (d: StrategyRequest) => {
+  const parts: string[] = [];
+  if (d.businessLocation) parts.push(`Location: ${d.businessLocation}`);
+  if (d.serviceArea) parts.push(`Service area: ${d.serviceArea}`);
+  if (d.targetGeographies?.length) parts.push(`Target markets: ${d.targetGeographies.join(", ")}`);
+  if (d.languages?.length) parts.push(`Languages: ${d.languages.join(", ")}`);
+  if (d.currency) parts.push(`Currency: ${d.currency}`);
+  return parts.length ? `. Geography & market: ${parts.join(". ")}` : "";
+};
+
 const BASE_CTX = (d: StrategyRequest) =>
-  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: $${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}.`;
+  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}`;
 
 async function aiJson<T>(
   anthropic: AnthropicClient,
@@ -87,7 +102,7 @@ async function step2Audience(
     `Based on this market analysis, define the target audience in detail.
 Market: ${step1.marketOverview}. Opportunities: ${step1.opportunities.join(", ")}.
 Business: ${data.businessName}. Industry: ${data.industry}. Target audience (brief): ${data.targetAudience}.
-Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
+Consider geography and service area when describing demographics and location. Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
   );
 }
 
@@ -144,7 +159,7 @@ async function step5BudgetTimeline(
   }>(
     anthropic,
     model,
-    `Create budget allocation and 90-day implementation plan. Budget: $${data.budget}/month. Competitor context: ${step1.competitorPositioning}.
+    `Create budget allocation and 90-day implementation plan. Budget: ${data.currency ?? "USD"} ${data.budget}/month. Competitor context: ${step1.competitorPositioning}.
 Content pillars: ${step3.contentPillars.map((p) => `${p.name} (${p.allocationPercent}%)`).join(", ")}.
 Return ONLY valid JSON: {
   "budgetAllocation": { "content": 40, "ads": 30, "tools": 20, "other": 10 },

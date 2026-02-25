@@ -13,8 +13,9 @@ import { BrandAssetsTab } from '@/components/dashboard/BrandAssetsTab';
 import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
+import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
 
-type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'trends' | 'stakeholders' | 'creatives' | 'brand-assets' | 'analysis';
+type Tab = 'overview' | 'strategy' | 'content' | 'analytics' | 'connections' | 'campaigns' | 'trends' | 'stakeholders' | 'creatives' | 'brand-assets' | 'analysis';
 
 interface Client {
   id: string;
@@ -102,9 +103,9 @@ export default function ClientDetailPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
-          <p className="text-gray-600 mb-4">Client not found.</p>
+          <p className="text-gray-600 mb-4">Brand not found.</p>
           <Link href="/dashboard/clients" className="text-blue-600 hover:underline">
-            Back to clients
+            Back to brands
           </Link>
         </div>
       </div>
@@ -115,12 +116,13 @@ export default function ClientDetailPage() {
     { id: 'overview', label: 'Overview' },
     { id: 'strategy', label: 'Strategy' },
     { id: 'content', label: 'Content' },
-    { id: 'analytics', label: 'Analytics' },
-    { id: 'connections', label: 'Connections' },
-    { id: 'trends', label: 'Trends' },
-    { id: 'stakeholders', label: 'Stakeholders' },
+    { id: 'analytics', label: 'Pulse Insights' },
+    { id: 'connections', label: 'Connected Channels' },
+    { id: 'campaigns', label: 'Campaigns' },
+    { id: 'trends', label: 'Trend Radar' },
+    { id: 'stakeholders', label: 'Brand Team' },
     { id: 'creatives', label: 'Creatives' },
-    { id: 'brand-assets', label: 'Brand assets' },
+    { id: 'brand-assets', label: 'Brand Vault' },
     { id: 'analysis', label: 'Analysis' },
   ];
 
@@ -133,7 +135,7 @@ export default function ClientDetailPage() {
               href="/dashboard/clients"
               className="text-gray-500 hover:text-gray-700"
             >
-              ← Clients
+              ← Brands
             </Link>
             <h1 className="text-2xl font-bold text-gray-900">{client.businessName}</h1>
             <span className="text-sm text-gray-500">{client.industry}</span>
@@ -237,6 +239,10 @@ export default function ClientDetailPage() {
 
         {activeTab === 'connections' && (
           <ConnectionsTab clientId={clientId} canEdit={canEdit} />
+        )}
+
+        {activeTab === 'campaigns' && (
+          <CampaignsTab clientId={clientId} canEdit={canEdit} />
         )}
 
         {activeTab === 'trends' && (

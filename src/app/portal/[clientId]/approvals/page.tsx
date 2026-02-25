@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface ApprovalRequest {
   id: string;
@@ -17,6 +18,7 @@ interface ApprovalRequest {
 }
 
 export default function PortalApprovalsPage() {
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const clientId = params.clientId as string;
   const [items, setItems] = useState<ApprovalRequest[]>([]);
@@ -24,20 +26,19 @@ export default function PortalApprovalsPage() {
   const [actionId, setActionId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/clients/${clientId}/approvals`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/approvals`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setItems(Array.isArray(data) ? data : []))
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleReview = async (id: string, status: "approved" | "rejected") => {
     setActionId(id);
     try {
-      const res = await fetch(`/api/clients/${clientId}/approvals/${id}`, {
+      const res = await apiFetch(`/api/clients/${clientId}/approvals/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ status }),
       });
       if (res.ok) {
@@ -59,9 +60,9 @@ export default function PortalApprovalsPage() {
 
   return (
     <div className="max-w-3xl">
-      <h2 className="text-lg font-semibold text-slate-900 mb-2">Approvals</h2>
+      <h2 className="text-lg font-semibold text-slate-900 mb-2">Review & Approve</h2>
       <p className="text-slate-600 text-sm mb-6">
-        Review content and campaigns your agency has submitted for approval.
+        Review content and campaigns your growth partner has submitted for approval.
       </p>
 
       {pending.length > 0 && (
@@ -78,7 +79,11 @@ export default function PortalApprovalsPage() {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <span className="font-medium text-slate-900">
-                      {a.type === "content_publish" ? "Content publish" : a.type}
+                      {a.type === "content_publish"
+                        ? "Content publish"
+                        : a.type === "campaign_launch"
+                          ? "Campaign launch"
+                          : a.type.replace(/_/g, " ")}
                     </span>
                     {a.contentId && (
                       <span className="text-xs text-slate-500 ml-2">
@@ -123,7 +128,7 @@ export default function PortalApprovalsPage() {
         <div className="p-6 bg-white rounded-xl border border-slate-200 text-center text-slate-500">
           <p>No approval requests yet.</p>
           <p className="text-sm mt-1">
-            Your agency will submit content here for your review before publishing.
+            Your growth partner will submit content here for your review before publishing.
           </p>
         </div>
       )}
@@ -141,7 +146,11 @@ export default function PortalApprovalsPage() {
               >
                 <div>
                   <span className="font-medium text-slate-900">
-                    {a.type === "content_publish" ? "Content publish" : a.type}
+                    {a.type === "content_publish"
+                      ? "Content publish"
+                      : a.type === "campaign_launch"
+                        ? "Campaign launch"
+                        : a.type.replace(/_/g, " ")}
                   </span>
                   <p className="text-xs text-slate-400 mt-0.5">
                     {new Date(a.createdAt).toLocaleDateString()}

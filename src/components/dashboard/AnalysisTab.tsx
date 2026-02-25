@@ -101,7 +101,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
             onChange={(e) => setCrawlType(e.target.value as "client" | "competitor")}
             className="px-3 py-2 border border-gray-300 rounded-lg"
           >
-            <option value="client">Client site</option>
+            <option value="client">Brand site</option>
             <option value="competitor">Competitor</option>
           </select>
           <button
@@ -126,7 +126,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                   disabled={crawling}
                   className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded border border-gray-300 disabled:opacity-50"
                 >
-                  {type === "client" ? "Client" : "Competitor"}: {url.slice(0, 40)}{url.length > 40 ? "…" : ""}
+                  {type === "client" ? "Brand" : "Competitor"}: {url.slice(0, 40)}{url.length > 40 ? "…" : ""}
                 </button>
               ))}
             </div>

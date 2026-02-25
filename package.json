@@ -24,7 +24,7 @@
     "db:push:platform": "npm run db:push -w platform-service",
     "db:push:clients": "npm run db:push -w clients-service",
     "db:push:social": "npm run db:push -w social-service",
-    "test": "pnpm -F auth-service run test && pnpm -F clients-service run test",
+    "test": "pnpm -r --filter=auth-service --filter=clients-service --filter=platform-service --filter=social-service run test",
     "test:api": "./scripts/api-test.sh",
     "test:curl": "./scripts/curl-api-tests.sh",
     "dev:all": "./scripts/dev-all.sh"

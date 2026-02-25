@@ -163,20 +163,54 @@ export const linkedinAdapter: PlatformAdapter = {
   },
 
   async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
-    const res = await fetch(`${LINKEDIN_API}/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=urn:li:organization:${platformPostId}`, {
-      headers: {
-        Authorization: `Bearer ${connection.accessToken}`,
-        "LinkedIn-Version": LINKEDIN_VERSION,
-        "X-Restli-Protocol-Version": "2.0.0",
-      },
-    });
+    const encodedUrn = encodeURIComponent(platformPostId);
+    const res = await fetch(
+      `${LINKEDIN_API}/rest/socialActions/${encodedUrn}`,
+      {
+        headers: {
+          Authorization: `Bearer ${connection.accessToken}`,
+          "LinkedIn-Version": LINKEDIN_VERSION,
+          "X-Restli-Protocol-Version": "2.0.0",
+        },
+      }
+    );
     if (!res.ok) return { platformPostId, fetchedAt: new Date() };
-    return { platformPostId, fetchedAt: new Date() };
+    const data = (await res.json()) as {
+      likesSummary?: { totalLikes?: number };
+      commentsSummary?: { totalFirstLevelComments?: number };
+    };
+    const likes = data.likesSummary?.totalLikes ?? 0;
+    const comments = data.commentsSummary?.totalFirstLevelComments ?? 0;
+    return {
+      platformPostId,
+      likes,
+      comments,
+      engagement: likes + comments,
+      fetchedAt: new Date(),
+    };
   },
 
   async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
+    const personUrn = `urn:li:person:${connection.platformUserId}`;
+    const encodedUrn = encodeURIComponent(personUrn);
+    const res = await fetch(
+      `${LINKEDIN_API}/rest/networkSizes/${encodedUrn}?edgeType=FIRST_DEGREE`,
+      {
+        headers: {
+          Authorization: `Bearer ${connection.accessToken}`,
+          "LinkedIn-Version": LINKEDIN_VERSION,
+          "X-Restli-Protocol-Version": "2.0.0",
+        },
+      }
+    );
+    let followers: number | undefined;
+    if (res.ok) {
+      const data = (await res.json()) as { firstDegreeSize?: number };
+      followers = data.firstDegreeSize;
+    }
     return {
       platformUserId: connection.platformUserId,
+      followers,
       dateRange,
       fetchedAt: new Date(),
     };

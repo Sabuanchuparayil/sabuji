@@ -36,6 +36,13 @@ model Client {
   painPoints           String[]  @default([])
   discoveryExtras      Json?     // adaptive Q&A: { followUpQa: [{ q, a }] }
   brandKit             Json?     // { primaryColor?, secondaryColor?, accentColor?, primaryFont?, secondaryFont?, voiceSummary? } for AI
+  // Geography & market
+  businessLocation     String?   // city, state, country (e.g. "Mumbai, Maharashtra, India")
+  serviceArea          String?   // local | regional | national | international
+  targetGeographies    String[]  @default([]) // e.g. ["India - Mumbai", "India - Delhi", "UAE"]
+  languages            String[]  @default([]) // content languages
+  currency             String?   @default("USD") // for budget context
+  timezone             String?   @default("UTC") // for scheduling
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

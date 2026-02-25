@@ -5,6 +5,7 @@ import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
+import { ROLE_TEMPLATES, PERMISSIONS } from "@sabuji/types";
 
 const router = Router();
 router.use(requireAuth);
@@ -25,16 +26,24 @@ async function logAdminAction(
 }
 
 /** GET /admin/agencies */
-router.get("/agencies", async (_req, res) => {
-  const agencies = await prisma.agency.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { _count: { select: { agencyInvites: true } } },
-  });
+router.get("/agencies", async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+  const skip = (page - 1) * limit;
+  const [agencies, total] = await Promise.all([
+    prisma.agency.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { _count: { select: { agencyInvites: true } } },
+      take: limit,
+      skip,
+    }),
+    prisma.agency.count(),
+  ]);
   const withCounts = agencies.map((a) => ({
     ...a,
     _count: { ...a._count, users: 0, clients: 0 },
   }));
-  return res.json(withCounts);
+  return res.json({ items: withCounts, total, page, limit });
 });
 
 /** POST /admin/agencies */
@@ -97,9 +106,12 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   const body = req.body ?? {};
-  const { name, slug, plan, credits, creditExempt, suspended } = body;
+  const { name, slug, plan, credits, creditExempt, suspended, whiteLabelConfig } = body;
   const data: Record<string, unknown> = {};
   if (typeof name === "string" && name.trim()) data.name = name.trim();
+  if (whiteLabelConfig !== undefined) {
+    data.whiteLabelConfig = whiteLabelConfig === null || whiteLabelConfig === "" ? null : (typeof whiteLabelConfig === "object" ? whiteLabelConfig : null);
+  }
   if (typeof slug === "string" && slug.trim()) {
     const normalized = slug.trim().toLowerCase().replace(/\s+/g, "-");
     const existing = await prisma.agency.findFirst({ where: { slug: normalized, NOT: { id: agencyId } } });
@@ -376,23 +388,50 @@ router.get("/ai-actions", async (_req, res) => {
 router.get("/plans", async (_req, res) => {
   const plans = await prisma.planLimit.findMany({
     orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
+    take: 50,
   });
   return res.json(plans);
 });
 
 /** POST /admin/plans - create plan template */
 router.post("/plans", async (req: any, res) => {
-  const { plan, displayName, maxClients, maxContentPerMonth, isActive = true, sortOrder = 0 } = req.body ?? {};
+  const body = req.body ?? {};
+  const {
+    plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
+    maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
+    stripePriceIdMonthly, stripePriceIdAnnual, adManagement, trendIntelligence, ownApiKeys,
+    apiAccess, whiteLabel, prioritySupport, isActive = true, sortOrder = 0,
+  } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
   const key = String(plan).trim().toLowerCase();
   const existing = await prisma.planLimit.findUnique({ where: { plan: key } });
   if (existing) return res.status(400).json({ error: "Plan already exists" });
+  const num = (v: unknown): number | null => {
+    if (v === null || v === "" || v === undefined) return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
   const created = await prisma.planLimit.create({
     data: {
       plan: key,
       displayName: String(displayName).trim(),
-      maxClients: typeof maxClients === "number" && maxClients >= 0 ? maxClients : null,
-      maxContentPerMonth: typeof maxContentPerMonth === "number" && maxContentPerMonth >= 0 ? maxContentPerMonth : null,
+      description: body.description ? String(body.description).trim() : null,
+      maxClients: num(maxClients) ?? null,
+      maxContentPerMonth: num(maxContentPerMonth) ?? null,
+      maxCampaigns: num(maxCampaigns) ?? null,
+      maxTeamMembers: num(maxTeamMembers) ?? null,
+      maxPlatformConnections: num(maxPlatformConnections) ?? null,
+      maxApiCallsPerMonth: num(maxApiCallsPerMonth) ?? null,
+      priceMonthlyCents: num(priceMonthlyCents) ?? null,
+      priceAnnualCents: num(priceAnnualCents) ?? null,
+      stripePriceIdMonthly: body.stripePriceIdMonthly ? String(body.stripePriceIdMonthly).trim() : null,
+      stripePriceIdAnnual: body.stripePriceIdAnnual ? String(body.stripePriceIdAnnual).trim() : null,
+      adManagement: !!body.adManagement,
+      trendIntelligence: !!body.trendIntelligence,
+      ownApiKeys: !!body.ownApiKeys,
+      apiAccess: !!body.apiAccess,
+      whiteLabel: !!body.whiteLabel,
+      prioritySupport: !!body.prioritySupport,
       isActive: !!isActive,
       sortOrder: Number(sortOrder) || 0,
     },
@@ -406,9 +445,29 @@ router.patch("/plans/:id", async (req: any, res) => {
   const { id } = req.params;
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
+  const num = (v: unknown): number | null => {
+    if (v === null || v === "" || v === undefined) return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
   if (body.displayName !== undefined) data.displayName = String(body.displayName).trim();
-  if (body.maxClients !== undefined) data.maxClients = body.maxClients === null || (typeof body.maxClients === "number" && body.maxClients >= 0) ? body.maxClients : undefined;
-  if (body.maxContentPerMonth !== undefined) data.maxContentPerMonth = body.maxContentPerMonth === null || (typeof body.maxContentPerMonth === "number" && body.maxContentPerMonth >= 0) ? body.maxContentPerMonth : undefined;
+  if (body.description !== undefined) data.description = body.description ? String(body.description).trim() : null;
+  if (body.maxClients !== undefined) data.maxClients = num(body.maxClients);
+  if (body.maxContentPerMonth !== undefined) data.maxContentPerMonth = num(body.maxContentPerMonth);
+  if (body.maxCampaigns !== undefined) data.maxCampaigns = num(body.maxCampaigns);
+  if (body.maxTeamMembers !== undefined) data.maxTeamMembers = num(body.maxTeamMembers);
+  if (body.maxPlatformConnections !== undefined) data.maxPlatformConnections = num(body.maxPlatformConnections);
+  if (body.maxApiCallsPerMonth !== undefined) data.maxApiCallsPerMonth = num(body.maxApiCallsPerMonth);
+  if (body.priceMonthlyCents !== undefined) data.priceMonthlyCents = num(body.priceMonthlyCents);
+  if (body.priceAnnualCents !== undefined) data.priceAnnualCents = num(body.priceAnnualCents);
+  if (body.stripePriceIdMonthly !== undefined) data.stripePriceIdMonthly = body.stripePriceIdMonthly ? String(body.stripePriceIdMonthly).trim() : null;
+  if (body.stripePriceIdAnnual !== undefined) data.stripePriceIdAnnual = body.stripePriceIdAnnual ? String(body.stripePriceIdAnnual).trim() : null;
+  if (body.adManagement !== undefined) data.adManagement = !!body.adManagement;
+  if (body.trendIntelligence !== undefined) data.trendIntelligence = !!body.trendIntelligence;
+  if (body.ownApiKeys !== undefined) data.ownApiKeys = !!body.ownApiKeys;
+  if (body.apiAccess !== undefined) data.apiAccess = !!body.apiAccess;
+  if (body.whiteLabel !== undefined) data.whiteLabel = !!body.whiteLabel;
+  if (body.prioritySupport !== undefined) data.prioritySupport = !!body.prioritySupport;
   if (body.isActive !== undefined) data.isActive = !!body.isActive;
   if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder) || 0;
   const updated = await prisma.planLimit.update({
@@ -494,6 +553,99 @@ router.put("/ai-actions", async (req: any, res) => {
   });
   await logAdminAction(req.user.sub, "ai_action.update", "AiActionAssignment", null, { action, configIds: ordered });
   return res.json(assignments);
+});
+
+/** GET /admin/roles - list custom roles */
+router.get("/roles", async (_req, res) => {
+  const roles = await prisma.customRole.findMany({
+    orderBy: [{ tier: "asc" }, { name: "asc" }],
+    take: 100,
+  });
+  return res.json(roles);
+});
+
+/** POST /admin/roles - create custom role */
+router.post("/roles", async (req: any, res) => {
+  const { name, description, tier, baseTemplate, permissions, agencyId } = req.body ?? {};
+  if (!name || !tier) return res.status(400).json({ error: "name and tier required" });
+  if (!["platform", "partner", "client"].includes(tier)) return res.status(400).json({ error: "tier must be platform, partner, or client" });
+  const safeName = String(name).trim().slice(0, 64);
+  const safePerms = Array.isArray(permissions) ? permissions.filter((p: unknown) => typeof p === "string").slice(0, 50) : [];
+  const created = await prisma.customRole.create({
+    data: {
+      name: safeName,
+      description: description ? String(description).trim().slice(0, 500) : null,
+      tier: String(tier),
+      baseTemplate: baseTemplate ? String(baseTemplate).trim() : null,
+      permissions: safePerms,
+      agencyId: agencyId ?? null,
+    },
+  });
+  await logAdminAction(req.user.sub, "create_role", "custom_role", created.id, { name: safeName, tier });
+  return res.status(201).json(created);
+});
+
+/** PATCH /admin/roles/:id - update custom role */
+router.patch("/roles/:id", async (req: any, res) => {
+  const { id } = req.params;
+  const role = await prisma.customRole.findUnique({ where: { id } });
+  if (!role) return res.status(404).json({ error: "Role not found" });
+  const body = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (body.name !== undefined) data.name = String(body.name).trim().slice(0, 64);
+  if (body.description !== undefined) data.description = body.description ? String(body.description).trim().slice(0, 500) : null;
+  if (body.permissions !== undefined) data.permissions = Array.isArray(body.permissions) ? body.permissions.filter((p: unknown) => typeof p === "string").slice(0, 50) : [];
+  if (body.isActive !== undefined) data.isActive = !!body.isActive;
+  if (Object.keys(data).length === 0) return res.json(role);
+  const updated = await prisma.customRole.update({ where: { id }, data: data as any });
+  await logAdminAction(req.user.sub, "update_role", "custom_role", id, data);
+  return res.json(updated);
+});
+
+/** DELETE /admin/roles/:id - delete custom role */
+router.delete("/roles/:id", async (req: any, res) => {
+  const { id } = req.params;
+  const role = await prisma.customRole.findUnique({ where: { id } });
+  if (!role) return res.status(404).json({ error: "Role not found" });
+  await prisma.customRole.delete({ where: { id } });
+  await logAdminAction(req.user.sub, "delete_role", "custom_role", id, { name: role.name });
+  return res.json({ ok: true });
+});
+
+/** GET /admin/role-templates - list predefined role templates with their permissions */
+router.get("/role-templates", async (_req, res) => {
+  return res.json({ templates: ROLE_TEMPLATES, permissions: PERMISSIONS });
+});
+
+/** PATCH /admin/agencies/:agencyId/partner - update partner type + commission settings */
+router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const body = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (body.partnerType !== undefined) {
+    const valid = ["AGENCY", "FREELANCER", "RESELLER", "AFFILIATE"];
+    data.partnerType = valid.includes(body.partnerType) ? body.partnerType : "AGENCY";
+  }
+  if (body.commissionPercent !== undefined) {
+    const pct = Number(body.commissionPercent);
+    data.commissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : null;
+  }
+  if (body.commissionModel !== undefined) {
+    const valid = ["revenue_share", "per_client", "flat_fee"];
+    data.commissionModel = valid.includes(body.commissionModel) ? body.commissionModel : null;
+  }
+  if (body.partnerStatus !== undefined) {
+    const valid = ["active", "pending", "suspended", "inactive"];
+    data.partnerStatus = valid.includes(body.partnerStatus) ? body.partnerStatus : "active";
+  }
+  if (body.referredBy !== undefined) data.referredBy = body.referredBy || null;
+  if (body.onboardedAt !== undefined) data.onboardedAt = body.onboardedAt ? new Date(body.onboardedAt) : null;
+  if (Object.keys(data).length === 0) return res.json(agency);
+  const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
+  await logAdminAction(req.user.sub, "update_partner", "agency", agencyId, data);
+  return res.json(updated);
 });
 
 export { router as adminRoutes };

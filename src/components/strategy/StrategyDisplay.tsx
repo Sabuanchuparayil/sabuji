@@ -110,7 +110,7 @@ export function StrategyDisplay({
     return (
       <div className="bg-white rounded-lg shadow p-6">
         <p className="text-gray-500 mb-4">
-          No strategy generated yet. Generate one from existing client data, or run discovery to answer questions again.
+          No strategy generated yet. Generate one from existing brand data, or run discovery to answer questions again.
         </p>
         {error && (
           <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
@@ -167,7 +167,7 @@ export function StrategyDisplay({
           <div className="flex items-center gap-2 flex-wrap">
             {shareId ? (
               <>
-                <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to client</span>
+                <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to brand</span>
                 <button
                   type="button"
                   onClick={handleUnshare}
@@ -184,7 +184,7 @@ export function StrategyDisplay({
                 disabled={shareLoading}
                 className="px-3 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
               >
-                {shareLoading ? '…' : 'Share with client'}
+                {shareLoading ? '…' : 'Share with brand'}
               </button>
             )}
             {onRegenerate && (

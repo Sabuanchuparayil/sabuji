@@ -15,6 +15,10 @@ interface Agency {
   suspended?: boolean;
   logoUrl?: string | null;
   createdAt?: string;
+  partnerType?: string;
+  partnerStatus?: string;
+  commissionPercent?: number | null;
+  commissionModel?: string | null;
   _count: { users: number; clients: number };
 }
 
@@ -65,6 +69,12 @@ export default function AdminPanel({ token }: { token: string }) {
   const [planOverrideSaving, setPlanOverrideSaving] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [editPartnerType, setEditPartnerType] = useState("AGENCY");
+  const [editCommissionModel, setEditCommissionModel] = useState("");
+  const [editCommissionPercent, setEditCommissionPercent] = useState("");
+  const [editPartnerStatus, setEditPartnerStatus] = useState("active");
+  const [savingPartner, setSavingPartner] = useState(false);
+
   const [search, setSearch] = useState("");
 
   const router = useRouter();
@@ -100,7 +110,8 @@ export default function AdminPanel({ token }: { token: string }) {
       }
       if (res.status === 403) { router.push("/dashboard"); return; }
       if (!res.ok) throw new Error("Failed to fetch");
-      setAgencies(await res.json());
+      const data = await res.json();
+      setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch (e) {
       console.error(e);
     } finally {
@@ -283,6 +294,10 @@ export default function AdminPanel({ token }: { token: string }) {
     setEditPlan(a.plan);
     setEditCreditExempt(Boolean(a.creditExempt));
     setEditSuspended(Boolean(a.suspended));
+    setEditPartnerType(a.partnerType ?? "AGENCY");
+    setEditCommissionModel(a.commissionModel ?? "");
+    setEditCommissionPercent(a.commissionPercent != null ? String(a.commissionPercent) : "");
+    setEditPartnerStatus(a.partnerStatus ?? "active");
     try {
       const res = await apiFetch(`/api/admin/agencies/${a.id}/features`);
       if (res.ok) {
@@ -315,6 +330,32 @@ export default function AdminPanel({ token }: { token: string }) {
       }
     } catch {
       setEditPlanOverride({ maxClients: "", maxContentPerMonth: "" });
+    }
+  };
+
+  const handleSavePartner = async (agencyId: string) => {
+    setSavingPartner(true);
+    try {
+      const res = await apiFetch(`/api/admin/agencies/${agencyId}/partner`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          partnerType: editPartnerType,
+          commissionModel: editCommissionModel || null,
+          commissionPercent: editCommissionPercent ? parseFloat(editCommissionPercent) : null,
+          partnerStatus: editPartnerStatus,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, data?.error));
+        return;
+      }
+      toast.success("Partner settings updated");
+      fetchAgencies();
+    } catch {
+      toast.error("Request failed");
+    } finally {
+      setSavingPartner(false);
     }
   };
 
@@ -365,7 +406,7 @@ export default function AdminPanel({ token }: { token: string }) {
 
   const handleClearPlanOverride = async () => {
     if (!expandedAgencyId) return;
-    if (!confirm("Clear plan override? Agency will use standard plan limits.")) return;
+    if (!confirm("Clear plan override? Partner will use standard plan limits.")) return;
     setPlanOverrideSaving(true);
     try {
       const res = await apiFetch(`/api/admin/agencies/${expandedAgencyId}/plan-override`, {
@@ -431,10 +472,10 @@ export default function AdminPanel({ token }: { token: string }) {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-slate-900">
-            Agency Management
+            Partner Management
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Create, configure, and manage agencies on the platform
+            Create, configure, and manage partners on the platform
           </p>
         </div>
 
@@ -444,7 +485,7 @@ export default function AdminPanel({ token }: { token: string }) {
             <p className="text-2xl font-bold text-slate-900">
               {agencies.length}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Total agencies</p>
+            <p className="text-xs text-slate-500 mt-0.5">Total partners</p>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <p className="text-2xl font-bold text-emerald-600">
@@ -462,7 +503,7 @@ export default function AdminPanel({ token }: { token: string }) {
             <p className="text-2xl font-bold text-slate-900">
               {agencies.reduce((sum, a) => sum + a._count.clients, 0)}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Total clients</p>
+            <p className="text-xs text-slate-500 mt-0.5">Total brands</p>
           </div>
         </div>
 
@@ -476,7 +517,7 @@ export default function AdminPanel({ token }: { token: string }) {
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
-            All agencies ({agencies.length})
+            All partners ({agencies.length})
           </button>
           <button
             onClick={() => setActiveTab("create")}
@@ -486,17 +527,17 @@ export default function AdminPanel({ token }: { token: string }) {
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
-            + New agency
+            + New partner
           </button>
         </div>
 
         {activeTab === "create" && (
           <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
             <h2 className="text-lg font-semibold text-slate-900 mb-1">
-              Create new agency
+              Create new partner
             </h2>
             <p className="text-sm text-slate-500 mb-6">
-              Set up agency details and optionally create the first admin user.
+              Set up partner details and optionally create the first admin user.
             </p>
 
             <form onSubmit={handleCreate} className="space-y-6">
@@ -504,7 +545,7 @@ export default function AdminPanel({ token }: { token: string }) {
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Agency name <span className="text-red-400">*</span>
+                    Partner name <span className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -577,7 +618,7 @@ export default function AdminPanel({ token }: { token: string }) {
                   <span className="text-slate-400 font-normal">(optional)</span>
                 </h3>
                 <p className="text-xs text-slate-500 mb-4">
-                  Create the first super admin for this agency. They can sign in
+                  Create the first super admin for this partner. They can sign in
                   immediately after creation. You can also invite users later.
                 </p>
                 <div className="grid md:grid-cols-3 gap-4">
@@ -627,7 +668,7 @@ export default function AdminPanel({ token }: { token: string }) {
                   disabled={creating || !name.trim() || !slug.trim() || (!!adminEmail.trim() && (!adminPassword || adminPassword.length < 8))}
                   className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium text-sm transition-colors"
                 >
-                  {creating ? "Creating..." : "Create agency"}
+                  {creating ? "Creating..." : "Create partner"}
                 </button>
                 <button
                   type="button"
@@ -649,7 +690,7 @@ export default function AdminPanel({ token }: { token: string }) {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search agencies by name or identifier..."
+                placeholder="Search partners by name or identifier..."
                 className="border border-slate-300 rounded-lg px-4 py-2.5 w-full md:w-96 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
               />
             </div>
@@ -661,12 +702,12 @@ export default function AdminPanel({ token }: { token: string }) {
                   <div className="text-4xl mb-3">🏢</div>
                   <p className="text-slate-500 font-medium">
                     {agencies.length === 0
-                      ? "No agencies yet"
-                      : "No agencies match your search"}
+                      ? "No partners yet"
+                      : "No partners match your search"}
                   </p>
                   <p className="text-sm text-slate-400 mt-1">
                     {agencies.length === 0
-                      ? 'Click "+ New agency" to create the first one.'
+                      ? 'Click "+ New partner" to create the first one.'
                       : "Try adjusting your search terms."}
                   </p>
                 </div>
@@ -690,6 +731,11 @@ export default function AdminPanel({ token }: { token: string }) {
                               <p className="font-semibold text-slate-900 truncate">
                                 {a.name}
                               </p>
+                              {a.partnerType && a.partnerType !== "AGENCY" && (
+                                <span className="text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded font-medium capitalize">
+                                  {a.partnerType.toLowerCase()}
+                                </span>
+                              )}
                               {a.suspended && (
                                 <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-medium">
                                   Suspended
@@ -704,7 +750,7 @@ export default function AdminPanel({ token }: { token: string }) {
                         <div className="flex items-center gap-3 shrink-0">
                           <div className="hidden sm:flex items-center gap-4 text-xs text-slate-500">
                             <span>{a._count.users} users</span>
-                            <span>{a._count.clients} clients</span>
+                            <span>{a._count.clients} brands</span>
                             <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium capitalize">
                               {a.plan}
                             </span>
@@ -731,7 +777,7 @@ export default function AdminPanel({ token }: { token: string }) {
                       {/* Mobile stats */}
                       <div className="sm:hidden px-5 pb-3 flex gap-3 text-xs text-slate-500">
                         <span>{a._count.users} users</span>
-                        <span>{a._count.clients} clients</span>
+                        <span>{a._count.clients} brands</span>
                         <span className="capitalize">{a.plan}</span>
                         <span>
                           {a.creditExempt
@@ -747,7 +793,7 @@ export default function AdminPanel({ token }: { token: string }) {
                             {/* Agency profile section */}
                             <div className="p-5 border-b border-slate-200">
                               <h3 className="text-sm font-semibold text-slate-800 mb-3">
-                                Agency profile
+                                Partner profile
                               </h3>
                               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                                 <div>
@@ -793,10 +839,53 @@ export default function AdminPanel({ token }: { token: string }) {
                               </div>
                             </div>
 
+                            {/* Partner type & commission */}
+                            <div className="p-5 border-b border-slate-200 bg-white/50">
+                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                                Partner type & commission
+                              </h3>
+                              <div className="flex flex-wrap gap-4 items-end">
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Partner type</label>
+                                  <select value={editPartnerType} onChange={(e) => setEditPartnerType(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-36 text-sm">
+                                    <option value="AGENCY">Agency</option>
+                                    <option value="FREELANCER">Freelancer</option>
+                                    <option value="RESELLER">Reseller</option>
+                                    <option value="AFFILIATE">Affiliate</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Commission model</label>
+                                  <select value={editCommissionModel} onChange={(e) => setEditCommissionModel(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-40 text-sm">
+                                    <option value="">None</option>
+                                    <option value="revenue_share">Revenue share</option>
+                                    <option value="per_client">Per client</option>
+                                    <option value="flat_fee">Flat fee</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Commission %</label>
+                                  <input type="number" min={0} max={100} step={0.5} value={editCommissionPercent} onChange={(e) => setEditCommissionPercent(e.target.value)} placeholder="0" className="border border-slate-300 rounded-lg px-3 py-1.5 w-20 text-sm" />
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Status</label>
+                                  <select value={editPartnerStatus} onChange={(e) => setEditPartnerStatus(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm">
+                                    <option value="active">Active</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="suspended">Suspended</option>
+                                    <option value="inactive">Inactive</option>
+                                  </select>
+                                </div>
+                                <button type="button" onClick={() => handleSavePartner(a.id)} disabled={savingPartner} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm hover:bg-slate-200 disabled:opacity-50">
+                                  {savingPartner ? "Saving..." : "Save partner settings"}
+                                </button>
+                              </div>
+                            </div>
+
                             {/* Agency users — create user & reset password */}
                             <div className="p-5 border-b border-slate-200 bg-white/50">
                               <h3 className="text-sm font-semibold text-slate-800 mb-1">
-                                Agency users
+                                Partner users
                               </h3>
                               <p className="text-xs text-slate-500 mb-4">
                                 Create users with passwords or reset passwords for existing users.
@@ -933,11 +1022,11 @@ export default function AdminPanel({ token }: { token: string }) {
                                 Plan limits override
                               </h3>
                               <p className="text-xs text-slate-500 mb-3">
-                                Override plan limits for this agency. Leave empty to use standard plan limits.
+                                Override plan limits for this partner. Leave empty to use standard plan limits.
                               </p>
                               <form onSubmit={handleSavePlanOverride} className="flex flex-wrap gap-4 items-end mb-4">
                                 <div>
-                                  <label className="block text-xs text-slate-500 mb-1">Max clients</label>
+                                  <label className="block text-xs text-slate-500 mb-1">Max brands</label>
                                   <input
                                     type="number"
                                     min={0}

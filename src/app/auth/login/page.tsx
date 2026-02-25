@@ -79,10 +79,10 @@ export default function LoginPage() {
         <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Agency sign in</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Partner sign in</h1>
         <p className="text-slate-600 text-sm mb-6">
-          Sign in to your agency or team account. Not an agency user?{' '}
-          <Link href="/portal/login" className="text-blue-600 hover:underline">Client portal</Link>
+          Sign in to your partner or team account. Not a partner?{' '}
+          <Link href="/portal/login" className="text-blue-600 hover:underline">Brand Portal</Link>
           {' · '}
           <Link href="/auth/admin-login" className="text-blue-600 hover:underline">Admin</Link>
         </p>
