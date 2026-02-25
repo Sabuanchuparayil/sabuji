@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useDashboardFetch } from './DashboardTokenProvider';
 
 interface ClientSummary {
   id: string;
@@ -12,11 +13,12 @@ interface ClientSummary {
 }
 
 export default function DashboardPage() {
+  const apiFetch = useDashboardFetch();
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/clients', { credentials: 'include' })
+    apiFetch('/api/clients')
       .then((r) => {
         if (!r.ok) {
           console.warn('[Dashboard] /api/clients returned', r.status);

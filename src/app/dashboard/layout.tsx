@@ -1,8 +1,10 @@
 import { signOut } from "@/lib/auth";
 import { getSession } from "@/lib/session";
+import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { LowCreditBanner } from "@/components/dashboard/LowCreditBanner";
 import { DashboardSidebar } from "@/components/navigation/DashboardSidebar";
+import { DashboardTokenProvider } from "./DashboardTokenProvider";
 
 export default async function DashboardLayout({
   children,
@@ -15,11 +17,13 @@ export default async function DashboardLayout({
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;
   const agencyRole = (session as { agencyRole?: string })?.agencyRole ?? null;
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
+  const token = (await getToken()) ?? "";
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <LowCreditBanner />
       <div className="flex flex-1 overflow-hidden">
+        <DashboardTokenProvider token={token}>
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
@@ -30,6 +34,7 @@ export default async function DashboardLayout({
           }}
         />
         <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0">{children}</main>
+        </DashboardTokenProvider>
       </div>
     </div>
   );

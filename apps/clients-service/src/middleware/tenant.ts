@@ -3,8 +3,30 @@ import jwt from "jsonwebtoken";
 import type { JwtPayload } from "../types/shared";
 
 const JWT_SECRET = process.env.JWT_SECRET!;
+const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
 
+/**
+ * Auth: JWT from Authorization header, OR internal-token + user context from BFF.
+ * BFF verifies JWT and forwards with x-internal-token + x-user-* when Authorization may be stripped.
+ */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
+  if (INTERNAL_TOKEN) {
+    const internalToken = req.headers["x-internal-token"] as string | undefined;
+    const userId = req.headers["x-user-id"] as string | undefined;
+    if (internalToken === INTERNAL_TOKEN && userId) {
+      req.user = {
+        sub: userId,
+        email: (req.headers["x-user-email"] as string) || "",
+        name: (req.headers["x-user-name"] as string) || undefined,
+        agencyId: (req.headers["x-agency-id"] as string) || null,
+        agencyRole: (req.headers["x-agency-role"] as string) || "AGENCY_VIEWER",
+        isPlatformAdmin: req.headers["x-is-platform-admin"] === "true",
+        stakeholderClients: [],
+      } as JwtPayload;
+      return next();
+    }
+  }
+
   const auth = req.headers.authorization;
   const token = auth?.replace(/^Bearer\s+/i, "") ?? (req.headers["x-access-token"] as string);
   if (!token) {

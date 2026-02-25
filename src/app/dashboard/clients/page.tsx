@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ClientListSkeleton } from "@/components/ui/Skeleton";
+import { useDashboardFetch } from "../DashboardTokenProvider";
 
 interface Client {
   id: string;
@@ -21,6 +22,7 @@ interface Client {
 }
 
 export default function ClientsPage() {
+  const apiFetch = useDashboardFetch();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,11 +30,12 @@ export default function ClientsPage() {
 
   useEffect(() => {
     fetchClients();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchClients = async () => {
     try {
-      const response = await fetch("/api/clients", { credentials: "include" });
+      const response = await apiFetch("/api/clients");
       if (!response.ok) {
         if (response.status === 401) {
           router.push("/auth/login");
