@@ -46,7 +46,8 @@
     "resend": "^4.0.0",
     "sonner": "^1.5.0",
     "stripe": "^17.4.0",
-    "bcryptjs": "^2.4.3"
+    "bcryptjs": "^2.4.3",
+    "@anthropic-ai/sdk": "^0.74.0"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.5",
