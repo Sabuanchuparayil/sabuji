@@ -68,7 +68,6 @@ export default function AdminPanel({ token }: { token: string }) {
   const apiFetch = useCallback(
     async (path: string, opts?: RequestInit) => {
       if (!token) {
-        console.error("[admin] apiFetch called with empty token, path:", path);
         return new Response(JSON.stringify({ error: "No token available" }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
@@ -85,7 +84,6 @@ export default function AdminPanel({ token }: { token: string }) {
   );
 
   useEffect(() => {
-    console.log("[admin] token length:", token?.length ?? 0);
     fetchAgencies();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -94,8 +92,6 @@ export default function AdminPanel({ token }: { token: string }) {
     try {
       const res = await apiFetch("/api/admin/agencies");
       if (res.status === 401) {
-        const body = await res.clone().text();
-        console.error("[admin] fetchAgencies 401:", body);
         router.push("/auth/login");
         return;
       }

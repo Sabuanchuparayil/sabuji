@@ -35,11 +35,14 @@ export async function proxyToPlatform(
     }, { status: 401 });
   }
 
-  // Pre-flight: verify token with BFF's JWT_SECRET. If this fails, token is invalid/expired.
+  // Pre-flight: verify token and decode payload
   const secret = process.env.JWT_SECRET;
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  let payload: { sub?: string; email?: string; name?: string; isPlatformAdmin?: boolean } | null = null;
+
   if (secret) {
     try {
-      jwt.verify(token, secret);
+      payload = jwt.verify(token, secret) as typeof payload;
     } catch {
       return NextResponse.json({
         error: "Session expired or invalid. Please sign in again.",
@@ -55,6 +58,16 @@ export async function proxyToPlatform(
     }
   });
   headers["Authorization"] = `Bearer ${token}`;
+
+  // Platform may not receive Authorization (Railway edge). Use internal token + user context
+  // so platform can authenticate without JWT in transit.
+  if (internalToken && payload?.isPlatformAdmin && payload?.sub) {
+    headers["x-internal-token"] = internalToken;
+    headers["x-admin-user-id"] = payload.sub;
+    headers["x-admin-email"] = payload.email ?? "";
+    headers["x-admin-name"] = payload.name ?? "";
+    headers["x-admin-is-platform-admin"] = "true";
+  }
   let body: string | undefined;
   try {
     body = await request.text();
