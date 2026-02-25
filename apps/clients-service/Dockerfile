@@ -8,8 +8,8 @@ COPY packages/ ./packages/
 COPY apps/clients-service/ ./apps/clients-service/
 
 RUN pnpm install --frozen-lockfile
-RUN pnpm exec prisma generate -w clients-service
-RUN pnpm run build -w clients-service
+RUN pnpm --filter clients-service exec prisma generate
+RUN pnpm --filter clients-service run build
 RUN cp -r apps/clients-service/src/generated apps/clients-service/dist/
 
 FROM node:22-alpine

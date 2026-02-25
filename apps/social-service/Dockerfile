@@ -8,8 +8,8 @@ COPY packages/ ./packages/
 COPY apps/social-service/ ./apps/social-service/
 
 RUN pnpm install --frozen-lockfile
-RUN pnpm exec prisma generate -w social-service
-RUN pnpm run build -w social-service
+RUN pnpm --filter social-service exec prisma generate
+RUN pnpm --filter social-service run build
 RUN cp -r apps/social-service/src/generated apps/social-service/dist/
 
 FROM node:22-alpine

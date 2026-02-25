@@ -8,8 +8,8 @@ COPY packages/ ./packages/
 COPY apps/auth-service/ ./apps/auth-service/
 
 RUN pnpm install --frozen-lockfile
-RUN pnpm exec prisma generate -w auth-service
-RUN pnpm run build -w auth-service
+RUN pnpm --filter auth-service exec prisma generate
+RUN pnpm --filter auth-service run build
 RUN cp -r apps/auth-service/src/generated apps/auth-service/dist/
 
 FROM node:22-alpine
