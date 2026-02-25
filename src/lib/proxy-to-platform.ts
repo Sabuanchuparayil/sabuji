@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { TOKEN_COOKIE } from "@/lib/bff-token";
+import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 
@@ -34,6 +34,20 @@ export async function proxyToPlatform(
       },
     }, { status: 401 });
   }
+
+  // Pre-flight: verify token with BFF's JWT_SECRET. If this fails, token is invalid/expired.
+  const secret = process.env.JWT_SECRET;
+  if (secret) {
+    try {
+      jwt.verify(token, secret);
+    } catch {
+      return NextResponse.json({
+        error: "Session expired or invalid. Please sign in again.",
+        code: "TOKEN_INVALID",
+      }, { status: 401 });
+    }
+  }
+
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
@@ -63,6 +77,15 @@ export async function proxyToPlatform(
   }
   const data = await res.text();
   const contentType = res.headers.get("content-type") ?? "application/json";
+
+  // Platform returned 401 but BFF verified the token — likely JWT_SECRET mismatch
+  if (res.status === 401 && secret) {
+    return NextResponse.json({
+      error: "Platform service rejected the token. Ensure JWT_SECRET is identical on Auth, BFF, and Platform services in Railway.",
+      code: "PLATFORM_AUTH_FAILED",
+    }, { status: 401 });
+  }
+
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
