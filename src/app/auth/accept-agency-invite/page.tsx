@@ -7,6 +7,7 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+import { messageFromApi } from "@/lib/errors";
 
 function AcceptAgencyInviteContent() {
   const searchParams = useSearchParams();
@@ -50,7 +51,7 @@ function AcceptAgencyInviteContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Accept failed");
+        setError(messageFromApi(res.status, data?.error));
         return;
       }
       router.push("/auth/login?callbackUrl=" + encodeURIComponent(data.redirectUrl || "/dashboard"));

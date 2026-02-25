@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useDashboardFetch } from "../DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 export type UsageType =
   | "clients"
@@ -16,11 +18,16 @@ export type UsageType =
   | "social_handles"
   | "brand_assets";
 
+export interface PlanLimits {
+  maxClients?: number;
+  maxContentPerMonth?: number;
+}
+
 export interface UsageResponse {
-  agency: { id: string; name: string; plan: string; credits: number | null };
+  agency: { id: string; name: string; plan: string; credits: number | null; planLimits?: PlanLimits };
   usageTypes: { id: UsageType; label: string; description?: string }[];
   byClient: { clientId: string; businessName: string; usage: Record<UsageType, number> }[];
-  totals: Record<UsageType, number>;
+  totals: Record<UsageType, number> & { content_items_this_month?: number };
 }
 
 const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
@@ -36,6 +43,7 @@ const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
 ];
 
 export default function UsagePage() {
+  const apiFetch = useDashboardFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [data, setData] = useState<UsageResponse | null>(null);
@@ -49,7 +57,7 @@ export default function UsagePage() {
     if (topup === "success") {
       setTopupMessage("Credits added successfully. Your balance has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
-      fetch("/api/agency/usage", { credentials: "include" })
+      apiFetch("/api/agency/usage")
         .then((res) => (res.ok ? res.json() : null))
         .then((d) => d && setData(d))
         .catch(() => {});
@@ -57,10 +65,10 @@ export default function UsagePage() {
       setTopupMessage("Checkout was cancelled.");
       window.history.replaceState({}, "", "/dashboard/usage");
     }
-  }, [searchParams]);
+  }, [searchParams, apiFetch]);
 
   useEffect(() => {
-    fetch("/api/agency/usage", { credentials: "include" })
+    apiFetch("/api/agency/usage")
       .then((res) => {
         if (res.status === 401) {
           router.push("/auth/login");
@@ -74,22 +82,21 @@ export default function UsagePage() {
       .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, [router, apiFetch]);
 
   const handleTopUp = async () => {
     setTopupMessage(null);
     setTopupLoading(true);
     try {
-      const res = await fetch("/api/billing/checkout-session", {
+      const res = await apiFetch("/api/billing/checkout-session", {
         method: "POST",
-        credentials: "include",
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) {
         window.location.href = json.url;
         return;
       }
-      setTopupMessage(json.error || "Unable to start checkout. Contact your administrator.");
+      setTopupMessage(messageFromApi(res.status, json?.error));
     } finally {
       setTopupLoading(false);
     }
@@ -147,8 +154,21 @@ export default function UsagePage() {
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Clients</p>
-              <p className="font-semibold text-slate-900">{totals.clients}</p>
+              <p className="font-semibold text-slate-900">
+                {totals.clients}
+                {agency.planLimits?.maxClients != null && agency.planLimits.maxClients > 0 && (
+                  <span className="text-slate-500 font-normal"> / {agency.planLimits.maxClients}</span>
+                )}
+              </p>
             </div>
+            {agency.planLimits?.maxContentPerMonth != null && agency.planLimits.maxContentPerMonth > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
+                <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Content this month</p>
+                <p className="font-semibold text-slate-900">
+                  {totals.content_items_this_month ?? 0} / {agency.planLimits.maxContentPerMonth}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">

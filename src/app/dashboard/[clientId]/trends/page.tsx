@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface TrendData {
   trendingHashtags: string[];
@@ -17,6 +18,7 @@ interface TrendData {
 
 export default function TrendsPage() {
   const params = useParams();
+  const apiFetch = useDashboardFetch();
   const clientId = params.clientId as string;
   const [platform, setPlatform] = useState('instagram');
   const [data, setData] = useState<TrendData | null>(null);
@@ -25,25 +27,25 @@ export default function TrendsPage() {
   const [trendEnabled, setTrendEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
-    fetch('/api/agency/features')
+    apiFetch('/api/agency/features')
       .then((r) => (r.ok ? r.json() : {}))
       .then((f: { trend_intelligence?: boolean }) => setTrendEnabled(!!f.trend_intelligence))
       .catch(() => setTrendEnabled(false));
-  }, []);
+  }, [apiFetch]);
 
   useEffect(() => {
     if (!clientId || trendEnabled !== true) return;
     setLoading(true);
-    fetch(`/api/social/trends/${clientId}?platform=${platform}`)
+    apiFetch(`/api/social/trends/${clientId}?platform=${platform}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [clientId, platform, trendEnabled]);
+  }, [clientId, platform, trendEnabled, apiFetch]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    fetch(`/api/social/trends/${clientId}?platform=${platform}&trigger=true`)
+    apiFetch(`/api/social/trends/${clientId}?platform=${platform}&trigger=true`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
       .catch(() => {})

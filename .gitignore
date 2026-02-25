@@ -2,6 +2,7 @@
 
 # dependencies
 node_modules
+.pnpm-store
 /.pnp
 .pnp.js
 
@@ -41,8 +42,10 @@ next-env.d.ts
 # build output
 **/dist
 
-# generated Prisma clients (per-service)
+# generated Prisma clients
+generated
 apps/auth-service/src/generated
 apps/platform-service/src/generated
 apps/clients-service/src/generated
+apps/social-service/src/generated
 packages/types/dist

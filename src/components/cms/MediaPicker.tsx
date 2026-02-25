@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 export interface MediaItem {
   id: string;
@@ -27,6 +28,7 @@ export function MediaPicker({
   label = "Image",
   placeholder = "Select from library or paste URL",
 }: MediaPickerProps) {
+  const apiFetch = useDashboardFetch();
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showPicker, setShowPicker] = useState(false);
@@ -37,12 +39,12 @@ export function MediaPicker({
   }, [value]);
 
   useEffect(() => {
-    fetch(`/api/clients/${clientId}/creatives`)
+    apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
       .then((data) => setItems(Array.isArray(data) ? data : []))
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const filtered = items.filter((c) => {
     if (accept === "image") return c.type === "image";

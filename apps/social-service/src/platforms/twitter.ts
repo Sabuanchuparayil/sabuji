@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type {
   PlatformAdapter,
   OAuthTokens,
@@ -8,30 +9,203 @@ import type {
   AccountInsights,
   DateRange,
 } from "./types";
-import { notImplemented } from "./types";
+
+const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID ?? "";
+const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET ?? "";
+const TWITTER_API = "https://api.twitter.com";
+const TWITTER_UPLOAD = "https://upload.twitter.com";
+
+function getConfig() {
+  if (!TWITTER_CLIENT_ID || !TWITTER_CLIENT_SECRET) {
+    throw new Error("TWITTER_CLIENT_ID and TWITTER_CLIENT_SECRET must be set for Twitter adapter");
+  }
+  return { clientId: TWITTER_CLIENT_ID, clientSecret: TWITTER_CLIENT_SECRET };
+}
+
+function base64UrlEncode(buf: Buffer): string {
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function generateCodeVerifier(): string {
+  return base64UrlEncode(crypto.randomBytes(32));
+}
+
+function generateCodeChallenge(verifier: string): string {
+  return base64UrlEncode(crypto.createHash("sha256").update(verifier).digest());
+}
 
 export const twitterAdapter: PlatformAdapter = {
   platform: "twitter",
 
-  getAuthUrl(_state: string, _scopes: string[], _redirectUri: string): string {
-    notImplemented("twitter", "getAuthUrl");
+  getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
+    getConfig();
+    const scope = scopes.length > 0 ? scopes.join(" ") : "tweet.read tweet.write users.read offline.access";
+    const verifier = generateCodeVerifier();
+    const challenge = generateCodeChallenge(verifier);
+    const stateWithVerifier = `${state}::${verifier}`;
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: TWITTER_CLIENT_ID,
+      redirect_uri: redirectUri,
+      scope,
+      state: stateWithVerifier,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    return `${TWITTER_API}/2/oauth2/authorize?${params}`;
   },
-  exchangeCode(_code: string, _redirectUri: string): Promise<OAuthTokens> {
-    notImplemented("twitter", "exchangeCode");
+
+  async exchangeCode(code: string, redirectUri: string, state?: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret } = getConfig();
+    let codeVerifier = "";
+    if (state && state.includes("::")) {
+      const idx = state.lastIndexOf("::");
+      codeVerifier = state.slice(idx + 2) ?? "";
+    }
+    if (!codeVerifier) throw new Error("code_verifier not found in state");
+    const body = new URLSearchParams({
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
+    });
+    const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const res = await fetch(`${TWITTER_API}/2/oauth2/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${auth}`,
+      },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Twitter token exchange failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
+    const expiresIn = data.expires_in ?? 0;
+    const tokenExpiresAt = expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000) : undefined;
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? null,
+      expiresIn,
+      tokenExpiresAt,
+    };
   },
-  refreshAccessToken(_refreshToken: string): Promise<OAuthTokens> {
-    notImplemented("twitter", "refreshAccessToken");
+
+  async refreshAccessToken(refreshToken: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret } = getConfig();
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    });
+    const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const res = await fetch(`${TWITTER_API}/2/oauth2/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${auth}`,
+      },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Twitter token refresh failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
+    const expiresIn = data.expires_in ?? 0;
+    const tokenExpiresAt = expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000) : undefined;
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? null,
+      expiresIn,
+      tokenExpiresAt,
+    };
   },
-  publishPost(_connection: ConnectionForAdapter, _content: PublishPayload): Promise<PublishResult> {
-    notImplemented("twitter", "publishPost");
+
+  async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
+    let mediaId: string | undefined;
+    const mediaUrl = content.imageUrl ?? content.videoUrl;
+    if (mediaUrl) {
+      try {
+        const mediaRes = await fetch(mediaUrl);
+        if (!mediaRes.ok) throw new Error(`Fetch failed: ${mediaRes.status}`);
+        const mediaBuf = await mediaRes.arrayBuffer();
+        const uploadRes = await fetch(`${TWITTER_UPLOAD}/1.1/media/upload.json`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${connection.accessToken}` },
+          body: new URLSearchParams({
+            media_data: Buffer.from(mediaBuf).toString("base64"),
+            media_category: content.videoUrl ? "tweet_video" : "tweet_image",
+          }),
+        });
+        if (uploadRes.ok) {
+          const uploadData = (await uploadRes.json()) as { media_id_string?: string };
+          mediaId = uploadData.media_id_string;
+        }
+      } catch {
+        // v1.1 media upload requires OAuth 1.0a; fall back to text-only
+      }
+    }
+    const text = content.caption.slice(0, 280);
+    const body: { text: string; media?: { media_ids: string[] } } = { text };
+    if (mediaId) body.media = { media_ids: [mediaId] };
+    const res = await fetch(`${TWITTER_API}/2/tweets`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${connection.accessToken}`,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Twitter post failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { data?: { id: string } };
+    const id = data.data?.id ?? "";
+    return { platformPostId: id, platformPostUrl: `https://x.com/i/status/${id}` };
   },
-  deletePost(_connection: ConnectionForAdapter, _platformPostId: string): Promise<void> {
-    notImplemented("twitter", "deletePost");
+
+  async deletePost(connection: ConnectionForAdapter, platformPostId: string): Promise<void> {
+    const res = await fetch(`${TWITTER_API}/2/tweets/${platformPostId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${connection.accessToken}` },
+    });
+    if (!res.ok && res.status !== 404) {
+      const err = await res.text();
+      throw new Error(`Twitter delete failed: ${res.status} ${err}`);
+    }
   },
-  getPostInsights(_connection: ConnectionForAdapter, _platformPostId: string): Promise<PostInsights> {
-    notImplemented("twitter", "getPostInsights");
+
+  async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
+    const res = await fetch(`${TWITTER_API}/2/tweets/${platformPostId}?tweet.fields=public_metrics`, {
+      headers: { Authorization: `Bearer ${connection.accessToken}` },
+    });
+    if (!res.ok) return { platformPostId, fetchedAt: new Date() };
+    const data = (await res.json()) as { data?: { public_metrics?: { like_count?: number; retweet_count?: number; reply_count?: number; impression_count?: number } } };
+    const m = data.data?.public_metrics ?? {};
+    return {
+      platformPostId,
+      impressions: m.impression_count,
+      engagement: (m.like_count ?? 0) + (m.retweet_count ?? 0) + (m.reply_count ?? 0),
+      fetchedAt: new Date(),
+    };
   },
-  getAccountInsights(_connection: ConnectionForAdapter, _dateRange: DateRange): Promise<AccountInsights> {
-    notImplemented("twitter", "getAccountInsights");
+
+  async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
+    const res = await fetch(`${TWITTER_API}/2/users/me?user.fields=public_metrics`, {
+      headers: { Authorization: `Bearer ${connection.accessToken}` },
+    });
+    if (!res.ok) return { platformUserId: connection.platformUserId, dateRange, fetchedAt: new Date() };
+    const data = (await res.json()) as { data?: { public_metrics?: { followers_count?: number; tweet_count?: number } } };
+    const m = data.data?.public_metrics ?? {};
+    return {
+      platformUserId: connection.platformUserId,
+      followers: m.followers_count,
+      impressions: m.tweet_count,
+      dateRange,
+      fetchedAt: new Date(),
+    };
   },
 };

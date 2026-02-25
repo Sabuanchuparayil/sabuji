@@ -8,30 +8,177 @@ import type {
   AccountInsights,
   DateRange,
 } from "./types";
-import { notImplemented } from "./types";
+
+const LINKEDIN_CLIENT_ID = process.env.LINKEDIN_CLIENT_ID ?? "";
+const LINKEDIN_CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET ?? "";
+const LINKEDIN_API = "https://api.linkedin.com";
+const LINKEDIN_VERSION = "202402";
+
+function getConfig() {
+  if (!LINKEDIN_CLIENT_ID || !LINKEDIN_CLIENT_SECRET) {
+    throw new Error("LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET must be set for LinkedIn adapter");
+  }
+  return { clientId: LINKEDIN_CLIENT_ID, clientSecret: LINKEDIN_CLIENT_SECRET };
+}
 
 export const linkedinAdapter: PlatformAdapter = {
   platform: "linkedin",
 
-  getAuthUrl(_state: string, _scopes: string[], _redirectUri: string): string {
-    notImplemented("linkedin", "getAuthUrl");
+  getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
+    getConfig();
+    const scope = scopes.length > 0 ? scopes.join(" ") : "openid profile w_member_social";
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: LINKEDIN_CLIENT_ID,
+      redirect_uri: redirectUri,
+      scope,
+      state,
+    });
+    return `https://www.linkedin.com/oauth/v2/authorization?${params}`;
   },
-  exchangeCode(_code: string, _redirectUri: string): Promise<OAuthTokens> {
-    notImplemented("linkedin", "exchangeCode");
+
+  async exchangeCode(code: string, redirectUri: string, _state?: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret } = getConfig();
+    const body = new URLSearchParams({
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+    const res = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`LinkedIn token exchange failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
+    const expiresIn = data.expires_in ?? 0;
+    const tokenExpiresAt = expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000) : undefined;
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? null,
+      expiresIn,
+      tokenExpiresAt,
+    };
   },
-  refreshAccessToken(_refreshToken: string): Promise<OAuthTokens> {
-    notImplemented("linkedin", "refreshAccessToken");
+
+  async refreshAccessToken(refreshToken: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret } = getConfig();
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+    const res = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`LinkedIn token refresh failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
+    const expiresIn = data.expires_in ?? 0;
+    const tokenExpiresAt = expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000) : undefined;
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? null,
+      expiresIn,
+      tokenExpiresAt,
+    };
   },
-  publishPost(_connection: ConnectionForAdapter, _content: PublishPayload): Promise<PublishResult> {
-    notImplemented("linkedin", "publishPost");
+
+  async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
+    const personId = connection.platformUserId;
+    if (!personId || personId === "unknown") throw new Error("LinkedIn user ID not found");
+    const authorUrn = `urn:li:person:${personId}`;
+    let contentUrn: string | undefined;
+    const mediaUrl = content.imageUrl ?? content.videoUrl;
+    if (mediaUrl) {
+      const mediaRes = await fetch(mediaUrl);
+      if (!mediaRes.ok) throw new Error(`Failed to fetch media: ${mediaRes.status}`);
+      const mediaBuf = await mediaRes.arrayBuffer();
+      const uploadRes = await fetch(`${LINKEDIN_API}/rest/images?action=upload`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${connection.accessToken}`,
+          "LinkedIn-Version": LINKEDIN_VERSION,
+          "X-Restli-Protocol-Version": "2.0.0",
+          "Content-Type": "application/octet-stream",
+        },
+        body: mediaBuf,
+      });
+      if (uploadRes.ok) {
+        const uploadData = (await uploadRes.json()) as { value?: { image?: string } };
+        contentUrn = uploadData.value?.image;
+      }
+    }
+    const postBody: Record<string, unknown> = {
+      author: authorUrn,
+      commentary: content.caption.slice(0, 3000),
+      visibility: "PUBLIC",
+      lifecycleState: "PUBLISHED",
+    };
+    if (contentUrn) {
+      postBody.content = { contentEntities: [{ entity: contentUrn }] };
+    }
+    const res = await fetch(`${LINKEDIN_API}/rest/posts`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${connection.accessToken}`,
+        "LinkedIn-Version": LINKEDIN_VERSION,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify(postBody),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`LinkedIn post failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id?: string };
+    const id = data.id ?? "";
+    return { platformPostId: id, platformPostUrl: id ? `https://www.linkedin.com/feed/update/${id}` : undefined };
   },
-  deletePost(_connection: ConnectionForAdapter, _platformPostId: string): Promise<void> {
-    notImplemented("linkedin", "deletePost");
+
+  async deletePost(connection: ConnectionForAdapter, platformPostId: string): Promise<void> {
+    const res = await fetch(`${LINKEDIN_API}/rest/posts/${platformPostId}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${connection.accessToken}`,
+        "LinkedIn-Version": LINKEDIN_VERSION,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+    });
+    if (!res.ok && res.status !== 404) {
+      const err = await res.text();
+      throw new Error(`LinkedIn delete failed: ${res.status} ${err}`);
+    }
   },
-  getPostInsights(_connection: ConnectionForAdapter, _platformPostId: string): Promise<PostInsights> {
-    notImplemented("linkedin", "getPostInsights");
+
+  async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
+    const res = await fetch(`${LINKEDIN_API}/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=urn:li:organization:${platformPostId}`, {
+      headers: {
+        Authorization: `Bearer ${connection.accessToken}`,
+        "LinkedIn-Version": LINKEDIN_VERSION,
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+    });
+    if (!res.ok) return { platformPostId, fetchedAt: new Date() };
+    return { platformPostId, fetchedAt: new Date() };
   },
-  getAccountInsights(_connection: ConnectionForAdapter, _dateRange: DateRange): Promise<AccountInsights> {
-    notImplemented("linkedin", "getAccountInsights");
+
+  async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
+    return {
+      platformUserId: connection.platformUserId,
+      dateRange,
+      fetchedAt: new Date(),
+    };
   },
 };

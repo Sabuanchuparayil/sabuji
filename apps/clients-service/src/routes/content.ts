@@ -5,6 +5,8 @@ import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkContentLimit } from "../lib/plan-limits-check";
 
 const router = Router({ mergeParams: true });
 
@@ -33,16 +35,6 @@ async function generateContent(params: {
   return JSON.parse(m[0]);
 }
 
-async function deductCredit(agencyId: string | null) {
-  if (!agencyId) return;
-  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-  await internalFetch(`${url}/internal/credits/deduct`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agencyId, amount: 1 }),
-  });
-}
-
 /** GET /clients/:clientId/content — agency sees all; stakeholder sees only shared items */
 router.get("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
@@ -68,7 +60,7 @@ router.get("/", async (req: any, res) => {
 });
 
 /** POST /clients/:clientId/content — agency only */
-router.post("/", async (req: any, res) => {
+router.post("/", aiRateLimit("content"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can create content" });
   try {
     const { clientId } = req.params;
@@ -81,8 +73,15 @@ router.post("/", async (req: any, res) => {
     if (!client) return res.status(404).json({ error: "Client not found" });
 
     const agencyId = req.user.agencyId;
+    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     if (agencyId) {
-      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      const now = new Date();
+      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const contentThisMonth = await prisma.contentItem.count({
+        where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+      });
+      const limitCheck = await checkContentLimit(agencyId, contentThisMonth);
+      if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
       const checkRes = await internalFetch(`${url}/internal/credits/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -90,6 +89,12 @@ router.post("/", async (req: any, res) => {
       });
       const checkData = await checkRes.json();
       if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: 1 }),
+      });
+      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
 
     const body = req.body ?? {};
@@ -100,32 +105,42 @@ router.post("/", async (req: any, res) => {
       body.contentTheme ??
       (Array.isArray(client.marketingStrategy?.contentThemes) ? client.marketingStrategy!.contentThemes[0] : "Brand story");
 
-    const generated = await generateContent({
-      agencyId: req.user.agencyId ?? null,
-      platform,
-      contentType,
-      contentTheme: theme,
-      businessDescription: client.businessDescription,
-      targetAudience: client.targetAudience,
-      tone: "professional",
-      goal,
-      keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
-    });
-
-    const item = await prisma.contentItem.create({
-      data: {
-        clientId,
-        contentType,
+    try {
+      const generated = await generateContent({
+        agencyId: req.user.agencyId ?? null,
         platform,
-        title: body.contentTheme || theme,
-        caption: generated.caption,
+        contentType,
         contentTheme: theme,
-        cta: generated.cta,
-        hashtags: generated.hashtags ?? [],
-      },
-    });
-    await deductCredit(req.user.agencyId);
-    return res.status(201).json(item);
+        businessDescription: client.businessDescription,
+        targetAudience: client.targetAudience,
+        tone: "professional",
+        goal,
+        keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
+      });
+
+      const item = await prisma.contentItem.create({
+        data: {
+          clientId,
+          contentType,
+          platform,
+          title: body.contentTheme || theme,
+          caption: generated.caption,
+          contentTheme: theme,
+          cta: generated.cta,
+          hashtags: generated.hashtags ?? [],
+        },
+      });
+      return res.status(201).json(item);
+    } catch (createErr) {
+      if (agencyId) {
+        await internalFetch(`${url}/internal/credits/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agencyId, amount: 1 }),
+        }).catch(() => {});
+      }
+      throw createErr;
+    }
   } catch (e) {
     console.error("Content error:", e);
     return res.status(500).json({ error: "Failed to generate content" });
@@ -133,7 +148,7 @@ router.post("/", async (req: any, res) => {
 });
 
 /** POST /clients/:clientId/content/batch — agency only */
-router.post("/batch", async (req: any, res) => {
+router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate batch content" });
   try {
     const { clientId } = req.params;
@@ -151,8 +166,15 @@ router.post("/batch", async (req: any, res) => {
     const spreadDays = body.spreadDays ?? 7;
 
     const agencyId = req.user.agencyId;
+    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     if (agencyId) {
-      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      const now = new Date();
+      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const contentThisMonth = await prisma.contentItem.count({
+        where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+      });
+      const limitCheck = await checkContentLimit(agencyId, contentThisMonth + count);
+      if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
       const checkRes = await internalFetch(`${url}/internal/credits/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -160,6 +182,12 @@ router.post("/batch", async (req: any, res) => {
       });
       const checkData = await checkRes.json();
       if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: count }),
+      });
+      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
 
     const themes = Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
@@ -209,17 +237,25 @@ router.post("/batch", async (req: any, res) => {
     }
 
     if (created.length === 0) {
+      if (agencyId) {
+        await internalFetch(`${url}/internal/credits/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agencyId, amount: count }),
+        }).catch(() => {});
+      }
       return res.status(500).json({ error: "Failed to generate any content" });
     }
 
-    if (agencyId) {
-      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-      await internalFetch(`${url}/internal/credits/deduct`, {
+    if (agencyId && created.length < count) {
+      const refundAmount = count - created.length;
+      await internalFetch(`${url}/internal/credits/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: created.length }),
-      });
+        body: JSON.stringify({ agencyId, amount: refundAmount }),
+      }).catch(() => {});
     }
+
     return res.status(201).json(created);
   } catch (e) {
     console.error("Batch content error:", e);

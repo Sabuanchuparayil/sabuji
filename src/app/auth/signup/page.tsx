@@ -7,6 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { messageFromApi } from '@/lib/errors';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -42,7 +43,7 @@ export default function SignupPage() {
 
       if (!response.ok) {
         const data = await response.json();
-        setError(data.error || 'Signup failed');
+        setError(messageFromApi(response.status, data?.error));
         return;
       }
 

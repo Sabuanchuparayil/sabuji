@@ -16,6 +16,7 @@ interface SidebarProps {
   items: NavItem[];
   topSlot?: React.ReactNode;
   bottomSlot?: React.ReactNode;
+  headerRight?: React.ReactNode;
   brandHref?: string;
   brandLabel?: string;
   brandSub?: string;
@@ -25,6 +26,7 @@ export function Sidebar({
   items,
   topSlot,
   bottomSlot,
+  headerRight,
   brandHref = '/dashboard/clients',
   brandLabel = 'Sabuji',
   brandSub,
@@ -54,14 +56,15 @@ export function Sidebar({
 
   const nav = (
     <>
-      <div className="p-4 border-b border-slate-200">
-        <Link href={brandHref} className="flex items-center gap-2">
+      <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <Link href={brandHref} className="flex items-center gap-2 min-w-0">
           <img src="/futureglob-logo.png" alt="Futureglob" className="h-7 w-auto" />
-          <div className="leading-tight">
-            <span className="text-sm font-bold text-slate-800 block font-brand">{brandLabel}</span>
+          <div className="leading-tight min-w-0">
+            <span className="text-sm font-bold text-slate-800 block font-brand truncate">{brandLabel}</span>
             {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
           </div>
         </Link>
+        {headerRight}
       </div>
 
       <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto" role="navigation" aria-label="Main navigation">
@@ -101,7 +104,9 @@ export function Sidebar({
           <img src="/futureglob-logo.png" alt="Futureglob" className="h-6 w-auto" />
           <span className="text-sm font-bold text-slate-800 font-brand">{brandLabel}</span>
         </Link>
-        <button
+        <div className="flex items-center gap-2">
+          {headerRight}
+          <button
           onClick={() => setOpen(!open)}
           className="p-2 rounded-lg hover:bg-slate-100 transition-colors"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -117,6 +122,7 @@ export function Sidebar({
             </svg>
           )}
         </button>
+        </div>
       </div>
 
       {/* Mobile overlay */}

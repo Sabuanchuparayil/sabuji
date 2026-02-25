@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { canManageAgencyUsers } from "@/lib/agency-rbac";
+import { useDashboardFetch } from "../DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 const ROLES = [
   { value: "AGENCY_VIEWER", label: "Viewer" },
@@ -27,6 +30,7 @@ interface InviteRow {
 }
 
 export default function TeamPage() {
+  const apiFetch = useDashboardFetch();
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
@@ -39,7 +43,7 @@ export default function TeamPage() {
   const [forbidden, setForbidden] = useState(false);
 
   useEffect(() => {
-    fetch("/api/agency/users")
+    apiFetch("/api/agency/users")
       .then((r) => {
         if (r.status === 403 || r.status === 401) {
           setForbidden(true);
@@ -53,16 +57,16 @@ export default function TeamPage() {
       .catch(() => setForbidden(true))
       .finally(() => setLoading(false));
 
-    fetch("/api/agency/invites")
+    apiFetch("/api/agency/invites")
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setInvites(Array.isArray(data) ? data : []))
       .catch(() => {});
 
-    fetch("/api/agency/me")
+    apiFetch("/api/agency/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setAgencyRole(data.agencyRole))
       .catch(() => {});
-  }, [router]);
+  }, [router, apiFetch]);
 
   const canInvite = agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER");
 
@@ -72,14 +76,14 @@ export default function TeamPage() {
     setInviting(true);
     setInviteLink(null);
     try {
-      const res = await fetch("/api/agency/invites", {
+      const res = await apiFetch("/api/agency/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), agencyRole: inviteRole }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.error || "Invite failed");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);

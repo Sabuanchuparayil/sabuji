@@ -1,0 +1,106 @@
+/**
+ * Plan-based limits. creditExempt agencies get unlimited.
+ * Uses DB: PlanLimit (templates) and AgencyPlanOverride (per-agency overrides).
+ * Falls back to in-code defaults when DB has no rows.
+ */
+import { prisma } from "./db";
+
+export interface PlanLimits {
+  maxClients?: number;
+  maxContentPerMonth?: number;
+}
+
+const DEFAULT_PLAN_LIMITS: Record<string, PlanLimits> = {
+  free: { maxClients: 3, maxContentPerMonth: 10 },
+  starter: { maxClients: 10, maxContentPerMonth: 50 },
+  pro: { maxClients: 50, maxContentPerMonth: 200 },
+  enterprise: {},
+};
+
+function parseEnvLimits(): Record<string, PlanLimits> | null {
+  const raw = process.env.PLAN_LIMITS_JSON?.trim();
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Record<string, PlanLimits>;
+  } catch {
+    return null;
+  }
+}
+
+const envLimits = parseEnvLimits();
+const fallbackByPlan = envLimits ?? DEFAULT_PLAN_LIMITS;
+
+function mergeLimits(base: PlanLimits, override: Partial<PlanLimits>): PlanLimits {
+  const result = { ...base };
+  if (override.maxClients !== undefined) result.maxClients = override.maxClients;
+  if (override.maxContentPerMonth !== undefined) result.maxContentPerMonth = override.maxContentPerMonth;
+  return result;
+}
+
+/** Get limits for an agency by ID. Uses DB plans + agency override, falls back to defaults. */
+export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimits> {
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    include: { planOverride: true },
+  });
+  if (!agency) return {};
+  if (agency.creditExempt) return {};
+
+  const planKey = (agency.plan || "free").toLowerCase();
+  let base: PlanLimits = {};
+
+  const planRow = await prisma.planLimit.findUnique({
+    where: { plan: planKey, isActive: true },
+  });
+  if (planRow) {
+    base = {
+      maxClients: planRow.maxClients ?? undefined,
+      maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
+    };
+  } else {
+    base = fallbackByPlan[planKey] ?? fallbackByPlan.free ?? {};
+  }
+
+  const override = agency.planOverride;
+  if (override && (override.maxClients != null || override.maxContentPerMonth != null)) {
+    return mergeLimits(base, {
+      maxClients: override.maxClients ?? undefined,
+      maxContentPerMonth: override.maxContentPerMonth ?? undefined,
+    });
+  }
+  return base;
+}
+
+/** Sync version for callers that already have agency.plan and creditExempt. Used when agencyId not available. */
+export async function getPlanLimits(plan: string, creditExempt: boolean, agencyId?: string): Promise<PlanLimits> {
+  if (creditExempt) return {};
+  if (agencyId) return getPlanLimitsForAgency(agencyId);
+
+  const planKey = (plan || "free").toLowerCase();
+  const planRow = await prisma.planLimit.findUnique({
+    where: { plan: planKey, isActive: true },
+  });
+  if (planRow) {
+    return {
+      maxClients: planRow.maxClients ?? undefined,
+      maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
+    };
+  }
+  return fallbackByPlan[planKey] ?? fallbackByPlan.free ?? {};
+}
+
+export function checkClientLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
+  if (limit == null || limit <= 0) return { allowed: true };
+  if (current >= limit) {
+    return { allowed: false, reason: `Client limit reached (${limit} per plan). Upgrade your plan to add more clients.` };
+  }
+  return { allowed: true };
+}
+
+export function checkContentLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
+  if (limit == null || limit <= 0) return { allowed: true };
+  if (current >= limit) {
+    return { allowed: false, reason: `Content limit reached (${limit} per month). Upgrade your plan for more content.` };
+  }
+  return { allowed: true };
+}

@@ -1,8 +1,10 @@
 import { signOut } from "@/lib/auth";
 import { getSession } from "@/lib/session";
+import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
+import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
 
 export default async function PortalLayout({
   children,
@@ -26,6 +28,8 @@ export default async function PortalLayout({
 
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
 
+  const token = (await getToken()) ?? "";
+
   if (!stakeholderClients.length) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -48,17 +52,19 @@ export default async function PortalLayout({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <div className="flex flex-1 overflow-hidden">
-        <PortalSidebar
-          signOutHref={useAuthService ? "/api/auth/signout" : undefined}
-          signOutAction={useAuthService ? undefined : async () => {
-            "use server";
-            await signOut({ redirectTo: "/" });
-          }}
-        />
-        <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>
+    <DashboardTokenProvider token={token}>
+      <div className="min-h-screen flex flex-col bg-slate-50">
+        <div className="flex flex-1 overflow-hidden">
+          <PortalSidebar
+            signOutHref={useAuthService ? "/api/auth/signout" : undefined}
+            signOutAction={useAuthService ? undefined : async () => {
+              "use server";
+              await signOut({ redirectTo: "/" });
+            }}
+          />
+          <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>
+        </div>
       </div>
-    </div>
+    </DashboardTokenProvider>
   );
 }

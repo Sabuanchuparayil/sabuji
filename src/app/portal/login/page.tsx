@@ -10,6 +10,7 @@ import {
   getSession,
   getPostLoginRedirect,
 } from '@/lib/loginHelper';
+import { messageFromApi } from '@/lib/errors';
 
 export default function PortalLoginPage() {
   const [email, setEmail] = useState('');
@@ -32,7 +33,7 @@ export default function PortalLoginPage() {
       if (result.status === 503 && result.code === 'SERVICE_UNREACHABLE') {
         setError('Auth service is not running. Please try again later.');
       } else {
-        setError(result.error || 'Invalid email or password');
+        setError(messageFromApi(result.status ?? 500, result?.error));
       }
       setLoading(false);
       return;

@@ -54,22 +54,24 @@ router.post("/:token/accept", async (req, res) => {
   }
   const { userId } = await ensureRes.json();
 
-  await prisma.$transaction([
-    prisma.clientStakeholder.upsert({
-      where: { clientId_userId: { clientId: invite.clientId, userId } },
-      create: {
-        clientId: invite.clientId,
-        userId,
-        role: invite.role,
-        inviteAcceptedAt: new Date(),
-      },
-      update: { role: invite.role, inviteAcceptedAt: new Date() },
-    }),
-    prisma.clientInvite.update({
-      where: { id: invite.id },
-      data: { usedAt: new Date() },
-    }),
-  ]);
+  const updated = await prisma.clientInvite.updateMany({
+    where: { id: invite.id, usedAt: null },
+    data: { usedAt: new Date() },
+  });
+  if (updated.count === 0) {
+    return res.status(400).json({ error: "Invite already used or expired" });
+  }
+
+  await prisma.clientStakeholder.upsert({
+    where: { clientId_userId: { clientId: invite.clientId, userId } },
+    create: {
+      clientId: invite.clientId,
+      userId,
+      role: invite.role,
+      inviteAcceptedAt: new Date(),
+    },
+    update: { role: invite.role, inviteAcceptedAt: new Date() },
+  });
 
   return res.json({ success: true, redirectUrl: `/portal/${invite.clientId}` });
 });

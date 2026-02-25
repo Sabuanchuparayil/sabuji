@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
 import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
@@ -52,6 +53,7 @@ interface Client {
 export default function ClientDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const apiFetch = useDashboardFetch();
   const clientId = params.clientId as string;
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export default function ClientDetailPage() {
   const [canEdit, setCanEdit] = useState(true);
 
   useEffect(() => {
-    fetch("/api/auth/session", { credentials: "include" })
+    apiFetch("/api/auth/session")
       .then((r) => r.json())
       .then((data: { agencyRole?: string; isPlatformAdmin?: boolean }) => {
         const role = data.agencyRole ?? null;
@@ -67,11 +69,11 @@ export default function ClientDetailPage() {
         setCanEdit(isPlatformAdmin || (role !== null && role !== "AGENCY_VIEWER"));
       })
       .catch(() => setCanEdit(false));
-  }, []);
+  }, [apiFetch]);
 
   const refetchClient = () => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => data && setClient(data))
       .catch(console.error);
@@ -79,7 +81,7 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}`)
       .then((res) => {
         if (res.status === 401) {
           router.push('/auth/login');
@@ -92,7 +94,7 @@ export default function ClientDetailPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [clientId, router]);
+  }, [clientId, router, apiFetch]);
 
   if (loading) return <ClientDetailSkeleton />;
 
@@ -193,7 +195,7 @@ export default function ClientDetailPage() {
             canEdit={canEdit}
             onRegenerate={() => {
               setLoading(true);
-              fetch(`/api/clients/${clientId}`, { credentials: "include" })
+              apiFetch(`/api/clients/${clientId}`)
                 .then((r) => r.json())
                 .then(setClient)
                 .finally(() => setLoading(false));

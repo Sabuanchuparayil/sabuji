@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import {
   ResponsiveContainer,
   LineChart,
@@ -47,13 +48,14 @@ interface Client {
 export default function AnalyticsPage() {
   const params = useParams();
   const router = useRouter();
+  const apiFetch = useDashboardFetch();
   const clientId = params.clientId as string;
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}`)
+    apiFetch(`/api/clients/${clientId}`)
       .then((res) => {
         if (res.status === 401) {
           router.push('/auth/login');
@@ -64,17 +66,17 @@ export default function AnalyticsPage() {
       .then((data) => setClient(data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [clientId, router]);
+  }, [clientId, router, apiFetch]);
 
   useEffect(() => {
     if (!clientId) return;
-    fetch(`/api/clients/${clientId}/metrics`)
+    apiFetch(`/api/clients/${clientId}/metrics`)
       .then((res) => res.ok ? res.json() : null)
       .then((metrics) => {
         if (metrics && client) setClient((prev) => (prev ? { ...prev, performanceMetrics: metrics } : null));
       })
       .catch(() => {});
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   if (loading) {
     return (

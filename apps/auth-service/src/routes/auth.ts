@@ -6,7 +6,8 @@ import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
-import type { JwtPayload } from "../types/shared";
+import { loginRateLimit } from "../middleware/login-rate-limit";
+import type { JwtPayload } from "@sabuji/types";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET!;
@@ -42,7 +43,7 @@ function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
 }
 
 /** POST /login */
-router.post("/login", async (req, res) => {
+router.post("/login", loginRateLimit, async (req, res) => {
   try {
     const { email, password } = req.body ?? {};
     if (!email || !password) {
@@ -79,7 +80,7 @@ router.post("/login", async (req, res) => {
 const MIN_PASSWORD_LENGTH = 8;
 
 /** POST /signup */
-router.post("/signup", async (req, res) => {
+router.post("/signup", loginRateLimit, async (req, res) => {
   try {
     const { name, email, password } = req.body ?? {};
     if (!name || !email || !password) {
@@ -151,7 +152,7 @@ router.post("/refresh", async (req, res) => {
 });
 
 /** POST /forgot-password */
-router.post("/forgot-password", async (req, res) => {
+router.post("/forgot-password", loginRateLimit, async (req, res) => {
   try {
     const { email } = req.body ?? {};
     if (!email || typeof email !== "string") {
@@ -185,7 +186,7 @@ router.post("/forgot-password", async (req, res) => {
 });
 
 /** POST /reset-password */
-router.post("/reset-password", async (req, res) => {
+router.post("/reset-password", loginRateLimit, async (req, res) => {
   try {
     const { token, newPassword } = req.body ?? {};
     if (!token || typeof token !== "string") {
@@ -233,6 +234,117 @@ function requireAuth(
     return;
   }
 }
+
+/** POST /me/delete - GDPR account deletion (requires Authorization Bearer + password). Permanently anonymizes user and removes data across services. */
+router.post("/me/delete", requireAuth as any, async (req: any, res) => {
+  const payload = req.user as JwtPayload;
+  const { password } = req.body ?? {};
+  if (!password || typeof password !== "string") {
+    return res.status(400).json({ error: "Password required to confirm deletion" });
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: payload.sub },
+    select: { id: true, email: true, password: true },
+  });
+  if (!user) return res.status(404).json({ error: "User not found" });
+  const match = await bcrypt.compare(String(password), user.password);
+  if (!match) return res.status(401).json({ error: "Invalid password" });
+
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  try {
+    await internalFetch(`${platformUrl}/internal/users/${user.id}/delete`, { method: "POST" });
+  } catch {
+    /* continue with partial deletion */
+  }
+  try {
+    await internalFetch(`${clientsUrl}/internal/users/${user.id}/delete`, { method: "POST" });
+  } catch {
+    /* continue with partial deletion */
+  }
+
+  const deletedEmail = `deleted-${user.id}@deleted.local`;
+  const deletedName = "Deleted User";
+  const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      email: deletedEmail,
+      name: deletedName,
+      password: randomPassword,
+      agencyId: null,
+      agencyRole: "AGENCY_VIEWER",
+      profileImage: null,
+      stripeId: null,
+    },
+  });
+  await prisma.insight.deleteMany({ where: { userId: user.id } });
+  await prisma.passwordResetToken.deleteMany({ where: { email: user.email } });
+
+  return res.json({ ok: true, message: "Account deleted. You have been signed out." });
+});
+
+/** POST /me/export - GDPR data export (requires Authorization Bearer). Returns JSON of all user data across services. */
+router.post("/me/export", requireAuth as any, async (req: any, res) => {
+  const payload = req.user as JwtPayload;
+  const userId = payload.sub;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, name: true, profileImage: true, subscription: true, agencyId: true, agencyRole: true, createdAt: true, updatedAt: true },
+  });
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  const insights = await prisma.insight.findMany({
+    where: { userId },
+    select: { id: true, title: true, description: true, category: true, createdAt: true },
+  });
+
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  let platformData: { agency: unknown; notifications: unknown[] } = { agency: null, notifications: [] };
+  let clientsData: { stakeholderMemberships: unknown[]; clientsCreated: unknown[]; approvalRequests: unknown[] } = {
+    stakeholderMemberships: [],
+    clientsCreated: [],
+    approvalRequests: [],
+  };
+
+  try {
+    const platformRes = await internalFetch(
+      `${platformUrl}/internal/users/${userId}/export-data${user.agencyId ? `?agencyId=${encodeURIComponent(user.agencyId)}` : ""}`
+    );
+    if (platformRes.ok) platformData = await platformRes.json();
+  } catch {
+    /* continue with partial export */
+  }
+  try {
+    const clientsRes = await internalFetch(`${clientsUrl}/internal/users/${userId}/export-data`);
+    if (clientsRes.ok) clientsData = await clientsRes.json();
+  } catch {
+    /* continue with partial export */
+  }
+
+  const exportPayload = {
+    exportedAt: new Date().toISOString(),
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      profileImage: user.profileImage,
+      subscription: user.subscription,
+      agencyId: user.agencyId,
+      agencyRole: user.agencyRole,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    },
+    insights,
+    platform: platformData,
+    clients: clientsData,
+  };
+
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Content-Disposition", `attachment; filename="sabuji-data-export-${userId}-${Date.now()}.json"`);
+  return res.json(exportPayload);
+});
 
 /** GET /me - current user profile (requires Authorization Bearer) */
 router.get("/me", requireAuth as any, async (req: any, res) => {

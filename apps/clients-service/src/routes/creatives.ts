@@ -2,6 +2,8 @@ import { Router } from "express";
 import { createHash } from "crypto";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
+import { aiRateLimit } from "../middleware/ai-rate-limit";
+
 const router = Router({ mergeParams: true });
 
 export const CREATIVE_TEMPLATES = [
@@ -21,7 +23,7 @@ router.get("/templates", async (req: any, res) => {
 });
 
 /** POST /clients/:clientId/creatives/generate — agency only. Body: { prompt, templateId?, name? }. Generates image (OpenAI DALL-E or placeholder) and creates creative. */
-router.post("/generate", async (req: any, res) => {
+router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate creatives" });
   if (!req.user.isPlatformAdmin && !canUploadCreatives(req.user.agencyRole)) return res.status(403).json({ error: "Forbidden" });
   const allowed = await canAccessClient(req.user, req.params.clientId);

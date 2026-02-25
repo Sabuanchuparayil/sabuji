@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 interface SiteAnalysis {
   id: string;
@@ -23,6 +25,7 @@ interface AnalysisTabProps {
 }
 
 export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [], canEdit = true }: AnalysisTabProps) {
+  const apiFetch = useDashboardFetch();
   const [list, setList] = useState<SiteAnalysis[]>([]);
   const [loading, setLoading] = useState(true);
   const [crawlUrl, setCrawlUrl] = useState("");
@@ -31,7 +34,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
   const [error, setError] = useState<string | null>(null);
 
   const fetchList = () => {
-    fetch(`/api/clients/${clientId}/analysis`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/analysis`)
       .then((r) => r.json())
       .then((data) => setList(Array.isArray(data) ? data : []))
       .catch(() => setList([]))
@@ -40,21 +43,20 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
 
   useEffect(() => {
     fetchList();
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const runCrawl = async (url: string, type: "client" | "competitor") => {
     setCrawling(true);
     setError(null);
     try {
-      const res = await fetch(`/api/clients/${clientId}/analysis/crawl`, {
+      const res = await apiFetch(`/api/clients/${clientId}/analysis/crawl`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: url.trim(), type }),
-        credentials: "include",
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Crawl failed");
+        setError(messageFromApi(res.status, data?.error));
         return;
       }
       setCrawlUrl("");
@@ -154,7 +156,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                       SEO score: <strong>{a.seoScore}/100</strong>
                       {a.seoNotes && typeof a.seoNotes === "object" && (
                         <span className="text-gray-500 ml-2">
-                          (title {String((a.seoNotes as any).titleLength)} chars, meta {String((a.seoNotes as any).metaLength)} chars)
+                          (title {String((a.seoNotes as { titleLength?: number }).titleLength ?? "—")} chars, meta {String((a.seoNotes as { metaLength?: number }).metaLength ?? "—")} chars)
                         </span>
                       )}
                     </p>

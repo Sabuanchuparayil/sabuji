@@ -1,14 +1,15 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
-import type { Prisma } from "../generated/clients-client";
+import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
+import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
 
 /** POST /clients/:clientId/discovery/follow-ups — agency editors only */
-router.post("/follow-ups", async (req: any, res) => {
+router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Discovery is restricted to agency editors" });
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);

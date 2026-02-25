@@ -21,9 +21,10 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
-      <LowCreditBanner />
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
+        <LowCreditBanner />
+        <div className="flex flex-1 overflow-hidden">
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
@@ -34,6 +35,7 @@ export default async function DashboardLayout({
           }}
         />
         <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0">{children}</main>
+        </div>
         </DashboardTokenProvider>
       </div>
     </div>

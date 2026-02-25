@@ -1,7 +1,9 @@
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
 import Link from "next/link";
+import { portalFetch } from "@/lib/portal-api";
+
+type OverviewRes = { client: { id: string; businessName: string }; requirements: { requirementsText?: string | null; timeline?: string | null; preferredChannels?: string[] } | null; socialHandles: unknown[]; brandAssets: unknown[] };
 
 export default async function PortalClientDashboard({
   params,
@@ -10,16 +12,15 @@ export default async function PortalClientDashboard({
 }) {
   const { clientId } = await params;
   const session = await getSession();
-  const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
-  if (!stakeholderClients.find((s) => s.clientId === clientId)) redirect("/portal");
+  if (!session?.user?.email) redirect("/portal");
 
-  const [client, requirements, socialHandles, brandAssets] = await Promise.all([
-    prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } }),
-    prisma.clientRequirement.findUnique({ where: { clientId } }),
-    prisma.clientSocialHandle.findMany({ where: { clientId } }),
-    prisma.clientBrandAsset.findMany({ where: { clientId } }),
-  ]);
-
+  let data: OverviewRes;
+  try {
+    data = await portalFetch<OverviewRes>(`/clients/${clientId}/overview`);
+  } catch {
+    redirect("/portal");
+  }
+  const { client, requirements, socialHandles, brandAssets } = data;
   if (!client) redirect("/portal");
 
   const items = [

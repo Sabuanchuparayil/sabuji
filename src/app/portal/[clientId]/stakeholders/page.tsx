@@ -2,6 +2,8 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { messageFromApi } from "@/lib/errors";
 
 const ROLES = [
   { value: "CLIENT_VIEWER", label: "Viewer" },
@@ -51,7 +53,7 @@ export default function StakeholdersPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.error || "Invite failed");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);

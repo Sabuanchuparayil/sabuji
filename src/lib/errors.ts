@@ -18,7 +18,11 @@ export function messageForStatus(status: number): string {
 
 export function messageFromApi(status: number, bodyError?: string | null): string {
   if (bodyError && typeof bodyError === 'string' && bodyError.trim()) {
-    return bodyError.trim();
+    const msg = bodyError.trim();
+    if (status === 402 && !msg.toLowerCase().includes('credit')) return 'Insufficient credits. Contact your Sabuji admin or check Usage & billing.';
+    if (status === 429) return 'Too many attempts. Please try again later.';
+    if (status === 503 && !msg.toLowerCase().includes('unavailable')) return 'Service temporarily unavailable. Please try again.';
+    return msg;
   }
   return messageForStatus(status);
 }

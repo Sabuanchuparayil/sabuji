@@ -96,3 +96,53 @@ export async function proxyToClients(
     headers: { "Content-Type": contentType },
   });
 }
+
+/**
+ * Make an authenticated POST request to the Clients service with a JSON body.
+ * Used by upload routes that need to create resources after processing files.
+ */
+export async function postToClientsService(
+  request: NextRequest,
+  path: string,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const base = getServiceBaseUrl("clients");
+  const url = path.startsWith("/") ? `${base}${path}` : `${base}/${path}`;
+  const token = extractToken(request);
+  if (!token) {
+    throw new Error("NO_TOKEN");
+  }
+  const secret = process.env.JWT_SECRET;
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
+  let payload: PayloadShape | null = null;
+  if (secret) {
+    try {
+      payload = jwt.verify(token, secret) as PayloadShape;
+    } catch {
+      throw new Error("TOKEN_INVALID");
+    }
+  }
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  };
+  if (internalToken && payload?.sub) {
+    headers["x-internal-token"] = internalToken;
+    headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+    if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
+      headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+  }
+  return fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  });
+}

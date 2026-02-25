@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 function NewClientContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const apiFetch = useDashboardFetch();
   const existingClientId = searchParams.get('clientId');
   const [step, setStep] = useState<'form' | 'discovery'>(existingClientId ? 'discovery' : 'form');
   const [clientId, setClientId] = useState<string | null>(existingClientId);
@@ -23,7 +25,7 @@ function NewClientContent() {
   const [creditsWarning, setCreditsWarning] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/agency/usage')
+    apiFetch('/api/agency/usage')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.agency && !data.agency.creditExempt) {
@@ -36,7 +38,7 @@ function NewClientContent() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [apiFetch]);
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,7 +49,7 @@ function NewClientContent() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/clients', { credentials: 'include',
+      const res = await apiFetch('/api/clients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

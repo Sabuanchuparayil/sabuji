@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Prisma } from "../generated/platform-client";
+import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
@@ -370,6 +370,95 @@ router.get("/ai-actions", async (_req, res) => {
     actions: AI_ACTIONS,
     assignments: byAction,
   });
+});
+
+/** GET /admin/plans - list all plan limit templates */
+router.get("/plans", async (_req, res) => {
+  const plans = await prisma.planLimit.findMany({
+    orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
+  });
+  return res.json(plans);
+});
+
+/** POST /admin/plans - create plan template */
+router.post("/plans", async (req: any, res) => {
+  const { plan, displayName, maxClients, maxContentPerMonth, isActive = true, sortOrder = 0 } = req.body ?? {};
+  if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
+  const key = String(plan).trim().toLowerCase();
+  const existing = await prisma.planLimit.findUnique({ where: { plan: key } });
+  if (existing) return res.status(400).json({ error: "Plan already exists" });
+  const created = await prisma.planLimit.create({
+    data: {
+      plan: key,
+      displayName: String(displayName).trim(),
+      maxClients: typeof maxClients === "number" && maxClients >= 0 ? maxClients : null,
+      maxContentPerMonth: typeof maxContentPerMonth === "number" && maxContentPerMonth >= 0 ? maxContentPerMonth : null,
+      isActive: !!isActive,
+      sortOrder: Number(sortOrder) || 0,
+    },
+  });
+  await logAdminAction(req.user.sub, "plan.create", "PlanLimit", created.id, { plan: key });
+  return res.status(201).json(created);
+});
+
+/** PATCH /admin/plans/:id - update plan template */
+router.patch("/plans/:id", async (req: any, res) => {
+  const { id } = req.params;
+  const body = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (body.displayName !== undefined) data.displayName = String(body.displayName).trim();
+  if (body.maxClients !== undefined) data.maxClients = body.maxClients === null || (typeof body.maxClients === "number" && body.maxClients >= 0) ? body.maxClients : undefined;
+  if (body.maxContentPerMonth !== undefined) data.maxContentPerMonth = body.maxContentPerMonth === null || (typeof body.maxContentPerMonth === "number" && body.maxContentPerMonth >= 0) ? body.maxContentPerMonth : undefined;
+  if (body.isActive !== undefined) data.isActive = !!body.isActive;
+  if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder) || 0;
+  const updated = await prisma.planLimit.update({
+    where: { id },
+    data: data as any,
+  });
+  await logAdminAction(req.user.sub, "plan.update", "PlanLimit", id, data);
+  return res.json(updated);
+});
+
+/** DELETE /admin/plans/:id - delete plan template */
+router.delete("/plans/:id", async (req: any, res) => {
+  const { id } = req.params;
+  await prisma.planLimit.delete({ where: { id } });
+  await logAdminAction(req.user.sub, "plan.delete", "PlanLimit", id, {});
+  return res.json({ ok: true });
+});
+
+/** GET /admin/agencies/:agencyId/plan-override - get agency plan override */
+router.get("/agencies/:agencyId/plan-override", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const override = await prisma.agencyPlanOverride.findUnique({
+    where: { agencyId },
+  });
+  return res.json(override ?? { maxClients: null, maxContentPerMonth: null });
+});
+
+/** PUT /admin/agencies/:agencyId/plan-override - set agency plan override */
+router.put("/agencies/:agencyId/plan-override", async (req: any, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const { maxClients, maxContentPerMonth, clear } = req.body ?? {};
+  if (clear === true) {
+    await prisma.agencyPlanOverride.deleteMany({ where: { agencyId } });
+    await logAdminAction(req.user.sub, "agency.plan_override.clear", "AgencyPlanOverride", agencyId, {});
+    return res.json({ ok: true, override: null });
+  }
+  const data: { maxClients?: number | null; maxContentPerMonth?: number | null } = {};
+  if (maxClients !== undefined) data.maxClients = maxClients === null ? null : (typeof maxClients === "number" && maxClients >= 0 ? maxClients : undefined);
+  if (maxContentPerMonth !== undefined) data.maxContentPerMonth = maxContentPerMonth === null ? null : (typeof maxContentPerMonth === "number" && maxContentPerMonth >= 0 ? maxContentPerMonth : undefined);
+  const override = await prisma.agencyPlanOverride.upsert({
+    where: { agencyId },
+    create: { agencyId, ...data },
+    update: data,
+  });
+  await logAdminAction(req.user.sub, "agency.plan_override.update", "AgencyPlanOverride", override.id, data);
+  return res.json(override);
 });
 
 /** PUT /admin/ai-actions - set fallback chain for an action. Body: { action, configIds: [id1, id2, ...] } */

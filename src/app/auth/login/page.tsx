@@ -12,6 +12,7 @@ import {
   getSession,
   getPostLoginRedirect,
 } from '@/lib/loginHelper';
+import { messageFromApi } from '@/lib/errors';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -51,7 +52,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      setError(result.error || 'Invalid email or password');
+      setError(messageFromApi(result.status ?? 500, result?.error));
       setLoading(false);
       return;
     }

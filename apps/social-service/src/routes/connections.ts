@@ -4,6 +4,7 @@ import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
 import jwt from "jsonwebtoken";
+import { addInsightsJob } from "../lib/queue";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET!;
@@ -23,9 +24,10 @@ router.get("/callback", async (req, res) => {
   if (!platform || !code || !state) {
     return res.redirect(`${getBaseUrl()}/dashboard/settings?error=missing_params`);
   }
+  const jwtState = state.includes("::") ? state.split("::")[0] : state;
   let payload: { clientId: string; userId: string; agencyId: string; platform: string };
   try {
-    payload = jwt.verify(state, JWT_SECRET) as typeof payload;
+    payload = jwt.verify(jwtState, JWT_SECRET) as typeof payload;
   } catch {
     return res.redirect(`${getBaseUrl()}/dashboard/settings?error=invalid_state`);
   }
@@ -35,7 +37,7 @@ router.get("/callback", async (req, res) => {
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
   let tokens: Awaited<ReturnType<typeof adapter.exchangeCode>>;
   try {
-    tokens = await adapter.exchangeCode(code, redirectUri);
+    tokens = await adapter.exchangeCode(code, redirectUri, state);
   } catch (e) {
     console.error("OAuth exchange error:", e);
     return res.redirect(`${getBaseUrl()}/dashboard/settings?error=exchange_failed`);
@@ -57,7 +59,7 @@ router.get("/callback", async (req, res) => {
     const accountsData = (await accountsRes.json()) as { data?: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string } }> };
     const accounts = accountsData.data ?? [];
     for (const page of accounts) {
-      await prisma.platformConnection.upsert({
+      const conn = await prisma.platformConnection.upsert({
         where: {
           clientId_platform_platformUserId: {
             clientId: payload.clientId,
@@ -85,13 +87,14 @@ router.get("/callback", async (req, res) => {
           isActive: true,
         },
       });
+      addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
     }
     for (const page of accounts) {
       if (page.instagram_business_account?.id) {
         const igId = page.instagram_business_account.id;
         const igRes = await fetch(`${graph}/${igId}?fields=username,name&access_token=${encodeURIComponent(tokens.accessToken)}`);
         const ig = igRes.ok ? ((await igRes.json()) as { username: string; name: string }) : { username: igId, name: "Instagram" };
-        await prisma.platformConnection.upsert({
+        const igConn = await prisma.platformConnection.upsert({
           where: {
             clientId_platform_platformUserId: {
               clientId: payload.clientId,
@@ -121,6 +124,7 @@ router.get("/callback", async (req, res) => {
             isActive: true,
           },
         });
+        addInsightsJob(igConn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
       }
     }
     if (accounts.length === 0) {
@@ -153,6 +157,164 @@ router.get("/callback", async (req, res) => {
         },
       });
     }
+  } else if (platform === "twitter") {
+    const meRes = await fetch("https://api.twitter.com/2/users/me?user.fields=username,name", {
+      headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    });
+    if (!meRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    const me = (await meRes.json()) as { data?: { id: string; username?: string; name?: string } };
+    const userId = me.data?.id ?? "unknown";
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "twitter",
+          platformUserId: userId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "twitter",
+        accountName: me.data?.name ?? "Twitter",
+        accountHandle: me.data?.username ?? userId,
+        platformUserId: userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: {},
+      },
+      update: {
+        accountName: me.data?.name ?? "Twitter",
+        accountHandle: me.data?.username ?? userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "linkedin") {
+    const meRes = await fetch("https://api.linkedin.com/v2/me", {
+      headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    });
+    if (!meRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    const me = (await meRes.json()) as { id?: string; localizedFirstName?: string; localizedLastName?: string };
+    const userId = me.id ?? "unknown";
+    const name = [me.localizedFirstName, me.localizedLastName].filter(Boolean).join(" ") || "LinkedIn";
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "linkedin",
+          platformUserId: userId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "linkedin",
+        accountName: name,
+        accountHandle: userId,
+        platformUserId: userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: {},
+      },
+      update: {
+        accountName: name,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "tiktok") {
+    const userRes = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+        "Content-Type": "application/json",
+      },
+    });
+    if (!userRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    const userData = (await userRes.json()) as { data?: { user?: { open_id?: string; display_name?: string } } };
+    const userId = userData.data?.user?.open_id ?? "unknown";
+    const displayName = userData.data?.user?.display_name ?? "TikTok";
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "tiktok",
+          platformUserId: userId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "tiktok",
+        accountName: displayName,
+        accountHandle: userId,
+        platformUserId: userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: {},
+      },
+      update: {
+        accountName: displayName,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "youtube") {
+    const channelRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+      headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    });
+    if (!channelRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    const channelData = (await channelRes.json()) as { items?: Array<{ id: string; snippet?: { title?: string; customUrl?: string } }> };
+    const channel = channelData.items?.[0];
+    const userId = channel?.id ?? "unknown";
+    const title = channel?.snippet?.title ?? "YouTube";
+    const handle = channel?.snippet?.customUrl ?? userId;
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "youtube",
+          platformUserId: userId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "youtube",
+        accountName: title,
+        accountHandle: handle,
+        platformUserId: userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: {},
+      },
+      update: {
+        accountName: title,
+        accountHandle: handle,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
   } else {
     await prisma.platformConnection.upsert({
       where: {
@@ -232,7 +394,18 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
     { expiresIn: STATE_EXPIRY }
   );
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
-  const scopes = platform === "instagram" || platform === "facebook" ? ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish", "pages_manage_posts"] : [];
+  const scopes =
+    platform === "instagram" || platform === "facebook"
+      ? ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_insights", "pages_manage_posts"]
+      : platform === "twitter"
+        ? ["tweet.read", "tweet.write", "users.read", "offline.access"]
+        : platform === "linkedin"
+          ? ["openid", "profile", "w_member_social"]
+          : platform === "tiktok"
+            ? ["user.info.basic", "video.list", "video.publish"]
+            : platform === "youtube"
+              ? ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"]
+              : [];
   const url = adapter.getAuthUrl(state, scopes, redirectUri);
   res.json({ url, state });
 });

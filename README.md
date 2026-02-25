@@ -4,14 +4,33 @@ AI-powered social media management platform: discovery, strategy generation, con
 
 ## Tech stack
 
-- **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind CSS, React Query, Recharts
-- **Backend:** Next.js API Routes, Prisma, PostgreSQL
-- **Auth:** NextAuth.js v5 (Credentials)
+- **Frontend:** Next.js 16 (App Router), TypeScript, Tailwind CSS, React Query, Recharts
+- **Backend:** Microservices (Auth, Platform, Clients, Social) + Next.js BFF
+- **Auth:** NextAuth.js v5 (Credentials) — see [Auth migration](#auth-migration) for custom JWT flow
 - **AI:** Claude API (Anthropic)
+- **Shared:** `@sabuji/shared` (env, encryption, AI config, structured logging with correlation IDs)
+
+## Project structure
+
+```
+Sabuji/
+├── apps/
+│   ├── auth-service/      # Auth, JWT, user management (port 4001)
+│   ├── platform-service/   # Agencies, plans, features (port 4002)
+│   ├── clients-service/   # Clients, strategy, content, discovery (port 4003)
+│   ├── social-service/   # Connections, publish, trends, ads (port 4004)
+│   └── web/              # Next.js BFF + UI (port 3000)
+├── packages/
+│   ├── shared/           # env, encryption, ai-config, logger
+│   └── types/            # Shared types (JwtPayload, etc.)
+├── scripts/              # api-test.sh, reset-user-password, etc.
+└── docs/                 # ADRs (e.g. PlatformConnection ownership)
+```
 
 ## Prerequisites
 
 - Node.js 18+
+- pnpm (recommended) or npm
 - PostgreSQL (e.g. [Supabase](https://supabase.com) free tier)
 - [Claude API key](https://console.anthropic.com)
 
@@ -20,7 +39,8 @@ AI-powered social media management platform: discovery, strategy generation, con
 ### 1. Install dependencies
 
 ```bash
-npm install
+pnpm install
+# or: npm install
 ```
 
 ### 2. Environment variables
@@ -33,60 +53,101 @@ cp env.example .env.local
 
 Required for MVP:
 
-- **DATABASE_URL** – PostgreSQL connection string (from Supabase or your DB host)
+- **JWT_SECRET** – Shared secret for JWT signing (all services)
+- **INTERNAL_SERVICE_TOKEN** – Token for inter-service /internal calls
+- **AUTH_DATABASE_URL**, **PLATFORM_DATABASE_URL**, **CLIENTS_DATABASE_URL**, **SOCIAL_DATABASE_URL** – PostgreSQL URLs
+- **CLAUDE_API_KEY** – From Anthropic console
 - **NEXTAUTH_URL** – `http://localhost:3000` (or your app URL)
 - **NEXTAUTH_SECRET** – Random string, e.g. `openssl rand -hex 32`
-- **CLAUDE_API_KEY** – From Anthropic console
 
-Optional (for social integrations): Facebook, Twitter, Google, TikTok keys (see `env.example`).
+Optional: Facebook, Twitter, Google, TikTok keys for social integrations (see `env.example`).
 
 ### 3. Database
 
+Generate Prisma clients (required after clone or before build):
+
 ```bash
-npx prisma generate
-npx prisma db push
+pnpm run db:generate
 ```
+
+Push schema to database:
+
+```bash
+pnpm run db:push
+```
+
+> **Note:** Prisma clients are generated into `generated/` and `apps/*/src/generated/`. Always run `pnpm run db:generate` after cloning or before building.
 
 ### 4. Run
 
+Start all services (or run in separate terminals):
+
 ```bash
-npm run dev
+pnpm run dev:auth
+pnpm run dev:platform
+pnpm run dev:clients
+pnpm run dev:social
+pnpm run dev:bff   # or: npx next dev
 ```
 
+Or use `pnpm run dev` if it starts all workspaces.
+
 Open [http://localhost:3000](http://localhost:3000).
-
-## Project structure
-
-- `src/app` – App Router pages and API routes
-- `src/components` – Discovery chat, strategy display, content calendar
-- `src/lib` – DB client, auth, AI content generator, form validation
-- `prisma/schema.prisma` – Database schema
 
 ## Main flows
 
 1. **Sign up / Login** – `/auth/signup`, `/auth/login`
 2. **Create client** – Dashboard → Create New Client → form + discovery chat
-3. **Discovery** – Answer 10 questions; data is saved and used for strategy
-4. **Strategy** – After discovery, trigger strategy generation (POST `/api/clients/[id]/strategy`) with discovery data to generate and save strategy
-5. **Content** – From client Content tab, “Generate content” calls Claude to create a post and saves it to the calendar
-6. **Analytics** – Client → Analytics tab or `/dashboard/[clientId]/analytics` (uses performance metrics when available)
+3. **Discovery** – Answer questions; data is saved and used for strategy
+4. **Strategy** – After discovery, trigger strategy generation (POST `/api/clients/[id]/strategy`)
+5. **Content** – From client Content tab, “Generate content” calls Claude and saves to calendar
+6. **Publish** – Schedule content; Social service handles posting via connected platforms
+7. **Analytics** – Client → Analytics tab (uses performance metrics when available)
+
+## Integration tests
+
+Run API smoke tests (requires all services + BFF running):
+
+```bash
+pnpm run test:api
+```
+
+With authenticated tests (login, create client, etc.):
+
+```bash
+TEST_USER_EMAIL=admin@example.com TEST_USER_PASSWORD=yourpass pnpm run test:api
+```
+
+BFF-only mode (e.g. deployed app):
+
+```bash
+./scripts/api-test.sh https://your-app.vercel.app bff-only
+```
+
+## Scripts
+
+| Script | Usage |
+|--------|-------|
+| `scripts/reset-user-password.ts` | `AUTH_DATABASE_URL="postgresql://..." npx tsx apps/auth-service/scripts/reset-user-password.ts <email> <new-password>` |
+| `scripts/api-test.sh` | `./scripts/api-test.sh [BFF_URL] [bff-only]` |
+| `pnpm run db:generate` | Generate Prisma clients |
+| `pnpm run db:push` | Push schema to all DBs |
+
+## Auth migration
+
+The platform uses **NextAuth.js v5** for session management. The BFF proxies requests to backend services with a JWT in the `Authorization` header. If migrating from a different auth setup:
+
+- Backend services expect `Authorization: Bearer <jwt>`.
+- JWT payload includes `sub`, `email`, `agencyId`, `agencyRole`, `stakeholderClients` (for client portal).
+- Auth service issues JWTs via `/login` and `/internal` routes.
 
 ## Deployment
 
 - Set `NEXTAUTH_URL` to your production URL
-- Use a production PostgreSQL database
-- Run `npx prisma db push` or migrations on the production DB
-- Ensure all env vars are set in your host (Vercel, etc.)
-
-## Git
-
-Initialize and make an initial commit when ready:
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: Social Media AI Platform"
-```
+- Use production PostgreSQL databases for each service
+- Run `pnpm run db:generate` then `pnpm run db:push` (or migrations) on production DBs
+- Ensure `JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, and all DB URLs are set
+- For multi-instance: use Redis (`REDIS_URL`) for Social service workers and optional Upstash for rate limiting
 
 ## License
 

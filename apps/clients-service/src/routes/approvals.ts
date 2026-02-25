@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canApproveContent, getStakeholderRole, canEditAsAgency } from "../lib/access";
+import { internalFetch } from "../lib/internal-fetch";
+import { getServiceUrl } from "../lib/env";
 
 const router = Router({ mergeParams: true });
 
@@ -64,6 +66,14 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
       comments: comments ?? null,
     },
   });
+  if (status === "approved" && existing.contentId && existing.type === "content_publish") {
+    const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
+    internalFetch(`${socialUrl}/internal/release-publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contentId: existing.contentId }),
+    }).catch((e) => console.error("Release publish failed:", e?.message));
+  }
   return res.json(updated);
 });
 

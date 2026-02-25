@@ -1,21 +1,21 @@
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
 import Link from "next/link";
+import { portalFetch } from "@/lib/portal-api";
+
+type ClientItem = { id: string; businessName: string };
 
 export default async function PortalPage() {
   const session = await getSession();
-  const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
+  if (!session?.user?.email) redirect("/portal/login");
 
-  if (!session?.user?.email || !stakeholderClients.length) {
+  let clients: ClientItem[] = [];
+  try {
+    clients = await portalFetch<ClientItem[]>("/clients");
+  } catch {
     redirect("/portal/login");
   }
-
-  const clientIds = stakeholderClients.map((s) => s.clientId);
-  const clients = await prisma.client.findMany({
-    where: { id: { in: clientIds } },
-    select: { id: true, businessName: true },
-  });
+  if (clients.length === 0) redirect("/portal/login");
 
   if (clients.length === 1) {
     redirect(`/portal/${clients[0].id}`);

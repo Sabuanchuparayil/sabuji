@@ -16,13 +16,45 @@ function getBaseUrl(): string {
 
 router.use(requireAuth);
 
-function portalRole(req: any): string | null {
-  return getStakeholderRole(req.user, req.params.clientId);
+async function portalRole(req: any): Promise<string | null> {
+  const role = getStakeholderRole(req.user, req.params.clientId);
+  if (!role) return null;
+  const membership = await prisma.clientStakeholder.findFirst({
+    where: { clientId: req.params.clientId, userId: req.user?.sub },
+  });
+  return membership ? membership.role : null;
 }
+
+/** GET /portal/clients — list clients for stakeholder (from JWT stakeholderClients) */
+router.get("/clients", async (req: any, res) => {
+  const sc = (req.user?.stakeholderClients ?? []) as { clientId: string; role: string }[];
+  if (sc.length === 0) return res.json([]);
+  const clientIds = sc.map((s) => s.clientId);
+  const clients = await prisma.client.findMany({
+    where: { id: { in: clientIds } },
+    select: { id: true, businessName: true },
+  });
+  return res.json(clients);
+});
+
+/** GET /portal/clients/:clientId/overview — client + requirements + socialHandles + brandAssets for dashboard */
+router.get("/clients/:clientId/overview", async (req: any, res) => {
+  const role = await portalRole(req);
+  if (!role) return res.status(403).json({ error: "Forbidden" });
+  const { clientId } = req.params;
+  const [client, requirements, socialHandles, brandAssets] = await Promise.all([
+    prisma.client.findUnique({ where: { id: clientId }, select: { id: true, businessName: true } }),
+    prisma.clientRequirement.findUnique({ where: { clientId } }),
+    prisma.clientSocialHandle.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
+    prisma.clientBrandAsset.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
+  ]);
+  if (!client) return res.status(404).json({ error: "Client not found" });
+  return res.json({ client, requirements, socialHandles, brandAssets, role });
+});
 
 /** GET /portal/clients/:clientId/requirements */
 router.get("/clients/:clientId/requirements", async (req: any, res) => {
-  if (!portalRole(req)) return res.status(403).json({ error: "Forbidden" });
+  if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const reqDoc = await prisma.clientRequirement.findUnique({
     where: { clientId: req.params.clientId },
   });
@@ -31,7 +63,7 @@ router.get("/clients/:clientId/requirements", async (req: any, res) => {
 
 /** PUT /portal/clients/:clientId/requirements */
 router.put("/clients/:clientId/requirements", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditRequirements(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
@@ -49,7 +81,7 @@ router.put("/clients/:clientId/requirements", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/social-handles */
 router.get("/clients/:clientId/social-handles", async (req: any, res) => {
-  if (!portalRole(req)) return res.status(403).json({ error: "Forbidden" });
+  if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientSocialHandle.findMany({
     where: { clientId: req.params.clientId },
     orderBy: { createdAt: "asc" },
@@ -59,7 +91,7 @@ router.get("/clients/:clientId/social-handles", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/social-handles */
 router.post("/clients/:clientId/social-handles", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.platform || typeof body.platform !== "string") return res.status(400).json({ error: "Platform is required" });
@@ -77,7 +109,7 @@ router.post("/clients/:clientId/social-handles", async (req: any, res) => {
 
 /** PATCH /portal/clients/:clientId/social-handles/:id */
 router.patch("/clients/:clientId/social-handles/:id", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   const update: Record<string, unknown> = {};
   if (req.body.platform !== undefined) update.platform = req.body.platform;
@@ -95,7 +127,7 @@ router.patch("/clients/:clientId/social-handles/:id", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/social-handles/:id */
 router.delete("/clients/:clientId/social-handles/:id", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   await prisma.clientSocialHandle.deleteMany({
     where: { id: req.params.id, clientId: req.params.clientId },
@@ -105,7 +137,7 @@ router.delete("/clients/:clientId/social-handles/:id", async (req: any, res) => 
 
 /** GET /portal/clients/:clientId/brand-assets */
 router.get("/clients/:clientId/brand-assets", async (req: any, res) => {
-  if (!portalRole(req)) return res.status(403).json({ error: "Forbidden" });
+  if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientBrandAsset.findMany({
     where: { clientId: req.params.clientId },
     orderBy: { createdAt: "asc" },
@@ -115,7 +147,7 @@ router.get("/clients/:clientId/brand-assets", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/brand-assets */
 router.post("/clients/:clientId/brand-assets", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.type || typeof body.type !== "string") return res.status(400).json({ error: "Type is required" });
@@ -135,7 +167,7 @@ router.post("/clients/:clientId/brand-assets", async (req: any, res) => {
 
 /** PATCH /portal/clients/:clientId/brand-assets/:id */
 router.patch("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   const update: Record<string, unknown> = {};
   if (req.body.type !== undefined) update.type = req.body.type;
@@ -154,7 +186,7 @@ router.patch("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/brand-assets/:id */
 router.delete("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   await prisma.clientBrandAsset.deleteMany({
     where: { id: req.params.id, clientId: req.params.clientId },
@@ -164,7 +196,7 @@ router.delete("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/stakeholders */
 router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
-  if (!portalRole(req)) return res.status(403).json({ error: "Forbidden" });
+  if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientStakeholder.findMany({
     where: { clientId: req.params.clientId },
     orderBy: { createdAt: "asc" },
@@ -185,7 +217,7 @@ router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/stakeholders */
 router.post("/clients/:clientId/stakeholders", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canManageStakeholders(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.email || typeof body.email !== "string") return res.status(400).json({ error: "Email is required" });
@@ -212,7 +244,7 @@ router.post("/clients/:clientId/stakeholders", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/stakeholders/:id */
 router.delete("/clients/:clientId/stakeholders/:id", async (req: any, res) => {
-  const role = portalRole(req);
+  const role = await portalRole(req);
   if (!role || !canManageStakeholders(role)) return res.status(403).json({ error: "Forbidden" });
   const target = await prisma.clientStakeholder.findFirst({
     where: { id: req.params.id, clientId: req.params.clientId },

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface ApprovalRequest {
   id: string;
@@ -19,22 +20,23 @@ interface PendingApprovalsProps {
 }
 
 export function PendingApprovals({ clientId, onUpdated, canEdit = true }: PendingApprovalsProps) {
+  const apiFetch = useDashboardFetch();
   const [list, setList] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/clients/${clientId}/approvals`)
+    apiFetch(`/api/clients/${clientId}/approvals`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setList(Array.isArray(data) ? data.filter((a: ApprovalRequest) => a.status === 'pending') : []))
       .catch(() => setList([]))
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleReview = async (id: string, status: 'approved' | 'rejected') => {
     setActionId(id);
     try {
-      const res = await fetch(`/api/clients/${clientId}/approvals/${id}`, {
+      const res = await apiFetch(`/api/clients/${clientId}/approvals/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),

@@ -6,6 +6,7 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendAgencyInviteEmail } from "../lib/email";
+import { getPlanLimitsForAgency } from "../lib/plan-limits";
 
 const router = Router();
 router.use(requireAuth);
@@ -61,8 +62,9 @@ router.get("/usage", async (req: any, res) => {
     { id: "social_handles", label: "Social handles", description: "Handles per client." },
     { id: "brand_assets", label: "Brand assets", description: "Uploaded brand files." },
   ];
+  const planLimits = await getPlanLimitsForAgency(agency.id);
   return res.json({
-    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt },
+    agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt, planLimits },
     usageTypes,
     byClient,
     totals,

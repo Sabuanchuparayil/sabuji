@@ -49,8 +49,27 @@ router.get("/twitter", (req, res) => {
   res.status(403).send("Forbidden");
 });
 
-/** POST /webhooks/twitter — Twitter webhook events (stub; add signature verification when needed) */
-router.post("/twitter", async (_req, res) => {
+function verifyTwitterSignature(payload: string | Buffer, signature: string | undefined, secret: string): boolean {
+  if (!signature || !secret) return false;
+  const raw = typeof payload === "string" ? payload : payload.toString("utf8");
+  const expected = crypto.createHmac("sha256", secret).update(raw).digest("base64");
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, "base64"), Buffer.from(signature, "base64"));
+  } catch {
+    return false;
+  }
+}
+
+/** POST /webhooks/twitter — Twitter webhook events (signature verified when TWITTER_CONSUMER_SECRET set) */
+router.post("/twitter", async (req: Request, res: Response) => {
+  const secret = process.env.TWITTER_CONSUMER_SECRET;
+  const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body ?? {}));
+  if (secret) {
+    const sig = req.headers["x-twitter-webhooks-signature"] as string | undefined;
+    if (!verifyTwitterSignature(rawBody, sig, secret)) {
+      return res.status(401).send("Invalid signature");
+    }
+  }
   res.status(200).send("OK");
 });
 

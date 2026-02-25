@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 const LOW_CREDIT_THRESHOLD = 10;
 
 export function LowCreditBanner() {
+  const apiFetch = useDashboardFetch();
   const [credits, setCredits] = useState<number | null>(null);
   const [creditExempt, setCreditExempt] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    fetch('/api/agency/me')
+    apiFetch('/api/agency/me')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.agency) {
@@ -22,7 +24,7 @@ export function LowCreditBanner() {
         }
       })
       .catch(() => setCreditExempt(true));
-  }, []);
+  }, [apiFetch]);
 
   if (creditExempt || credits === null || credits >= LOW_CREDIT_THRESHOLD || dismissed) {
     return null;

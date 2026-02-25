@@ -1,7 +1,69 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
+import { internalFetch } from "../lib/internal-fetch";
+import { getServiceUrl } from "../lib/env";
 
 const router = Router();
+
+/** GET /internal/users/:userId/export-data - GDPR export: stakeholder memberships, clients created, approval requests */
+router.get("/users/:userId/export-data", async (req, res) => {
+  const { userId } = req.params;
+  const stakeholders = await prisma.clientStakeholder.findMany({
+    where: { userId },
+    include: { client: { select: { id: true, businessName: true } } },
+  });
+  const clientsCreated = await prisma.client.findMany({
+    where: { createdById: userId },
+    select: { id: true, businessName: true, industry: true, createdAt: true },
+  });
+  const approvalRequests = await prisma.approvalRequest.findMany({
+    where: { requestedBy: userId },
+    select: { id: true, clientId: true, contentId: true, type: true, status: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  return res.json({
+    stakeholderMemberships: stakeholders.map((s) => ({
+      clientId: s.clientId,
+      clientName: s.client.businessName,
+      role: s.role,
+      invitedBy: s.invitedBy,
+      inviteAcceptedAt: s.inviteAcceptedAt,
+      createdAt: s.createdAt,
+    })),
+    clientsCreated: clientsCreated.map((c) => ({
+      id: c.id,
+      businessName: c.businessName,
+      industry: c.industry,
+      createdAt: c.createdAt,
+    })),
+    approvalRequests: approvalRequests.map((a) => ({
+      id: a.id,
+      clientId: a.clientId,
+      contentId: a.contentId,
+      type: a.type,
+      status: a.status,
+      createdAt: a.createdAt,
+    })),
+  });
+});
+
+/** POST /internal/users/:userId/delete - GDPR deletion: remove user data from Clients */
+router.post("/users/:userId/delete", async (req, res) => {
+  const { userId } = req.params;
+  await prisma.clientStakeholder.deleteMany({ where: { userId } });
+  await prisma.client.updateMany({ where: { createdById: userId }, data: { createdById: null } });
+  await prisma.approvalRequest.updateMany(
+    { where: { requestedBy: userId }, data: { requestedBy: "deleted" } }
+  );
+  await prisma.approvalRequest.updateMany(
+    { where: { reviewedBy: userId }, data: { reviewedBy: "deleted" } }
+  );
+  await prisma.creative.updateMany({ where: { uploadedBy: userId }, data: { uploadedBy: null } });
+  await prisma.clientShare.updateMany({ where: { sharedBy: userId }, data: { sharedBy: "deleted" } });
+  await prisma.clientInvite.updateMany({ where: { createdBy: userId }, data: { createdBy: "deleted" } });
+  return res.json({ ok: true });
+});
 
 /** GET /internal/users/:userId/stakeholder-memberships - used by Auth for JWT */
 router.get("/users/:userId/stakeholder-memberships", async (req, res) => {
@@ -16,6 +78,16 @@ router.get("/users/:userId/stakeholder-memberships", async (req, res) => {
 /** GET /internal/agency/:agencyId/usage - used by BFF or Platform for usage stats */
 router.get("/agency/:agencyId/usage", async (req, res) => {
   const { agencyId } = req.params;
+  const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
+  let connectionCounts: Record<string, number> = {};
+  if (socialUrl) {
+    try {
+      const ccRes = await internalFetch(`${socialUrl}/internal/agency/${agencyId}/connection-counts`);
+      if (ccRes.ok) connectionCounts = (await ccRes.json()) as Record<string, number>;
+    } catch {
+      // Non-fatal: usage will show 0 for connections
+    }
+  }
   const clients = await prisma.client.findMany({
     where: { agencyId },
     select: {
@@ -26,7 +98,6 @@ router.get("/agency/:agencyId/usage", async (req, res) => {
           contentCalendar: true,
           campaigns: true,
           creatives: true,
-          connectedPlatforms: true,
           stakeholders: true,
           socialHandles: true,
           brandAssets: true,
@@ -44,20 +115,26 @@ router.get("/agency/:agencyId/usage", async (req, res) => {
       content_items: c._count.contentCalendar,
       campaigns: c._count.campaigns,
       creatives: c._count.creatives,
-      platform_connections: c._count.connectedPlatforms,
+      platform_connections: connectionCounts[c.id] ?? 0,
       stakeholders: c._count.stakeholders,
       requirements: c.requirements ? 1 : 0,
       social_handles: c._count.socialHandles,
       brand_assets: c._count.brandAssets,
     },
   }));
+  const now = new Date();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const contentThisMonth = await prisma.contentItem.count({
+    where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+  });
   const totals = {
     clients: byClient.length,
     strategy: byClient.reduce((s, r) => s + r.usage.strategy, 0),
     content_items: byClient.reduce((s, r) => s + r.usage.content_items, 0),
+    content_items_this_month: contentThisMonth,
     campaigns: byClient.reduce((s, r) => s + r.usage.campaigns, 0),
     creatives: byClient.reduce((s, r) => s + r.usage.creatives, 0),
-    platform_connections: byClient.reduce((s, r) => s + r.usage.platform_connections, 0),
+    platform_connections: byClient.reduce((s, r) => s + r.usage.platform_connections, 0), // from Social service
     stakeholders: byClient.reduce((s, r) => s + r.usage.stakeholders, 0),
     requirements: byClient.reduce((s, r) => s + r.usage.requirements, 0),
     social_handles: byClient.reduce((s, r) => s + r.usage.social_handles, 0),
@@ -92,6 +169,43 @@ router.get("/clients/:clientId/trend-context", async (req, res) => {
     goals: Array.isArray(client.marketingGoals) ? client.marketingGoals : [],
     businessDescription: client.businessDescription,
   });
+});
+
+/** POST /internal/approvals/create - used by Social service when scheduling with needsApproval */
+router.post("/approvals/create", async (req, res) => {
+  const body = req.body ?? {};
+  const { clientId, contentId, type, requestedBy } = body;
+  if (!clientId || !contentId || !type || !requestedBy) return res.status(400).json({ error: "clientId, contentId, type, requestedBy required" });
+  const created = await prisma.approvalRequest.create({
+    data: { clientId, contentId, type: type ?? "content_publish", status: "pending", requestedBy },
+  });
+  const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
+  if (admins.length > 0) {
+    const authUrl = process.env.AUTH_SERVICE_URL?.trim() || "http://localhost:4001";
+    const ids = admins.map((a) => a.userId).join(",");
+    const uRes = await internalFetch(`${authUrl}/internal/users?ids=${ids}`);
+    if (uRes.ok) {
+      const users = (await uRes.json()) as { id: string; email?: string }[];
+      const emails = users.map((u) => u.email).filter(Boolean) as string[];
+      const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true, agencyId: true } });
+      const { sendApprovalRequestEmail } = await import("../lib/email");
+      sendApprovalRequestEmail(emails, client?.businessName ?? "Client", type === "content_publish" ? "content publish" : type).catch((err) => {
+        console.warn("Approval email send failed:", err);
+      });
+    }
+    import("../lib/notify-in-app").then(({ createNotifications }) =>
+      createNotifications({
+        userIds: admins.map((a) => a.userId),
+        type: "approval_requested",
+        title: "Approval requested",
+        body: `Content approval requested for ${type === "content_publish" ? "content publish" : type}.`,
+        link: `/portal/${clientId}/approvals`,
+        metadata: { clientId, contentId, type },
+        agencyId: undefined,
+      }).catch(() => {})
+    );
+  }
+  return res.status(201).json(created);
 });
 
 /** GET /internal/approvals/check?contentId= - used by Social service before auto-publish */

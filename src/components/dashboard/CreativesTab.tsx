@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 interface Creative {
   id: string;
@@ -24,6 +26,7 @@ interface CreativeTemplate {
 }
 
 export function CreativesTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const apiFetch = useDashboardFetch();
   const [list, setList] = useState<Creative[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,9 +41,10 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const [genName, setGenName] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const fetchList = () => {
-    fetch(`/api/clients/${clientId}/creatives`)
+    apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
       .then((data) => setList(Array.isArray(data) ? data : []))
       .catch(() => setList([]))
@@ -48,7 +52,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   };
 
   const fetchShares = () => {
-    fetch(`/api/clients/${clientId}/shares`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/shares`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: ShareRecord[]) => setShares(Array.isArray(list) ? list : []))
       .catch(() => setShares([]));
@@ -57,22 +61,21 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   useEffect(() => {
     fetchList();
     fetchShares();
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   useEffect(() => {
-    fetch(`/api/clients/${clientId}/creatives/templates`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/creatives/templates`)
       .then((r) => r.json())
       .then((data) => setTemplates(Array.isArray(data) ? data : []))
       .catch(() => setTemplates([]));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const getShareForCreative = (creativeId: string) => shares.find((s) => s.resourceType === "creative" && s.resourceId === creativeId);
 
   const handleShare = async (creativeId: string, creativeName: string | null) => {
     setShareLoadingId(creativeId);
     try {
-      const res = await fetch(`/api/clients/${clientId}/shares`, {
-        credentials: "include",
+      const res = await apiFetch(`/api/clients/${clientId}/shares`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resourceType: "creative", resourceId: creativeId, title: creativeName || "Creative" }),
@@ -86,7 +89,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const handleUnshare = async (shareId: string) => {
     setShareLoadingId(shareId);
     try {
-      const res = await fetch(`/api/clients/${clientId}/shares/${shareId}`, { credentials: "include", method: "DELETE" });
+      const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: "DELETE" });
       if (res.ok) fetchShares();
     } finally {
       setShareLoadingId(null);
@@ -102,17 +105,18 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
       form.set("file", file);
       form.set("type", type);
       if (name.trim()) form.set("name", name.trim());
-      const res = await fetch(`/api/clients/${clientId}/creatives`, {
+      const res = await apiFetch(`/api/clients/${clientId}/upload`, {
         method: "POST",
         body: form,
       });
       if (res.ok) {
         setName("");
         setFile(null);
+        setUploadError(null);
         fetchList();
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Upload failed");
+        setUploadError(messageFromApi(res.status, data?.error));
       }
     } finally {
       setUploading(false);
@@ -125,7 +129,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
     setGenerating(true);
     setGenError(null);
     try {
-      const res = await fetch(`/api/clients/${clientId}/creatives/generate`, {
+      const res = await apiFetch(`/api/clients/${clientId}/creatives/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -133,11 +137,10 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
           templateId: genTemplateId,
           name: genName.trim() || undefined,
         }),
-        credentials: "include",
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setGenError(data.error || "Generation failed");
+        setGenError(messageFromApi(res.status, data?.error));
         return;
       }
       setGenPrompt("");
@@ -243,6 +246,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
             required
           />
         </div>
+        {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
         <button type="submit" disabled={uploading || !file} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
           {uploading ? "Uploading…" : "Upload"}
         </button>

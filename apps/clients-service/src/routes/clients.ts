@@ -14,6 +14,7 @@ import { brandAssetsRoutes } from "./brand-assets";
 import { analysisRoutes } from "./analysis";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { checkClientLimit } from "../lib/plan-limits-check";
 
 const router = Router();
 router.use(requireAuth);
@@ -34,18 +35,30 @@ function truncateOrValidate(value: unknown, max: number, field: string): string 
   return s;
 }
 
-/** GET /clients - list clients for tenant */
+const CUID_REGEX = /^c[a-z0-9]{24,}$/i;
+function isValidCuid(id: unknown): boolean {
+  return typeof id === "string" && CUID_REGEX.test(id);
+}
+
+/** GET /clients - list clients for tenant (paginated, max 100 per page) */
 router.get("/", async (req: any, res) => {
   const { agencyId, isPlatformAdmin, stakeholderClients } = req.user;
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const offset = Math.max(Number(req.query.offset) || 0, 0);
   const where = isPlatformAdmin ? {} : agencyId ? { agencyId } : { id: { in: (stakeholderClients ?? []).map((s: any) => s.clientId) } };
-  const clients = await prisma.client.findMany({
-    where,
-    include: {
-      marketingStrategy: { select: { id: true } },
-      _count: { select: { campaigns: true, contentCalendar: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [clients, total] = await Promise.all([
+    prisma.client.findMany({
+      where,
+      include: {
+        marketingStrategy: { select: { id: true } },
+        _count: { select: { campaigns: true, contentCalendar: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+    }),
+    prisma.client.count({ where }),
+  ]);
   const withAgency = clients.map((c) => {
     const contentCount = c._count?.contentCalendar ?? 0;
     const hasStrategy = !!c.marketingStrategy;
@@ -56,7 +69,7 @@ router.get("/", async (req: any, res) => {
       healthScore,
     };
   });
-  return res.json(withAgency);
+  return res.json({ items: withAgency, total });
 });
 
 /** POST /clients - create client (deduct first, then create; refund on failure) */
@@ -69,6 +82,11 @@ router.post("/", async (req: any, res) => {
     });
   }
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  const clientCount = await prisma.client.count({ where: { agencyId } });
+  const limitCheck = await checkClientLimit(agencyId, clientCount);
+  if (!limitCheck.allowed) {
+    return res.status(403).json({ error: limitCheck.reason });
+  }
   const body = req.body ?? {};
   const {
     businessName,
@@ -129,6 +147,15 @@ router.post("/", async (req: any, res) => {
     }).catch(() => {});
     throw createErr;
   }
+});
+
+/** Validate clientId format for routes that use it */
+router.use("/:clientId", (req: any, res, next) => {
+  const { clientId } = req.params;
+  if (clientId && !isValidCuid(clientId)) {
+    return res.status(400).json({ error: "Invalid client ID" });
+  }
+  next();
 });
 
 /** Mount nested routes (mergeParams so :clientId is available) */

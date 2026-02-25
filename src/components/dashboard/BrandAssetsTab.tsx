@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 const ASSET_TYPES = ["brand_guidelines", "logo", "imagery", "other"];
 
@@ -13,6 +16,7 @@ interface Asset {
 }
 
 export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const apiFetch = useDashboardFetch();
   const [list, setList] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState("");
@@ -22,7 +26,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   const [adding, setAdding] = useState(false);
 
   const fetchList = () => {
-    fetch(`/api/clients/${clientId}/brand-assets`, { credentials: "include" })
+    apiFetch(`/api/clients/${clientId}/brand-assets`)
       .then((r) => r.json())
       .then((data) => setList(Array.isArray(data) ? data : []))
       .catch(() => setList([]))
@@ -31,14 +35,14 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
 
   useEffect(() => {
     fetchList();
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!type.trim()) return;
     setAdding(true);
     try {
-      const res = await fetch(`/api/clients/${clientId}/brand-assets`, {
+      const res = await apiFetch(`/api/clients/${clientId}/brand-assets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -47,7 +51,6 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
           url: url.trim() || null,
           notes: notes.trim() || null,
         }),
-        credentials: "include",
       });
       if (res.ok) {
         setType("");
@@ -57,7 +60,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         fetchList();
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to add");
+        toast.error(messageFromApi(res.status, data?.error));
       }
     } finally {
       setAdding(false);
@@ -65,9 +68,8 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   };
 
   const handleDelete = async (id: string) => {
-    const res = await fetch(`/api/clients/${clientId}/brand-assets/${id}`, {
+    const res = await apiFetch(`/api/clients/${clientId}/brand-assets/${id}`, {
       method: "DELETE",
-      credentials: "include",
     });
     if (res.ok) fetchList();
   };

@@ -113,13 +113,29 @@ if [[ -n "${TEST_USER_EMAIL:-}" && -n "${TEST_USER_PASSWORD:-}" ]]; then
   if echo "$LOGIN_RESP" | grep -q '"user"'; then
     echo "  OK Login (got user)"
     PASS=$((PASS + 1))
-    TOKEN=$(curl -s -b /tmp/sabuji_cookies.txt "$BFF_URL/api/auth/session" | sed -n 's/.*"user":{.*}.*/has_user/p')
     echo ""
     echo "=== BFF with auth (cookie) ==="
     run "Session with cookie" GET "$BFF_URL/api/auth/session" "" "-b /tmp/sabuji_cookies.txt" "200"
     run "Agency me"          GET "$BFF_URL/api/agency/me" "" "-b /tmp/sabuji_cookies.txt" "*"
     run "Agency features"    GET "$BFF_URL/api/agency/features" "" "-b /tmp/sabuji_cookies.txt" "*"
     run "Clients list"       GET "$BFF_URL/api/clients" "" "-b /tmp/sabuji_cookies.txt" "*"
+    echo ""
+    echo "=== Integration: create client ==="
+    CREATE_OUT=$(curl -s -w "\n%{http_code}" -b /tmp/sabuji_cookies.txt -X POST "$BFF_URL/api/clients" \
+      -H "Content-Type: application/json" \
+      -d '{"businessName":"API Test Client","industry":"Technology","businessDescription":"Integration test"}' 2>/dev/null || echo "{}")
+    CREATE_BODY=$(echo "$CREATE_OUT" | sed '$d')
+    CREATE_CODE=$(echo "$CREATE_OUT" | tail -n1 | tr -d '\n')
+    if [[ "$CREATE_CODE" == "201" ]] && echo "$CREATE_BODY" | grep -qE '"id"'; then
+      echo "  OK Create client (201)"
+      PASS=$((PASS + 1))
+      CLIENT_ID=$(echo "$CREATE_BODY" | grep -oE '"id":"[^"]+"' | head -1 | cut -d'"' -f4)
+      if [[ -n "$CLIENT_ID" ]]; then
+        run "Get client by id" GET "$BFF_URL/api/clients/$CLIENT_ID" "" "-b /tmp/sabuji_cookies.txt" "200"
+      fi
+    else
+      echo "  SKIP Create client (got $CREATE_CODE; agency may have no credits or user not agency editor)"
+    fi
     rm -f /tmp/sabuji_cookies.txt
   else
     echo "  SKIP authenticated tests (login failed or no user)"

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -83,6 +84,7 @@ interface DiscoveryChatProps {
 
 export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatProps) {
   const router = useRouter();
+  const apiFetch = useDashboardFetch();
   const [messages, setMessages] = useState<Message[]>([]);
   const [businessProfile, setBusinessProfile] = useState<Partial<BusinessProfile>>({});
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -96,7 +98,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const inAdaptivePhase = adaptiveQuestions.length > 0;
   const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
   const currentQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex];
-  const displayQuestion = currentAdaptiveQuestion ?? currentQuestion?.question ?? '';
+  const _displayQuestion = currentAdaptiveQuestion ?? currentQuestion?.question ?? '';
   const isComplete = !inAdaptivePhase && currentQuestionIndex >= DISCOVERY_QUESTIONS.length;
 
   useEffect(() => {
@@ -159,7 +161,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       setIsLoading(true);
       try {
         const profileForApi = key === 'goals' ? { ...businessProfile, goals: inputVal.split(',').map(s => s.trim()).filter(Boolean) } : { ...businessProfile, [key]: key === 'budget' ? parseFloat(inputVal.replace(/[^0-9.]/g, '')) : inputVal };
-        const res = await fetch(`/api/clients/${clientId}/discovery/follow-ups`, {
+        const res = await apiFetch(`/api/clients/${clientId}/discovery/follow-ups`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ lastKey: key, lastValue: inputVal, businessProfile: profileForApi }),
@@ -196,13 +198,17 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     try {
       const payload: Record<string, unknown> = { ...businessProfile };
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
-      const response = await fetch(`/api/clients/${clientId}/discovery`, {
+      const response = await apiFetch(`/api/clients/${clientId}/discovery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      if (!response.ok) throw new Error('Failed to save discovery data');
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const msg = data?.error || (response.status === 402 ? 'Insufficient credits.' : response.status === 429 ? 'Too many requests. Please wait.' : 'Failed to save discovery data.');
+        throw new Error(msg);
+      }
 
       const completionMessage: Message = {
         role: 'assistant',
@@ -211,7 +217,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       setMessages(prev => [...prev, completionMessage]);
 
       try {
-        const strategyRes = await fetch(`/api/clients/${clientId}/strategy`, {
+        const strategyRes = await apiFetch(`/api/clients/${clientId}/strategy`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -248,9 +254,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       }, 1500);
     } catch (error) {
       console.error('Error saving discovery:', error);
+      const msg = error instanceof Error ? error.message : 'Oops! There was an error saving. Please try again.';
       const errorMessage: Message = {
         role: 'assistant',
-        content: 'Oops! There was an error. Please try again.'
+        content: msg.includes('credit') ? `${msg} Check Usage & billing.` : msg
       };
       setMessages(prev => [...prev, errorMessage]);
     } finally {

@@ -6,6 +6,7 @@ import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { generateStrategyChain } from "../lib/strategy-chain";
+import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
 
@@ -50,16 +51,6 @@ PAIN POINTS: ${data.painPoints.join(", ")}${trendBlock}
 Return a JSON object with: strategyTitle, executiveSummary, competitorAnalysis, targetAudienceProfile, contentThemes (array), keyMessages (array), platformStrategies (object), budgetAllocation (object), expectedResults (object), implementationTimeline, keyMilestones (array).`;
 }
 
-async function deductCredit(agencyId: string | null) {
-  if (!agencyId) return;
-  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-  await internalFetch(`${url}/internal/credits/deduct`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agencyId, amount: 1 }),
-  });
-}
-
 /** GET /clients/:clientId/strategy — agency only; clients see shared strategy via GET /shares?forStakeholder=true */
 router.get("/", async (req: any, res) => {
   if (!isAgencyUser(req.user)) return res.status(403).json({ error: "Strategy is agency-only. Ask your agency to share it with you." });
@@ -74,7 +65,7 @@ router.get("/", async (req: any, res) => {
 });
 
 /** POST /clients/:clientId/strategy — agency only */
-router.post("/", async (req: any, res) => {
+router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate strategy" });
   try {
     const { clientId } = req.params;
@@ -93,6 +84,12 @@ router.post("/", async (req: any, res) => {
       });
       const checkData = await checkRes.json();
       if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: 1 }),
+      });
+      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
 
     const body = req.body ?? {};
@@ -102,7 +99,9 @@ router.post("/", async (req: any, res) => {
       try {
         const trendRes = await internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`);
         if (trendRes.ok) trends = (await trendRes.json()) as Record<string, unknown>;
-      } catch (_) {}
+      } catch (err) {
+        console.warn("Failed to fetch trends for strategy:", err);
+      }
     }
     const budgetObj = client.budget && typeof client.budget === "object" ? (client.budget as { monthly?: number }) : {};
     const clientPlatforms = Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [];
@@ -127,10 +126,19 @@ router.post("/", async (req: any, res) => {
       strategy = await generateStrategyChain(anthropic as any, model, strategyData, trends);
     } catch (chainErr) {
       console.error("Strategy chain error:", chainErr);
+      if (agencyId) {
+        await internalFetch(`${platformUrl}/internal/credits/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agencyId, amount: 1 }),
+        }).catch(() => {});
+      }
       return res.status(500).json({ error: "Failed to generate strategy. Please try again." });
     }
 
-    const saved = await prisma.marketingStrategy.upsert({
+    let saved: Awaited<ReturnType<typeof prisma.marketingStrategy.upsert>>;
+    try {
+      saved = await prisma.marketingStrategy.upsert({
       where: { clientId },
       update: {
         strategyTitle: strategy.strategyTitle,
@@ -162,6 +170,17 @@ router.post("/", async (req: any, res) => {
         keyMilestones: strategy.keyMilestones,
       },
     });
+    } catch (saveErr) {
+      console.error("Strategy save error:", saveErr);
+      if (agencyId) {
+        await internalFetch(`${platformUrl}/internal/credits/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agencyId, amount: 1 }),
+        }).catch(() => {});
+      }
+      return res.status(500).json({ error: "Failed to save strategy. Please try again." });
+    }
 
     try {
       const predRes = await anthropic.messages.create({
@@ -191,9 +210,37 @@ router.post("/", async (req: any, res) => {
           }
         }
       }
-    } catch (_) {}
+    } catch (predErr) {
+      console.warn("Strategy predictions failed (non-fatal):", predErr);
+    }
 
-    await deductCredit(req.user.agencyId);
+    const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
+    if (admins.length > 0) {
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const ids = admins.map((a) => a.userId).join(",");
+      internalFetch(`${authUrl}/internal/users?ids=${ids}`)
+        .then((uRes) => uRes.ok ? uRes.json() : [])
+        .then((users: { id: string; email?: string }[]) => {
+          const emails = users.map((u) => u.email).filter(Boolean) as string[];
+          if (emails.length) {
+            import("../lib/email").then(({ sendStrategyReadyEmail }) =>
+              sendStrategyReadyEmail(emails, client.businessName ?? "Client").catch(() => {})
+            );
+          }
+        })
+        .catch(() => {});
+      import("../lib/notify-in-app").then(({ createNotifications }) =>
+        createNotifications({
+          userIds: admins.map((a) => a.userId),
+          type: "strategy_ready",
+          title: "Strategy ready",
+          body: `Marketing strategy for ${client.businessName ?? "client"} is ready.`,
+          link: `/portal/${clientId}/shared`,
+          metadata: { clientId },
+          agencyId: client.agencyId,
+        }).catch(() => {})
+      );
+    }
     return res.status(201).json(saved);
   } catch (e) {
     console.error("Strategy error:", e);

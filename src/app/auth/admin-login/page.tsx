@@ -10,6 +10,7 @@ import {
   getSession,
   getPostLoginRedirect,
 } from '@/lib/loginHelper';
+import { messageFromApi } from '@/lib/errors';
 
 export default function AdminLoginPage() {
   const [email, setEmail] = useState('');
@@ -32,7 +33,7 @@ export default function AdminLoginPage() {
       if (result.status === 503 && result.code === 'SERVICE_UNREACHABLE') {
         setError('Auth service is not running. Start it in a terminal: npm run dev:auth');
       } else {
-        setError(result.error || 'Invalid email or password');
+        setError(messageFromApi(result.status ?? 500, result?.error));
       }
       setLoading(false);
       return;

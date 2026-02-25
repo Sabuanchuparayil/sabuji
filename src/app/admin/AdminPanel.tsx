@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { messageFromApi } from "@/lib/errors";
 
 interface Agency {
   id: string;
@@ -59,6 +61,8 @@ export default function AdminPanel({ token }: { token: string }) {
     trend_intelligence: boolean;
     ad_management: boolean;
   }>({ own_api: false, trend_intelligence: false, ad_management: false });
+  const [editPlanOverride, setEditPlanOverride] = useState<{ maxClients: string; maxContentPerMonth: string } | null>(null);
+  const [planOverrideSaving, setPlanOverrideSaving] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -85,8 +89,7 @@ export default function AdminPanel({ token }: { token: string }) {
 
   useEffect(() => {
     fetchAgencies();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [token]);
 
   const fetchAgencies = async () => {
     try {
@@ -130,7 +133,7 @@ export default function AdminPanel({ token }: { token: string }) {
     e.preventDefault();
     if (!name.trim() || !slug.trim()) return;
     if (adminEmail.trim() && (!adminPassword || adminPassword.length < 8)) {
-      alert("If you provide admin email, a password (min 8 characters) is required.");
+      toast.error("If you provide admin email, a password (min 8 characters) is required.");
       return;
     }
     setCreating(true);
@@ -149,7 +152,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to create agency");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setName("");
@@ -163,7 +166,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setActiveTab("overview");
       fetchAgencies();
     } catch {
-      alert("Request failed");
+      toast.error("Request failed");
     } finally {
       setCreating(false);
     }
@@ -185,7 +188,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to create user");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setCreateUserEmail("");
@@ -195,7 +198,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setAgencyUsers(Array.isArray(data) ? data : []);
       fetchAgencies();
     } catch {
-      alert("Request failed");
+      toast.error("Request failed");
     } finally {
       setCreatingUser(false);
     }
@@ -212,13 +215,13 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to reset password");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setResetPasswordUserId(null);
       setResetPasswordNew("");
     } catch {
-      alert("Request failed");
+      toast.error("Request failed");
     } finally {
       setResettingPassword(false);
     }
@@ -240,7 +243,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to create invite");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -248,7 +251,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setInviteEmail("");
       fetchAgencies();
     } catch {
-      alert("Request failed");
+      toast.error("Request failed");
     } finally {
       setInviting(false);
     }
@@ -299,6 +302,20 @@ export default function AdminPanel({ token }: { token: string }) {
     } catch {
       setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
     }
+    try {
+      const overrideRes = await apiFetch(`/api/admin/agencies/${a.id}/plan-override`);
+      if (overrideRes.ok) {
+        const ov = (await overrideRes.json()) as { maxClients?: number | null; maxContentPerMonth?: number | null };
+        setEditPlanOverride({
+          maxClients: ov.maxClients != null ? String(ov.maxClients) : "",
+          maxContentPerMonth: ov.maxContentPerMonth != null ? String(ov.maxContentPerMonth) : "",
+        });
+      } else {
+        setEditPlanOverride({ maxClients: "", maxContentPerMonth: "" });
+      }
+    } catch {
+      setEditPlanOverride({ maxClients: "", maxContentPerMonth: "" });
+    }
   };
 
   const handleFeatureToggle = async (
@@ -315,10 +332,51 @@ export default function AdminPanel({ token }: { token: string }) {
         setEditFeatures((prev) => ({ ...prev, [feature]: enabled }));
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(`Feature update failed: ${data.error || "Unknown error"}`);
+        toast.error(messageFromApi(res.status, data?.error));
       }
     } catch {
-      alert("Failed to update feature");
+      toast.error("Failed to update feature");
+    }
+  };
+
+  const handleSavePlanOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expandedAgencyId) return;
+    setPlanOverrideSaving(true);
+    try {
+      const res = await apiFetch(`/api/admin/agencies/${expandedAgencyId}/plan-override`, {
+        method: "PUT",
+        body: JSON.stringify({
+          maxClients: editPlanOverride?.maxClients ? parseInt(editPlanOverride.maxClients, 10) : null,
+          maxContentPerMonth: editPlanOverride?.maxContentPerMonth ? parseInt(editPlanOverride.maxContentPerMonth, 10) : null,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, data?.error));
+        return;
+      }
+    } catch {
+      toast.error("Request failed");
+    } finally {
+      setPlanOverrideSaving(false);
+    }
+  };
+
+  const handleClearPlanOverride = async () => {
+    if (!expandedAgencyId) return;
+    if (!confirm("Clear plan override? Agency will use standard plan limits.")) return;
+    setPlanOverrideSaving(true);
+    try {
+      const res = await apiFetch(`/api/admin/agencies/${expandedAgencyId}/plan-override`, {
+        method: "PUT",
+        body: JSON.stringify({ clear: true }),
+      });
+      if (res.ok) setEditPlanOverride({ maxClients: "", maxContentPerMonth: "" });
+    } catch {
+      toast.error("Request failed");
+    } finally {
+      setPlanOverrideSaving(false);
     }
   };
 
@@ -338,13 +396,13 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Failed to update");
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setExpandedAgencyId(null);
       fetchAgencies();
     } catch {
-      alert("Request failed");
+      toast.error("Request failed");
     } finally {
       setSaving(false);
     }
@@ -870,6 +928,58 @@ export default function AdminPanel({ token }: { token: string }) {
                                   </span>
                                 </label>
                               </div>
+
+                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                                Plan limits override
+                              </h3>
+                              <p className="text-xs text-slate-500 mb-3">
+                                Override plan limits for this agency. Leave empty to use standard plan limits.
+                              </p>
+                              <form onSubmit={handleSavePlanOverride} className="flex flex-wrap gap-4 items-end mb-4">
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Max clients</label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={editPlanOverride?.maxClients ?? ""}
+                                    onChange={(e) =>
+                                      setEditPlanOverride((p) => ({ maxClients: e.target.value, maxContentPerMonth: p?.maxContentPerMonth ?? "" }))
+                                    }
+                                    placeholder="Use plan default"
+                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-slate-500 mb-1">Max content/month</label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={editPlanOverride?.maxContentPerMonth ?? ""}
+                                    onChange={(e) =>
+                                      setEditPlanOverride((p) => ({ maxClients: p?.maxClients ?? "", maxContentPerMonth: e.target.value }))
+                                    }
+                                    placeholder="Use plan default"
+                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm"
+                                  />
+                                </div>
+                                <button
+                                  type="submit"
+                                  disabled={planOverrideSaving}
+                                  className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm hover:bg-slate-200 disabled:opacity-50"
+                                >
+                                  {planOverrideSaving ? "Saving…" : "Save override"}
+                                </button>
+                                {(editPlanOverride?.maxClients || editPlanOverride?.maxContentPerMonth) && (
+                                  <button
+                                    type="button"
+                                    onClick={handleClearPlanOverride}
+                                    disabled={planOverrideSaving}
+                                    className="px-3 py-1.5 text-red-600 text-sm hover:bg-red-50 rounded-lg disabled:opacity-50"
+                                  >
+                                    Clear override
+                                  </button>
+                                )}
+                              </form>
 
                               <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
                                 Access control

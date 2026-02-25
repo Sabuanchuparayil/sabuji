@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ClientListSkeleton } from "@/components/ui/Skeleton";
 import { useDashboardFetch } from "../DashboardTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 interface Client {
   id: string;
@@ -30,8 +31,7 @@ export default function ClientsPage() {
 
   useEffect(() => {
     fetchClients();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router]);
 
   const fetchClients = async () => {
     try {
@@ -41,14 +41,11 @@ export default function ClientsPage() {
           router.push("/auth/login");
           return;
         }
-        if (response.status === 503) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || "Clients service unavailable. Start it with: npm run dev:clients");
-        }
-        throw new Error("Failed to fetch clients");
+        const data = await response.json().catch(() => ({}));
+        throw new Error(messageFromApi(response.status, data?.error));
       }
       const data = await response.json();
-      setClients(data);
+      setClients(Array.isArray(data) ? data : (data?.items ?? []));
     } catch (err) {
       console.error("Error fetching clients:", err);
       setClients([]);

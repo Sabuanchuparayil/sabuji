@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { messageFromApi } from "@/lib/errors";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { useDashboardFetch } from "../DashboardTokenProvider";
 
 interface AgencyMe {
   email: string;
@@ -34,6 +35,7 @@ const PROVIDERS: Record<string, { displayName: string; defaultModel: string }> =
 };
 
 export default function SettingsPage() {
+  const apiFetch = useDashboardFetch();
   const [me, setMe] = useState<AgencyMe | null>(null);
   const [features, setFeatures] = useState<AgencyFeatures | null>(null);
   const [apiConfigs, setApiConfigs] = useState<AgencyApiConfigItem[]>([]);
@@ -50,28 +52,35 @@ export default function SettingsPage() {
   const [apiForm, setApiForm] = useState({ provider: "anthropic", displayName: "Anthropic (Claude)", apiKey: "", model: "claude-sonnet-4-20250514", isActive: true, maxTokens: 4000 });
   const [apiSaving, setApiSaving] = useState(false);
   const [apiError, setApiError] = useState("");
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   useEffect(() => {
-    fetch("/api/agency/me")
+    apiFetch("/api/agency/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         setMe(data);
         if (data?.name != null) setEditName(data.name);
       })
       .catch(() => setMe(null));
-    fetch("/api/agency/features")
+    apiFetch("/api/agency/features")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => setFeatures(data ?? { own_api: false, trend_intelligence: false, ad_management: false }))
       .catch(() => setFeatures(null));
-  }, []);
+  }, [apiFetch]);
 
   useEffect(() => {
     if (!features?.own_api) return;
-    fetch("/api/agency/api-settings")
+    apiFetch("/api/agency/api-settings")
       .then((r) => (r.ok ? r.json() : []))
       .then((list: AgencyApiConfigItem[]) => setApiConfigs(Array.isArray(list) ? list : []))
       .catch(() => setApiConfigs([]));
-  }, [features?.own_api]);
+  }, [features?.own_api, apiFetch]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,7 +88,7 @@ export default function SettingsPage() {
     setProfileError("");
     setProfileSuccess(false);
     try {
-      const res = await fetch("/api/auth/profile", {
+      const res = await apiFetch("/api/auth/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: editName.trim() }),
@@ -110,7 +119,7 @@ export default function SettingsPage() {
     setPasswordError("");
     setPasswordSuccess(false);
     try {
-      const res = await fetch("/api/auth/profile", {
+      const res = await apiFetch("/api/auth/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword, newPassword }),
@@ -144,7 +153,7 @@ export default function SettingsPage() {
     setApiSaving(true);
     setApiError("");
     try {
-      const res = await fetch("/api/agency/api-settings", {
+      const res = await apiFetch("/api/agency/api-settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(apiForm),
@@ -163,7 +172,7 @@ export default function SettingsPage() {
 
   const handleDeleteApiConfig = async (id: string) => {
     if (!confirm("Remove this API config? AI will use platform default for your agency.")) return;
-    await fetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
     setApiConfigs((prev) => prev.filter((c) => c.id !== id));
   };
 
@@ -332,6 +341,125 @@ export default function SettingsPage() {
           <a href="/dashboard/clients" className="text-sm text-indigo-600 hover:underline font-medium">
             Go to clients →
           </a>
+        </section>
+
+        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+          <h2 className="text-lg font-semibold text-slate-900 mb-3">Data & privacy</h2>
+          <p className="text-sm text-slate-600 mb-4">
+            Download a copy of your data (GDPR right to export). Includes profile, agency info, notifications, client memberships, and content you created.
+          </p>
+          {exportError && <p className="text-sm text-red-600 mb-2">{exportError}</p>}
+          <button
+            type="button"
+            disabled={exportLoading}
+            onClick={async () => {
+              setExportLoading(true);
+              setExportError("");
+              try {
+                const res = await apiFetch("/api/auth/me/export", { method: "POST" });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  setExportError((data.error as string) || "Export failed");
+                  return;
+                }
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `sabuji-data-export-${Date.now()}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              } catch {
+                setExportError("Export failed");
+              } finally {
+                setExportLoading(false);
+              }
+            }}
+            className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm"
+          >
+            {exportLoading ? "Exporting..." : "Export my data"}
+          </button>
+
+          <div className="mt-8 pt-6 border-t border-slate-200">
+            <h3 className="text-sm font-semibold text-red-700 mb-2">Delete account</h3>
+            <p className="text-sm text-slate-600 mb-3">
+              Permanently delete your account and all associated data. This cannot be undone.
+            </p>
+            {!deleteConfirmOpen ? (
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="px-4 py-2 text-sm border border-red-300 text-red-700 rounded-lg hover:bg-red-50"
+              >
+                Delete my account
+              </button>
+            ) : (
+              <div className="space-y-2 max-w-sm">
+                <label className="block text-sm font-medium text-slate-700">Enter your password to confirm</label>
+                <PasswordInput
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Your password"
+                  className="border-slate-300 text-sm"
+                />
+                <label className="block text-sm font-medium text-slate-700">Type &quot;delete&quot; to confirm</label>
+                <input
+                  type="text"
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  placeholder="delete"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+                {deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (deleteConfirm.toLowerCase() !== "delete" || !deletePassword) {
+                        setDeleteError("Enter your password and type 'delete' to confirm");
+                        return;
+                      }
+                      setDeleteLoading(true);
+                      setDeleteError("");
+                      try {
+                        const res = await apiFetch("/api/auth/me/delete", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ password: deletePassword }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          setDeleteError((data.error as string) || "Deletion failed");
+                          return;
+                        }
+                        window.location.href = "/api/auth/signout";
+                      } catch {
+                        setDeleteError("Deletion failed");
+                      } finally {
+                        setDeleteLoading(false);
+                      }
+                    }}
+                    disabled={deleteLoading}
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm"
+                  >
+                    {deleteLoading ? "Deleting..." : "Permanently delete"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmOpen(false);
+                      setDeletePassword("");
+                      setDeleteConfirm("");
+                      setDeleteError("");
+                    }}
+                    className="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>

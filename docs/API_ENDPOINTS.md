@@ -41,6 +41,12 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 
 | Method | BFF path | Service path | Description |
 |--------|----------|--------------|-------------|
+| GET | /api/admin/plans | GET /admin/plans | List plan limit templates |
+| POST | /api/admin/plans | POST /admin/plans | Create plan template |
+| PATCH | /api/admin/plans/:id | PATCH /admin/plans/:id | Update plan template |
+| DELETE | /api/admin/plans/:id | DELETE /admin/plans/:id | Delete plan template |
+| GET | /api/admin/agencies/:agencyId/plan-override | GET /admin/agencies/:agencyId/plan-override | Get agency plan override |
+| PUT | /api/admin/agencies/:agencyId/plan-override | PUT /admin/agencies/:agencyId/plan-override | Set or clear agency plan override |
 | GET | /api/admin/agencies | GET /admin/agencies | List agencies |
 | POST | /api/admin/agencies | POST /admin/agencies | Create agency |
 | GET | /api/admin/agencies/:agencyId | GET /admin/agencies/:agencyId | Get agency |
@@ -68,6 +74,7 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 | Method | Service path | Description |
 |--------|--------------|-------------|
 | GET | /internal/agency/:id/suspended | Check if agency is suspended (Auth at login) |
+| GET | /internal/agency/:agencyId/plan-limits | Returns { maxClients, maxContentPerMonth } for plan |
 | POST | /internal/credits/check | Body: { agencyId, required }; check credits |
 | POST | /internal/credits/deduct | Body: { agencyId, amount }; deduct credits |
 
@@ -84,9 +91,9 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 | GET | /api/clients/:clientId | GET /clients/:clientId | Get client |
 | PATCH | /api/clients/:clientId | PATCH /clients/:clientId | Update client |
 | GET | /api/clients/:clientId/strategy | GET /clients/:clientId/strategy | Get marketing strategy |
-| POST | /api/clients/:clientId/strategy | POST /clients/:clientId/strategy | Generate strategy (credit + AI) |
+| POST | /api/clients/:clientId/strategy | POST /clients/:clientId/strategy | Generate strategy (credit + AI). Rate limited: 5/15min per user. |
 | GET | /api/clients/:clientId/content | GET /clients/:clientId/content | List content items |
-| POST | /api/clients/:clientId/content | POST /clients/:clientId/content | Generate content (credit + AI) |
+| POST | /api/clients/:clientId/content | POST /clients/:clientId/content | Generate content (credit + AI). Rate limited: 20/15min per user. |
 | PATCH | /api/clients/:clientId/content/:contentId | PATCH /clients/:clientId/content/:contentId | Update content item |
 | GET | /api/clients/:clientId/creatives | GET /clients/:clientId/creatives | List creatives |
 | POST | /api/clients/:clientId/creatives | POST /clients/:clientId/creatives | Add creative (JSON: name, type, url, fileKey) |
@@ -95,11 +102,18 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 | DELETE | /api/clients/:clientId/stakeholders/:id | DELETE /clients/:clientId/stakeholders/:id | Remove stakeholder |
 | POST | /api/clients/:clientId/discovery | POST /clients/:clientId/discovery | Save discovery form data |
 | GET | /api/clients/:clientId/metrics | GET /clients/:clientId/metrics | Performance metrics (?aggregate=true) |
+| GET | /api/clients/:clientId/analysis | GET /clients/:clientId/analysis | List site analyses (agency only) |
+| POST | /api/clients/:clientId/analysis/crawl | POST /clients/:clientId/analysis/crawl | Crawl URL and store SEO analysis (agency editors only). Body: { url, type?: "client" \| "competitor" } |
+| GET | /api/clients/:clientId/approvals | GET /clients/:clientId/approvals | List approval requests for client |
+| POST | /api/clients/:clientId/approvals | POST /clients/:clientId/approvals | Create approval request (agency only). Body: { contentId?, campaignId?, type?, expiresAt? } |
+| PATCH | /api/clients/:clientId/approvals/:id | PATCH /clients/:clientId/approvals/:id | Approve or reject (CLIENT_ADMIN). Body: { status: "approved" \| "rejected", comments? } |
 
 ### Portal (client stakeholder only, JWT with stakeholderClients)
 
 | Method | BFF path | Service path | Description |
 |--------|----------|--------------|-------------|
+| GET | /api/portal/clients | GET /portal/clients | List clients for stakeholder (from JWT stakeholderClients) |
+| GET | /api/portal/clients/:clientId/overview | GET /portal/clients/:clientId/overview | Client + requirements + socialHandles + brandAssets + role for dashboard |
 | GET | /api/portal/clients/:clientId/requirements | GET /portal/clients/:clientId/requirements | Get requirements |
 | PUT | /api/portal/clients/:clientId/requirements | PUT /portal/clients/:clientId/requirements | Upsert requirements |
 | GET | /api/portal/clients/:clientId/social-handles | GET /portal/clients/:clientId/social-handles | List social handles |
@@ -130,11 +144,62 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 
 ---
 
+## Social service (SOCIAL_SERVICE_URL, port 4004)
+
+All paths require JWT except OAuth callbacks. Use `?clientId=...` where scoped to a client.
+
+### Connections (OAuth for Meta, etc.)
+
+| Method | BFF path | Service path | Description |
+|--------|----------|--------------|-------------|
+| GET | /api/social/connections | GET /connections | List connections for client (?clientId=) |
+| GET | /api/social/connections/callback | GET /connections/callback | OAuth callback (no JWT; state/code in query) |
+| GET | /api/social/connections/auth-url | GET /connections/auth-url | Get OAuth URL (?platform=meta&clientId=) |
+| DELETE | /api/social/connections/:id | DELETE /connections/:id | Disconnect account |
+| POST | /api/social/connections/:id/refresh | POST /connections/:id/refresh | Refresh token |
+
+### Publishing
+
+| Method | BFF path | Service path | Description |
+|--------|----------|--------------|-------------|
+| POST | /api/social/publish | POST /publish | Schedule publish job. Body: { clientId, contentId, platform, scheduledAt?, ... } |
+| GET | /api/social/publish/:jobId | GET /publish/:jobId | Get publish job status |
+| DELETE | /api/social/publish/:jobId | DELETE /publish/:jobId | Cancel scheduled job |
+| GET | /api/social/publish/client/:clientId | GET /publish/client/:clientId | List publish jobs for client |
+
+### Trends
+
+| Method | BFF path | Service path | Description |
+|--------|----------|--------------|-------------|
+| GET | /api/social/trends/:clientId | GET /trends/:clientId | Get trends (?platform=meta, ?trigger=true to refresh) |
+
+### Ads (Meta Ads)
+
+| Method | BFF path | Service path | Description |
+|--------|----------|--------------|-------------|
+| POST | /api/social/ads/campaigns | POST /ads/campaigns | Create campaign |
+| GET | /api/social/ads/campaigns | GET /ads/campaigns | List campaigns |
+| PATCH | /api/social/ads/campaigns/:id | PATCH /ads/campaigns/:id | Update campaign |
+| POST | /api/social/ads/campaigns/:id/launch | POST /ads/campaigns/:id/launch | Launch campaign |
+| POST | /api/social/ads/campaigns/:id/pause | POST /ads/campaigns/:id/pause | Pause campaign |
+| GET | /api/social/ads/campaigns/:id/insights | GET /ads/campaigns/:id/insights | Get campaign insights |
+
+### Webhooks (no JWT; signature verification)
+
+| Method | BFF path | Service path | Description |
+|--------|----------|--------------|-------------|
+| GET | /api/social/webhooks/meta | GET /webhooks/meta | Meta webhook verification |
+| POST | /api/social/webhooks/meta | POST /webhooks/meta | Meta webhook events |
+| GET | /api/social/webhooks/twitter | GET /webhooks/twitter | Twitter webhook verification |
+| POST | /api/social/webhooks/twitter | POST /webhooks/twitter | Twitter webhook events |
+
+---
+
 ## Generic proxy (optional)
 
 | Method | BFF path | Description |
 |--------|----------|-------------|
-| GET/POST/PATCH/DELETE | /api/proxy/:service/... | Forward to service; :service = auth \| platform \| clients. Path after service is forwarded as-is. |
+| GET/POST/PATCH/DELETE | /api/proxy/:service/... | Forward to service; :service = auth \| platform \| clients. Path after service is forwarded as-is. (Social uses /api/social/*.) |
 
 ---
 
@@ -145,6 +210,7 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 | Auth | GET {AUTH_SERVICE_URL}/health | { status: "ok", service: "auth" } |
 | Platform | GET {PLATFORM_SERVICE_URL}/health | { status: "ok", service: "platform" } |
 | Clients | GET {CLIENTS_SERVICE_URL}/health | { status: "ok", service: "clients" } |
+| Social | GET {SOCIAL_SERVICE_URL}/health | { status: "ok", service: "social" } |
 
 ---
 

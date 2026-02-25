@@ -11,7 +11,8 @@ export type StakeholderRole = "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER"
 
 /** JWT payload (claims) set by Auth service and validated by BFF + services */
 export interface JwtPayload {
-  sub: string;           // userId
+  sub: string;           // userId (standard JWT claim)
+  id?: string;           // optional alias for sub (for compatibility)
   email: string;
   name?: string;
   agencyId: string | null;

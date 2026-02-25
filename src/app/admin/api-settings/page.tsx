@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useAdminToken } from "../AdminTokenProvider";
+import { messageFromApi } from "@/lib/errors";
 
 interface ApiConfig {
   id: string;
@@ -349,7 +350,7 @@ export default function ApiSettingsPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to save");
+        setError(messageFromApi(res.status, data?.error));
         return;
       }
       resetForm();

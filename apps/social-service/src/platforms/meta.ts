@@ -36,7 +36,7 @@ export const metaAdapter: PlatformAdapter = {
     return `${META_GRAPH}/${META_GRAPH_VER}/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`;
   },
 
-  async exchangeCode(code: string, redirectUri: string): Promise<OAuthTokens> {
+  async exchangeCode(code: string, redirectUri: string, _state?: string): Promise<OAuthTokens> {
     const { appId, appSecret } = getMetaConfig();
     const url = `${META_GRAPH}/${META_GRAPH_VER}/oauth/access_token?client_id=${appId}&client_secret=${appSecret}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${encodeURIComponent(code)}`;
     const res = await fetch(url, { method: "GET" });
@@ -171,10 +171,15 @@ export const metaAdapter: PlatformAdapter = {
     };
   },
 
+  // TODO: Expand Meta Insights integration - add more metrics (stories, reels, demographics), caching, and dashboard UI
   async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
-    const id = connection.metadata?.pageId ?? connection.metadata?.instagramBusinessAccountId ?? "me";
+    const isInstagram = connection.platform === "instagram";
+    const id = connection.metadata?.instagramBusinessAccountId ?? connection.metadata?.pageId ?? "me";
+    const metrics = isInstagram
+      ? "impressions,reach,engagement"
+      : "page_impressions,page_engaged_users";
     const res = await fetch(
-      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=page_impressions,page_engaged_users&period=day&since=${Math.floor(dateRange.since.getTime() / 1000)}&until=${Math.floor(dateRange.until.getTime() / 1000)}&access_token=${encodeURIComponent(connection.accessToken)}`
+      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=${metrics}&period=day&since=${Math.floor(dateRange.since.getTime() / 1000)}&until=${Math.floor(dateRange.until.getTime() / 1000)}&access_token=${encodeURIComponent(connection.accessToken)}`
     );
     if (!res.ok) {
       const err = await res.text();
@@ -182,17 +187,21 @@ export const metaAdapter: PlatformAdapter = {
     }
     const data = (await res.json()) as { data?: Array<{ name: string; values?: Array<{ value: string }> }> };
     let impressions = 0;
+    let reach = 0;
     let engagement = 0;
     for (const m of data.data ?? []) {
       const v = m.values?.[0]?.value;
       const n = typeof v === "string" ? parseInt(v, 10) : 0;
-      if (m.name === "page_impressions") impressions = n;
-      if (m.name === "page_engaged_users") engagement = n;
+      if (m.name === "impressions" || m.name === "page_impressions") impressions = n;
+      if (m.name === "reach") reach = n;
+      if (m.name === "engagement" || m.name === "page_engaged_users") engagement = n;
     }
+    if (isInstagram && reach === 0) reach = impressions;
     return {
       platformUserId: connection.platformUserId,
       impressions,
-      reach: impressions,
+      reach: reach || impressions,
+      engagement: isInstagram ? engagement : undefined,
       dateRange,
       fetchedAt: new Date(),
     };

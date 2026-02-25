@@ -1,8 +1,48 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
+import { getPlanLimitsForAgency } from "../lib/plan-limits";
 
 const router = Router();
+
+/** GET /internal/users/:userId/export-data - GDPR export: agency (if agencyId provided), notifications for user */
+router.get("/users/:userId/export-data", async (req, res) => {
+  const { userId } = req.params;
+  const agencyId = (req.query.agencyId as string) || null;
+  let agency: { id: string; name: string; slug: string; plan: string; timezone: string | null; createdAt: Date } | null = null;
+  if (agencyId) {
+    const a = await prisma.agency.findUnique({
+      where: { id: agencyId },
+      select: { id: true, name: true, slug: true, plan: true, timezone: true, createdAt: true },
+    });
+    if (a) agency = a;
+  }
+  const notifications = await prisma.notification.findMany({
+    where: { userId },
+    select: { id: true, type: true, title: true, body: true, link: true, readAt: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 500,
+  });
+  return res.json({
+    agency: agency ? { id: agency.id, name: agency.name, slug: agency.slug, plan: agency.plan, timezone: agency.timezone, joinedAt: agency.createdAt } : null,
+    notifications: notifications.map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      link: n.link,
+      readAt: n.readAt,
+      createdAt: n.createdAt,
+    })),
+  });
+});
+
+/** POST /internal/users/:userId/delete - GDPR deletion: remove user data from Platform */
+router.post("/users/:userId/delete", async (req, res) => {
+  const { userId } = req.params;
+  await prisma.notification.deleteMany({ where: { userId } });
+  return res.json({ ok: true });
+});
 
 /** GET /internal/agency/:id/suspended - used by Auth service */
 router.get("/agency/:id/suspended", async (req, res) => {
@@ -13,6 +53,38 @@ router.get("/agency/:id/suspended", async (req, res) => {
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   return res.json({ suspended: agency.suspended });
+});
+
+/** GET /internal/agency/:agencyId/plan-limits - returns { maxClients, maxContentPerMonth } for plan limits check */
+router.get("/agency/:agencyId/plan-limits", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { plan: true, creditExempt: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const limits = await getPlanLimitsForAgency(agencyId);
+  return res.json(limits);
+});
+
+/** POST /internal/notifications - create notifications. Body: { userIds: string[], type, title, body?, link?, metadata?, agencyId? } */
+router.post("/notifications", async (req, res) => {
+  const { userIds, type, title, body, link, metadata, agencyId } = req.body ?? {};
+  if (!Array.isArray(userIds) || userIds.length === 0 || !type || !title) {
+    return res.status(400).json({ error: "userIds (array), type, title required" });
+  }
+  const created = await prisma.notification.createMany({
+    data: userIds.map((userId: string) => ({
+      userId: String(userId),
+      agencyId: agencyId ?? null,
+      type: String(type),
+      title: String(title),
+      body: body != null ? String(body) : null,
+      link: link != null ? String(link) : null,
+      metadata: metadata != null ? (metadata as object) : undefined,
+    })),
+  });
+  return res.status(201).json({ count: created.count });
 });
 
 /** POST /internal/credits/check - body: { agencyId, required } */

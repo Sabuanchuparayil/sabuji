@@ -26,10 +26,10 @@ export default function DashboardPage() {
         }
         return r.json();
       })
-      .then((data) => { setClients(Array.isArray(data) ? data : []); })
+      .then((data) => { setClients(Array.isArray(data) ? data : (data?.items ?? [])); })
       .catch(() => setClients([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [apiFetch]);
 
   const healthy = clients.filter((c) => (c.healthScore ?? 0) >= 70).length;
   const needsAttention = clients.filter((c) => (c.healthScore ?? 0) < 50).length;

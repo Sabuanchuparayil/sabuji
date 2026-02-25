@@ -1,13 +1,11 @@
 // Platform service — uses "platform" schema in shared DB
 generator client {
-  provider        = "prisma-client-js"
+  provider        = "prisma-client"
   output          = "../src/generated/platform-client"
-  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("PLATFORM_DATABASE_URL")
   schemas  = ["platform"]
 }
 
@@ -34,7 +32,34 @@ model Agency {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  agencyInvites AgencyInvite[]
+  agencyInvites    AgencyInvite[]
+  planOverride     AgencyPlanOverride?
+
+  @@schema("platform")
+}
+
+model PlanLimit {
+  id                  String   @id @default(cuid())
+  plan                String   @unique
+  displayName         String
+  maxClients          Int?
+  maxContentPerMonth  Int?
+  isActive            Boolean  @default(true)
+  sortOrder           Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@schema("platform")
+}
+
+model AgencyPlanOverride {
+  id                 String   @id @default(cuid())
+  agencyId           String   @unique
+  agency             Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  maxClients         Int?
+  maxContentPerMonth Int?
+  createdAt          DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   @@schema("platform")
 }
@@ -123,5 +148,21 @@ model AgencyApiConfig {
   updatedAt   DateTime @updatedAt
 
   @@unique([agencyId, provider])
+  @@schema("platform")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  agencyId  String?
+  type      String
+  title     String
+  body      String?   @db.Text
+  link      String?
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
   @@schema("platform")
 }

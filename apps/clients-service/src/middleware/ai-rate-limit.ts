@@ -1,0 +1,72 @@
+/**
+ * In-memory rate limiter for AI endpoints (strategy, content, discovery, creatives).
+ * Keyed by userId to prevent abuse. Per-endpoint limits.
+ */
+import type { Request, Response, NextFunction } from "express";
+
+const memoryStore = new Map<string, { count: number; resetAt: number }>();
+
+const AI_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  strategy: { max: 5, windowMs: 15 * 60 * 1000, },
+  content: { max: 20, windowMs: 15 * 60 * 1000 },
+  content_batch: { max: 5, windowMs: 15 * 60 * 1000 },
+  discovery_followups: { max: 30, windowMs: 15 * 60 * 1000 },
+  creatives_generate: { max: 10, windowMs: 15 * 60 * 1000 },
+};
+
+function cleanup(): void {
+  const now = Date.now();
+  for (const [k, v] of memoryStore.entries()) {
+    if (v.resetAt < now) memoryStore.delete(k);
+  }
+}
+
+function check(identifier: string, endpoint: string): { allowed: boolean; retryAfter?: number } {
+  cleanup();
+  const config = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
+  const key = `${identifier}:${endpoint}`;
+  const entry = memoryStore.get(key);
+  const now = Date.now();
+
+  if (!entry) return { allowed: true };
+  if (entry.resetAt < now) {
+    memoryStore.delete(key);
+    return { allowed: true };
+  }
+  if (entry.count >= config.max) {
+    return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { allowed: true };
+}
+
+function record(identifier: string, endpoint: string): void {
+  cleanup();
+  const config = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
+  const key = `${identifier}:${endpoint}`;
+  const now = Date.now();
+  const entry = memoryStore.get(key);
+  if (!entry || entry.resetAt < now) {
+    memoryStore.set(key, { count: 1, resetAt: now + config.windowMs });
+  } else {
+    entry.count += 1;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function aiRateLimit(endpoint: string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = (req as any).user;
+    const identifier = user?.sub ?? user?.id ?? "anonymous";
+    const result = check(identifier, endpoint);
+    if (!result.allowed) {
+      res.setHeader("Retry-After", String(result.retryAfter ?? 60));
+      return res.status(429).json({
+        error: "Too many AI requests. Please try again later.",
+        code: "RATE_LIMIT_EXCEEDED",
+        retryAfter: result.retryAfter,
+      });
+    }
+    record(identifier, endpoint);
+    next();
+  };
+}

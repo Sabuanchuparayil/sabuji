@@ -22,12 +22,17 @@ export function useDashboardToken() {
 export function useDashboardFetch() {
   const token = useContext(Ctx);
   return useCallback(
-    (url: string, opts?: RequestInit) =>
-      fetch(url, {
+    (url: string, opts?: RequestInit) => {
+      const baseHeaders = (opts?.headers as Record<string, string>) ?? {};
+      const headers = token
+        ? { ...baseHeaders, Authorization: `Bearer ${token}` }
+        : baseHeaders;
+      return fetch(url, {
         ...opts,
-        headers: { Authorization: `Bearer ${token}`, ...(opts?.headers as Record<string, string>) },
+        headers: Object.keys(headers).length ? headers : undefined,
         credentials: "include",
-      }),
+      });
+    },
     [token]
   );
 }

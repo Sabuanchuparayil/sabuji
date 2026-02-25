@@ -1,6 +1,11 @@
+import path from "path";
+import { config } from "dotenv";
+config(); // root .env (cwd)
+config({ path: path.resolve(__dirname, "../.env") }); // app .env
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { connectionsRoutes } from "./routes/connections";
 import { publishingRoutes } from "./routes/publishing";
 import { trendsRoutes } from "./routes/trends";
@@ -11,6 +16,9 @@ import { requireInternalToken } from "./middleware/internal";
 import { startPublishWorker } from "./workers/publishWorker";
 import { startTrendWorker } from "./workers/trendWorker";
 import { startInsightsWorker } from "./workers/insightsWorker";
+import { startTokenRefreshWorker } from "./workers/tokenRefreshWorker";
+import { startInsightsScheduler } from "./lib/insights-scheduler";
+import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 
 if (!process.env.JWT_SECRET) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -38,6 +46,8 @@ app.use((req, res, next) => {
   if (req.path.startsWith("/webhooks")) return next();
   return express.json()(req, res, next);
 });
+app.use(correlationIdMiddleware);
+app.use(requestLogMiddleware);
 
 app.use("/connections", connectionsRoutes);
 app.use("/publish", publishingRoutes);
@@ -57,7 +67,10 @@ if (process.env.REDIS_URL) {
   startPublishWorker();
   startTrendWorker();
   startInsightsWorker();
-  console.log("Publish, trend, and insights workers started");
+  startTokenRefreshWorker();
+  startInsightsScheduler();
+  startTokenRefreshScheduler();
+  console.log("Publish, trend, insights, token-refresh workers and schedulers started");
 }
 
 app.listen(Number(port), "0.0.0.0", () => {

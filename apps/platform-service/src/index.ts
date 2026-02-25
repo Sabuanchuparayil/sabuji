@@ -1,9 +1,15 @@
+import path from "path";
+import { config } from "dotenv";
+config(); // root .env (cwd)
+config({ path: path.resolve(__dirname, "../.env") }); // app .env
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { internalRoutes } from "./routes/internal";
 import { adminRoutes } from "./routes/admin";
 import { agencyRoutes } from "./routes/agency";
+import { notificationsRoutes } from "./routes/notifications";
 import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET) {
@@ -20,10 +26,13 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json());
+app.use(correlationIdMiddleware);
+app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
 app.use("/admin", adminRoutes);
 app.use("/agency", agencyRoutes);
+app.use("/notifications", notificationsRoutes);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
 

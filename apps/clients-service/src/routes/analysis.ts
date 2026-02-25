@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Prisma } from "../generated/clients-client";
+import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 

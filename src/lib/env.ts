@@ -7,11 +7,11 @@ function isProduction(): boolean {
 
 export function getBaseUrl(): string {
   const url = process.env.NEXTAUTH_URL;
-  if (!url || url.trim() === "") {
-    if (isProduction()) throw new Error("NEXTAUTH_URL must be set in production");
-    return "http://localhost:3000";
-  }
-  return url.trim().replace(/\/$/, "");
+  if (url && url.trim() !== "") return url.trim().replace(/\/$/, "");
+  const vercel = process.env.VERCEL_URL;
+  if (vercel && vercel.trim() !== "") return `https://${vercel.trim().replace(/\/$/, "")}`;
+  if (isProduction()) throw new Error("NEXTAUTH_URL or VERCEL_URL must be set in production");
+  return "http://localhost:3000";
 }
 
 export type ServiceName = "auth" | "platform" | "clients" | "social";

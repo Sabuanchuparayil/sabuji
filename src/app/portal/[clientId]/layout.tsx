@@ -1,8 +1,11 @@
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { prisma } from "@/lib/db";
+import { portalFetch } from "@/lib/portal-api";
 import { PortalTourTrigger } from "@/components/tours/PortalTourTrigger";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+
+type OverviewRes = { client: { id: string; businessName: string }; requirements: unknown; socialHandles: unknown[]; brandAssets: unknown[]; role: string };
 
 export default async function PortalClientLayout({
   children,
@@ -13,20 +16,17 @@ export default async function PortalClientLayout({
 }) {
   const { clientId } = await params;
   const session = await getSession();
-  const stakeholderClients = (session as { stakeholderClients?: { clientId: string; role: string }[] })?.stakeholderClients ?? [];
-  const membership = stakeholderClients.find((s) => s.clientId === clientId);
+  if (!session?.user?.email) redirect("/portal");
 
-  if (!session?.user?.email || !membership) {
+  let data: OverviewRes;
+  try {
+    data = await portalFetch<OverviewRes>(`/clients/${clientId}/overview`);
+  } catch {
     redirect("/portal");
   }
-
-  const client = await prisma.client.findUnique({
-    where: { id: clientId },
-    select: { businessName: true },
-  });
+  const { client, role } = data;
   if (!client) redirect("/portal");
-
-  const isAdmin = membership.role === "CLIENT_ADMIN";
+  const isAdmin = role === "CLIENT_ADMIN";
 
   return (
     <div className="flex flex-col h-full">
@@ -35,8 +35,9 @@ export default async function PortalClientLayout({
           ← Clients
         </Link>
         <h1 className="text-xl font-semibold text-slate-900">{client.businessName}</h1>
-        <span className="text-sm text-slate-500 capitalize">{membership.role.replace("CLIENT_", "").toLowerCase()}</span>
-        <div className="ml-auto">
+        <span className="text-sm text-slate-500 capitalize">{role.replace("CLIENT_", "").toLowerCase()}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <NotificationBell />
           <PortalTourTrigger />
         </div>
       </div>
@@ -54,7 +55,7 @@ export default async function PortalClientLayout({
           Brand & assets
         </Link>
         <Link href={`/portal/${clientId}/shared`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-shared">
-          Shared with you
+          Strategy & shared
         </Link>
         {isAdmin && (
           <Link href={`/portal/${clientId}/approvals`} className="py-3 px-2 text-sm font-medium text-slate-600 hover:text-slate-900 border-b-2 border-transparent hover:border-slate-300 rounded-t-lg" data-tour="portal-approvals">

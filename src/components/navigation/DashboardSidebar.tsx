@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Sidebar } from './Sidebar';
 import { DashboardTourTrigger } from '@/components/tours/DashboardTourTrigger';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { canManageAgencyUsers } from '@/lib/agency-rbac';
 import type { AgencyRole } from '@/lib/agency-rbac';
 
@@ -34,6 +35,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, signOutAction, s
       items={items}
       brandHref="/dashboard"
       brandLabel="Sabuji"
+      headerRight={<NotificationBell />}
       bottomSlot={
         <>
           <DashboardTourTrigger />

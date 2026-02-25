@@ -63,6 +63,7 @@ export interface AccountInsights {
   followersDelta?: number;
   impressions?: number;
   reach?: number;
+  engagement?: number;
   profileVisits?: number;
   websiteClicks?: number;
   dateRange: DateRange;
@@ -112,7 +113,7 @@ export interface PlatformAdapter {
   readonly platform: string;
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string;
-  exchangeCode(code: string, redirectUri: string): Promise<OAuthTokens>;
+  exchangeCode(code: string, redirectUri: string, state?: string): Promise<OAuthTokens>;
   refreshAccessToken(refreshToken: string): Promise<OAuthTokens>;
 
   publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult>;

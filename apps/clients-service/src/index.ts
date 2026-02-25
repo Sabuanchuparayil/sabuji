@@ -1,6 +1,11 @@
+import path from "path";
+import { config } from "dotenv";
+config(); // root .env (cwd)
+config({ path: path.resolve(__dirname, "../.env") }); // app .env
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { internalRoutes } from "./routes/internal";
 import { clientsRoutes } from "./routes/clients";
 import { portalRoutes } from "./routes/portal";
@@ -21,6 +26,8 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json());
+app.use(correlationIdMiddleware);
+app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
 app.use("/clients", clientsRoutes);

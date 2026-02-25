@@ -39,6 +39,7 @@ export function startInsightsWorker() {
       const until = new Date();
       const since = new Date(until.getTime() - 7 * 24 * 60 * 60 * 1000);
       const insights = await adapter.getAccountInsights(connectionForAdapter, { since, until });
+      const engagements = insights.engagement ?? insights.reach ?? 0;
       await internalFetch(`${getClientsServiceUrl()}/internal/metrics`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -48,7 +49,7 @@ export function startInsightsWorker() {
           date: until.toISOString(),
           impressions: insights.impressions ?? 0,
           clicks: insights.websiteClicks ?? 0,
-          engagements: insights.reach ?? 0,
+          engagements,
           conversions: 0,
           spend: 0,
           revenue: null,

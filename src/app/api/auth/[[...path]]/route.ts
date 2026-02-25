@@ -3,10 +3,40 @@ import { proxyToAuth } from "@/lib/proxy-to-auth";
 import { proxyToService } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
+import { extractToken } from "@/lib/extract-token";
+import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
-// Session has its own route; login is handled here when catch-all matches (dedicated route may not in some deployments)
-const SKIP_PROXY = new Set(["session"]);
+interface JwtPayload {
+  sub: string;
+  email: string;
+  name?: string;
+  agencyId: string | null;
+  agencyRole: string;
+  isPlatformAdmin: boolean;
+  stakeholderClients?: { clientId: string; role: string }[];
+}
+
+async function handleSession(request: NextRequest): Promise<NextResponse> {
+  const token = extractToken(request);
+  if (!token) return NextResponse.json({ user: null });
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return NextResponse.json({ user: null });
+  try {
+    const payload = jwt.verify(token, secret) as JwtPayload;
+    return NextResponse.json({
+      user: { id: payload.sub, email: payload.email, name: payload.name },
+      agencyId: payload.agencyId,
+      agencyRole: payload.agencyRole,
+      isPlatformAdmin: payload.isPlatformAdmin,
+      stakeholderClients: payload.stakeholderClients,
+    });
+  } catch {
+    return NextResponse.json({ user: null });
+  }
+}
+
+const SKIP_PROXY = new Set<string>();
 // Delegate to NextAuth (single catch-all avoids conflict with [...nextauth])
 const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers"]);
 
@@ -22,6 +52,7 @@ function ensureAuthSecret(): void {
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
+  if (path?.[0] === "session") return handleSession(request);
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (useNextAuth(path)) {
     ensureAuthSecret();
@@ -82,6 +113,7 @@ async function handleLogin(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
   if (path?.[0] === "login") return handleLogin(request);
+  if (path?.[0] === "session") return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (useNextAuth(path)) {
     ensureAuthSecret();

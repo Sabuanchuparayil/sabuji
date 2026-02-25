@@ -2,6 +2,8 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { MediaPicker } from '@/components/cms/MediaPicker';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { parseApiError } from '@/lib/api-error';
 
 function GenerateContentButton({
   clientId,
@@ -10,6 +12,7 @@ function GenerateContentButton({
   clientId: string;
   onCreated: () => void;
 }) {
+  const apiFetch = useDashboardFetch();
   const [loading, setLoading] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [error, setError] = useState('');
@@ -17,7 +20,7 @@ function GenerateContentButton({
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/clients/${clientId}/content`, {
+      const res = await apiFetch(`/api/clients/${clientId}/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ platform: 'instagram', contentType: 'post' }),
@@ -27,11 +30,7 @@ function GenerateContentButton({
         return;
       }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 402) {
-        setError(data.error || 'Insufficient credits. Contact your Sabuji admin or check Usage & billing.');
-        return;
-      }
-      setError(data.error || 'Failed to generate content');
+      setError(parseApiError(res, data));
     } finally {
       setLoading(false);
     }
@@ -40,7 +39,7 @@ function GenerateContentButton({
     setBatchLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/clients/${clientId}/content/batch`, {
+      const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ count: 7, spreadDays: 7, platform: 'instagram' }),
@@ -50,11 +49,7 @@ function GenerateContentButton({
         return;
       }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 402) {
-        setError(data.error || 'Insufficient credits (7 needed). Check Usage & billing.');
-        return;
-      }
-      setError(data.error || 'Failed to generate batch');
+      setError(parseApiError(res, data));
     } finally {
       setBatchLoading(false);
     }
@@ -157,6 +152,7 @@ interface SocialConnection {
 
 type ViewMode = 'week' | 'month';
 export function ContentCalendar({ clientId, contentItems, onContentUpdated, canEdit = true }: ContentCalendarProps) {
+  const apiFetch = useDashboardFetch();
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
@@ -179,19 +175,20 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [schedulePlatformDate, setSchedulePlatformDate] = useState('');
+  const [needsApproval, setNeedsApproval] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!previewItem) return;
-    fetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
+    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: SocialConnection[]) => {
         setConnections(list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon'));
         setSelectedConnectionId(list.length > 0 ? list[0].id : '');
       })
       .catch(() => setConnections([]));
-  }, [clientId, previewItem]);
+  }, [clientId, previewItem, apiFetch]);
 
   const openPreview = (item: ContentItem) => {
     setPreviewItem(item);
@@ -206,7 +203,7 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
     if (!previewItem) return;
     setSaving(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/clients/${clientId}/content/${previewItem.id}`,
         {
           method: 'PATCH',
@@ -233,7 +230,7 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
     if (!previewItem) return;
     setSaving(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/clients/${clientId}/content/${previewItem.id}`,
         {
           method: 'PATCH',
@@ -255,22 +252,24 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
     setPublishing(true);
     setPublishStatus(null);
     try {
-      const body: { contentItemId: string; connectionId: string; scheduledFor?: string } = {
+      const body: { contentItemId: string; connectionId: string; scheduledFor?: string; needsApproval?: boolean } = {
         contentItemId: previewItem.id,
         connectionId: selectedConnectionId,
       };
       if (scheduledFor) body.scheduledFor = scheduledFor;
-      const res = await fetch('/api/social/publish', {
+      if (needsApproval) body.needsApproval = true;
+      const res = await apiFetch('/api/social/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setPublishStatus(scheduledFor ? 'Scheduled' : 'Queued for publish');
-        if (!scheduledFor) setTimeout(() => onContentUpdated?.(), 1500);
+        const st = data.status ?? (scheduledFor ? 'scheduled' : 'queued');
+        setPublishStatus(st === 'awaiting_approval' ? 'Awaiting client approval' : scheduledFor ? 'Scheduled' : 'Queued for publish');
+        if (st !== 'awaiting_approval') setTimeout(() => onContentUpdated?.(), 1500);
       } else {
-        const data = await res.json().catch(() => ({}));
-        setPublishStatus(data.error || 'Failed');
+        setPublishStatus(parseApiError(res, data));
       }
     } finally {
       setPublishing(false);
@@ -326,7 +325,7 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
     const itemId = e.dataTransfer.getData('text/plain');
     if (!itemId || targetDateKey === 'unscheduled') return;
     try {
-      const res = await fetch(`/api/clients/${clientId}/content/${itemId}`, {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${itemId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scheduledFor: targetDateKey }),
@@ -410,12 +409,21 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
           ? weekDates.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], false))
           : monthDays.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], true))}
       </div>
-      <div className="mt-4 flex items-center gap-4">
-        <p className="text-sm text-gray-500">
-          {contentItems.length} item(s). {canEdit ? 'Generate content from the strategy to fill the calendar.' : 'View only.'}
-        </p>
-        {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
-      </div>
+      {contentItems.length === 0 ? (
+        <div className="mt-6 p-6 bg-slate-50 rounded-xl border border-slate-200 text-center">
+          <p className="text-slate-600 mb-2">
+            {canEdit ? 'No content yet. Generate your first post or a week of content to get started.' : 'No content yet.'}
+          </p>
+          {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
+        </div>
+      ) : (
+        <div className="mt-4 flex items-center gap-4">
+          <p className="text-sm text-gray-500">
+            {contentItems.length} item(s). {canEdit ? 'Generate more content from the strategy.' : 'View only.'}
+          </p>
+          {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
+        </div>
+      )}
 
       {previewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPreviewItem(null)}>
@@ -476,6 +484,15 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
               <div className="border-t border-gray-200 pt-4 mt-4">
                 <h4 className="text-sm font-medium text-gray-900 mb-2">Publish to platform</h4>
                 <p className="text-xs text-gray-500 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
+                <label className="flex items-center gap-2 mb-2">
+                  <input
+                    type="checkbox"
+                    checked={needsApproval}
+                    onChange={(e) => setNeedsApproval(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Request client approval before publishing</span>
+                </label>
                 <select
                   value={selectedConnectionId}
                   onChange={(e) => setSelectedConnectionId(e.target.value)}

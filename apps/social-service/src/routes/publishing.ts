@@ -8,26 +8,47 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
-/** POST /publish — queue content for publishing (editors only) */
+/** POST /publish — queue content for publishing (editors only). Set needsApproval: true to require client approval before publish. */
 router.post("/", requireWriteAccess, async (req, res) => {
   const body = req.body ?? {};
-  const { contentItemId, connectionId, scheduledFor } = body as { contentItemId: string; connectionId: string; scheduledFor?: string };
+  const { contentItemId, connectionId, scheduledFor, needsApproval } = body as { contentItemId: string; connectionId: string; scheduledFor?: string; needsApproval?: boolean };
   if (!contentItemId || !connectionId) return res.status(400).json({ error: "contentItemId and connectionId required" });
   const conn = await prisma.platformConnection.findUnique({ where: { id: connectionId } });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
   const allowed = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   if (!conn.isActive) return res.status(400).json({ error: "Connection is inactive" });
+  const status = needsApproval ? "awaiting_approval" : "queued";
   const job = await prisma.publishJob.create({
     data: {
       clientId: conn.clientId,
       connectionId,
       contentItemId,
       platform: conn.platform,
-      status: "queued",
+      status,
       scheduledFor: scheduledFor ? new Date(scheduledFor) : null,
     },
   });
+  if (needsApproval) {
+    const userId = req.user!.sub ?? req.user!.id;
+    if (!userId) {
+      return res.status(401).json({ error: "User ID missing from session" });
+    }
+    const { internalFetch } = await import("../lib/internal-fetch");
+    const { getServiceUrl } = await import("../lib/env");
+    const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+    await internalFetch(`${clientsUrl}/internal/approvals/create`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: conn.clientId,
+        contentId: contentItemId,
+        type: "content_publish",
+        requestedBy: userId,
+      }),
+    });
+    return res.status(201).json({ jobId: job.id, status: "awaiting_approval", scheduledFor: job.scheduledFor });
+  }
   const delay = scheduledFor ? Math.max(0, new Date(scheduledFor).getTime() - Date.now()) : 0;
   await addPublishJob(job.id, delay > 0 ? { delay } : undefined);
   res.status(201).json({ jobId: job.id, status: "queued", scheduledFor: job.scheduledFor });

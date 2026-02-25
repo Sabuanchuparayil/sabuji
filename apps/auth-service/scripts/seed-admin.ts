@@ -5,7 +5,9 @@
  * Or with defaults: npx tsx scripts/seed-admin.ts
  * (uses AUTH_DATABASE_URL from .env)
  */
-import { PrismaClient } from "../src/generated/auth-client";
+import "dotenv/config";
+import { PrismaClient } from "../src/generated/auth-client/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 
 const EMAIL = process.env.SEED_EMAIL || "admin@sabuji.com";
@@ -13,7 +15,9 @@ const PASSWORD = process.env.SEED_PASSWORD || "Admin@1234";
 const NAME = process.env.SEED_NAME || "Platform Admin";
 
 async function main() {
-  const prisma = new PrismaClient();
+  const connectionString = process.env.AUTH_DATABASE_URL ?? "";
+  const adapter = new PrismaPg({ connectionString });
+  const prisma = new PrismaClient({ adapter });
   const count = await prisma.user.count();
   if (count > 0) {
     console.log(`Users already exist (${count}). Use /auth/signup or login with existing credentials.`);

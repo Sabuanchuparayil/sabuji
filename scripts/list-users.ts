@@ -7,9 +7,17 @@
  * Or via Railway:
  *   railway run -s auth-service -- npx tsx ../../scripts/list-users.ts
  */
-import { PrismaClient } from "../apps/auth-service/src/generated/auth-client";
+import "dotenv/config";
+import { PrismaClient } from "../apps/auth-service/src/generated/auth-client/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-const prisma = new PrismaClient();
+const connectionString = process.env.AUTH_DATABASE_URL;
+if (!connectionString) {
+  console.error("AUTH_DATABASE_URL is required. Set it in .env or pass as env var.");
+  process.exit(1);
+}
+const adapter = new PrismaPg({ connectionString });
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const users = await prisma.user.findMany({

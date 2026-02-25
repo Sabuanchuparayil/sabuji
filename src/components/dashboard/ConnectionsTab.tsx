@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { messageFromApi } from '@/lib/errors';
 
 interface Connection {
   id: string;
@@ -16,28 +19,29 @@ const PLATFORMS = [
   { id: 'instagram', label: 'Instagram', supported: true },
   { id: 'twitter', label: 'Twitter/X', supported: false },
   { id: 'linkedin', label: 'LinkedIn', supported: false },
-  { id: 'tiktok', label: 'TikTok', supported: false },
-  { id: 'youtube', label: 'YouTube', supported: false },
+  { id: 'tiktok', label: 'TikTok', supported: true },
+  { id: 'youtube', label: 'YouTube', supported: true },
 ];
 
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const apiFetch = useDashboardFetch();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
+    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then(setConnections)
       .catch(() => setConnections([]))
       .finally(() => setLoading(false));
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleConnect = async (platform: string) => {
-    const res = await fetch(`/api/social/connections/auth-url?platform=${platform}&clientId=${encodeURIComponent(clientId)}`);
+    const res = await apiFetch(`/api/social/connections/auth-url?platform=${platform}&clientId=${encodeURIComponent(clientId)}`);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || 'Failed to get connect URL');
+      toast.error(messageFromApi(res.status, data?.error));
       return;
     }
     const { url } = await res.json();
@@ -48,12 +52,12 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     if (!confirm('Disconnect this account? You will need to reconnect to publish to it again.')) return;
     setDisconnecting(id);
     try {
-      const res = await fetch(`/api/social/connections/${id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/social/connections/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setConnections((prev) => prev.filter((c) => c.id !== id));
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || 'Failed to disconnect');
+        toast.error(messageFromApi(res.status, data?.error));
       }
     } finally {
       setDisconnecting(null);

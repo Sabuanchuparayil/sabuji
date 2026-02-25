@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { Prisma } from "../generated/social-client";
+import { Prisma } from "../generated/social-client/client";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";

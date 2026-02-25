@@ -1,13 +1,11 @@
 // Auth service — uses "auth" schema in shared DB
 generator client {
-  provider        = "prisma-client-js"
+  provider        = "prisma-client"
   output          = "../src/generated/auth-client"
-  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("AUTH_DATABASE_URL")
   schemas  = ["auth"]
 }
 

@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { parseApiError } from '@/lib/api-error';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -36,6 +38,7 @@ export function StrategyDisplay({
   onRegenerate,
   canEdit = true,
 }: StrategyDisplayProps) {
+  const apiFetch = useDashboardFetch();
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const [shareId, setShareId] = useState<string | null>(null);
@@ -43,21 +46,20 @@ export function StrategyDisplay({
 
   useEffect(() => {
     if (!strategy?.id) return;
-    fetch(`/api/clients/${clientId}/shares`, { credentials: 'include' })
+    apiFetch(`/api/clients/${clientId}/shares`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: { id: string; resourceType: string; resourceId: string }[]) => {
         const s = list.find((x) => x.resourceType === 'strategy' && x.resourceId === strategy.id);
         setShareId(s ? s.id : null);
       })
       .catch(() => setShareId(null));
-  }, [clientId, strategy?.id]);
+  }, [clientId, strategy?.id, apiFetch]);
 
   const handleShareWithClient = async () => {
     if (!strategy?.id) return;
     setShareLoading(true);
     try {
-      const res = await fetch(`/api/clients/${clientId}/shares`, {
-        credentials: 'include',
+      const res = await apiFetch(`/api/clients/${clientId}/shares`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resourceType: 'strategy', resourceId: strategy.id, title: strategy.strategyTitle }),
@@ -75,7 +77,7 @@ export function StrategyDisplay({
     if (!shareId) return;
     setShareLoading(true);
     try {
-      const res = await fetch(`/api/clients/${clientId}/shares/${shareId}`, { credentials: 'include', method: 'DELETE' });
+      const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: 'DELETE' });
       if (res.ok) setShareId(null);
     } finally {
       setShareLoading(false);
@@ -86,18 +88,15 @@ export function StrategyDisplay({
     setRegenerating(true);
     setError('');
     try {
-      const res = await fetch(`/api/clients/${clientId}/strategy`, { credentials: "include",
+      const res = await apiFetch(`/api/clients/${clientId}/strategy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        if (res.status === 402) {
-          setError(data.error || 'Insufficient credits. Contact your Sabuji admin or check Usage & billing.');
-          return;
-        }
-        throw new Error(data.error || 'Failed to regenerate');
+        setError(parseApiError(res, data));
+        return;
       }
       onRegenerate?.();
     } catch (e) {

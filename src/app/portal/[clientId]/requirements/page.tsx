@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
+import { messageFromApi } from "@/lib/errors";
 import { useEffect, useState } from "react";
 
 export default function RequirementsPage() {
@@ -13,6 +14,7 @@ export default function RequirementsPage() {
   const [additionalNotes, setAdditionalNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/portal/clients/${clientId}/requirements`)
@@ -23,16 +25,19 @@ export default function RequirementsPage() {
         if (Array.isArray(data?.preferredChannels)) setPreferredChannels(data.preferredChannels.join(", "));
         if (data?.additionalNotes) setAdditionalNotes(data.additionalNotes);
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.error("Failed to load requirements:", err);
+      })
       .finally(() => setLoading(false));
   }, [clientId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       const channels = preferredChannels.split(",").map((s) => s.trim()).filter(Boolean);
-      await fetch(`/api/portal/clients/${clientId}/requirements`, {
+      const res = await fetch(`/api/portal/clients/${clientId}/requirements`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -42,7 +47,15 @@ export default function RequirementsPage() {
           additionalNotes: additionalNotes || null,
         }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(messageFromApi(res.status, data?.error));
+        return;
+      }
       router.refresh();
+    } catch (err) {
+      console.error("Requirements save error:", err);
+      setError("Failed to save requirements. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -105,6 +118,7 @@ export default function RequirementsPage() {
             placeholder="Anything else we should know?"
           />
         </div>
+        {error && <p className="text-sm text-red-600" role="alert" aria-live="polite">{error}</p>}
         <button
           type="submit"
           disabled={saving}

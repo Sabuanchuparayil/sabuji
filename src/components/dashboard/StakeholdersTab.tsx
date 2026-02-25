@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { messageFromApi } from '@/lib/errors';
 
 const ROLES = [
   { value: 'CLIENT_VIEWER', label: 'Viewer' },
@@ -24,6 +27,7 @@ interface Invite {
 }
 
 export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const apiFetch = useDashboardFetch();
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +37,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
   const [inviteLink, setInviteLink] = useState<string | null>(null);
 
   const fetchData = () => {
-    fetch(`/api/clients/${clientId}/stakeholders`)
+    apiFetch(`/api/clients/${clientId}/stakeholders`)
       .then((r) => r.json())
       .then((data) => {
         setStakeholders(data.stakeholders || []);
@@ -44,7 +48,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
   useEffect(() => {
     fetchData();
-  }, [clientId]);
+  }, [clientId, apiFetch]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,14 +56,14 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
     setInviting(true);
     setInviteLink(null);
     try {
-      const res = await fetch(`/api/clients/${clientId}/stakeholders`, {
+      const res = await apiFetch(`/api/clients/${clientId}/stakeholders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), role: inviteRole }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.error || 'Invite failed');
+        toast.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);
@@ -72,7 +76,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
   const handleRemove = async (id: string) => {
     if (!confirm('Remove this stakeholder?')) return;
-    await fetch(`/api/clients/${clientId}/stakeholders/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/clients/${clientId}/stakeholders/${id}`, { method: 'DELETE' });
     fetchData();
   };
 
