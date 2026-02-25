@@ -19,11 +19,19 @@ export async function proxyToPlatform(
   const token = extractToken(request);
   if (!token) {
     const cookieHeader = request.headers.get("cookie") || "(empty)";
+    const authHeader = request.headers.get("authorization") || "(none)";
     const cookieNames = Array.from(request.cookies.getAll()).map(c => c.name);
     return NextResponse.json({
       error: "Session expired. Please sign in again.",
       code: "NO_TOKEN",
-      debug: { cookieNames, hasCookieHeader: cookieHeader !== "(empty)", path, method: request.method },
+      debug: {
+        cookieNames,
+        hasCookieHeader: cookieHeader !== "(empty)",
+        hasAuthHeader: authHeader !== "(none)",
+        authHeaderLen: authHeader.length,
+        path,
+        method: request.method,
+      },
     }, { status: 401 });
   }
   const headers: Record<string, string> = {};
