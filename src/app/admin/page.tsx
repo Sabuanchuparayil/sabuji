@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { adminFetch } from "./actions";
 
 interface Agency {
   id: string;
@@ -71,20 +72,11 @@ export default function AdminPage() {
 
   const fetchAgencies = async () => {
     try {
-      const res = await fetch("/api/admin/agencies", { credentials: "include" });
-      if (res.status === 401) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[admin] fetchAgencies 401:", JSON.stringify(body));
-        alert(`Auth error loading agencies: ${JSON.stringify(body)}`);
-        return;
-      }
-      if (res.status === 403) {
-        router.push("/dashboard");
-        return;
-      }
-      if (!res.ok) throw new Error("Failed to fetch");
-      const data = await res.json();
-      setAgencies(data);
+      const { status, data } = await adminFetch("/agencies");
+      if (status === 401) { router.push("/auth/login"); return; }
+      if (status === 403) { router.push("/dashboard"); return; }
+      if (status >= 400) throw new Error("Failed to fetch");
+      setAgencies(data as Agency[]);
     } catch (e) {
       console.error(e);
     } finally {
@@ -122,10 +114,8 @@ export default function AdminPage() {
     }
     setCreating(true);
     try {
-      const res = await fetch("/api/admin/agencies", {
+      const { status, data } = await adminFetch("/agencies", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           slug: slug.trim(),
@@ -136,9 +126,8 @@ export default function AdminPage() {
           adminPassword: adminPassword || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to create agency");
+      if (status >= 400) {
+        alert((data as { error?: string }).error || "Failed to create agency");
         return;
       }
       setName("");
@@ -163,10 +152,8 @@ export default function AdminPage() {
     if (!expandedAgencyId || !createUserEmail.trim() || !createUserPassword) return;
     setCreatingUser(true);
     try {
-      const res = await fetch(`/api/admin/agencies/${expandedAgencyId}/users`, {
+      const { status, data } = await adminFetch(`/agencies/${expandedAgencyId}/users`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: createUserEmail.trim(),
           name: createUserName.trim() || undefined,
@@ -174,9 +161,8 @@ export default function AdminPage() {
           agencyRole: createUserRole,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to create user");
+      if (status >= 400) {
+        alert((data as { error?: string }).error || "Failed to create user");
         return;
       }
       setCreateUserEmail("");
@@ -196,15 +182,12 @@ export default function AdminPage() {
     if (!resetPasswordUserId || !resetPasswordNew) return;
     setResettingPassword(true);
     try {
-      const res = await fetch(`/api/admin/users/${resetPasswordUserId}/set-password`, {
+      const { status, data } = await adminFetch(`/users/${resetPasswordUserId}/set-password`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newPassword: resetPasswordNew }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to reset password");
+      if (status >= 400) {
+        alert((data as { error?: string }).error || "Failed to reset password");
         return;
       }
       setResetPasswordUserId(null);
@@ -222,22 +205,19 @@ export default function AdminPage() {
     setInviting(true);
     setInviteLink(null);
     try {
-      const res = await fetch("/api/agency/invites", {
+      const { status, data } = await adminFetch("/invites", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agencyId: inviteAgencyId,
           email: inviteEmail.trim(),
           agencyRole: inviteRole,
         }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to create invite");
+      }, "/agency");
+      if (status >= 400) {
+        alert((data as { error?: string }).error || "Failed to create invite");
         return;
       }
-      setInviteLink(data.inviteLink || null);
+      setInviteLink((data as { inviteLink?: string }).inviteLink || null);
       setInviteEmail("");
       fetchAgencies();
     } catch {
@@ -249,14 +229,9 @@ export default function AdminPage() {
 
   const fetchAgencyUsers = async (agencyId: string) => {
     try {
-      const res = await fetch(`/api/admin/agencies/${agencyId}/users`, { credentials: "include" });
-      if (res.ok) {
-        setAgencyUsers(await res.json());
-      } else {
-        const errBody = await res.text().catch(() => "");
-        console.error(`[admin] fetchAgencyUsers ${res.status}:`, errBody);
-        setAgencyUsers([]);
-      }
+      const { status, data } = await adminFetch(`/agencies/${agencyId}/users`);
+      if (status < 300) setAgencyUsers(data as typeof agencyUsers);
+      else setAgencyUsers([]);
     } catch {
       setAgencyUsers([]);
     }
@@ -279,12 +254,9 @@ export default function AdminPage() {
     setEditCreditExempt(Boolean(a.creditExempt));
     setEditSuspended(Boolean(a.suspended));
     try {
-      const fr = await fetch(`/api/admin/agencies/${a.id}/features`, { credentials: "include" });
-      if (fr.ok) {
-        const list = (await fr.json()) as {
-          feature: string;
-          enabled: boolean;
-        }[];
+      const { status, data } = await adminFetch(`/agencies/${a.id}/features`);
+      if (status < 300) {
+        const list = data as { feature: string; enabled: boolean }[];
         const map = list.reduce(
           (acc, { feature, enabled }) => ({ ...acc, [feature]: enabled }),
           {} as Record<string, boolean>
@@ -295,20 +267,10 @@ export default function AdminPage() {
           ad_management: !!map.ad_management,
         });
       } else {
-        const errBody = await fr.text().catch(() => "");
-        console.error(`[admin] fetchFeatures ${fr.status}:`, errBody);
-        setEditFeatures({
-          own_api: false,
-          trend_intelligence: false,
-          ad_management: false,
-        });
+        setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
       }
     } catch {
-      setEditFeatures({
-        own_api: false,
-        trend_intelligence: false,
-        ad_management: false,
-      });
+      setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
     }
   };
 
@@ -318,21 +280,14 @@ export default function AdminPage() {
     enabled: boolean
   ) => {
     try {
-      const res = await fetch(
-        `/api/admin/agencies/${agencyId}/features/${feature}`,
-        {
-          method: "PUT",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled }),
-        }
+      const { status, data } = await adminFetch(
+        `/agencies/${agencyId}/features/${feature}`,
+        { method: "PUT", body: JSON.stringify({ enabled }) }
       );
-      if (res.ok) {
+      if (status < 300) {
         setEditFeatures((prev) => ({ ...prev, [feature]: enabled }));
       } else {
-        const body = await res.json().catch(() => ({}));
-        console.error(`[admin] featureToggle ${res.status}:`, JSON.stringify(body));
-        alert(`Feature update failed (${res.status}): ${body.error || "Unknown error"}`);
+        alert(`Feature update failed: ${(data as { error?: string }).error || "Unknown error"}`);
       }
     } catch {
       alert("Failed to update feature");
@@ -344,10 +299,8 @@ export default function AdminPage() {
     if (!expandedAgencyId) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/admin/agencies/${expandedAgencyId}`, {
+      const { status, data } = await adminFetch(`/agencies/${expandedAgencyId}`, {
         method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           credits: parseInt(editCredits, 10) || 0,
           plan: editPlan.trim() || "free",
@@ -355,10 +308,8 @@ export default function AdminPage() {
           suspended: editSuspended,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        console.error(`[admin] saveAgency ${res.status}:`, JSON.stringify(data));
-        alert(`Save failed (${res.status}): ${data.error || "Unknown error"}\n\nDebug: ${JSON.stringify(data.debug || {})}`);
+      if (status >= 400) {
+        alert((data as { error?: string }).error || "Failed to update");
         return;
       }
       setExpandedAgencyId(null);
