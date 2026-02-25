@@ -38,11 +38,12 @@ export async function proxyToPlatform(
   // Pre-flight: verify token and decode payload
   const secret = process.env.JWT_SECRET;
   const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
-  let payload: { sub?: string; email?: string; name?: string; isPlatformAdmin?: boolean } | null = null;
+  type PayloadShape = { sub?: string; email?: string; name?: string; isPlatformAdmin?: boolean };
+  let payload: PayloadShape | null = null;
 
   if (secret) {
     try {
-      payload = jwt.verify(token, secret) as typeof payload;
+      payload = jwt.verify(token, secret) as PayloadShape;
     } catch {
       return NextResponse.json({
         error: "Session expired or invalid. Please sign in again.",
