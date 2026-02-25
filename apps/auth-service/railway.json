@@ -1,11 +1,10 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "builder": "RAILPACK",
-    "buildCommand": "cd ../.. && pnpm install --frozen-lockfile && pnpm exec prisma generate -w auth-service && pnpm run build -w auth-service && cp -r apps/auth-service/src/generated apps/auth-service/dist/"
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
   },
   "deploy": {
-    "startCommand": "node dist/index.js",
     "healthcheckPath": "/health",
     "healthcheckTimeout": 120
   }

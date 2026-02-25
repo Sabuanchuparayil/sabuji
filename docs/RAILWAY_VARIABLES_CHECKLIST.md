@@ -1,0 +1,145 @@
+# Railway Variables Checklist
+
+Use this to verify all services have the correct environment variables. Run `railway variable list -s <service>` to inspect.
+
+## Backend Build Fix (Dockerfile)
+
+Backend services (auth, platform, clients, social) use **DOCKERFILE** builder because Railpack with `root_dir=apps/*` only had that folder in context—`cd ../..` failed with `No package.json found in /`. The Dockerfile builds from monorepo root. Remove `RAILPACK_INSTALL_CMD` from backend service variables if present (no longer needed).
+
+## Summary: Issues Found (as of last check)
+
+| Service | Issue | Fix |
+|---------|-------|-----|
+| **bff** | Missing `DATABASE_URL` | Add Postgres reference: `${{Postgres.DATABASE_URL}}` |
+| **bff** | `SOCIAL_SERVICE_URL` uses internal URL | Use public: `https://social-service-production-5ec7.up.railway.app` |
+| **clients-service** | `SOCIAL_SERVICE_URL` is placeholder | Set to `https://social-service-production-5ec7.up.railway.app` |
+| **clients-service** | Missing `CLAUDE_API_KEY` | Add Anthropic API key for AI content generation |
+| **auth-service** | Missing `RESEND_API_KEY` | Optional: for password reset emails |
+| **platform-service** | Missing `RESEND_API_KEY` | Optional: for agency invite emails |
+| **clients-service** | Missing `RESEND_API_KEY` | Optional: for client invite emails |
+
+---
+
+## BFF (Next.js)
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `DATABASE_URL` | ✅ Yes | BFF Prisma schema. Reference: `${{Postgres.DATABASE_URL}}` |
+| `NEXTAUTH_URL` | ✅ Yes | BFF public URL, e.g. `https://sabuji.up.railway.app` |
+| `NEXTAUTH_SECRET` | ✅ Yes | `openssl rand -hex 32` |
+| `JWT_SECRET` | ✅ Yes | Same value across BFF + all backends |
+| `AUTH_SERVICE_URL` | ✅ Yes | **Public** URL: `https://auth-service-production-4a3d.up.railway.app` |
+| `PLATFORM_SERVICE_URL` | ✅ Yes | **Public** URL: `https://sabujiplatform.up.railway.app` |
+| `CLIENTS_SERVICE_URL` | ✅ Yes | **Public** URL: `https://clients-service-production-eaee.up.railway.app` |
+| `SOCIAL_SERVICE_URL` | ✅ Yes | **Public** URL: `https://social-service-production-5ec7.up.railway.app` |
+| `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same across BFF + all backends (for billing webhook) |
+| `NODE_ENV` | ✅ Yes | `production` |
+
+**Optional:** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (rate limiting)
+
+---
+
+## auth-service
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `AUTH_DATABASE_URL` | ✅ Yes | Reference: `${{Postgres.DATABASE_URL}}` or separate DB |
+| `JWT_SECRET` | ✅ Yes | Same as BFF |
+| `PORT` | ✅ Yes | `4001` |
+| `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK: `http://platform-service.railway.internal:4002` |
+| `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK: `http://clients-service.railway.internal:4003` |
+| `BASE_URL` | ✅ Yes | BFF URL: `https://sabuji.up.railway.app` |
+| `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
+| `NODE_ENV` | ✅ Yes | `production` |
+
+**Optional:** `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` (password reset emails), `ALLOW_SIGNUP` (default true)
+
+---
+
+## platform-service
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `PLATFORM_DATABASE_URL` | ✅ Yes | Reference: `${{Postgres.DATABASE_URL}}` or separate DB |
+| `JWT_SECRET` | ✅ Yes | Same as BFF |
+| `PORT` | ✅ Yes | `4002` |
+| `AUTH_SERVICE_URL` | ✅ Yes | Internal OK: `http://auth-service.railway.internal:4001` |
+| `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK: `http://clients-service.railway.internal:4003` |
+| `BASE_URL` | ✅ Yes | BFF URL |
+| `ENCRYPTION_KEY` | ✅ Yes | 32+ hex chars |
+| `ENCRYPTION_SALT` | ✅ Yes | 16+ chars |
+| `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
+| `NODE_ENV` | ✅ Yes | `production` |
+
+**Optional:** `RESEND_API_KEY`, `EMAIL_FROM` (agency invites)
+
+---
+
+## clients-service
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `CLIENTS_DATABASE_URL` | ✅ Yes | Reference: `${{Postgres.DATABASE_URL}}` or separate DB |
+| `JWT_SECRET` | ✅ Yes | Same as BFF |
+| `PORT` | ✅ Yes | `4003` |
+| `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK |
+| `SOCIAL_SERVICE_URL` | ✅ Yes | **Must be real URL** (not placeholder): `https://social-service-production-5ec7.up.railway.app` |
+| `AUTH_SERVICE_URL` | ✅ Yes | Internal OK |
+| `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
+| `NODE_ENV` | ✅ Yes | `production` |
+
+**Required for AI:** `CLAUDE_API_KEY` (Anthropic)  
+**Optional:** `RESEND_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`
+
+---
+
+## social-service
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `SOCIAL_DATABASE_URL` | ✅ Yes | Reference: `${{Postgres.DATABASE_URL}}` or separate DB |
+| `REDIS_URL` | ✅ Yes | Reference: `${{Redis.REDIS_URL}}` or Redis connection string |
+| `JWT_SECRET` | ✅ Yes | Same as BFF |
+| `PORT` | ✅ Yes | `4004` |
+| `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK |
+| `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK |
+| `BASE_URL` | ✅ Yes | BFF URL |
+| `ENCRYPTION_KEY` | ✅ Yes | Same as platform |
+| `ENCRYPTION_SALT` | ✅ Yes | Same as platform |
+| `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
+| `NODE_ENV` | ✅ Yes | `production` |
+
+**Optional:** `CLAUDE_API_KEY`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_APP_SECRET`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+
+---
+
+## Quick Fix Commands
+
+```bash
+cd /path/to/Sabuji
+railway link
+
+# Fix BFF: SOCIAL_SERVICE_URL (use public URL, not railway.internal)
+railway variable set -s bff SOCIAL_SERVICE_URL="https://social-service-production-5ec7.up.railway.app"
+
+# Fix BFF: DATABASE_URL (add in dashboard: Variables → New → DATABASE_URL = ${{Postgres.DATABASE_URL}})
+
+# Fix clients-service: SOCIAL_SERVICE_URL (replace placeholder)
+railway variable set -s clients-service SOCIAL_SERVICE_URL="https://social-service-production-5ec7.up.railway.app"
+
+# Add CLAUDE_API_KEY for clients-service (get from Anthropic)
+railway variable set -s clients-service CLAUDE_API_KEY="sk-ant-..."
+```
+
+---
+
+## Database Setup Note
+
+All services currently point to the same Postgres database (`railway`). For production, consider:
+- **Option A:** One Postgres with multiple databases: `sabuji_auth`, `sabuji_platform`, `sabuji_clients`, `sabuji_social`
+- **Option B:** One Postgres, one database, separate schemas (requires schema config in Prisma)
+
+If using Option A, create databases and set:
+- `AUTH_DATABASE_URL` → `.../railway` or `.../sabuji_auth`
+- `PLATFORM_DATABASE_URL` → `.../sabuji_platform`
+- etc.

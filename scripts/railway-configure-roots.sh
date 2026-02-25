@@ -37,6 +37,7 @@ if [[ -z "$ENV_ID" ]]; then
 fi
 
 # Root directory per service (empty = repo root for BFF)
+# Backends: apps/* so each uses its railway.json; Dockerfile build context is repo root per Railway docs
 declare -A ROOTS=(
   ["bff"]=""
   ["auth-service"]="apps/auth-service"
