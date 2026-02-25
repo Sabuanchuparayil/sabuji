@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { TOKEN_COOKIE } from "@/lib/bff-token";
+import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 
 interface JwtPayload {
@@ -17,7 +17,7 @@ interface JwtPayload {
  * When AUTH_SERVICE_URL is set, front-end can use this for getSession().
  */
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   if (!token) {
     return NextResponse.json({ user: null });
   }

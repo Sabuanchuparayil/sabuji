@@ -7,7 +7,7 @@
  * Path: /api/proxy/[service]/[...path] -> SERVICE_URL/path
  */
 import { NextRequest, NextResponse } from "next/server";
-import { TOKEN_COOKIE } from "@/lib/bff-token";
+import { extractToken } from "@/lib/extract-token";
 import { proxyToService, type ServiceName } from "@/lib/bff-proxy";
 
 const SERVICE_MAP: Record<string, ServiceName> = {
@@ -55,7 +55,7 @@ async function proxyRequest(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const path = "/" + pathSegments.join("/");
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   if (!token && service !== "auth") {
     return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
   }

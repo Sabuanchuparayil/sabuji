@@ -73,7 +73,9 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/admin/agencies", { credentials: "include" });
       if (res.status === 401) {
-        router.push("/auth/login");
+        const body = await res.json().catch(() => ({}));
+        console.error("[admin] fetchAgencies 401:", JSON.stringify(body));
+        alert(`Auth error loading agencies: ${JSON.stringify(body)}`);
         return;
       }
       if (res.status === 403) {
@@ -248,8 +250,13 @@ export default function AdminPage() {
   const fetchAgencyUsers = async (agencyId: string) => {
     try {
       const res = await fetch(`/api/admin/agencies/${agencyId}/users`, { credentials: "include" });
-      if (res.ok) setAgencyUsers(await res.json());
-      else setAgencyUsers([]);
+      if (res.ok) {
+        setAgencyUsers(await res.json());
+      } else {
+        const errBody = await res.text().catch(() => "");
+        console.error(`[admin] fetchAgencyUsers ${res.status}:`, errBody);
+        setAgencyUsers([]);
+      }
     } catch {
       setAgencyUsers([]);
     }
@@ -288,6 +295,8 @@ export default function AdminPage() {
           ad_management: !!map.ad_management,
         });
       } else {
+        const errBody = await fr.text().catch(() => "");
+        console.error(`[admin] fetchFeatures ${fr.status}:`, errBody);
         setEditFeatures({
           own_api: false,
           trend_intelligence: false,
@@ -318,8 +327,13 @@ export default function AdminPage() {
           body: JSON.stringify({ enabled }),
         }
       );
-      if (res.ok)
+      if (res.ok) {
         setEditFeatures((prev) => ({ ...prev, [feature]: enabled }));
+      } else {
+        const body = await res.json().catch(() => ({}));
+        console.error(`[admin] featureToggle ${res.status}:`, JSON.stringify(body));
+        alert(`Feature update failed (${res.status}): ${body.error || "Unknown error"}`);
+      }
     } catch {
       alert("Failed to update feature");
     }
@@ -343,7 +357,8 @@ export default function AdminPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Failed to update");
+        console.error(`[admin] saveAgency ${res.status}:`, JSON.stringify(data));
+        alert(`Save failed (${res.status}): ${data.error || "Unknown error"}\n\nDebug: ${JSON.stringify(data.debug || {})}`);
         return;
       }
       setExpandedAgencyId(null);

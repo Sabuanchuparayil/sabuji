@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { TOKEN_COOKIE } from "@/lib/bff-token";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
 
 /**
  * Proxy a Next.js request to the Social service.
@@ -17,7 +17,7 @@ export async function proxyToSocial(
       : "";
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   const isOAuthCallback = pathSegments?.[0] === "connections" && pathSegments?.[1] === "callback";
   if (!token && !isOAuthCallback) {
     console.error("[proxy-to-social] No sabuji_token cookie found. Path:", path, "Method:", request.method);

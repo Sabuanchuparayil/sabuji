@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { TOKEN_COOKIE } from "@/lib/bff-token";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
 
 export async function proxyToAuth(
   request: NextRequest,
@@ -13,7 +13,7 @@ export async function proxyToAuth(
       : "";
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {

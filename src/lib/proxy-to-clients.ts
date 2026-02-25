@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TOKEN_COOKIE } from "@/lib/bff-token";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -19,7 +20,7 @@ export async function proxyToClients(
       : `/${pathPrefix}`;
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   if (!token) {
     console.error("[proxy-to-clients] No sabuji_token cookie found. Path:", path, "Method:", request.method);
     return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });

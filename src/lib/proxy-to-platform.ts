@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TOKEN_COOKIE } from "@/lib/bff-token";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
 
 export async function proxyToPlatform(
   request: NextRequest,
@@ -15,14 +16,15 @@ export async function proxyToPlatform(
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
 
-  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
+  const token = extractToken(request);
   if (!token) {
-    console.error(
-      "[proxy-to-platform] No sabuji_token cookie. Path:", path,
-      "Method:", request.method,
-      "Cookies present:", Array.from(request.cookies.getAll()).map(c => c.name)
-    );
-    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+    const cookieHeader = request.headers.get("cookie") || "(empty)";
+    const cookieNames = Array.from(request.cookies.getAll()).map(c => c.name);
+    return NextResponse.json({
+      error: "Session expired. Please sign in again.",
+      code: "NO_TOKEN",
+      debug: { cookieNames, hasCookieHeader: cookieHeader !== "(empty)", path, method: request.method },
+    }, { status: 401 });
   }
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
