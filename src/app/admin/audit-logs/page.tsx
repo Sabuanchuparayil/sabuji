@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { useAdminToken } from "../AdminTokenProvider";
 
 interface AuditLog {
   id: string;
@@ -14,15 +15,26 @@ interface AuditLog {
 }
 
 export default function AuditLogsPage() {
+  const token = useAdminToken();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
+  const apiFetch = useCallback(
+    (url: string, opts?: RequestInit) =>
+      fetch(url, {
+        ...opts,
+        headers: { Authorization: `Bearer ${token}`, ...opts?.headers },
+        credentials: "include",
+      }),
+    [token]
+  );
+
   const fetchLogs = async (p: number) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/audit-logs?page=${p}&limit=30`);
+      const res = await apiFetch(`/api/admin/audit-logs?page=${p}&limit=30`);
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs);

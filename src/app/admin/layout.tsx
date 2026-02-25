@@ -1,7 +1,9 @@
 import { signOut } from "@/lib/auth";
 import { getSession } from "@/lib/session";
+import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
+import { AdminTokenProvider } from "./AdminTokenProvider";
 
 export default async function AdminLayout({
   children,
@@ -14,6 +16,7 @@ export default async function AdminLayout({
   if (!isPlatformAdmin) redirect("/dashboard");
 
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
+  const token = (await getToken()) ?? "";
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -25,7 +28,9 @@ export default async function AdminLayout({
             await signOut({ redirectTo: "/" });
           }}
         />
-        <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>
+        <main className="flex-1 overflow-auto mt-14 md:mt-0">
+          <AdminTokenProvider token={token}>{children}</AdminTokenProvider>
+        </main>
       </div>
     </div>
   );

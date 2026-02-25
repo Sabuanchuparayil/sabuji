@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { useAdminToken } from "../AdminTokenProvider";
 
 interface ApiConfig {
   id: string;
@@ -30,10 +31,12 @@ function AiActionAssignments({
   configs,
   assignments,
   onSave,
+  apiFetch,
 }: {
   configs: ApiConfig[];
   assignments: AiAssignments;
   onSave: () => void;
+  apiFetch: (url: string, opts?: RequestInit) => Promise<Response>;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -49,7 +52,7 @@ function AiActionAssignments({
     if (!editing) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/ai-actions", {
+      const res = await apiFetch("/api/admin/ai-actions", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: editing, configIds: selected }),
@@ -249,6 +252,7 @@ const EMPTY_AI_ASSIGNMENTS: AiAssignments = {
 };
 
 export default function ApiSettingsPage() {
+  const token = useAdminToken();
   const [configs, setConfigs] = useState<ApiConfig[]>([]);
   const [aiAssignments, setAiAssignments] = useState<AiAssignments>(EMPTY_AI_ASSIGNMENTS);
   const [loading, setLoading] = useState(true);
@@ -256,6 +260,17 @@ export default function ApiSettingsPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const apiFetch = useCallback(
+    (url: string, opts?: RequestInit) => {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        ...(opts?.headers as Record<string, string> | undefined),
+      };
+      return fetch(url, { ...opts, headers, credentials: "include" });
+    },
+    [token]
+  );
 
   const [form, setForm] = useState({
     provider: "anthropic",
@@ -271,7 +286,7 @@ export default function ApiSettingsPage() {
   });
 
   const fetchConfigs = async () => {
-    const res = await fetch("/api/admin/api-settings");
+    const res = await apiFetch("/api/admin/api-settings");
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -327,7 +342,7 @@ export default function ApiSettingsPage() {
     try {
       const method = editId ? "PATCH" : "POST";
       const body = editId ? { id: editId, ...form } : form;
-      const res = await fetch("/api/admin/api-settings", {
+      const res = await apiFetch("/api/admin/api-settings", {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -348,7 +363,7 @@ export default function ApiSettingsPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this API provider config?")) return;
-    await fetch(`/api/admin/api-settings?id=${id}`, { method: "DELETE" });
+    await apiFetch(`/api/admin/api-settings?id=${id}`, { method: "DELETE" });
     fetchConfigs();
   };
 
@@ -371,7 +386,7 @@ export default function ApiSettingsPage() {
   };
 
   const handleToggleActive = async (c: ApiConfig) => {
-    await fetch("/api/admin/api-settings", {
+    await apiFetch("/api/admin/api-settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: c.id, isActive: !c.isActive }),
@@ -622,6 +637,7 @@ export default function ApiSettingsPage() {
           configs={configs.filter((c) => c.isActive)}
           assignments={aiAssignments}
           onSave={fetchConfigs}
+          apiFetch={apiFetch}
         />
       </div>
 
