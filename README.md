@@ -1,5 +1,7 @@
 # Social Media AI Platform
 
+<!-- deploy: 2026-02-25 -->
+
 AI-powered social media management platform: discovery, strategy generation, content creation, and analytics.
 
 ## Tech stack
