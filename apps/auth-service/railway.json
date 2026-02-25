@@ -2,7 +2,7 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
-    "buildCommand": "npm install && npx prisma generate && npx tsc && cp -r src/generated dist/"
+    "buildCommand": "cd ../.. && pnpm install --frozen-lockfile && pnpm exec prisma generate -w auth-service && pnpm run build -w auth-service && cp -r apps/auth-service/src/generated apps/auth-service/dist/"
   },
   "deploy": {
     "startCommand": "node dist/index.js",
