@@ -5,7 +5,7 @@
     "buildCommand": "pnpm install && pnpm exec prisma generate && pnpm exec next build"
   },
   "deploy": {
-    "startCommand": "pnpm exec next start -p ${PORT:-3000}",
+    "startCommand": "/bin/sh -c \"if [ -f dist/index.js ]; then exec node dist/index.js; else exec pnpm exec next start -p ${PORT:-3000}; fi\"",
     "healthcheckPath": "/api/auth/session",
     "healthcheckTimeout": 60
   }
