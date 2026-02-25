@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getToken } from "@/lib/bff-token";
-import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { TOKEN_COOKIE } from "@/lib/bff-token";
 import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 
@@ -13,7 +12,7 @@ interface JwtPayload {
 }
 
 export async function POST(req: NextRequest) {
-  const token = await getToken();
+  const token = req.cookies.get(TOKEN_COOKIE)?.value ?? null;
   if (!token) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

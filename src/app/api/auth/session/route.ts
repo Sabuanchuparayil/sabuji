@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { getToken } from "@/lib/bff-token";
+import { NextRequest, NextResponse } from "next/server";
+import { TOKEN_COOKIE } from "@/lib/bff-token";
 import jwt from "jsonwebtoken";
 
 interface JwtPayload {
@@ -16,8 +16,8 @@ interface JwtPayload {
  * Returns session shape compatible with NextAuth for microservices mode.
  * When AUTH_SERVICE_URL is set, front-end can use this for getSession().
  */
-export async function GET() {
-  const token = await getToken();
+export async function GET(request: NextRequest) {
+  const token = request.cookies.get(TOKEN_COOKIE)?.value ?? null;
   if (!token) {
     return NextResponse.json({ user: null });
   }
