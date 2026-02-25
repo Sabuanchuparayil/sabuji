@@ -71,7 +71,7 @@ export default function AdminPage() {
 
   const fetchAgencies = async () => {
     try {
-      const res = await fetch("/api/admin/agencies");
+      const res = await fetch("/api/admin/agencies", { credentials: "include" });
       if (res.status === 401) {
         router.push("/auth/login");
         return;
@@ -122,6 +122,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/admin/agencies", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
@@ -162,6 +163,7 @@ export default function AdminPage() {
     try {
       const res = await fetch(`/api/admin/agencies/${expandedAgencyId}/users`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: createUserEmail.trim(),
@@ -194,6 +196,7 @@ export default function AdminPage() {
     try {
       const res = await fetch(`/api/admin/users/${resetPasswordUserId}/set-password`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newPassword: resetPasswordNew }),
       });
@@ -219,6 +222,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/agency/invites", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agencyId: inviteAgencyId,
@@ -243,7 +247,7 @@ export default function AdminPage() {
 
   const fetchAgencyUsers = async (agencyId: string) => {
     try {
-      const res = await fetch(`/api/admin/agencies/${agencyId}/users`);
+      const res = await fetch(`/api/admin/agencies/${agencyId}/users`, { credentials: "include" });
       if (res.ok) setAgencyUsers(await res.json());
       else setAgencyUsers([]);
     } catch {
@@ -268,7 +272,7 @@ export default function AdminPage() {
     setEditCreditExempt(Boolean(a.creditExempt));
     setEditSuspended(Boolean(a.suspended));
     try {
-      const fr = await fetch(`/api/admin/agencies/${a.id}/features`);
+      const fr = await fetch(`/api/admin/agencies/${a.id}/features`, { credentials: "include" });
       if (fr.ok) {
         const list = (await fr.json()) as {
           feature: string;
@@ -309,6 +313,7 @@ export default function AdminPage() {
         `/api/admin/agencies/${agencyId}/features/${feature}`,
         {
           method: "PUT",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled }),
         }
@@ -327,6 +332,7 @@ export default function AdminPage() {
     try {
       const res = await fetch(`/api/admin/agencies/${expandedAgencyId}`, {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           credits: parseInt(editCredits, 10) || 0,
