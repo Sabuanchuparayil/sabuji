@@ -36,14 +36,14 @@ if [[ -z "$ENV_ID" ]]; then
   exit 1
 fi
 
-# Root directory per service (empty = repo root for BFF)
-# Backends: apps/* so each uses its railway.json; Dockerfile build context is repo root per Railway docs
+# Root directory: empty = repo root (required for Dockerfile to access packages/, etc.)
+# Backends need repo root so Dockerfile COPY package.json packages/ apps/X/ works
 declare -A ROOTS=(
   ["bff"]=""
-  ["auth-service"]="apps/auth-service"
-  ["platform-service"]="apps/platform-service"
-  ["clients-service"]="apps/clients-service"
-  ["social-service"]="apps/social-service"
+  ["auth-service"]=""
+  ["platform-service"]=""
+  ["clients-service"]=""
+  ["social-service"]=""
 )
 
 API="https://backboard.railway.com/graphql/v2"
