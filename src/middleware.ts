@@ -7,10 +7,11 @@ export async function middleware(request: NextRequest) {
   const csrfError = validateCsrf(request);
   if (csrfError) return csrfError;
 
-  // Use plain NextResponse.next() for ALL API routes.
+  // Use plain NextResponse.next() for API routes AND server action requests.
   // Passing modified request headers via NextResponse.next({ request: { headers } })
-  // can cause 404 and cookie-stripping issues on Railway.
-  if (pathname.startsWith('/api/')) {
+  // strips cookies on Railway, breaking auth for server actions.
+  const isServerAction = request.headers.has('next-action');
+  if (pathname.startsWith('/api/') || isServerAction) {
     const response = NextResponse.next();
     return ensureCsrfCookie(request, response);
   }
