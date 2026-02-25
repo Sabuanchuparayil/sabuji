@@ -52,6 +52,9 @@ export async function proxyToClients(
     headers["x-agency-id"] = payload.agencyId ?? "";
     headers["x-agency-role"] = payload.agencyRole ?? "";
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+    if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
+      headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
   }
   let body: string | undefined;
   try {
@@ -66,14 +69,26 @@ export async function proxyToClients(
       method: request.method,
       headers,
       body: body || undefined,
+      signal: AbortSignal.timeout(25000),
     });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : "Unknown";
+    console.error("[proxy-to-clients] fetch failed:", msg, "url:", url.toString());
     return NextResponse.json(
       { error: "Clients service unavailable", code: "SERVICE_UNREACHABLE" },
       { status: 503 }
     );
   }
-  const data = await res.text();
+  let data: string;
+  try {
+    data = await res.text();
+  } catch (err) {
+    console.error("[proxy-to-clients] failed to read response:", err);
+    return NextResponse.json(
+      { error: "Invalid response from clients service", code: "BAD_RESPONSE" },
+      { status: 502 }
+    );
+  }
   const contentType = res.headers.get("content-type") ?? "application/json";
   return new NextResponse(data, {
     status: res.status,

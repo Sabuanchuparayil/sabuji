@@ -14,6 +14,16 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     const internalToken = req.headers["x-internal-token"] as string | undefined;
     const userId = req.headers["x-user-id"] as string | undefined;
     if (internalToken === INTERNAL_TOKEN && userId) {
+      let stakeholderClients: { clientId: string; role: string }[] = [];
+      try {
+        const raw = req.headers["x-stakeholder-clients"] as string | undefined;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) stakeholderClients = parsed;
+        }
+      } catch {
+        /* ignore */
+      }
       req.user = {
         sub: userId,
         email: (req.headers["x-user-email"] as string) || "",
@@ -21,7 +31,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
         agencyId: (req.headers["x-agency-id"] as string) || null,
         agencyRole: (req.headers["x-agency-role"] as string) || "AGENCY_VIEWER",
         isPlatformAdmin: req.headers["x-is-platform-admin"] === "true",
-        stakeholderClients: [],
+        stakeholderClients,
       } as JwtPayload;
       return next();
     }
