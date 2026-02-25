@@ -60,6 +60,9 @@ importers:
         specifier: ^17.4.0
         version: 17.7.0
     devDependencies:
+      '@types/bcryptjs':
+        specifier: ^2.4.6
+        version: 2.4.6
       '@types/jsonwebtoken':
         specifier: ^9.0.5
         version: 9.0.10
