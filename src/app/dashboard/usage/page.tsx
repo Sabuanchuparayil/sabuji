@@ -48,6 +48,7 @@ export default function UsagePage() {
   const searchParams = useSearchParams();
   const [data, setData] = useState<UsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [expandedTypes, setExpandedTypes] = useState(false);
   const [topupLoading, setTopupLoading] = useState(false);
   const [topupMessage, setTopupMessage] = useState<string | null>(null);
@@ -68,10 +69,16 @@ export default function UsagePage() {
   }, [searchParams, apiFetch]);
 
   useEffect(() => {
+    setErrorStatus(null);
     apiFetch("/api/agency/usage")
       .then((res) => {
         if (res.status === 401) {
           router.push("/auth/login");
+          return { _status: 401 };
+        }
+        // 502/503 = backend unreachable — show friendly message, don't redirect (not auth failure)
+        if (res.status === 502 || res.status === 503) {
+          setErrorStatus(res.status);
           return null;
         }
         if (res.status === 400 || res.status === 403) {
@@ -79,7 +86,7 @@ export default function UsagePage() {
         }
         return res.json();
       })
-      .then(setData)
+      .then((d) => (d && !("_status" in d) ? setData(d) : setData(null)))
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [router, apiFetch]);
@@ -111,10 +118,15 @@ export default function UsagePage() {
   }
 
   if (!data) {
+    const isBackendUnreachable = errorStatus === 502 || errorStatus === 503;
     return (
       <div className="min-h-screen bg-slate-50 p-8">
         <div className="max-w-4xl mx-auto">
-          <p className="text-slate-600">You don’t have access to usage data, or it’s only available for agency accounts.</p>
+          {isBackendUnreachable ? (
+            <p className="text-slate-600">Usage service is temporarily unavailable. Please try again in a few moments.</p>
+          ) : (
+            <p className="text-slate-600">You don’t have access to usage data, or it’s only available for agency accounts.</p>
+          )}
           <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Clients</Link>
         </div>
       </div>

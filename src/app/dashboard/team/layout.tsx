@@ -1,9 +1,15 @@
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
-function canManageTeam(agencyRole: string | null, isPlatformAdmin: boolean): boolean {
+/** AGENCY_VIEWER is blocked (read-only); Editors+ can view the Team page. */
+function canViewTeam(agencyRole: string | null, isPlatformAdmin: boolean): boolean {
   if (isPlatformAdmin) return true;
-  return agencyRole === "AGENCY_SUPER_ADMIN" || agencyRole === "AGENCY_ADMIN";
+  if (!agencyRole) return false;
+  return (
+    agencyRole === "AGENCY_SUPER_ADMIN" ||
+    agencyRole === "AGENCY_ADMIN" ||
+    agencyRole === "AGENCY_EDITOR"
+  );
 }
 
 export default async function TeamLayout({
@@ -15,7 +21,7 @@ export default async function TeamLayout({
   if (!session?.user) redirect("/auth/login");
   const agencyRole = (session as { agencyRole?: string }).agencyRole ?? null;
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean }).isPlatformAdmin === true;
-  if (!canManageTeam(agencyRole, isPlatformAdmin)) {
+  if (!canViewTeam(agencyRole, isPlatformAdmin)) {
     redirect("/dashboard");
   }
   return <>{children}</>;
