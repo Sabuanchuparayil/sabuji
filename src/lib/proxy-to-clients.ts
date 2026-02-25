@@ -13,7 +13,16 @@ export async function proxyToClients(
   pathPrefix: string,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
-  const base = getServiceBaseUrl("clients");
+  let base: string;
+  try {
+    base = getServiceBaseUrl("clients");
+  } catch (err) {
+    console.error("[proxy-to-clients] CLIENTS_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Clients service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503 }
+    );
+  }
   const path =
     pathSegments && pathSegments.length > 0
       ? `/${pathPrefix}/${pathSegments.join("/")}`
@@ -106,7 +115,12 @@ export async function postToClientsService(
   path: string,
   body: Record<string, unknown>
 ): Promise<Response> {
-  const base = getServiceBaseUrl("clients");
+  let base: string;
+  try {
+    base = getServiceBaseUrl("clients");
+  } catch {
+    throw new Error("SERVICE_CONFIG_MISSING");
+  }
   const url = path.startsWith("/") ? `${base}${path}` : `${base}/${path}`;
   const token = extractToken(request);
   if (!token) {

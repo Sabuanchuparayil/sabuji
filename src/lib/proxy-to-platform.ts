@@ -8,7 +8,16 @@ export async function proxyToPlatform(
   pathPrefix: string,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
-  const base = getServiceBaseUrl("platform");
+  let base: string;
+  try {
+    base = getServiceBaseUrl("platform");
+  } catch (err) {
+    console.error("[proxy-to-platform] PLATFORM_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Platform service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503 }
+    );
+  }
   const path =
     pathSegments && pathSegments.length > 0
       ? `/${pathPrefix}/${pathSegments.join("/")}`
@@ -82,14 +91,25 @@ export async function proxyToPlatform(
       method: request.method,
       headers,
       body: body || undefined,
+      signal: AbortSignal.timeout(25000),
     });
-  } catch {
+  } catch (err) {
+    console.error("[proxy-to-platform] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
     return NextResponse.json(
       { error: "Platform service unavailable", code: "SERVICE_UNREACHABLE" },
       { status: 503 }
     );
   }
-  const data = await res.text();
+  let data: string;
+  try {
+    data = await res.text();
+  } catch (err) {
+    console.error("[proxy-to-platform] failed to read response:", err);
+    return NextResponse.json(
+      { error: "Invalid response from platform service", code: "BAD_RESPONSE" },
+      { status: 502 }
+    );
+  }
   const contentType = res.headers.get("content-type") ?? "application/json";
 
   // Platform returned 401 but BFF verified the token — likely JWT_SECRET mismatch
