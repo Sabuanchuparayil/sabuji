@@ -5,39 +5,45 @@
 # Start in separate terminals: npm run dev:auth, dev:platform, dev:clients, dev:social, and the Next.js app.
 # Or run: npm run dev (if your monorepo starts all workspaces).
 #
-# Usage: ./scripts/api-test.sh [BFF_URL]
+# Usage: ./scripts/api-test.sh [BFF_URL] [bff-only]
 #   BFF_URL defaults to http://localhost:3000
+#   bff-only: skip backend health checks and direct backend tests (use for deployed BFF only).
 # Optional env: TEST_USER_EMAIL, TEST_USER_PASSWORD for authenticated tests.
 # npm script: npm run test:api
 
 # No set -e: we want to run all tests and report pass/fail count.
 BFF_URL="${1:-http://localhost:3000}"
+BFF_ONLY="${2:-}"
 AUTH_URL="${AUTH_SERVICE_URL:-http://localhost:4001}"
 PLATFORM_URL="${PLATFORM_SERVICE_URL:-http://localhost:4002}"
 CLIENTS_URL="${CLIENTS_SERVICE_URL:-http://localhost:4003}"
 SOCIAL_URL="${SOCIAL_SERVICE_URL:-http://localhost:4004}"
 
-# Quick connectivity check: if auth health is not 200, assume services aren't running
-_health_code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 "$AUTH_URL/health" 2>/dev/null || echo "000")
-_health_code="${_health_code//[^0-9]/}"
-[[ -z "$_health_code" ]] && _health_code="000"
-# Normalize for display (e.g. 000000 -> 000)
-_health_display="${_health_code:0:3}"
-if [[ "${_health_code:0:3}" != "200" ]]; then
-  echo "No service responding at $AUTH_URL/health (got: $_health_display)"
-  echo ""
-  echo "Start services first, then run this script again:"
-  echo "  Terminal 1: npm run dev:auth"
-  echo "  Terminal 2: npm run dev:platform"
-  echo "  Terminal 3: npm run dev:clients"
-  echo "  Terminal 4: npm run dev:social"
-  echo "  Terminal 5: npx next dev   (BFF on port 3000)"
-  echo "Or run: npm run dev   (if it starts all workspaces)"
-  echo ""
-  echo "Ensure .env exists with JWT_SECRET and database URLs."
-  exit 1
+if [[ "$BFF_ONLY" != "bff-only" ]]; then
+  # Quick connectivity check: if auth health is not 200, assume services aren't running
+  _health_code=$(curl -s -o /dev/null -w "%{http_code}" -m 3 "$AUTH_URL/health" 2>/dev/null || echo "000")
+  _health_code="${_health_code//[^0-9]/}"
+  [[ -z "$_health_code" ]] && _health_code="000"
+  _health_display="${_health_code:0:3}"
+  if [[ "${_health_code:0:3}" != "200" ]]; then
+    echo "No service responding at $AUTH_URL/health (got: $_health_display)"
+    echo ""
+    echo "Start services first, then run this script again:"
+    echo "  Terminal 1: npm run dev:auth"
+    echo "  Terminal 2: npm run dev:platform"
+    echo "  Terminal 3: npm run dev:clients"
+    echo "  Terminal 4: npm run dev:social"
+    echo "  Terminal 5: npx next dev   (BFF on port 3000)"
+    echo "Or run: npm run dev   (if it starts all workspaces)"
+    echo ""
+    echo "To test only the BFF (e.g. deployed app), run: $0 $BFF_URL bff-only"
+    echo "Ensure .env exists with JWT_SECRET and database URLs."
+    exit 1
+  fi
+  echo "Services reachable, running API tests..."
+else
+  echo "BFF-only mode: testing $BFF_URL (skipping backend health checks)"
 fi
-echo "Services reachable, running API tests..."
 echo ""
 
 PASS=0
@@ -73,23 +79,26 @@ run() {
   fi
 }
 
-echo "=== Backend health ==="
-run "Auth health"       GET "$AUTH_URL/health" "" "" "200"
-run "Platform health"  GET "$PLATFORM_URL/health" "" "" "200"
-run "Clients health"   GET "$CLIENTS_URL/health" "" "" "200"
-run "Social health"    GET "$SOCIAL_URL/health" "" "" "200"
+if [[ "$BFF_ONLY" != "bff-only" ]]; then
+  echo "=== Backend health ==="
+  run "Auth health"       GET "$AUTH_URL/health" "" "" "200"
+  run "Platform health"  GET "$PLATFORM_URL/health" "" "" "200"
+  run "Clients health"   GET "$CLIENTS_URL/health" "" "" "200"
+  run "Social health"    GET "$SOCIAL_URL/health" "" "" "200"
+  echo ""
+fi
 
-echo ""
 echo "=== BFF (no auth) ==="
 run "BFF session (no cookie)" GET "$BFF_URL/api/auth/session" "" "" "200"
 
-echo ""
-echo "=== Auth (direct) ==="
-run "Login missing body" POST "$AUTH_URL/login" "" "" "400"
-# 401 = invalid creds; 500 = DB/setup issue (e.g. migrations not run)
-run "Login invalid"     POST "$AUTH_URL/login" '{"email":"x","password":"y"}' "" "401|500"
+if [[ "$BFF_ONLY" != "bff-only" ]]; then
+  echo ""
+  echo "=== Auth (direct) ==="
+  run "Login missing body" POST "$AUTH_URL/login" "" "" "400"
+  run "Login invalid"     POST "$AUTH_URL/login" '{"email":"x","password":"y"}' "" "401|500"
+  echo ""
+fi
 
-echo ""
 echo "=== BFF proxy (unauthenticated expect 401/403) ==="
 run "Admin agencies"    GET "$BFF_URL/api/admin/agencies" "" "" "401"
 run "Agency me"        GET "$BFF_URL/api/agency/me" "" "" "401"
