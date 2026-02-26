@@ -122,6 +122,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [userInput, setUserInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSavingProgress, setIsSavingProgress] = useState(false);
+  const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
   const [adaptiveQuestions, setAdaptiveQuestions] = useState<string[]>([]);
   const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
   const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
@@ -136,6 +137,17 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    if (redirectCountdown == null) return;
+    if (redirectCountdown <= 0) {
+      setRedirectCountdown(null);
+      if (clientId) router.push(`/dashboard/${clientId}`);
+      return;
+    }
+    const id = setTimeout(() => setRedirectCountdown((c) => (c != null ? c - 1 : c)), 1000);
+    return () => clearTimeout(id);
+  }, [redirectCountdown, clientId, router]);
 
   const [hasLoadedExisting, setHasLoadedExisting] = useState(false);
   const [resumePrompt, setResumePrompt] = useState<{
@@ -396,13 +408,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         setMessages(prev => [...prev, msg]);
       }
 
-      setTimeout(() => {
-        if (onComplete) {
-          onComplete(businessProfile as BusinessProfile);
-        } else if (clientId) {
-          router.push(`/dashboard/${clientId}`);
-        }
-      }, 2000);
+      if (onComplete) {
+        onComplete(businessProfile as BusinessProfile);
+      } else if (clientId) {
+        setRedirectCountdown(5);
+      }
     } catch (error) {
       console.error('Error saving discovery:', error);
       const isAbort = error instanceof Error && error.name === 'AbortError';
@@ -556,15 +566,24 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </span>
               )}
-              <span>{isLoading ? 'Generating your strategy...' : isSavingProgress ? 'Saving progress...' : 'Processing your discovery data...'}</span>
+              <span>
+                {redirectCountdown != null && redirectCountdown > 0
+                  ? `Redirecting in ${redirectCountdown}s...`
+                  : isLoading
+                    ? 'Generating your strategy...'
+                    : isSavingProgress
+                      ? 'Saving progress...'
+                      : 'Processing your discovery data...'}
+              </span>
             </div>
             {!isLoading && clientId && (
-              <a
-                href={`/dashboard/${clientId}`}
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/${clientId}`)}
                 className="text-blue-600 hover:underline font-medium"
               >
                 Go to client →
-              </a>
+              </button>
             )}
           </div>
         </div>
