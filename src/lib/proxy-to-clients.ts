@@ -72,13 +72,15 @@ export async function proxyToClients(
     console.error("Clients proxy: failed to read request body", err);
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
+  // Strategy generation can take 60–90s (Anthropic); use 2 min for all clients proxy
+  const timeoutMs = 120_000;
   let res: Response;
   try {
     res = await fetch(url.toString(), {
       method: request.method,
       headers,
       body: body || undefined,
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown";
@@ -157,6 +159,6 @@ export async function postToClientsService(
     method: "POST",
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(120_000),
   });
 }

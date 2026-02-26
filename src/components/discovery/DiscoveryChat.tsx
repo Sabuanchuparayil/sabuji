@@ -316,11 +316,15 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     try {
       const payload: Record<string, unknown> = { ...businessProfile };
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
+      const discoveryController = new AbortController();
+      const discoveryTimeoutId = setTimeout(() => discoveryController.abort(), 30_000);
       const response = await apiFetch(`/api/clients/${clientId}/discovery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: discoveryController.signal,
       });
+      clearTimeout(discoveryTimeoutId);
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
@@ -378,7 +382,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           role: 'assistant',
           content: isTimeout
             ? 'Strategy generation is taking longer than usual. Your discovery data was saved — go to the Strategy tab to generate or try again.'
-            : 'Strategy generation failed. Your discovery data was saved — you can try again from the Strategy tab.',
+            : 'Strategy generation failed or the request timed out. Your discovery data was saved — you can try again from the Strategy tab.',
         };
         setMessages(prev => [...prev, msg]);
       }
@@ -392,7 +396,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       }, 1500);
     } catch (error) {
       console.error('Error saving discovery:', error);
-      const msg = error instanceof Error ? error.message : 'Oops! There was an error saving. Please try again.';
+      const isAbort = error instanceof Error && error.name === 'AbortError';
+      const msg = isAbort
+        ? 'Request timed out. Please try again or go to the client and use the Strategy tab.'
+        : (error instanceof Error ? error.message : 'Oops! There was an error saving. Please try again.');
       const errorMessage: Message = {
         role: 'assistant',
         content: msg.includes('credit') ? `${msg} Check Usage & billing.` : msg
