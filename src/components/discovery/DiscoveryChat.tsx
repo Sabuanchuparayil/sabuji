@@ -121,6 +121,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [userInput, setUserInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isSavingProgress, setIsSavingProgress] = useState(false);
   const [adaptiveQuestions, setAdaptiveQuestions] = useState<string[]>([]);
   const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
   const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
@@ -214,12 +215,15 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
   const saveProgress = (profile: Partial<BusinessProfile>) => {
     if (!clientId || Object.keys(profile).length === 0) return;
+    setIsSavingProgress(true);
     const payload: Record<string, unknown> = { ...profile };
     apiFetch(`/api/clients/${clientId}/discovery`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    }).catch(() => {});
+    })
+      .catch(() => {})
+      .finally(() => setIsSavingProgress(false));
   };
 
   const advanceToNextMain = (nextIndex: number) => {
@@ -450,7 +454,14 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       <div className="bg-white border-b border-slate-200 px-6 py-4">
         <div className="flex justify-between items-center mb-3">
           <h2 className="text-xl font-semibold text-slate-900">Business Discovery</h2>
-          <span className="text-sm text-slate-600">
+          <span className="text-sm text-slate-600 flex items-center gap-2">
+            {isSavingProgress && (
+              <span className="inline-flex gap-1" aria-label="Saving progress">
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+              </span>
+            )}
             {Math.round(progress)}% complete
           </span>
         </div>
