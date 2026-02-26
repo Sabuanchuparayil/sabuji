@@ -113,6 +113,21 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 
 ---
 
+## Strategy 503 (Service Unavailable)
+
+If `/api/clients/:id/strategy` returns 503:
+
+1. **Use a real Anthropic key** — Replace `sk-ant-...` with your actual key from https://console.anthropic.com
+2. **Set and redeploy:**
+   ```bash
+   export CLAUDE_API_KEY="sk-ant-api03-..."   # your real key
+   ./scripts/railway-set-api-keys.sh
+   ```
+3. **Trigger redeploy** — Railway redeploys when variables change; if not, redeploy clients-service manually
+4. **Verify:** `railway variable list -s clients-service` — ensure `CLAUDE_API_KEY` is set (value is masked)
+
+---
+
 ## Quick Fix Commands
 
 ```bash

@@ -394,7 +394,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           setMessages(prev => [...prev, msg]);
         } else if (!strategyRes.ok) {
           const data = await strategyRes.json().catch(() => ({}));
-          const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Your admin can set CLAUDE_API_KEY or configure AI in API Settings.' : 'Strategy generation failed. You can try again from the Strategy tab.');
+          const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Set CLAUDE_API_KEY on clients-service (Railway) and redeploy. Get a key from console.anthropic.com.' : 'Strategy generation failed. You can try again from the Strategy tab.');
           setMessages(prev => [...prev, { role: 'assistant', content: errMsg }]);
         }
       } catch (err) {
