@@ -217,17 +217,24 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     if (!clientId || Object.keys(profile).length === 0) return;
     setIsSavingProgress(true);
     const payload: Record<string, unknown> = { ...profile };
+    const minDisplayMs = 400;
+    const start = Date.now();
     apiFetch(`/api/clients/${clientId}/discovery`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
       .catch(() => {})
-      .finally(() => setIsSavingProgress(false));
+      .finally(() => {
+        const elapsed = Date.now() - start;
+        const remaining = Math.max(0, minDisplayMs - elapsed);
+        setTimeout(() => setIsSavingProgress(false), remaining);
+      });
   };
 
   const advanceToNextMain = (nextIndex: number) => {
     if (nextIndex >= DISCOVERY_QUESTIONS.length) {
+      setCurrentQuestionIndex(nextIndex); // so isComplete=true, Processing footer shows
       handleDiscoveryComplete();
       return;
     }
@@ -537,8 +544,17 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       )}
 
       {isComplete && (
-        <div className="border-t border-slate-200 bg-white px-6 py-4 text-center">
-          <p className="text-sm text-slate-600">Processing your discovery data...</p>
+        <div className="border-t border-slate-200 bg-white px-6 py-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-slate-600">
+            {(isLoading || isSavingProgress) && (
+              <span className="inline-flex gap-1" aria-label="Processing">
+                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+              </span>
+            )}
+            <span>{isLoading ? 'Generating your strategy...' : isSavingProgress ? 'Saving progress...' : 'Processing your discovery data...'}</span>
+          </div>
         </div>
       )}
     </div>

@@ -1,11 +1,13 @@
 import { signOut } from "@/lib/auth";
 import { getSession } from "@/lib/session";
 import { getToken } from "@/lib/bff-token";
-import { redirect } from "next/navigation";
 import { LowCreditBanner } from "@/components/dashboard/LowCreditBanner";
 import { DashboardSidebar } from "@/components/navigation/DashboardSidebar";
 import { DashboardTokenProvider } from "./DashboardTokenProvider";
 import { WhiteLabelProvider } from "@/components/providers/WhiteLabelProvider";
+import { SessionGuard } from "@/components/auth/SessionGuard";
+
+export const dynamic = "force-dynamic";
 
 export default async function DashboardLayout({
   children,
@@ -13,10 +15,11 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  // If no session in this request, send to login. Dashboard is the main entry; we keep
-  // login redirect here. Child layouts (team, onboarding) redirect to /dashboard when null
-  // to avoid false sign-out on client nav.
-  if (!session?.user) redirect("/auth/login");
+  // When server doesn't see the cookie (e.g. Railway proxy on refresh), SessionGuard
+  // tries a client fetch before redirecting — avoids false sign-out on refresh
+  if (!session?.user) {
+    return <SessionGuard serverSession={session}>{null}</SessionGuard>;
+  }
 
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;
   const agencyRole = (session as { agencyRole?: string })?.agencyRole ?? null;
