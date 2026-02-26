@@ -25,7 +25,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
 
   const items = [
     ...(isPlatformAdmin
-      ? [{ href: '/admin', label: 'Glob Admin', icon: '\u2699\uFE0F', matchPrefix: true }]
+      ? [{ href: '/admin', label: 'Glob Admin', icon: '\u2699\uFE0F', matchPrefix: true, fullPage: true }]
       : []),
     { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
     { href: '/dashboard/clients', label: 'Brands', icon: '\uD83D\uDCBC', dataTour: 'nav-clients', matchPrefix: true },

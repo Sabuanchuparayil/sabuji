@@ -69,14 +69,15 @@ router.post("/login", loginRateLimit, async (req, res) => {
     });
     if (!user) return res.status(401).json({ error: "Invalid credentials" });
 
-    const suspended = await isAgencySuspended(user.agencyId);
-    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
-
     const match = await bcrypt.compare(String(password), user.password);
     if (!match) return res.status(401).json({ error: "Invalid credentials" });
 
-    const memberships = await getStakeholderMemberships(user.id);
-    const customPerms = await getCustomRolePermissions(user.customRoleId);
+    const [suspended, memberships, customPerms] = await Promise.all([
+      isAgencySuspended(user.agencyId),
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
+    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
     const perms = resolvePermissions(user.agencyRole, {
       isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,

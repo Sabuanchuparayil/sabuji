@@ -24,9 +24,10 @@ export function useDashboardFetch() {
   return useCallback(
     (url: string, opts?: RequestInit) => {
       const baseHeaders = (opts?.headers as Record<string, string>) ?? {};
-      const headers = token
-        ? { ...baseHeaders, Authorization: `Bearer ${token}` }
-        : baseHeaders;
+      const headers =
+        token && String(token).trim()
+          ? { ...baseHeaders, Authorization: `Bearer ${token.trim()}` }
+          : baseHeaders;
       return fetch(url, {
         ...opts,
         headers: Object.keys(headers).length ? headers : undefined,

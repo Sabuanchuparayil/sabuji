@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
+      signal: AbortSignal.timeout(15000),
     });
   } catch {
     return NextResponse.json(

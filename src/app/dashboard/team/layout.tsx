@@ -18,7 +18,9 @@ export default async function TeamLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session?.user) redirect("/auth/login");
+  // If no session in this request, send to dashboard (parent layout will redirect to login if truly logged out).
+  // This avoids false sign-out when the RSC segment request doesn't include the cookie (e.g. client nav).
+  if (!session?.user) redirect("/dashboard");
   const agencyRole = (session as { agencyRole?: string }).agencyRole ?? null;
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean }).isPlatformAdmin === true;
   if (!canViewTeam(agencyRole, isPlatformAdmin)) {

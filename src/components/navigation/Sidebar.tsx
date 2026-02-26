@@ -10,6 +10,8 @@ interface NavItem {
   icon: string;
   dataTour?: string;
   matchPrefix?: boolean;
+  /** Use full page nav (avoids RSC fetch cookie issues when crossing admin/dashboard) */
+  fullPage?: boolean;
 }
 
 interface SidebarProps {
@@ -73,20 +75,32 @@ export function Sidebar({
         {headerRight}
       </div>
 
-      <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto" role="navigation" aria-label="Main navigation">
+      <nav className="flex-1 min-h-0 p-3 space-y-0.5 overflow-y-auto" role="navigation" aria-label="Main navigation">
         {topSlot}
         {items.map((item) => {
           const active = isActive(item.href, item.matchPrefix);
-          return (
+          const className = `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            active
+              ? 'bg-indigo-50 text-indigo-700 shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`;
+          return item.fullPage ? (
+            <a
+              key={item.href}
+              href={item.href}
+              data-tour={item.dataTour}
+              className={className}
+              aria-current={active ? 'page' : undefined}
+            >
+              <span className="text-base w-5 text-center shrink-0">{item.icon}</span>
+              <span>{item.label}</span>
+            </a>
+          ) : (
             <Link
               key={item.href}
               href={item.href}
               data-tour={item.dataTour}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                active
-                  ? 'bg-indigo-50 text-indigo-700 shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
+              className={className}
               aria-current={active ? 'page' : undefined}
             >
               <span className="text-base w-5 text-center shrink-0">{item.icon}</span>
@@ -152,8 +166,8 @@ export function Sidebar({
         {nav}
       </aside>
 
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-60 bg-white border-r border-slate-200 flex-col shrink-0">
+      {/* Desktop sidebar - h-screen + overflow-hidden so bottom slot stays visible */}
+      <aside className="hidden md:flex w-60 h-screen bg-white border-r border-slate-200 flex-col shrink-0 overflow-hidden">
         {nav}
       </aside>
     </>

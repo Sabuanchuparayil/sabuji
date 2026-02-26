@@ -10,7 +10,7 @@ interface Props {
 
 export function AdminSidebar({ signOutAction, signOutHref }: Props) {
   const items = [
-    { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
+    { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false, fullPage: true },
     { href: '/admin', label: 'Partners', icon: '\uD83C\uDFE2' },
     { href: '/admin/plans', label: 'Plans', icon: '\uD83D\uDCC8' },
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
