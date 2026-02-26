@@ -61,7 +61,7 @@ export function Sidebar({
   const nav = (
     <>
       <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
-        <Link href={brandHref} className="flex items-center gap-2 min-w-0">
+        <Link href={brandHref} prefetch={false} className="flex items-center gap-2 min-w-0">
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[120px] object-contain" />
           ) : (
@@ -99,6 +99,7 @@ export function Sidebar({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               data-tour={item.dataTour}
               className={className}
               aria-current={active ? 'page' : undefined}
@@ -120,7 +121,7 @@ export function Sidebar({
     <>
       {/* Mobile topbar */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 flex items-center justify-between px-4 py-3">
-        <Link href={brandHref} className="flex items-center gap-2">
+        <Link href={brandHref} prefetch={false} className="flex items-center gap-2">
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-6 w-auto max-w-[100px] object-contain" />
           ) : (
