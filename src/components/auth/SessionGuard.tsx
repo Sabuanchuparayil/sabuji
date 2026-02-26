@@ -13,7 +13,7 @@ export function SessionGuard({
   serverSession,
   children,
 }: {
-  serverSession: { user?: { id: string } } | null;
+  serverSession: { user?: { id?: string } } | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
