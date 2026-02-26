@@ -178,12 +178,12 @@ export default function ClientDetailPage() {
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                 <p className="text-amber-800 font-medium">No strategy yet</p>
                 {canEdit && (
-                <Link
+                <a
                   href={`/onboarding/new-client?clientId=${clientId}`}
                   className="text-amber-700 text-sm hover:underline"
                 >
                   Run discovery to generate strategy
-                </Link>
+                </a>
                 )}
               </div>
             )}

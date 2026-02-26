@@ -84,9 +84,9 @@ export default function DashboardPage() {
           {clients.length === 0 && (
             <div className="px-6 py-12 text-center text-slate-500">
               <p className="mb-4">No brands yet.</p>
-              <Link href="/onboarding/new-client" className="text-indigo-600 hover:underline font-medium">
+              <a href="/onboarding/new-client" className="text-indigo-600 hover:underline font-medium">
                 Add your first brand
-              </Link>
+              </a>
             </div>
           )}
         </div>

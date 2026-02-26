@@ -9,7 +9,9 @@ export default async function OnboardingLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session?.user) redirect("/auth/login");
+  // If no session in this request, send to dashboard (avoids false sign-out when RSC
+  // segment doesn't include cookie, e.g. client nav from dashboard → add new brand).
+  if (!session?.user) redirect("/dashboard");
   const token = (await getToken()) ?? "";
 
   return (

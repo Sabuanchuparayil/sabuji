@@ -13,6 +13,9 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
+  // If no session in this request, send to login. Dashboard is the main entry; we keep
+  // login redirect here. Child layouts (team, onboarding) redirect to /dashboard when null
+  // to avoid false sign-out on client nav.
   if (!session?.user) redirect("/auth/login");
 
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;

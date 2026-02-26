@@ -11,7 +11,9 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session?.user) redirect("/auth/login");
+  // If no session in this request, send to dashboard (avoids false sign-out when RSC
+  // segment doesn't include cookie, e.g. client nav from dashboard).
+  if (!session?.user) redirect("/dashboard");
   const isPlatformAdmin = (session as { isPlatformAdmin?: boolean })?.isPlatformAdmin === true;
   if (!isPlatformAdmin) redirect("/dashboard");
 

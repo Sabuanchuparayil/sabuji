@@ -16,6 +16,8 @@ export default async function PortalClientLayout({
 }) {
   const { clientId } = await params;
   const session = await getSession();
+  // If no session in this request, send to /portal (avoids false sign-out when RSC
+  // segment doesn't include cookie).
   if (!session?.user?.email) redirect("/portal");
 
   let data: OverviewRes;
