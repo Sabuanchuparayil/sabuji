@@ -38,7 +38,7 @@ export default function ClientsPage() {
       const response = await apiFetch("/api/clients");
       if (!response.ok) {
         if (response.status === 401) {
-          router.push("/auth/login");
+          router.push("/dashboard");
           return;
         }
         const data = await response.json().catch(() => ({}));
@@ -83,13 +83,14 @@ export default function ClientsPage() {
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">Brands</h1>
-          <a
+          <Link
             href="/dashboard/clients/new"
+            prefetch={false}
             className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm inline-block"
             data-tour="create-client"
           >
             Add New Brand
-          </a>
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -110,12 +111,13 @@ export default function ClientsPage() {
         {clients.length === 0 ? (
           <div className="bg-white p-12 rounded-2xl border border-slate-200/80 shadow-sm text-center">
             <p className="text-slate-600 mb-4">No brands yet. Add your first brand to get started.</p>
-            <a
+            <Link
               href="/dashboard/clients/new"
+              prefetch={false}
               className="inline-block px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700"
             >
               Add Brand
-            </a>
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

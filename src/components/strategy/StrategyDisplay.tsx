@@ -127,12 +127,13 @@ export function StrategyDisplay({
           >
             {regenerating ? 'Generating...' : 'Generate strategy'}
           </button>
-          <a
+          <Link
             href={`/dashboard/clients/new?clientId=${clientId}`}
+            prefetch={false}
             className="px-4 py-2 text-blue-600 hover:underline font-medium text-sm"
           >
             Run discovery →
-          </a>
+          </Link>
         </div>
         )}
       </div>
