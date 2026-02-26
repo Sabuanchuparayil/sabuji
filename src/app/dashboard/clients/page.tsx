@@ -84,7 +84,7 @@ export default function ClientsPage() {
         <div className="flex justify-between items-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900">Brands</h1>
           <a
-            href="/onboarding/new-client"
+            href="/dashboard/clients/new"
             className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm inline-block"
             data-tour="create-client"
           >
@@ -111,7 +111,7 @@ export default function ClientsPage() {
           <div className="bg-white p-12 rounded-2xl border border-slate-200/80 shadow-sm text-center">
             <p className="text-slate-600 mb-4">No brands yet. Add your first brand to get started.</p>
             <a
-              href="/onboarding/new-client"
+              href="/dashboard/clients/new"
               className="inline-block px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700"
             >
               Add Brand

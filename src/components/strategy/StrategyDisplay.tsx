@@ -128,7 +128,7 @@ export function StrategyDisplay({
             {regenerating ? 'Generating...' : 'Generate strategy'}
           </button>
           <a
-            href={`/onboarding/new-client?clientId=${clientId}`}
+            href={`/dashboard/clients/new?clientId=${clientId}`}
             className="px-4 py-2 text-blue-600 hover:underline font-medium text-sm"
           >
             Run discovery →
