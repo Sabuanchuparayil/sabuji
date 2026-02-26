@@ -28,10 +28,25 @@ async function isFeatureEnabled(agencyId: string, feature: string): Promise<bool
   return row?.enabled ?? false;
 }
 
+const USAGE_TYPES = [
+  { id: "clients", label: "Clients", description: "Number of active clients." },
+  { id: "strategy", label: "AI strategy", description: "Marketing strategy generated." },
+  { id: "content_items", label: "Content items", description: "Calendar posts." },
+  { id: "campaigns", label: "Campaigns", description: "Paid campaigns." },
+  { id: "creatives", label: "Creatives", description: "Uploaded creatives." },
+  { id: "platform_connections", label: "Platform connections", description: "Connected accounts." },
+  { id: "stakeholders", label: "Stakeholders", description: "Client portal users." },
+  { id: "requirements", label: "Requirements", description: "Client briefs." },
+  { id: "social_handles", label: "Social handles", description: "Handles per client." },
+  { id: "brand_assets", label: "Brand assets", description: "Uploaded brand files." },
+];
+
 /** GET /agency/usage - agency credits + usage from Clients service */
 router.get("/usage", async (req: any, res) => {
   const agencyId = req.user.agencyId;
-  if (!agencyId) return res.status(400).json({ error: "Platform admin: view usage per agency" });
+  if (!agencyId) {
+    return res.json({ agency: null, usageTypes: USAGE_TYPES, byClient: [], totals: {} });
+  }
   const agency = await prisma.agency.findUnique({
     where: { id: agencyId },
     select: { id: true, name: true, plan: true, credits: true, creditExempt: true, whiteLabelConfig: true, partnerType: true, partnerStatus: true },
@@ -50,22 +65,10 @@ router.get("/usage", async (req: any, res) => {
   } catch (err) {
     console.warn("Failed to fetch agency usage:", err);
   }
-  const usageTypes = [
-    { id: "clients", label: "Clients", description: "Number of active clients." },
-    { id: "strategy", label: "AI strategy", description: "Marketing strategy generated." },
-    { id: "content_items", label: "Content items", description: "Calendar posts." },
-    { id: "campaigns", label: "Campaigns", description: "Paid campaigns." },
-    { id: "creatives", label: "Creatives", description: "Uploaded creatives." },
-    { id: "platform_connections", label: "Platform connections", description: "Connected accounts." },
-    { id: "stakeholders", label: "Stakeholders", description: "Client portal users." },
-    { id: "requirements", label: "Requirements", description: "Client briefs." },
-    { id: "social_handles", label: "Social handles", description: "Handles per client." },
-    { id: "brand_assets", label: "Brand assets", description: "Uploaded brand files." },
-  ];
   const planLimits = await getPlanLimitsForAgency(agency.id);
   return res.json({
     agency: { id: agency.id, name: agency.name, plan: agency.plan, credits: agency.credits, creditExempt: agency.creditExempt, planLimits, whiteLabelConfig: agency.whiteLabelConfig, partnerType: agency.partnerType, partnerStatus: agency.partnerStatus },
-    usageTypes,
+    usageTypes: USAGE_TYPES,
     byClient,
     totals,
   });
