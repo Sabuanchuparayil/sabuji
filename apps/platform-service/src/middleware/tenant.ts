@@ -11,20 +11,40 @@ const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
  * Authorization header may be stripped (e.g. Railway edge).
  */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
-  // Path 1: BFF forwards with internal token + user context (bypasses JWT in transit)
   if (INTERNAL_TOKEN) {
     const internalToken = req.headers["x-internal-token"] as string | undefined;
-    const adminUserId = req.headers["x-admin-user-id"] as string | undefined;
-    const adminIsPlatformAdmin = req.headers["x-admin-is-platform-admin"];
+    const userId = (req.headers["x-user-id"] ?? req.headers["x-admin-user-id"]) as string | undefined;
 
-    if (internalToken === INTERNAL_TOKEN && adminUserId && adminIsPlatformAdmin === "true") {
+    if (internalToken === INTERNAL_TOKEN && userId) {
+      const isPlatformAdmin =
+        (req.headers["x-is-platform-admin"] ?? req.headers["x-admin-is-platform-admin"]) === "true";
+
+      if (isPlatformAdmin) {
+        req.user = {
+          sub: userId,
+          email: ((req.headers["x-user-email"] ?? req.headers["x-admin-email"]) as string) || "",
+          name: ((req.headers["x-user-name"] ?? req.headers["x-admin-name"]) as string) || undefined,
+          agencyId: null,
+          agencyRole: "PLATFORM_ADMIN",
+          isPlatformAdmin: true,
+        } as JwtPayload;
+        return next();
+      }
+
+      const auth = req.headers.authorization;
+      const token = auth?.replace(/^Bearer\s+/i, "");
+      if (token) {
+        try {
+          req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+          return next();
+        } catch { /* fall through to standard path */ }
+      }
+
       req.user = {
-        sub: adminUserId,
-        email: (req.headers["x-admin-email"] as string) || "",
-        name: (req.headers["x-admin-name"] as string) || undefined,
-        agencyId: null,
-        agencyRole: "PLATFORM_ADMIN",
-        isPlatformAdmin: true,
+        sub: userId,
+        email: ((req.headers["x-user-email"] ?? req.headers["x-admin-email"]) as string) || "",
+        name: ((req.headers["x-user-name"] ?? req.headers["x-admin-name"]) as string) || undefined,
+        isPlatformAdmin: false,
       } as JwtPayload;
       return next();
     }

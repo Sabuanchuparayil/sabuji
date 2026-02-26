@@ -27,20 +27,9 @@ export async function proxyToPlatform(
 
   const token = extractToken(request);
   if (!token) {
-    const cookieHeader = request.headers.get("cookie") || "(empty)";
-    const authHeader = request.headers.get("authorization") || "(none)";
-    const cookieNames = Array.from(request.cookies.getAll()).map(c => c.name);
     return NextResponse.json({
       error: "Session expired. Please sign in again.",
       code: "NO_TOKEN",
-      debug: {
-        cookieNames,
-        hasCookieHeader: cookieHeader !== "(empty)",
-        hasAuthHeader: authHeader !== "(none)",
-        authHeaderLen: authHeader.length,
-        path,
-        method: request.method,
-      },
     }, { status: 401 });
   }
 
@@ -69,14 +58,12 @@ export async function proxyToPlatform(
   });
   headers["Authorization"] = `Bearer ${token}`;
 
-  // Platform may not receive Authorization (Railway edge). Use internal token + user context
-  // so platform can authenticate without JWT in transit.
-  if (internalToken && payload?.isPlatformAdmin && payload?.sub) {
+  if (internalToken && payload?.sub) {
     headers["x-internal-token"] = internalToken;
-    headers["x-admin-user-id"] = payload.sub;
-    headers["x-admin-email"] = payload.email ?? "";
-    headers["x-admin-name"] = payload.name ?? "";
-    headers["x-admin-is-platform-admin"] = "true";
+    headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
   }
   let body: string | undefined;
   try {
@@ -111,14 +98,6 @@ export async function proxyToPlatform(
     );
   }
   const contentType = res.headers.get("content-type") ?? "application/json";
-
-  // Platform returned 401 but BFF verified the token — likely JWT_SECRET mismatch
-  if (res.status === 401 && secret) {
-    return NextResponse.json({
-      error: "Platform service rejected the token. Ensure JWT_SECRET is identical on Auth, BFF, and Platform services in Railway.",
-      code: "PLATFORM_AUTH_FAILED",
-    }, { status: 401 });
-  }
 
   return new NextResponse(data, {
     status: res.status,
