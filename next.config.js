@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ["@sabuji/types"],
+  async redirects() {
+    return [{ source: "/favicon.ico", destination: "/futureglob-logo.png", permanent: false }];
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "picsum.photos", pathname: "/**" },

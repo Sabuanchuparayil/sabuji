@@ -320,6 +320,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   };
 
   const handleDiscoveryComplete = async () => {
+    setIsLoading(true);
     try {
       const payload: Record<string, unknown> = { ...businessProfile };
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
@@ -344,6 +345,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         content: '🎉 Great! I\'ve gathered all the information I need. Now generating your personalized marketing strategy...'
       };
       setMessages(prev => [...prev, completionMessage]);
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
       try {
         const controller = new AbortController();
@@ -400,7 +402,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         } else if (clientId) {
           router.push(`/dashboard/${clientId}`);
         }
-      }, 1500);
+      }, 2000);
     } catch (error) {
       console.error('Error saving discovery:', error);
       const isAbort = error instanceof Error && error.name === 'AbortError';
@@ -545,15 +547,25 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
       {isComplete && (
         <div className="border-t border-slate-200 bg-white px-6 py-4">
-          <div className="flex items-center justify-center gap-2 text-sm text-slate-600">
-            {(isLoading || isSavingProgress) && (
-              <span className="inline-flex gap-1" aria-label="Processing">
-                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-              </span>
+          <div className="flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
+            <div className="flex items-center gap-2">
+              {(isLoading || isSavingProgress) && (
+                <span className="inline-flex gap-1" aria-label="Processing">
+                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+              )}
+              <span>{isLoading ? 'Generating your strategy...' : isSavingProgress ? 'Saving progress...' : 'Processing your discovery data...'}</span>
+            </div>
+            {!isLoading && clientId && (
+              <a
+                href={`/dashboard/${clientId}`}
+                className="text-blue-600 hover:underline font-medium"
+              >
+                Go to client →
+              </a>
             )}
-            <span>{isLoading ? 'Generating your strategy...' : isSavingProgress ? 'Saving progress...' : 'Processing your discovery data...'}</span>
           </div>
         </div>
       )}
