@@ -331,6 +331,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       setMessages(prev => [...prev, completionMessage]);
 
       try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120_000); // 2 min for AI
         const strategyRes = await apiFetch(`/api/clients/${clientId}/strategy`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -351,7 +353,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             languages: businessProfile.languages,
             currency: businessProfile.currency ?? 'USD',
           }),
+          signal: controller.signal,
         });
+        clearTimeout(timeoutId);
         if (strategyRes.status === 402) {
           const data = await strategyRes.json().catch(() => ({}));
           const msg: Message = {
@@ -364,8 +368,15 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Your admin can set CLAUDE_API_KEY or configure AI in API Settings.' : 'Strategy generation failed. You can try again from the Strategy tab.');
           setMessages(prev => [...prev, { role: 'assistant', content: errMsg }]);
         }
-      } catch {
-        // Strategy may fail; user can regenerate from Strategy tab
+      } catch (err) {
+        const isTimeout = err instanceof Error && err.name === 'AbortError';
+        const msg: Message = {
+          role: 'assistant',
+          content: isTimeout
+            ? 'Strategy generation is taking longer than usual. Your discovery data was saved — go to the Strategy tab to generate or try again.'
+            : 'Strategy generation failed. Your discovery data was saved — you can try again from the Strategy tab.',
+        };
+        setMessages(prev => [...prev, msg]);
       }
 
       setTimeout(() => {
