@@ -16,7 +16,16 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     if (!allowed) return res.status(404).json({ error: "Client not found" });
     const { lastKey, lastValue, businessProfile } = req.body ?? {};
     if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
-    const { apiKey, model } = await getAiConfig(req.user?.agencyId ?? null, "discovery");
+    let apiKey: string;
+    let model: string;
+    try {
+      const config = await getAiConfig(req.user?.agencyId ?? null, "discovery");
+      apiKey = config.apiKey;
+      model = config.model;
+    } catch (configErr) {
+      console.error("AI config for discovery:", configErr);
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings.", questions: [] });
+    }
     const anthropic = new Anthropic({ apiKey });
     const profile = typeof businessProfile === "object" ? businessProfile : {};
     const response = await anthropic.messages.create({
@@ -33,7 +42,10 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     return res.json({ questions: Array.isArray(questions) ? questions.slice(0, 2) : [] });
   } catch (e) {
     console.error("Follow-ups error:", e);
-    return res.status(500).json({ questions: [] });
+    return res.status(200).json({
+      questions: [],
+      error: process.env.NODE_ENV === "production" ? "Follow-up suggestions unavailable." : (e instanceof Error ? e.message : "AI request failed"),
+    });
   }
 });
 

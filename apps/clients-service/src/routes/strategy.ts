@@ -130,7 +130,16 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       currency: body.currency ?? clientGeo.currency ?? "USD",
     };
 
-    const { apiKey, model } = await getAiConfig(req.user.agencyId ?? null, "strategy");
+    let apiKey: string;
+    let model: string;
+    try {
+      const config = await getAiConfig(req.user.agencyId ?? null, "strategy");
+      apiKey = config.apiKey;
+      model = config.model;
+    } catch (configErr) {
+      console.error("AI config for strategy:", configErr);
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     const anthropic = new Anthropic({ apiKey });
     let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
     try {
@@ -144,7 +153,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
           body: JSON.stringify({ agencyId, amount: 1 }),
         }).catch(() => {});
       }
-      return res.status(500).json({ error: "Failed to generate strategy. Please try again." });
+      return res.status(503).json({ error: "Strategy generation failed. Your discovery data was saved — you can try again from the Strategy tab." });
     }
 
     let saved: Awaited<ReturnType<typeof prisma.marketingStrategy.upsert>>;
@@ -190,7 +199,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
           body: JSON.stringify({ agencyId, amount: 1 }),
         }).catch(() => {});
       }
-      return res.status(500).json({ error: "Failed to save strategy. Please try again." });
+      return res.status(503).json({ error: "Failed to save strategy. Your discovery data was saved — try again from the Strategy tab." });
     }
 
     try {
@@ -255,7 +264,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     return res.status(201).json(saved);
   } catch (e) {
     console.error("Strategy error:", e);
-    return res.status(500).json({ error: "Failed to generate strategy" });
+    return res.status(503).json({ error: "Strategy generation failed. Your discovery data was saved — try again from the Strategy tab." });
   }
 });
 

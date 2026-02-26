@@ -127,9 +127,54 @@ railway variable set -s bff SOCIAL_SERVICE_URL="https://social-service-productio
 # Fix clients-service: SOCIAL_SERVICE_URL (replace placeholder)
 railway variable set -s clients-service SOCIAL_SERVICE_URL="https://social-service-production-5ec7.up.railway.app"
 
-# Add CLAUDE_API_KEY for clients-service (get from Anthropic)
-railway variable set -s clients-service CLAUDE_API_KEY="sk-ant-..."
+# Configure all API keys at once (set env vars then run):
+export CLAUDE_API_KEY="sk-ant-..."
+export RESEND_API_KEY="re_..."
+./scripts/railway-set-api-keys.sh
 ```
+
+## Configure API keys via CLI (all services)
+
+Use the script to set API keys and optional vars from your environment:
+
+```bash
+cd /path/to/Sabuji
+railway link
+
+# Required for AI (discovery, strategy): Anthropic
+export CLAUDE_API_KEY="sk-ant-..."
+
+# Optional: email (password reset, invites)
+export RESEND_API_KEY="re_..."
+export EMAIL_FROM="Sabuji <noreply@yourdomain.com>"
+
+# Optional: OpenAI for creatives
+export OPENAI_API_KEY="sk-..."
+
+./scripts/railway-set-api-keys.sh
+```
+
+See `scripts/railway-set-api-keys.sh` for all optional vars (Meta, Twitter, LinkedIn, TikTok, YouTube).
+
+## Curl tests (verify endpoints)
+
+Run health and key endpoints against local or Railway:
+
+```bash
+# Local (services must be running on 4001–4004)
+./scripts/curl-tests.sh
+
+# Railway (use your deployed service URLs)
+AUTH_URL=https://auth-service-production-4a3d.up.railway.app \
+PLATFORM_URL=https://platform-service-production-xxx.up.railway.app \
+CLIENTS_URL=https://clients-service-production-xxx.up.railway.app \
+SOCIAL_URL=https://social-service-production-5ec7.up.railway.app \
+TEST_EMAIL=admin@sabuji.com \
+TEST_PASSWORD=YourAdminPassword \
+./scripts/curl-tests.sh
+```
+
+Get your exact URLs from Railway dashboard (each service → Settings → Domains) or `railway status` after linking.
 
 ---
 

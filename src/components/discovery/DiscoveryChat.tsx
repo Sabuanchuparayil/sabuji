@@ -136,15 +136,91 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const [hasLoadedExisting, setHasLoadedExisting] = useState(false);
+  const [resumePrompt, setResumePrompt] = useState<{
+    clientName: string;
+    profile: Partial<BusinessProfile>;
+    messages: Message[];
+    questionIndex: number;
+  } | null>(null);
+
   useEffect(() => {
-    if (messages.length === 0) {
+    if (messages.length === 0 && !resumePrompt) {
       const firstMessage: Message = {
         role: 'assistant',
         content: DISCOVERY_QUESTIONS[0].question
       };
       setMessages([firstMessage]);
     }
-  }, []);
+  }, [resumePrompt]);
+
+  useEffect(() => {
+    if (!clientId || hasLoadedExisting) return;
+    let cancelled = false;
+    apiFetch(`/api/clients/${clientId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((client) => {
+        if (!client || cancelled) return;
+        const profile: Partial<BusinessProfile> = {
+          businessName: client.businessName,
+          businessDescription: client.businessDescription,
+          industry: client.industry,
+          targetAudience: client.targetAudience,
+          competitors: Array.isArray(client.competitorWebsites) ? client.competitorWebsites : [],
+          goals: Array.isArray(client.marketingGoals) ? client.marketingGoals : [],
+          budget: typeof client.budget === 'object' && client.budget?.monthly != null ? client.budget.monthly : undefined,
+          platforms: Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [],
+          tone: client.brandTone,
+          painPoints: Array.isArray(client.painPoints) ? client.painPoints : [],
+          businessLocation: client.businessLocation,
+          serviceArea: client.serviceArea,
+          targetGeographies: Array.isArray(client.targetGeographies) ? client.targetGeographies : [],
+          languages: Array.isArray(client.languages) ? client.languages : [],
+          currency: client.currency ?? 'USD',
+        };
+        const filled = Object.entries(profile).filter(([, v]) => v !== undefined && v !== null && v !== '' && (Array.isArray(v) ? v.length > 0 : true));
+        if (filled.length === 0) {
+          setHasLoadedExisting(true);
+          return;
+        }
+        const firstEmpty = DISCOVERY_QUESTIONS.findIndex((q) => {
+          const v = profile[q.key as keyof BusinessProfile];
+          return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+        });
+        const index = firstEmpty >= 0 ? firstEmpty : DISCOVERY_QUESTIONS.length;
+        const buildMessages: Message[] = [];
+        for (let i = 0; i < index; i++) {
+          const q = DISCOVERY_QUESTIONS[i];
+          buildMessages.push({ role: 'assistant', content: q.question });
+          const val = profile[q.key as keyof BusinessProfile];
+          const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
+          buildMessages.push({ role: 'user', content: display });
+        }
+        if (index < DISCOVERY_QUESTIONS.length) {
+          buildMessages.push({ role: 'assistant', content: DISCOVERY_QUESTIONS[index].question });
+        }
+        setResumePrompt({
+          clientName: client.businessName ?? 'this brand',
+          profile,
+          messages: buildMessages,
+          questionIndex: index,
+        });
+        setHasLoadedExisting(true);
+      })
+      .catch(() => {})
+      .finally(() => setHasLoadedExisting(true));
+    return () => { cancelled = true; };
+  }, [clientId, apiFetch, hasLoadedExisting]);
+
+  const saveProgress = (profile: Partial<BusinessProfile>) => {
+    if (!clientId || Object.keys(profile).length === 0) return;
+    const payload: Record<string, unknown> = { ...profile };
+    apiFetch(`/api/clients/${clientId}/discovery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  };
 
   const advanceToNextMain = (nextIndex: number) => {
     if (nextIndex >= DISCOVERY_QUESTIONS.length) {
@@ -179,19 +255,25 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
 
     const key = currentQuestion.key as keyof BusinessProfile;
+    let nextProfile: Partial<BusinessProfile>;
     if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints' || key === 'targetGeographies' || key === 'languages') {
       const arrayValue = inputVal.split(',').map(item => item.trim()).filter(Boolean);
+      nextProfile = { ...businessProfile, [key]: arrayValue };
       setBusinessProfile(prev => ({ ...prev, [key]: arrayValue }));
     } else if (key === 'budget') {
-      setBusinessProfile(prev => ({ ...prev, [key]: parseFloat(inputVal.replace(/[^0-9.]/g, '')) }));
+      const num = parseFloat(inputVal.replace(/[^0-9.]/g, ''));
+      nextProfile = { ...businessProfile, [key]: num };
+      setBusinessProfile(prev => ({ ...prev, [key]: num }));
     } else {
+      nextProfile = { ...businessProfile, [key]: inputVal };
       setBusinessProfile(prev => ({ ...prev, [key]: inputVal }));
     }
 
     if (ADAPTIVE_TRIGGER_KEYS.includes(key) && clientId) {
       setIsLoading(true);
+      const profileForApi = key === 'goals' ? { ...nextProfile, goals: nextProfile.goals ?? [] } : nextProfile;
+      saveProgress(profileForApi);
       try {
-        const profileForApi = key === 'goals' ? { ...businessProfile, goals: inputVal.split(',').map(s => s.trim()).filter(Boolean) } : { ...businessProfile, [key]: key === 'budget' ? parseFloat(inputVal.replace(/[^0-9.]/g, '')) : inputVal };
         const res = await apiFetch(`/api/clients/${clientId}/discovery/follow-ups`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -212,6 +294,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         setIsLoading(false);
       }
     } else {
+      saveProgress(nextProfile);
       setIsLoading(true);
       const nextIdx = currentQuestionIndex + 1;
       setTimeout(() => {
@@ -276,6 +359,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             content: (data.error || 'Insufficient credits to generate strategy.') + ' Check Usage & billing or contact your admin. You can still view the client and regenerate strategy later when credits are added.'
           };
           setMessages(prev => [...prev, msg]);
+        } else if (!strategyRes.ok) {
+          const data = await strategyRes.json().catch(() => ({}));
+          const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Your admin can set CLAUDE_API_KEY or configure AI in API Settings.' : 'Strategy generation failed. You can try again from the Strategy tab.');
+          setMessages(prev => [...prev, { role: 'assistant', content: errMsg }]);
         }
       } catch {
         // Strategy may fail; user can regenerate from Strategy tab
@@ -304,6 +391,48 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const totalSteps = DISCOVERY_QUESTIONS.length + (adaptiveQuestions.length || 0);
   const doneSteps = currentQuestionIndex + (inAdaptivePhase ? adaptiveQuestionIndex : 0) + 1;
   const progress = totalSteps > 0 ? Math.min(100, (doneSteps / totalSteps) * 100) : ((currentQuestionIndex + 1) / DISCOVERY_QUESTIONS.length) * 100;
+
+  if (resumePrompt) {
+    const progressPct = Math.round((resumePrompt.questionIndex / DISCOVERY_QUESTIONS.length) * 100);
+    return (
+      <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 max-w-md w-full text-center">
+            <h2 className="text-xl font-semibold text-slate-900 mb-2">Continue from where you left off?</h2>
+            <p className="text-slate-600 mb-6">
+              We found saved discovery for <strong>{resumePrompt.clientName}</strong>. You had completed about {progressPct}% of the questions.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setBusinessProfile(resumePrompt.profile);
+                  setMessages(resumePrompt.messages);
+                  setCurrentQuestionIndex(resumePrompt.questionIndex);
+                  setResumePrompt(null);
+                }}
+                className="px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors"
+              >
+                Continue from where I left off
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResumePrompt(null);
+                  setMessages([{ role: 'assistant', content: DISCOVERY_QUESTIONS[0].question }]);
+                  setBusinessProfile({});
+                  setCurrentQuestionIndex(0);
+                }}
+                className="px-6 py-3 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors"
+              >
+                Start over
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">

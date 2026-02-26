@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Set API keys and optional env vars for all Sabuji services via Railway CLI.
+#
+# Prerequisites: railway login, railway link (from repo root).
+#
+# Usage:
+#   Export your API keys, then run:
+#     export CLAUDE_API_KEY="sk-ant-..."
+#     export RESEND_API_KEY="re_..."
+#     ./scripts/railway-set-api-keys.sh
+#
+#   Or inline (keys not stored in shell history if you avoid leading space):
+#     CLAUDE_API_KEY="sk-ant-..." RESEND_API_KEY="re_..." ./scripts/railway-set-api-keys.sh
+#
+# Optional (for full functionality):
+#   RESEND_API_KEY, EMAIL_FROM, NOTIFY_EMAIL_FROM, BASE_URL
+#   META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN
+#   TWITTER_CLIENT_ID, TWITTER_CONSUMER_SECRET
+#   LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET
+#   TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET
+#   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET (or GOOGLE_*)
+#   OPENAI_API_KEY (clients-service, for creatives)
+#
+# Database and service URLs (AUTH_DATABASE_URL, etc.) must be set in Railway
+# dashboard or via railway-set-variables.sh with BFF_URL, AUTH_URL, etc.
+
+set -e
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR/.."
+
+STATUS_JSON=$(railway status --json 2>/dev/null) || true
+if [[ -z "$STATUS_JSON" ]]; then
+  echo "Error: Run 'railway link' first to link this directory to your Railway project."
+  exit 1
+fi
+
+set_var() {
+  local svc="$1"
+  local key="$2"
+  local val="$3"
+  if [[ -n "$val" ]]; then
+    if railway variable set -s "$svc" "$key=$val" 2>/dev/null; then
+      echo "  OK $svc: $key"
+    else
+      echo "  FAIL $svc: $key (service may not exist)"
+    fi
+  fi
+}
+
+echo "Configuring API keys and optional variables for Railway services..."
+echo ""
+
+# --- Anthropic (AI: discovery, strategy) ---
+if [[ -n "$CLAUDE_API_KEY" ]]; then
+  set_var "clients-service" "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
+  set_var "social-service"  "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
+else
+  echo "  Skip: CLAUDE_API_KEY not set (AI features will return 503 until set)"
+fi
+
+# --- Resend (email) ---
+if [[ -n "$RESEND_API_KEY" ]]; then
+  set_var "auth-service"      "RESEND_API_KEY" "$RESEND_API_KEY"
+  set_var "platform-service"  "RESEND_API_KEY" "$RESEND_API_KEY"
+  set_var "clients-service"   "RESEND_API_KEY" "$RESEND_API_KEY"
+  set_var "social-service"    "RESEND_API_KEY" "$RESEND_API_KEY"
+  if [[ -n "$EMAIL_FROM" ]]; then
+    set_var "auth-service"     "EMAIL_FROM" "$EMAIL_FROM"
+    set_var "platform-service" "EMAIL_FROM" "$EMAIL_FROM"
+    set_var "clients-service"  "EMAIL_FROM" "$EMAIL_FROM"
+  fi
+  if [[ -n "$NOTIFY_EMAIL_FROM" ]]; then
+    set_var "social-service" "NOTIFY_EMAIL_FROM" "$NOTIFY_EMAIL_FROM"
+  fi
+else
+  echo "  Skip: RESEND_API_KEY not set (password reset and invite emails disabled)"
+fi
+
+# --- OpenAI (optional: creatives in clients-service) ---
+if [[ -n "$OPENAI_API_KEY" ]]; then
+  set_var "clients-service" "OPENAI_API_KEY" "$OPENAI_API_KEY"
+fi
+
+# --- Base URL (for emails and OAuth callbacks) ---
+if [[ -n "$BASE_URL" ]]; then
+  set_var "auth-service"      "BASE_URL" "$BASE_URL"
+  set_var "platform-service"  "BASE_URL" "$BASE_URL"
+  set_var "clients-service"   "BASE_URL" "$BASE_URL"
+  set_var "social-service"    "BASE_URL" "$BASE_URL"
+fi
+
+# --- Meta (Facebook / Instagram) ---
+if [[ -n "$META_APP_ID" ]]; then
+  set_var "social-service" "META_APP_ID" "$META_APP_ID"
+fi
+if [[ -n "$META_APP_SECRET" ]]; then
+  set_var "social-service" "META_APP_SECRET" "$META_APP_SECRET"
+fi
+if [[ -n "$META_WEBHOOK_VERIFY_TOKEN" ]]; then
+  set_var "social-service" "META_WEBHOOK_VERIFY_TOKEN" "$META_WEBHOOK_VERIFY_TOKEN"
+fi
+
+# --- Twitter ---
+if [[ -n "$TWITTER_CLIENT_ID" ]]; then
+  set_var "social-service" "TWITTER_CLIENT_ID" "$TWITTER_CLIENT_ID"
+fi
+if [[ -n "$TWITTER_CLIENT_SECRET" ]]; then
+  set_var "social-service" "TWITTER_CLIENT_SECRET" "$TWITTER_CLIENT_SECRET"
+fi
+if [[ -n "$TWITTER_CONSUMER_SECRET" ]]; then
+  set_var "social-service" "TWITTER_CONSUMER_SECRET" "$TWITTER_CONSUMER_SECRET"
+fi
+
+# --- LinkedIn ---
+if [[ -n "$LINKEDIN_CLIENT_ID" ]]; then
+  set_var "social-service" "LINKEDIN_CLIENT_ID" "$LINKEDIN_CLIENT_ID"
+fi
+if [[ -n "$LINKEDIN_CLIENT_SECRET" ]]; then
+  set_var "social-service" "LINKEDIN_CLIENT_SECRET" "$LINKEDIN_CLIENT_SECRET"
+fi
+
+# --- TikTok ---
+if [[ -n "$TIKTOK_CLIENT_KEY" ]]; then
+  set_var "social-service" "TIKTOK_CLIENT_KEY" "$TIKTOK_CLIENT_KEY"
+fi
+if [[ -n "$TIKTOK_CLIENT_SECRET" ]]; then
+  set_var "social-service" "TIKTOK_CLIENT_SECRET" "$TIKTOK_CLIENT_SECRET"
+fi
+
+# --- YouTube / Google ---
+if [[ -n "$YOUTUBE_CLIENT_ID" ]]; then
+  set_var "social-service" "YOUTUBE_CLIENT_ID" "$YOUTUBE_CLIENT_ID"
+fi
+if [[ -n "$YOUTUBE_CLIENT_SECRET" ]]; then
+  set_var "social-service" "YOUTUBE_CLIENT_SECRET" "$YOUTUBE_CLIENT_SECRET"
+fi
+if [[ -n "$GOOGLE_CLIENT_ID" ]]; then
+  set_var "social-service" "GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_ID"
+fi
+if [[ -n "$GOOGLE_CLIENT_SECRET" ]]; then
+  set_var "social-service" "GOOGLE_CLIENT_SECRET" "$GOOGLE_CLIENT_SECRET"
+fi
+
+echo ""
+echo "Done. Verify with: railway variable list -s <service>"
+echo "Required for AI: CLAUDE_API_KEY on clients-service (and optionally social-service)."
+echo "Optional: RESEND_API_KEY, OPENAI_API_KEY, and platform OAuth keys as above."
