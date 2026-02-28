@@ -2,8 +2,11 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "@sabuji/types";
 
-const JWT_SECRET = process.env.JWT_SECRET!;
-const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
+function getJwtSecret(): string {
+  const s = process.env.JWT_SECRET;
+  if (!s) throw new Error("JWT_SECRET not set");
+  return s;
+}
 
 /**
  * Auth: JWT from Authorization header, OR internal-token + user context from BFF.
@@ -11,11 +14,12 @@ const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
  * Authorization header may be stripped (e.g. Railway edge).
  */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
-  if (INTERNAL_TOKEN) {
+  const internalServiceToken = process.env.INTERNAL_SERVICE_TOKEN;
+  if (internalServiceToken) {
     const internalToken = req.headers["x-internal-token"] as string | undefined;
     const userId = (req.headers["x-user-id"] ?? req.headers["x-admin-user-id"]) as string | undefined;
 
-    if (internalToken === INTERNAL_TOKEN && userId) {
+    if (internalToken === internalServiceToken && userId) {
       const isPlatformAdmin =
         (req.headers["x-is-platform-admin"] ?? req.headers["x-admin-is-platform-admin"]) === "true";
 
@@ -35,7 +39,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
       const token = auth?.replace(/^Bearer\s+/i, "");
       if (token) {
         try {
-          req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+          req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
           return next();
         } catch { /* fall through to standard path */ }
       }
@@ -58,7 +62,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+    req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });

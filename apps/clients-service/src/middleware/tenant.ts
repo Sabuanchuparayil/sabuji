@@ -2,14 +2,19 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "@sabuji/types";
 
-const JWT_SECRET = process.env.JWT_SECRET!;
-const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
+function getJwtSecret(): string {
+  const s = process.env.JWT_SECRET;
+  if (!s) throw new Error("JWT_SECRET not set");
+  return s;
+}
+
 
 /**
  * Auth: JWT from Authorization header, OR internal-token + user context from BFF.
  * BFF verifies JWT and forwards with x-internal-token + x-user-* when Authorization may be stripped.
  */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
+  const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
   if (INTERNAL_TOKEN) {
     const internalToken = req.headers["x-internal-token"] as string | undefined;
     const userId = req.headers["x-user-id"] as string | undefined;
@@ -44,7 +49,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+    req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });

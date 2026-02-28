@@ -2,7 +2,11 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "@sabuji/types";
 
-const JWT_SECRET = process.env.JWT_SECRET!;
+function getJwtSecret(): string {
+  const s = process.env.JWT_SECRET;
+  if (!s) throw new Error("JWT_SECRET not set");
+  return s;
+}
 
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
   const auth = req.headers.authorization;
@@ -12,7 +16,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+    req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });

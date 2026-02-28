@@ -11,8 +11,13 @@ import type { JwtPayload } from "@sabuji/types";
 import { resolvePermissions } from "@sabuji/types";
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET!;
-const JWT_EXPIRY = process.env.JWT_EXPIRY ?? "7d";
+
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET not set");
+  return secret;
+}
+
 
 async function isAgencySuspended(agencyId: string | null): Promise<boolean> {
   if (!agencyId) return false;
@@ -53,7 +58,7 @@ async function getCustomRolePermissions(customRoleId: string | null): Promise<st
 }
 
 function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
-  return jwt.sign(payload, JWT_SECRET, { algorithm: "HS256", expiresIn: JWT_EXPIRY } as jwt.SignOptions);
+  return jwt.sign(payload, getJwtSecret(), { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRY ?? "7d" } as jwt.SignOptions);
 }
 
 /** POST /login */
@@ -149,7 +154,7 @@ router.post("/refresh", async (req, res) => {
   try {
     const token = req.body?.token ?? req.headers.authorization?.replace(/^Bearer\s+/i, "");
     if (!token) return res.status(401).json({ error: "Token required" });
-    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
       select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true },
@@ -255,7 +260,7 @@ function requireAuth(
     return;
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as JwtPayload;
+    req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     next();
   } catch {
     res.status(401).json({ error: "Unauthorized" });

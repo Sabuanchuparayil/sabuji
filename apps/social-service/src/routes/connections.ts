@@ -5,11 +5,16 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
 import jwt from "jsonwebtoken";
 import { addInsightsJob } from "../lib/queue";
-
-const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET!;
 import { getServiceUrl } from "../lib/env";
 import { verifyClientAccess } from "../lib/verify-client-access";
+
+const router = Router();
+
+function getJwtSecret(): string {
+  const s = process.env.JWT_SECRET;
+  if (!s) throw new Error("JWT_SECRET not set");
+  return s;
+}
 
 function getBaseUrl(): string {
   return getServiceUrl("BASE_URL", "http://localhost:3000");
@@ -27,7 +32,7 @@ router.get("/callback", async (req, res) => {
   const jwtState = state.includes("::") ? state.split("::")[0] : state;
   let payload: { clientId: string; userId: string; agencyId: string; platform: string };
   try {
-    payload = jwt.verify(jwtState, JWT_SECRET, { algorithms: ["HS256"] }) as typeof payload;
+    payload = jwt.verify(jwtState, getJwtSecret(), { algorithms: ["HS256"] }) as typeof payload;
   } catch {
     return res.redirect(`${getBaseUrl()}/dashboard/settings?error=invalid_state`);
   }
@@ -391,7 +396,7 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   const agencyId = req.user!.agencyId ?? "platform";
   const state = jwt.sign(
     { clientId, userId: req.user!.sub, agencyId, platform },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: STATE_EXPIRY }
   );
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
