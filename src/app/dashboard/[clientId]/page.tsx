@@ -61,6 +61,13 @@ interface Client {
   contentCalendar?: Array<{ id: string; platform: string; contentType: string; title: string; caption: string; scheduledFor: string | null; posted: boolean }>;
   performanceMetrics?: Array<{ date: string; platform: string; impressions: number; engagements: number; conversions: number; spend: number }>;
   _count?: { contentCalendar?: number; campaigns?: number; creatives?: number; stakeholders?: number; brandAssets?: number };
+  pulseReport?: {
+    generatedAt?: string;
+    score?: number;
+    inPlace?: { website?: string[]; social?: string[]; brand?: string[] };
+    improvements?: { website?: string[]; social?: string[]; brand?: string[] };
+    assetsCrawled?: Array<{ type: string; name: string; url: string; stored: boolean }>;
+  };
 }
 
 /* ── Edit field helper (stable ref — defined outside component to avoid remount) ── */
@@ -393,6 +400,117 @@ export default function ClientDetailPage() {
                 </div>
               )}
             </div>
+
+            {/* Pulse Report — detailed what's in place + improvements */}
+            {client.pulseReport && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 className="text-lg font-semibold text-slate-900 mb-1">Pulse Report</h3>
+                {client.pulseReport.generatedAt && (
+                  <p className="text-xs text-slate-400 mb-4">Generated {new Date(client.pulseReport.generatedAt).toLocaleString()}</p>
+                )}
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div>
+                    <h4 className="text-sm font-semibold text-emerald-700 mb-2 flex items-center gap-2">
+                      <span className="w-2 h-2 bg-emerald-400 rounded-full" /> What&apos;s in place
+                    </h4>
+                    <div className="space-y-3">
+                      {client.pulseReport.inPlace?.website && client.pulseReport.inPlace.website.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.inPlace.website.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-emerald-500">✓</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {client.pulseReport.inPlace?.social && client.pulseReport.inPlace.social.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.inPlace.social.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-emerald-500">✓</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {client.pulseReport.inPlace?.brand && client.pulseReport.inPlace.brand.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.inPlace.brand.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-emerald-500">✓</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {(!client.pulseReport.inPlace?.website?.length && !client.pulseReport.inPlace?.social?.length && !client.pulseReport.inPlace?.brand?.length) && (
+                        <p className="text-sm text-slate-500">No items detected yet.</p>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-semibold text-amber-700 mb-2 flex items-center gap-2">
+                      <span className="w-2 h-2 bg-amber-400 rounded-full" /> Improvement areas
+                    </h4>
+                    <div className="space-y-3">
+                      {client.pulseReport.improvements?.website && client.pulseReport.improvements.website.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.improvements.website.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-amber-500">•</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {client.pulseReport.improvements?.social && client.pulseReport.improvements.social.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.improvements.social.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-amber-500">•</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {client.pulseReport.improvements?.brand && client.pulseReport.improvements.brand.length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
+                          <ul className="text-sm text-slate-700 space-y-0.5">
+                            {client.pulseReport.improvements.brand.map((item, i) => (
+                              <li key={i} className="flex items-center gap-2"><span className="text-amber-500">•</span> {item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {(!client.pulseReport.improvements?.website?.length && !client.pulseReport.improvements?.social?.length && !client.pulseReport.improvements?.brand?.length) && (
+                        <p className="text-sm text-slate-500">No improvement areas identified.</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {/* Brand assets crawled */}
+                {client.pulseReport.assetsCrawled && client.pulseReport.assetsCrawled.length > 0 && (
+                  <div className="mt-6 pt-6 border-t border-slate-100">
+                    <h4 className="text-sm font-semibold text-slate-700 mb-2">Brand assets crawled from website</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {client.pulseReport.assetsCrawled.map((a, i) => (
+                        <div key={i} className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-xl text-sm">
+                          {a.url && (a.type === 'logo' || a.type === 'og-image') ? (
+                            <img src={a.url} alt={a.name} className="w-8 h-8 object-contain rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                          ) : null}
+                          <div>
+                            <p className="font-medium text-slate-800">{a.name}</p>
+                            <p className="text-xs text-slate-500">{a.stored ? 'Stored in Brand Vault' : 'Could not store'}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Attention + Wins side by side */}
             <div className="grid md:grid-cols-2 gap-6">

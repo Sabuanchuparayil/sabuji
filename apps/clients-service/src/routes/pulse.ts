@@ -16,8 +16,19 @@ function normalizeUrl(url: string): string {
   }
 }
 
-function extractMeta(html: string): { title?: string; metaDescription?: string; ogImage?: string; themeColor?: string; favicon?: string; socialLinks: string[] } {
-  const result: { title?: string; metaDescription?: string; ogImage?: string; themeColor?: string; favicon?: string; socialLinks: string[] } = { socialLinks: [] };
+interface ExtractedMeta {
+  title?: string;
+  metaDescription?: string;
+  ogImage?: string;
+  themeColor?: string;
+  favicon?: string;
+  appleTouchIcon?: string;
+  logoUrls: string[];
+  socialLinks: string[];
+}
+
+function extractMeta(html: string): ExtractedMeta {
+  const result: ExtractedMeta = { logoUrls: [], socialLinks: [] };
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   if (titleMatch) result.title = titleMatch[1].replace(/<[^>]+>/g, "").trim().slice(0, 500);
@@ -33,6 +44,25 @@ function extractMeta(html: string): { title?: string; metaDescription?: string; 
 
   const fav = html.match(/<link[^>]+rel=["'](?:icon|shortcut icon)["'][^>]+href=["']([^"']*)["']/i);
   if (fav) result.favicon = fav[1].trim().slice(0, 2048);
+
+  const appleTouch = html.match(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']([^"']*)["']/i);
+  if (appleTouch) result.appleTouchIcon = appleTouch[1].trim().slice(0, 2048);
+
+  // Logo images: img with logo/brand/icon in class, id, or src
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*(?:class=["'][^"']*(?:logo|brand|icon)[^"']*["']|id=["'][^"']*(?:logo|brand)[^"']*["']|[^>]*(?:class|id)=["'][^"']*(?:logo|brand|icon)[^"']*["'])[^>]*>/gi;
+  const imgSrcRegex = /<img[^>]+(?:class=["'][^"']*(?:logo|brand|icon)[^"']*["']|id=["'][^"']*(?:logo|brand)[^"']*["'])[^>]+src=["']([^"']+)["']/gi;
+  const logoPathRegex = /<img[^>]+src=["']([^"']*(?:\/logo|\/brand|\/icon|logo\.|brand\.|icon\.)[^"']*)["']/gi;
+  const seenUrls = new Set<string>();
+  for (const regex of [imgRegex, imgSrcRegex, logoPathRegex]) {
+    let m;
+    while ((m = regex.exec(html)) !== null) {
+      const url = m[1].trim();
+      if (url.length > 0 && url.length < 2048 && !seenUrls.has(url)) {
+        seenUrls.add(url);
+        result.logoUrls.push(url);
+      }
+    }
+  }
 
   const socialPatterns = [
     /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+/gi,
@@ -114,6 +144,7 @@ router.post("/", async (req: any, res) => {
   await prisma.client.update({ where: { id: clientId }, data: { onboardingStatus: "scanning" } });
 
   const insights: { insightType: string; title: string; description: string; platform: string; confidence: number }[] = [];
+  const assetsCrawled: { type: string; name: string; url: string; stored: boolean }[] = [];
   let websiteScore = 0;
   let socialScore = 0;
   let brandScore = 0;
@@ -139,16 +170,42 @@ router.post("/", async (req: any, res) => {
           update: { title: meta.title ?? null, metaDescription: meta.metaDescription ?? null, ogImage: meta.ogImage ?? null, statusCode: response.status, seoScore: websiteScore, seoNotes: { hasTitle: !!meta.title, hasMetaDesc: !!meta.metaDescription, hasOgImage: !!meta.ogImage, titleLength: meta.title?.length ?? 0, metaLength: meta.metaDescription?.length ?? 0 } as Prisma.InputJsonValue, crawledAt: new Date() },
         });
 
-        // Extract brand assets
+        // Resolve relative URL to absolute
+        const toAbs = (href: string) => (href.startsWith("http") ? href : new URL(href, url).toString());
+
+        // Extract and store brand assets from website
+        const storeAsset = async (type: string, name: string, assetUrl: string) => {
+          const absUrl = toAbs(assetUrl);
+          if (absUrl.length > 2048) return;
+          try {
+            const existing = await prisma.clientBrandAsset.findFirst({
+              where: { clientId, notes: "auto-extracted", name },
+            });
+            if (existing) {
+              await prisma.clientBrandAsset.update({ where: { id: existing.id }, data: { url: absUrl, type } });
+            } else {
+              await prisma.clientBrandAsset.create({
+                data: { clientId, type, name, url: absUrl, notes: "auto-extracted" },
+              });
+            }
+            assetsCrawled.push({ type, name, url: absUrl, stored: true });
+          } catch {
+            assetsCrawled.push({ type, name, url: absUrl, stored: false });
+          }
+        };
+
         if (meta.favicon) {
-          const faviconUrl = meta.favicon.startsWith("http") ? meta.favicon : new URL(meta.favicon, url).toString();
-          await prisma.clientBrandAsset.upsert({
-            where: { id: (await prisma.clientBrandAsset.findFirst({ where: { clientId, type: "logo", notes: "auto-extracted" } }))?.id ?? "nonexistent" },
-            create: { clientId, type: "logo", name: "Website favicon", url: faviconUrl, notes: "auto-extracted" },
-            update: { url: faviconUrl },
-          }).catch(() => {
-            prisma.clientBrandAsset.create({ data: { clientId, type: "logo", name: "Website favicon", url: faviconUrl, notes: "auto-extracted" } }).catch(() => {});
-          });
+          await storeAsset("logo", "Website favicon", meta.favicon);
+        }
+        if (meta.appleTouchIcon) {
+          await storeAsset("logo", "Apple touch icon", meta.appleTouchIcon);
+        }
+        if (meta.ogImage) {
+          await storeAsset("og-image", "Social share image (og:image)", meta.ogImage);
+        }
+        for (let i = 0; i < Math.min(meta.logoUrls.length, 3); i++) {
+          const logoUrl = meta.logoUrls[i];
+          await storeAsset("logo", `Logo ${i + 1} (from page)`, logoUrl);
         }
 
         if (meta.themeColor) {
@@ -232,6 +289,38 @@ router.post("/", async (req: any, res) => {
     await prisma.clientInsight.createMany({ data: insights.map((i) => ({ clientId, ...i })) });
   }
 
+  // --- Build detailed pulse report ---
+  const inPlace: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  const improvements: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  const reportWins = insights.filter((i) => ["social_discovered", "brand_asset_found"].includes(i.insightType));
+  const reportGaps = insights.filter((i) => ["seo_gap", "social_gap", "brand_gap"].includes(i.insightType));
+  if (client.websiteUrl && websiteScore > 0) {
+    inPlace.website.push("Website reachable and analyzed");
+    const site = await prisma.clientSiteAnalysis.findFirst({ where: { clientId }, orderBy: { crawledAt: "desc" } });
+    if (site?.title) inPlace.website.push("Page title set");
+    if (site?.metaDescription) inPlace.website.push("Meta description present");
+    if (site?.ogImage) inPlace.website.push("Open Graph image for social sharing");
+    if (assetsCrawled.length > 0) inPlace.website.push(`${assetsCrawled.length} brand asset(s) crawled from website`);
+  }
+  for (const w of reportWins) {
+    if (w.insightType === "brand_asset_found") inPlace.brand.push(w.title);
+    else inPlace.social.push(w.title);
+  }
+  if (allHandles.length > 0) inPlace.social.push(`${allHandles.length} social platform(s) linked or discovered`);
+  if (brandAssetCount > 0) inPlace.brand.push(`${brandAssetCount} brand asset(s) in Brand Vault`);
+  for (const g of reportGaps) {
+    if (g.platform === "website") improvements.website.push(g.title);
+    else if (g.platform === "brand") improvements.brand.push(g.title);
+    else improvements.social.push(g.title);
+  }
+  const pulseReport = {
+    generatedAt: new Date().toISOString(),
+    score: total,
+    inPlace,
+    improvements,
+    assetsCrawled,
+  };
+
   // --- Update client ---
   const updated = await prisma.client.update({
     where: { id: clientId },
@@ -240,6 +329,7 @@ router.post("/", async (req: any, res) => {
       presenceBreakdown: breakdown as Prisma.InputJsonValue,
       pulseGeneratedAt: new Date(),
       onboardingStatus: "pulse_ready",
+      pulseReport: pulseReport as Prisma.InputJsonValue,
     },
     include: { insights: { orderBy: { createdAt: "desc" }, take: 30 }, socialHandles: true, siteAnalyses: { orderBy: { crawledAt: "desc" } } },
   });
@@ -256,7 +346,7 @@ router.get("/", async (req: any, res) => {
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     select: {
-      id: true, presenceScore: true, presenceBreakdown: true, pulseGeneratedAt: true, onboardingStatus: true,
+      id: true, presenceScore: true, presenceBreakdown: true, pulseGeneratedAt: true, onboardingStatus: true, pulseReport: true,
       insights: { orderBy: { createdAt: "desc" }, take: 30 },
       siteAnalyses: { orderBy: { crawledAt: "desc" } },
       socialHandles: true,

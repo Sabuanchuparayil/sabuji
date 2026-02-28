@@ -41,6 +41,7 @@ model Client {
   presenceScore        Int?      // 0-100 composite health score
   presenceBreakdown    Json?     // { website: 80, social: 65, content: 45, brand: 70 }
   pulseGeneratedAt     DateTime? // when last pulse check was run
+  pulseReport          Json?     // { inPlace: { website: [], social: [], brand: [] }, improvements: { website: [], social: [], brand: [] }, assetsCrawled: [] }
   contactEmail         String?
   contactName          String?
   legalName            String?
