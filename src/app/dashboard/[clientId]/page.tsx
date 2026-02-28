@@ -63,6 +63,21 @@ interface Client {
   _count?: { contentCalendar?: number; campaigns?: number; creatives?: number; stakeholders?: number; brandAssets?: number };
 }
 
+/* ── Edit field helper (stable ref — defined outside component to avoid remount) ── */
+function EditField({ label, value, onChange, type = 'text', rows }: { label: string; value: string; onChange: (v: string) => void; type?: string; rows?: number }) {
+  const inputClass = "w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500";
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
+      {rows ? (
+        <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} className={`${inputClass} resize-none`} />
+      ) : (
+        <input type={type} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+      )}
+    </div>
+  );
+}
+
 /* ── Edit Client Modal ── */
 function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client; onSave: (updated: Client) => void; onClose: () => void; apiFetch: (url: string, init?: RequestInit) => Promise<Response> }) {
   const [form, setForm] = useState({
@@ -82,6 +97,8 @@ function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const set = (field: string) => (v: string) => setForm((f) => ({ ...f, [field]: v }));
+
   const handleSave = async () => {
     if (!form.businessName.trim() || !form.industry.trim()) { setError('Business name and industry are required'); return; }
     setSaving(true);
@@ -98,21 +115,8 @@ function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client
     } catch { setError('Network error'); } finally { setSaving(false); }
   };
 
-  const Field = ({ label, field, type = 'text', rows }: { label: string; field: keyof typeof form; type?: string; rows?: number }) => (
-    <div>
-      <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
-      {rows ? (
-        <textarea value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} rows={rows}
-          className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" />
-      ) : (
-        <input type={type} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
-          className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-      )}
-    </div>
-  );
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-6 border-b border-slate-100">
           <h2 className="text-lg font-semibold text-slate-900">Edit brand details</h2>
@@ -123,25 +127,25 @@ function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client
         <div className="p-6 space-y-4">
           {error && <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200">{error}</div>}
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Business name *" field="businessName" />
-            <Field label="Industry *" field="industry" />
+            <EditField label="Business name *" value={form.businessName} onChange={set('businessName')} />
+            <EditField label="Industry *" value={form.industry} onChange={set('industry')} />
           </div>
-          <Field label="Description" field="businessDescription" rows={3} />
-          <Field label="Target audience" field="targetAudience" rows={2} />
+          <EditField label="Description" value={form.businessDescription} onChange={set('businessDescription')} rows={3} />
+          <EditField label="Target audience" value={form.targetAudience} onChange={set('targetAudience')} rows={2} />
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Website URL" field="websiteUrl" type="url" />
-            <Field label="Location" field="businessLocation" />
+            <EditField label="Website URL" value={form.websiteUrl} onChange={set('websiteUrl')} type="url" />
+            <EditField label="Location" value={form.businessLocation} onChange={set('businessLocation')} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Contact name" field="contactName" />
-            <Field label="Contact email" field="contactEmail" type="email" />
+            <EditField label="Contact name" value={form.contactName} onChange={set('contactName')} />
+            <EditField label="Contact email" value={form.contactEmail} onChange={set('contactEmail')} type="email" />
           </div>
           <div className="grid grid-cols-3 gap-4">
-            <Field label="Legal name" field="legalName" />
-            <Field label="Currency" field="currency" />
-            <Field label="Timezone" field="timezone" />
+            <EditField label="Legal name" value={form.legalName} onChange={set('legalName')} />
+            <EditField label="Currency" value={form.currency} onChange={set('currency')} />
+            <EditField label="Timezone" value={form.timezone} onChange={set('timezone')} />
           </div>
-          <Field label="Service area" field="serviceArea" />
+          <EditField label="Service area" value={form.serviceArea} onChange={set('serviceArea')} />
         </div>
         <div className="flex justify-end gap-3 p-6 border-t border-slate-100">
           <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
@@ -174,7 +178,7 @@ function DeleteClientModal({ client, onDeleted, onClose, apiFetch }: { client: C
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
         <div className="p-6">
           <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
