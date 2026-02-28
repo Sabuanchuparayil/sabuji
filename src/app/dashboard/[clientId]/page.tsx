@@ -702,20 +702,23 @@ export default function ClientDetailPage() {
                               <div>
                                 <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
                                 <div className="space-y-3">
-                                  {websiteItems.map((item, i) => (
+                                  {websiteItems.map((item, i) => {
+                                    const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; priority?: string }) : null;
+                                    return (
                                     <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                                      {typeof item === 'object' && item !== null && 'recommendation' in item ? (
+                                      {obj ? (
                                         <>
-                                          <p className="font-medium text-slate-800">{item.area}</p>
-                                          <p className="text-xs text-slate-600 mt-0.5">{item.detail}</p>
-                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {item.recommendation}</p>
-                                          {item.priority && <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{item.priority} priority</span>}
+                                          <p className="font-medium text-slate-800">{obj.area ?? ''}</p>
+                                          <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
+                                          {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                         </>
                                       ) : (
-                                        <p className="text-sm text-slate-700">{item as string}</p>
+                                        <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
                                       )}
                                     </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                               </div>
                             )}
@@ -723,20 +726,23 @@ export default function ClientDetailPage() {
                               <div>
                                 <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
                                 <div className="space-y-3">
-                                  {socialItems.map((item, i) => (
+                                  {socialItems.map((item, i) => {
+                                    const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; platform?: string; priority?: string }) : null;
+                                    return (
                                     <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                                      {typeof item === 'object' && item !== null && 'recommendation' in item ? (
+                                      {obj ? (
                                         <>
-                                          <p className="font-medium text-slate-800">{item.platform && `[${item.platform}] `}{item.area}</p>
-                                          <p className="text-xs text-slate-600 mt-0.5">{item.detail}</p>
-                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {item.recommendation}</p>
-                                          {item.priority && <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{item.priority} priority</span>}
+                                          <p className="font-medium text-slate-800">{obj.platform ? `[${obj.platform}] ` : ''}{obj.area ?? ''}</p>
+                                          <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
+                                          {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                         </>
                                       ) : (
-                                        <p className="text-sm text-slate-700">{item as string}</p>
+                                        <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
                                       )}
                                     </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                                 {showSocialPrompt && <button onClick={goToChannels} className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline">Connect missing platforms →</button>}
                               </div>
@@ -745,20 +751,23 @@ export default function ClientDetailPage() {
                               <div>
                                 <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
                                 <div className="space-y-3">
-                                  {brandItems.map((item, i) => (
+                                  {brandItems.map((item, i) => {
+                                    const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; priority?: string }) : null;
+                                    return (
                                     <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                                      {typeof item === 'object' && item !== null && 'recommendation' in item ? (
+                                      {obj ? (
                                         <>
-                                          <p className="font-medium text-slate-800">{item.area}</p>
-                                          <p className="text-xs text-slate-600 mt-0.5">{item.detail}</p>
-                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {item.recommendation}</p>
-                                          {item.priority && <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{item.priority} priority</span>}
+                                          <p className="font-medium text-slate-800">{obj.area ?? ''}</p>
+                                          <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                          <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
+                                          {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                         </>
                                       ) : (
-                                        <p className="text-sm text-slate-700">{item as string}</p>
+                                        <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
                                       )}
                                     </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                               </div>
                             )}
