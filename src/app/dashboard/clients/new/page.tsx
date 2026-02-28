@@ -138,6 +138,19 @@ function OnboardingWizardContent() {
     }
   }, [existingClientId, step, pulseData, runPulseCheck]);
 
+  // When coming from pulse dashboard with step=discovery, show DiscoveryChat immediately (before scanning)
+  const discoveryClientId = searchParams.get('step') === 'discovery' ? (clientId || existingClientId) : null;
+  if (discoveryClientId) {
+    const DiscoveryChat = require('@/components/discovery/DiscoveryChat').default;
+    return (
+      <div className="min-h-screen flex flex-col bg-gray-100">
+        <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
+          <DiscoveryChat clientId={discoveryClientId} onComplete={() => router.push(`/dashboard/${discoveryClientId}`)} />
+        </div>
+      </div>
+    );
+  }
+
   if (step === 'scanning') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-indigo-50 p-4">
@@ -307,18 +320,6 @@ function OnboardingWizardContent() {
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Existing client redirect to discovery
-  if (searchParams.get('step') === 'discovery' && clientId) {
-    const DiscoveryChat = require('@/components/discovery/DiscoveryChat').default;
-    return (
-      <div className="min-h-screen flex flex-col bg-gray-100">
-        <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
-          <DiscoveryChat clientId={clientId} onComplete={() => router.push(`/dashboard/${clientId}`)} />
         </div>
       </div>
     );
