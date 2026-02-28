@@ -212,16 +212,24 @@ router.patch("/:clientId", async (req: any, res) => {
     targetAudience: MAX_LENGTHS.targetAudience,
     websiteUrl: MAX_LENGTHS.websiteUrl,
     primaryGoal: MAX_LENGTHS.primaryGoal,
+    contactEmail: 255,
+    contactName: 255,
+    legalName: 255,
+    businessLocation: 255,
+    serviceArea: 500,
+    currency: 8,
+    timezone: 64,
   };
   const fields = [
     "businessName", "businessDescription", "industry", "targetAudience", "websiteUrl",
     "competitorWebsites", "marketingGoals", "primaryGoal", "targetMetrics", "budget",
-    "contactEmail", "contactName", "legalName",
+    "contactEmail", "contactName", "legalName", "businessLocation",
+    "serviceArea", "targetGeographies", "languages", "currency", "timezone",
   ];
   for (const f of fields) {
     if (body[f] === undefined) continue;
-    if (f === "competitorWebsites" || f === "marketingGoals") {
-      data[f] = Array.isArray(body[f]) ? body[f].slice(0, f === "competitorWebsites" ? 20 : 10).map((x) => String(x).slice(0, 2048)) : [];
+    if (f === "competitorWebsites" || f === "marketingGoals" || f === "targetGeographies" || f === "languages") {
+      data[f] = Array.isArray(body[f]) ? body[f].slice(0, 20).map((x: unknown) => String(x).slice(0, 2048)) : [];
     } else if (f === "targetMetrics" || f === "budget") {
       data[f] = body[f] && typeof body[f] === "object" && !Array.isArray(body[f]) ? body[f] : (f === "targetMetrics" ? {} : {});
     } else if (fieldMax[f]) {
@@ -232,6 +240,16 @@ router.patch("/:clientId", async (req: any, res) => {
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);
+});
+
+/** DELETE /clients/:clientId — agency editors only */
+router.delete("/:clientId", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can delete clients" });
+  const { clientId } = req.params;
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  await prisma.client.delete({ where: { id: clientId } });
+  return res.json({ success: true });
 });
 
 export { router as clientsRoutes };

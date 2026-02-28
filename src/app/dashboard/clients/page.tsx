@@ -26,6 +26,9 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const router = useRouter();
 
   useEffect(() => { fetchClients(); }, [router]);
@@ -44,6 +47,19 @@ export default function ClientsPage() {
       setClients([]);
       setError(err instanceof Error ? err.message : "Failed to fetch clients");
     } finally { setLoading(false); }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget || deleteConfirm.toLowerCase() !== deleteTarget.businessName.toLowerCase()) return;
+    setDeleting(true);
+    try {
+      const res = await apiFetch(`/api/clients/${deleteTarget.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setClients((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+        setDeleteTarget(null);
+        setDeleteConfirm('');
+      }
+    } catch { /* ignore */ } finally { setDeleting(false); }
   };
 
   if (loading) return <ClientListSkeleton />;
@@ -135,38 +151,72 @@ export default function ClientsPage() {
                 client.onboardingStatus === 'pulse_ready' ? 'Pulse ready' : null;
 
               return (
-                <Link key={client.id} href={`/dashboard/${client.id}`}
-                  className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all p-5 group">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-base font-semibold text-slate-900 truncate group-hover:text-indigo-600 transition-colors">{client.businessName}</h2>
-                      <p className="text-xs text-slate-400 mt-0.5">{client.industry}</p>
+                <div key={client.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all p-5 group relative">
+                  <Link href={`/dashboard/${client.id}`} className="absolute inset-0 rounded-2xl z-0" />
+                  <div className="relative z-10 pointer-events-none">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-base font-semibold text-slate-900 truncate group-hover:text-indigo-600 transition-colors">{client.businessName}</h2>
+                        <p className="text-xs text-slate-400 mt-0.5">{client.industry}</p>
+                      </div>
+                      <div className="flex items-start gap-2 shrink-0 ml-3">
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${scoreColor}`}>
+                          <span className="text-lg font-bold">{score}</span>
+                        </div>
+                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteTarget(client); }} title="Delete brand"
+                          className="pointer-events-auto p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                        </button>
+                      </div>
                     </div>
-                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ml-3 ${scoreColor}`}>
-                      <span className="text-lg font-bold">{score}</span>
+
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {client.marketingStrategy && (
+                        <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Strategy active</span>
+                      )}
+                      {statusLabel && !client.marketingStrategy && (
+                        <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{statusLabel}</span>
+                      )}
+                    </div>
+
+                    <div className="flex gap-4 text-xs text-slate-400 pt-3 border-t border-slate-100">
+                      <span>{client._count.contentCalendar} content</span>
+                      <span>{client._count.campaigns} campaigns</span>
+                      <span className="ml-auto text-slate-300">{new Date(client.createdAt).toLocaleDateString()}</span>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {client.marketingStrategy && (
-                      <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Strategy active</span>
-                    )}
-                    {statusLabel && !client.marketingStrategy && (
-                      <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{statusLabel}</span>
-                    )}
-                  </div>
-
-                  <div className="flex gap-4 text-xs text-slate-400 pt-3 border-t border-slate-100">
-                    <span>{client._count.contentCalendar} content</span>
-                    <span>{client._count.campaigns} campaigns</span>
-                    <span className="ml-auto text-slate-300">{new Date(client.createdAt).toLocaleDateString()}</span>
-                  </div>
-                </Link>
+                </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Delete confirmation modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); }}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+                <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+              </div>
+              <h2 className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
+              <p className="text-sm text-slate-500 text-center mb-1">This will permanently delete <strong className="text-slate-800">{deleteTarget.businessName}</strong> and all associated data.</p>
+              <p className="text-sm text-rose-600 text-center font-medium mb-4">This action cannot be undone.</p>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Type <strong>&quot;{deleteTarget.businessName}&quot;</strong> to confirm</label>
+              <input type="text" value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={deleteTarget.businessName}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 mb-4" />
+            </div>
+            <div className="flex justify-end gap-3 p-6 border-t border-slate-100">
+              <button onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); }} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
+              <button onClick={handleDelete} disabled={deleteConfirm.toLowerCase() !== deleteTarget.businessName.toLowerCase() || deleting}
+                className="px-5 py-2 text-sm font-medium text-white bg-rose-600 rounded-xl hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                {deleting ? 'Deleting...' : 'Delete permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

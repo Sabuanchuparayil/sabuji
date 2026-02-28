@@ -36,6 +36,9 @@ interface Client {
   contactName?: string | null;
   legalName?: string | null;
   businessLocation?: string | null;
+  serviceArea?: string | null;
+  currency?: string | null;
+  timezone?: string | null;
   insights?: Array<{ id: string; insightType: string; title: string; description: string; platform: string; confidence: number }>;
   siteAnalyses?: Array<{ id: string; url: string; type: string; seoScore: number | null; title: string | null; crawledAt: string }>;
   socialHandles?: Array<{ id: string; platform: string; handle: string | null; profileUrl: string | null }>;
@@ -58,6 +61,143 @@ interface Client {
   contentCalendar?: Array<{ id: string; platform: string; contentType: string; title: string; caption: string; scheduledFor: string | null; posted: boolean }>;
   performanceMetrics?: Array<{ date: string; platform: string; impressions: number; engagements: number; conversions: number; spend: number }>;
   _count?: { contentCalendar?: number; campaigns?: number; creatives?: number; stakeholders?: number; brandAssets?: number };
+}
+
+/* ── Edit Client Modal ── */
+function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client; onSave: (updated: Client) => void; onClose: () => void; apiFetch: (url: string, init?: RequestInit) => Promise<Response> }) {
+  const [form, setForm] = useState({
+    businessName: client.businessName,
+    industry: client.industry,
+    businessDescription: client.businessDescription || '',
+    targetAudience: client.targetAudience || '',
+    websiteUrl: client.websiteUrl || '',
+    businessLocation: client.businessLocation || '',
+    contactName: client.contactName || '',
+    contactEmail: client.contactEmail || '',
+    legalName: client.legalName || '',
+    serviceArea: client.serviceArea || '',
+    currency: client.currency || 'USD',
+    timezone: client.timezone || 'UTC',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async () => {
+    if (!form.businessName.trim() || !form.industry.trim()) { setError('Business name and industry are required'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const res = await apiFetch(`/api/clients/${client.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d.error || 'Failed to update'); return; }
+      const updated = await res.json();
+      onSave({ ...client, ...updated });
+    } catch { setError('Network error'); } finally { setSaving(false); }
+  };
+
+  const Field = ({ label, field, type = 'text', rows }: { label: string; field: keyof typeof form; type?: string; rows?: number }) => (
+    <div>
+      <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
+      {rows ? (
+        <textarea value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} rows={rows}
+          className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" />
+      ) : (
+        <input type={type} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
+          className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      )}
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-6 border-b border-slate-100">
+          <h2 className="text-lg font-semibold text-slate-900">Edit brand details</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div className="p-6 space-y-4">
+          {error && <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200">{error}</div>}
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Business name *" field="businessName" />
+            <Field label="Industry *" field="industry" />
+          </div>
+          <Field label="Description" field="businessDescription" rows={3} />
+          <Field label="Target audience" field="targetAudience" rows={2} />
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Website URL" field="websiteUrl" type="url" />
+            <Field label="Location" field="businessLocation" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Contact name" field="contactName" />
+            <Field label="Contact email" field="contactEmail" type="email" />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Field label="Legal name" field="legalName" />
+            <Field label="Currency" field="currency" />
+            <Field label="Timezone" field="timezone" />
+          </div>
+          <Field label="Service area" field="serviceArea" />
+        </div>
+        <div className="flex justify-end gap-3 p-6 border-t border-slate-100">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
+          <button onClick={handleSave} disabled={saving}
+            className="px-5 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+            {saving ? 'Saving...' : 'Save changes'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Delete Confirmation Modal ── */
+function DeleteClientModal({ client, onDeleted, onClose, apiFetch }: { client: Client; onDeleted: () => void; onClose: () => void; apiFetch: (url: string, init?: RequestInit) => Promise<Response> }) {
+  const [confirmText, setConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const canConfirm = confirmText.toLowerCase() === client.businessName.toLowerCase();
+
+  const handleDelete = async () => {
+    if (!canConfirm) return;
+    setDeleting(true);
+    setError('');
+    try {
+      const res = await apiFetch(`/api/clients/${client.id}`, { method: 'DELETE' });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d.error || 'Failed to delete'); return; }
+      onDeleted();
+    } catch { setError('Network error'); } finally { setDeleting(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+        <div className="p-6">
+          <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+            <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+          </div>
+          <h2 className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
+          <p className="text-sm text-slate-500 text-center mb-1">This will permanently delete <strong className="text-slate-800">{client.businessName}</strong> and all associated data including strategies, content, creatives, and analytics.</p>
+          <p className="text-sm text-rose-600 text-center font-medium mb-4">This action cannot be undone.</p>
+          {error && <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 mb-4">{error}</div>}
+          <label className="block text-sm font-medium text-slate-700 mb-1">Type <strong>&quot;{client.businessName}&quot;</strong> to confirm</label>
+          <input type="text" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={client.businessName}
+            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 mb-4" />
+        </div>
+        <div className="flex justify-end gap-3 p-6 border-t border-slate-100">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
+          <button onClick={handleDelete} disabled={!canConfirm || deleting}
+            className="px-5 py-2 text-sm font-medium text-white bg-rose-600 rounded-xl hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+            {deleting ? 'Deleting...' : 'Delete permanently'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
@@ -99,6 +239,8 @@ export default function ClientDetailPage() {
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/auth/session").then((r) => r.json()).then((data: { agencyRole?: string; isPlatformAdmin?: boolean }) => {
@@ -154,6 +296,18 @@ export default function ClientDetailPage() {
             </div>
             <div className="flex items-center gap-3">
               {score > 0 && <ScoreRing score={score} size={44} />}
+              {canEdit && (
+                <>
+                  <button onClick={() => setShowEditModal(true)} title="Edit brand details"
+                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                  </button>
+                  <button onClick={() => setShowDeleteModal(true)} title="Delete brand"
+                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -435,6 +589,18 @@ export default function ClientDetailPage() {
           </div>
         )}
       </div>
+
+      {/* Modals */}
+      {showEditModal && (
+        <EditClientModal client={client} apiFetch={apiFetch}
+          onSave={(updated) => { setClient(updated); setShowEditModal(false); }}
+          onClose={() => setShowEditModal(false)} />
+      )}
+      {showDeleteModal && (
+        <DeleteClientModal client={client} apiFetch={apiFetch}
+          onDeleted={() => router.push('/dashboard/clients')}
+          onClose={() => setShowDeleteModal(false)} />
+      )}
     </div>
   );
 }
