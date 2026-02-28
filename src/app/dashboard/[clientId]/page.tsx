@@ -243,6 +243,7 @@ export default function ClientDetailPage() {
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
+  const [pulseError, setPulseError] = useState<string | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
@@ -264,9 +265,19 @@ export default function ClientDetailPage() {
 
   const handleRunPulse = async () => {
     setRunningPulse(true);
+    setPulseError(null);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/pulse`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      if (res.ok) { const data = await res.json(); setClient((prev) => prev ? { ...prev, ...data } : prev); }
+      if (res.status === 401) { router.push('/auth/login'); return; }
+      if (res.ok) {
+        const data = await res.json();
+        setClient((prev) => prev ? { ...prev, ...data } : prev);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setPulseError(d?.error || 'Pulse Check failed. Please try again.');
+      }
+    } catch {
+      setPulseError('Network error. Please check your connection and try again.');
     } finally { setRunningPulse(false); }
   };
 
@@ -349,6 +360,12 @@ export default function ClientDetailPage() {
                   </button>
                 )}
               </div>
+              {pulseError && (
+                <div className="mb-4 p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 flex items-center justify-between gap-2">
+                  <span>{pulseError}</span>
+                  <button type="button" onClick={() => setPulseError(null)} className="text-rose-500 hover:text-rose-700 font-medium shrink-0">Dismiss</button>
+                </div>
+              )}
               {score > 0 ? (
                 <div className="flex flex-col md:flex-row items-center gap-8">
                   <ScoreRing score={score} size={120} />
@@ -381,9 +398,17 @@ export default function ClientDetailPage() {
             <div className="grid md:grid-cols-2 gap-6">
               {gaps.length > 0 && (
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
-                    <span className="w-2 h-2 bg-amber-400 rounded-full" /> Needs attention ({gaps.length})
-                  </h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                      <span className="w-2 h-2 bg-amber-400 rounded-full" /> Needs attention ({gaps.length})
+                    </h3>
+                    {canEdit && (
+                      <button onClick={() => setShowEditModal(true)}
+                        className="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+                        Update website & profile
+                      </button>
+                    )}
+                  </div>
                   <div className="space-y-2">
                     {gaps.slice(0, 6).map((g, i) => (
                       <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
@@ -414,8 +439,17 @@ export default function ClientDetailPage() {
             {/* About + KYC */}
             <div className="grid md:grid-cols-2 gap-6">
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                <h3 className="text-sm font-semibold text-slate-900 mb-3">Business profile</h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-slate-900">Business profile</h3>
+                  {canEdit && (
+                    <button onClick={() => setShowEditModal(true)}
+                      className="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+                      Edit profile
+                    </button>
+                  )}
+                </div>
                 <dl className="space-y-2 text-sm">
+                  <div><dt className="text-slate-400">Website</dt><dd className="text-slate-700 mt-0.5 break-all">{client.websiteUrl ? <a href={client.websiteUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">{client.websiteUrl}</a> : '—'}</dd></div>
                   <div><dt className="text-slate-400">Description</dt><dd className="text-slate-700 mt-0.5">{client.businessDescription || '—'}</dd></div>
                   {client.businessLocation && <div><dt className="text-slate-400">Location</dt><dd className="text-slate-700 mt-0.5">{client.businessLocation}</dd></div>}
                   {client.legalName && <div><dt className="text-slate-400">Legal name</dt><dd className="text-slate-700 mt-0.5">{client.legalName}</dd></div>}
