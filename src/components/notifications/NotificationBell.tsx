@@ -22,6 +22,7 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(false);
 
   const fetchCount = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
     try {
       const res = await apiFetch("/api/notifications/unread-count");
       if (res.ok) {
@@ -29,11 +30,16 @@ export function NotificationBell() {
         setCount(data.count ?? 0);
       }
     } catch {
-      // ignore
+      // ignore (e.g. ERR_INTERNET_DISCONNECTED)
     }
   }, [apiFetch]);
 
   const fetchList = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setList([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch("/api/notifications?limit=20");
@@ -51,7 +57,12 @@ export function NotificationBell() {
   useEffect(() => {
     fetchCount();
     const interval = setInterval(fetchCount, 60000);
-    return () => clearInterval(interval);
+    const onOnline = () => fetchCount();
+    window.addEventListener("online", onOnline);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("online", onOnline);
+    };
   }, [fetchCount]);
 
   useEffect(() => {
