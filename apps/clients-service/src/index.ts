@@ -34,13 +34,26 @@ app.use("/clients", clientsRoutes);
 app.use("/portal", portalRoutes);
 app.use("/invites", invitesRoutes);
 
-app.get("/health", (_req, res) => res.json({ status: "ok", service: "clients" }));
+app.get("/health", (_req, res) => {
+  const aiOk = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+  res.json({
+    status: "ok",
+    service: "clients",
+    aiConfigured: aiOk,
+    ...(process.env.NODE_ENV !== "production" && { hint: aiOk ? "AI ready" : "Set CLAUDE_API_KEY for discovery/strategy" }),
+  });
+});
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
+const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+if (!aiConfigured) {
+  console.warn("WARN: CLAUDE_API_KEY not set — discovery follow-ups and strategy generation will return 503. Set it in Railway or .env.");
+}
+
 app.listen(Number(port), "0.0.0.0", () => {
-  console.log(`Clients service listening on port ${port}`);
+  console.log(`Clients service listening on port ${port}${aiConfigured ? " (AI ready)" : ""}`);
 });

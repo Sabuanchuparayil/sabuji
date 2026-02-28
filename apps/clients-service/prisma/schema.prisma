@@ -35,7 +35,15 @@ model Client {
   brandTone            String?
   painPoints           String[]  @default([])
   discoveryExtras      Json?     // adaptive Q&A: { followUpQa: [{ q, a }] }
-  brandKit             Json?     // { primaryColor?, secondaryColor?, accentColor?, primaryFont?, secondaryFont?, voiceSummary? } for AI
+  brandKit             Json?     // { primaryColor?, secondaryColor?, accentColor?, primaryFont?, secondaryFont?, voiceSummary?, voiceDna? } for AI
+  // Onboarding & Pulse
+  onboardingStatus     String    @default("kyc") // kyc | scanning | pulse_ready | discovery | active
+  presenceScore        Int?      // 0-100 composite health score
+  presenceBreakdown    Json?     // { website: 80, social: 65, content: 45, brand: 70 }
+  pulseGeneratedAt     DateTime? // when last pulse check was run
+  contactEmail         String?
+  contactName          String?
+  legalName            String?
   // Geography & market
   businessLocation     String?   // city, state, country (e.g. "Mumbai, Maharashtra, India")
   serviceArea          String?   // local | regional | national | international
@@ -256,6 +264,8 @@ model MarketingStrategy {
   expectedResults        Json
   implementationTimeline String   @db.Text
   keyMilestones          String[]
+  horizonDays            Int      @default(90)
+  startedAt              DateTime? // when the strategy period started
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   predictions            Prediction[]

@@ -124,7 +124,7 @@ If `/api/clients/:id/strategy` returns 503:
    ./scripts/railway-set-api-keys.sh
    ```
 3. **Trigger redeploy** — Railway redeploys when variables change; if not, redeploy clients-service manually
-4. **Verify:** `railway variable list -s clients-service` — ensure `CLAUDE_API_KEY` is set (value is masked)
+4. **Verify:** `railway variable list -s clients-service` — ensure `CLAUDE_API_KEY` is set (value is masked). Or curl the health endpoint: `curl -s https://clients-service-xxx.up.railway.app/health` — response should include `"aiConfigured":true`
 
 ---
 

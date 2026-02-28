@@ -395,17 +395,24 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         } else if (!strategyRes.ok) {
           const data = await strategyRes.json().catch(() => ({}));
           const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Set CLAUDE_API_KEY on clients-service (Railway) and redeploy. Get a key from console.anthropic.com.' : 'Strategy generation failed. You can try again from the Strategy tab.');
-          setMessages(prev => [...prev, { role: 'assistant', content: errMsg }]);
+          setMessages(prev => [
+            ...prev,
+            { role: 'assistant', content: '✅ Your discovery data was saved successfully.' },
+            { role: 'assistant', content: errMsg + ' Use the button below to view your client — you can generate the strategy from the Strategy tab later.' },
+          ]);
         }
       } catch (err) {
         const isTimeout = err instanceof Error && err.name === 'AbortError';
-        const msg: Message = {
-          role: 'assistant',
-          content: isTimeout
-            ? 'Strategy generation is taking longer than usual. Your discovery data was saved — go to the Strategy tab to generate or try again.'
-            : 'Strategy generation failed or the request timed out. Your discovery data was saved — you can try again from the Strategy tab.',
-        };
-        setMessages(prev => [...prev, msg]);
+        setMessages(prev => [
+          ...prev,
+          { role: 'assistant', content: '✅ Your discovery data was saved successfully.' },
+          {
+            role: 'assistant',
+            content: isTimeout
+              ? 'Strategy generation is taking longer than usual. Go to the Strategy tab to generate or try again.'
+              : 'Strategy generation failed or the request timed out. Go to the Strategy tab to try again.',
+          },
+        ]);
       }
 
       if (onComplete) {

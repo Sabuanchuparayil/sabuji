@@ -12,8 +12,7 @@ import { approvalsRoutes } from "./approvals";
 import { sharesRoutes } from "./shares";
 import { brandAssetsRoutes } from "./brand-assets";
 import { analysisRoutes } from "./analysis";
-import { internalFetch } from "../lib/internal-fetch";
-import { getServiceUrl } from "../lib/env";
+import { pulseRoutes } from "./pulse";
 import { checkClientLimit } from "../lib/plan-limits-check";
 
 const router = Router();
@@ -62,73 +61,40 @@ router.get("/", async (req: any, res) => {
   const withAgency = clients.map((c) => {
     const contentCount = c._count?.contentCalendar ?? 0;
     const hasStrategy = !!c.marketingStrategy;
-    const healthScore = Math.min(100, (hasStrategy ? 50 : 0) + Math.min(contentCount * 5, 50));
+    const fallbackScore = Math.min(100, (hasStrategy ? 50 : 0) + Math.min(contentCount * 5, 50));
     return {
       ...c,
       agency: c.agencyId ? { id: c.agencyId, name: "", slug: "" } : undefined,
-      healthScore,
+      healthScore: c.presenceScore ?? fallbackScore,
     };
   });
   return res.json({ items: withAgency, total });
 });
 
-/** POST /clients - create client (deduct first, then create; refund on failure) */
+/** POST /clients - create client (free onboarding — no credits for KYC) */
 router.post("/", async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can create clients" });
-  const { agencyId, isPlatformAdmin } = req.user;
+  const { agencyId } = req.user;
   if (!agencyId) {
     return res.status(403).json({
       error: "Platform admin cannot create clients here. Create an agency first and use the agency account.",
     });
   }
-  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   const clientCount = await prisma.client.count({ where: { agencyId } });
   const limitCheck = await checkClientLimit(agencyId, clientCount);
   if (!limitCheck.allowed) {
     return res.status(403).json({ error: limitCheck.reason });
   }
   const body = req.body ?? {};
-  const {
-    businessName,
-    businessDescription,
-    industry,
-    targetAudience,
-    websiteUrl,
-    competitorWebsites,
-    marketingGoals,
-    primaryGoal,
-    budget,
-    businessLocation,
-    serviceArea,
-    targetGeographies,
-    languages,
-    currency,
-    timezone,
-  } = body;
+  const { businessName, industry, businessDescription, websiteUrl, businessLocation, contactEmail, contactName, legalName, socialHandles, currency, timezone } = body;
   if (!businessName || !industry) {
     return res.status(400).json({ error: "Business name and industry are required" });
   }
   const safeBusinessName = truncateOrValidate(businessName, MAX_LENGTHS.businessName, "businessName");
   const safeIndustry = truncateOrValidate(industry, MAX_LENGTHS.industry, "industry");
-  const safeBusinessDescription = truncateOrValidate(businessDescription, MAX_LENGTHS.businessDescription, "businessDescription");
-  const safeTargetAudience = truncateOrValidate(targetAudience, MAX_LENGTHS.targetAudience, "targetAudience");
+  const safeBusinessDescription = truncateOrValidate(businessDescription ?? "", MAX_LENGTHS.businessDescription, "businessDescription");
   const safeWebsiteUrl = websiteUrl ? truncateOrValidate(websiteUrl, MAX_LENGTHS.websiteUrl, "websiteUrl") : null;
-  const safePrimaryGoal = truncateOrValidate(primaryGoal, MAX_LENGTHS.primaryGoal, "primaryGoal");
-  const safeCompetitorWebsites = Array.isArray(competitorWebsites) ? competitorWebsites.slice(0, 20).map((x) => String(x).slice(0, 2048)) : [];
-  const safeMarketingGoals = Array.isArray(marketingGoals) ? marketingGoals.slice(0, 10).map((x) => String(x).slice(0, 255)) : [];
-  const safeBudget = budget && typeof budget === "object" && !Array.isArray(budget) ? budget : {};
-  const safeTargetGeographies = Array.isArray(targetGeographies) ? targetGeographies.slice(0, 20).map((x) => String(x).slice(0, 128)) : [];
-  const safeLanguages = Array.isArray(languages) ? languages.slice(0, 10).map((x) => String(x).slice(0, 64)) : [];
 
-  const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agencyId, amount: 1 }),
-  });
-  if (!deductRes.ok) {
-    const errData = await deductRes.json().catch(() => ({}));
-    return res.status(402).json({ error: errData.error ?? "Insufficient credits" });
-  }
   try {
     const client = await prisma.client.create({
       data: {
@@ -137,28 +103,35 @@ router.post("/", async (req: any, res) => {
         businessName: safeBusinessName,
         businessDescription: safeBusinessDescription,
         industry: safeIndustry,
-        targetAudience: safeTargetAudience,
+        targetAudience: "",
         websiteUrl: safeWebsiteUrl,
-        competitorWebsites: safeCompetitorWebsites,
-        marketingGoals: safeMarketingGoals,
-        primaryGoal: safePrimaryGoal,
+        competitorWebsites: [],
+        marketingGoals: [],
+        primaryGoal: "",
         targetMetrics: {},
-        budget: safeBudget,
+        budget: {},
+        onboardingStatus: "kyc",
         businessLocation: businessLocation ? truncateOrValidate(businessLocation, 255, "businessLocation") : undefined,
-        serviceArea: serviceArea ? truncateOrValidate(serviceArea, 64, "serviceArea") : undefined,
-        targetGeographies: safeTargetGeographies,
-        languages: safeLanguages,
+        contactEmail: contactEmail ? truncateOrValidate(contactEmail, 255, "contactEmail") : undefined,
+        contactName: contactName ? truncateOrValidate(contactName, 255, "contactName") : undefined,
+        legalName: legalName ? truncateOrValidate(legalName, 255, "legalName") : undefined,
         currency: currency ? truncateOrValidate(currency, 8, "currency") : "USD",
         timezone: timezone ? truncateOrValidate(timezone, 64, "timezone") : "UTC",
       },
     });
+    if (Array.isArray(socialHandles) && socialHandles.length > 0) {
+      const handleData = socialHandles.slice(0, 10).filter((h: any) => h?.platform && (h?.handle || h?.profileUrl)).map((h: any) => ({
+        clientId: client.id,
+        platform: String(h.platform).slice(0, 64),
+        handle: h.handle ? String(h.handle).slice(0, 255) : null,
+        profileUrl: h.profileUrl ? String(h.profileUrl).slice(0, 2048) : null,
+      }));
+      if (handleData.length > 0) {
+        await prisma.clientSocialHandle.createMany({ data: handleData });
+      }
+    }
     return res.status(201).json(client);
   } catch (createErr) {
-    await internalFetch(`${platformUrl}/internal/credits/refund`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agencyId, amount: 1 }),
-    }).catch(() => {});
     throw createErr;
   }
 });
@@ -183,6 +156,7 @@ router.use("/:clientId/approvals", approvalsRoutes);
 router.use("/:clientId/shares", sharesRoutes);
 router.use("/:clientId/brand-assets", brandAssetsRoutes);
 router.use("/:clientId/analysis", analysisRoutes);
+router.use("/:clientId/pulse", pulseRoutes);
 
 /** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {
@@ -197,7 +171,10 @@ router.get("/:clientId", async (req: any, res) => {
         marketingStrategy: { include: { predictions: true } },
         requirements: true,
         contentCalendar: { orderBy: { createdAt: "desc" } },
-        _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true } },
+        socialHandles: true,
+        insights: { orderBy: { createdAt: "desc" }, take: 20 },
+        siteAnalyses: { orderBy: { crawledAt: "desc" } },
+        _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true, brandAssets: true } },
       },
     });
     if (!client) return res.status(404).json({ error: "Client not found" });
@@ -235,6 +212,7 @@ router.patch("/:clientId", async (req: any, res) => {
   const fields = [
     "businessName", "businessDescription", "industry", "targetAudience", "websiteUrl",
     "competitorWebsites", "marketingGoals", "primaryGoal", "targetMetrics", "budget",
+    "contactEmail", "contactName", "legalName",
   ];
   for (const f of fields) {
     if (body[f] === undefined) continue;

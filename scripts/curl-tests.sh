@@ -84,6 +84,13 @@ run "auth /health"    GET "$AUTH_URL/health" || true
 run "platform /health" GET "$PLATFORM_URL/health" || true
 run "clients /health" GET "$CLIENTS_URL/health" || true
 run "social /health"  GET "$SOCIAL_URL/health" || true
+# API config check (clients-service AI)
+CLIENTS_HEALTH=$(curl -s "$CLIENTS_URL/health" 2>/dev/null || echo "{}")
+if echo "$CLIENTS_HEALTH" | grep -q '"aiConfigured":true'; then
+  echo "  INFO clients-service: AI configured (CLAUDE_API_KEY set)"
+elif echo "$CLIENTS_HEALTH" | grep -q '"aiConfigured"'; then
+  echo "  WARN clients-service: AI NOT configured — set CLAUDE_API_KEY for discovery/strategy"
+fi
 echo ""
 
 echo "--- Public endpoints ---"

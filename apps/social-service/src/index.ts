@@ -61,7 +61,15 @@ app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 
-app.get("/health", (_req, res) => res.json({ status: "ok", service: "social" }));
+app.get("/health", (_req, res) => {
+  const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+  res.json({
+    status: "ok",
+    service: "social",
+    aiConfigured,
+    ...(process.env.NODE_ENV !== "production" && { hint: aiConfigured ? "AI ready" : "Set CLAUDE_API_KEY for trend analysis" }),
+  });
+});
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);

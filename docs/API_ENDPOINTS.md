@@ -209,8 +209,8 @@ All paths require JWT except OAuth callbacks. Use `?clientId=...` where scoped t
 |---------|-----|----------|
 | Auth | GET {AUTH_SERVICE_URL}/health | { status: "ok", service: "auth" } |
 | Platform | GET {PLATFORM_SERVICE_URL}/health | { status: "ok", service: "platform" } |
-| Clients | GET {CLIENTS_SERVICE_URL}/health | { status: "ok", service: "clients" } |
-| Social | GET {SOCIAL_SERVICE_URL}/health | { status: "ok", service: "social" } |
+| Clients | GET {CLIENTS_SERVICE_URL}/health | { status: "ok", service: "clients", aiConfigured: boolean } |
+| Social | GET {SOCIAL_SERVICE_URL}/health | { status: "ok", service: "social", aiConfigured: boolean } |
 
 ---
 
