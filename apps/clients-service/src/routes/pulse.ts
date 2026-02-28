@@ -290,34 +290,100 @@ router.post("/", async (req: any, res) => {
   }
 
   // --- Build detailed pulse report ---
-  const inPlace: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
-  const improvements: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  const site = await prisma.clientSiteAnalysis.findFirst({ where: { clientId }, orderBy: { crawledAt: "desc" } });
+  const siteNotes = (site?.seoNotes as { hasTitle?: boolean; hasMetaDesc?: boolean; hasOgImage?: boolean; titleLength?: number; metaLength?: number }) ?? {};
   const reportWins = insights.filter((i) => ["social_discovered", "brand_asset_found"].includes(i.insightType));
   const reportGaps = insights.filter((i) => ["seo_gap", "social_gap", "brand_gap"].includes(i.insightType));
+
+  // Strengths — what's working well
+  const strengths: {
+    website: Array<{ title: string; description: string }>;
+    social: Array<{ platform?: string; title: string; description: string }>;
+    brand: Array<{ title: string; description: string }>;
+  } = { website: [], social: [], brand: [] };
+
   if (client.websiteUrl && websiteScore > 0) {
-    inPlace.website.push("Website reachable and analyzed");
-    const site = await prisma.clientSiteAnalysis.findFirst({ where: { clientId }, orderBy: { crawledAt: "desc" } });
-    if (site?.title) inPlace.website.push("Page title set");
-    if (site?.metaDescription) inPlace.website.push("Meta description present");
-    if (site?.ogImage) inPlace.website.push("Open Graph image for social sharing");
-    if (assetsCrawled.length > 0) inPlace.website.push(`${assetsCrawled.length} brand asset(s) crawled from website`);
+    strengths.website.push({ title: "Website reachable", description: "Your website is accessible and has been successfully crawled for analysis." });
+    if (site?.title) strengths.website.push({ title: "Page title present", description: `Your page has a title tag set, which helps search engines understand your page. Current length: ${siteNotes.titleLength ?? site.title.length} characters.` });
+    if (site?.metaDescription) strengths.website.push({ title: "Meta description present", description: `Your page has a meta description for search results. Length: ${siteNotes.metaLength ?? site.metaDescription.length} characters — helps with click-through rates.` });
+    if (site?.ogImage) strengths.website.push({ title: "Open Graph image set", description: "When your link is shared on social media, it displays a preview image — improving engagement and brand visibility." });
+    if (assetsCrawled.length > 0) strengths.website.push({ title: "Brand assets found", description: `${assetsCrawled.length} brand asset(s) (favicon, logo, og:image) were extracted from your website and stored in the Brand Vault.` });
   }
   for (const w of reportWins) {
-    if (w.insightType === "brand_asset_found") inPlace.brand.push(w.title);
-    else inPlace.social.push(w.title);
+    if (w.insightType === "brand_asset_found") strengths.brand.push({ title: w.title, description: w.description });
+    else strengths.social.push({ platform: w.platform, title: w.title, description: w.description });
   }
-  if (allHandles.length > 0) inPlace.social.push(`${allHandles.length} social platform(s) linked or discovered`);
-  if (brandAssetCount > 0) inPlace.brand.push(`${brandAssetCount} brand asset(s) in Brand Vault`);
+  if (allHandles.length > 0) strengths.social.push({ title: "Social presence linked", description: `${allHandles.length} social platform(s) connected or discovered. This establishes your brand across multiple channels.` });
+  if (brandAssetCount > 0) strengths.brand.push({ title: "Brand assets in vault", description: `${brandAssetCount} brand asset(s) stored in Brand Vault — logos and visual identity are ready for content creation.` });
+
+  // Weaknesses — what's lacking or problematic
+  const weaknesses: {
+    website: Array<{ title: string; description: string }>;
+    social: Array<{ platform?: string; title: string; description: string }>;
+    brand: Array<{ title: string; description: string }>;
+  } = { website: [], social: [], brand: [] };
+
   for (const g of reportGaps) {
-    if (g.platform === "website") improvements.website.push(g.title);
-    else if (g.platform === "brand") improvements.brand.push(g.title);
-    else improvements.social.push(g.title);
+    const item = { title: g.title, description: g.description };
+    if (g.platform === "website") weaknesses.website.push(item);
+    else if (g.platform === "brand") weaknesses.brand.push(item);
+    else weaknesses.social.push({ platform: g.platform, ...item });
   }
+
+  // Improvements with recommendations
+  const improvements: {
+    website: Array<{ area: string; detail: string; recommendation: string; priority: "high" | "medium" | "low" }>;
+    social: Array<{ area: string; detail: string; recommendation: string; platform?: string; priority: "high" | "medium" | "low" }>;
+    brand: Array<{ area: string; detail: string; recommendation: string; priority: "high" | "medium" | "low" }>;
+  } = { website: [], social: [], brand: [] };
+
+  const improvementRecs: Record<string, { detail: string; recommendation: string; priority: "high" | "medium" | "low" }> = {
+    "Missing page title": { detail: "No <title> tag found in the page HTML.", recommendation: "Add a unique, descriptive title (30–60 characters) to every page. Include your brand name and a relevant keyword. Example: \"Acme Co | Best Widgets in Mumbai\".", priority: "high" },
+    "Missing meta description": { detail: "No meta description tag found.", recommendation: "Add a meta description (120–160 characters) that summarizes the page and includes a call-to-action. This appears in search results and affects click-through rates.", priority: "high" },
+    "No Open Graph image": { detail: "og:image meta tag is missing.", recommendation: "Add an Open Graph image (1200×630px recommended) so your links display a rich preview when shared on Facebook, LinkedIn, Twitter, etc.", priority: "high" },
+    "Title length not ideal": { detail: `Current title is ${siteNotes.titleLength ?? 0} characters.`, recommendation: "Keep titles between 30–60 characters for optimal display in search results. Shorten or expand as needed.", priority: "medium" },
+    "Website returned error": { detail: "The website returned an HTTP error when accessed.", recommendation: "Fix the server error or check your hosting. Search engines may not index pages that return errors.", priority: "high" },
+    "Website unreachable": { detail: "Could not connect to the website URL.", recommendation: "Verify the URL is correct, the site is online, and not blocking automated requests. Ensure SSL certificate is valid.", priority: "high" },
+    "No website URL": { detail: "No website URL has been added for this brand.", recommendation: "Add the brand's website URL in profile settings to enable full presence analysis and SEO checks.", priority: "medium" },
+    "No Instagram presence": { detail: "No Instagram account linked.", recommendation: "Create an Instagram business account and connect it. Instagram is essential for visual brands and B2C engagement.", priority: "medium" },
+    "No Facebook presence": { detail: "No Facebook page linked.", recommendation: "Create a Facebook business page and connect it. Facebook offers broad reach and targeted advertising.", priority: "medium" },
+    "No LinkedIn presence": { detail: "No LinkedIn company page linked.", recommendation: "Create a LinkedIn company page for B2B credibility and professional networking.", priority: "medium" },
+    "No Twitter presence": { detail: "No X (Twitter) account linked.", recommendation: "Consider a Twitter/X presence for real-time updates and industry conversations.", priority: "low" },
+    "No TikTok presence": { detail: "No TikTok account linked.", recommendation: "TikTok can reach younger demographics — consider if it fits your target audience.", priority: "low" },
+    "No YouTube presence": { detail: "No YouTube channel linked.", recommendation: "YouTube is ideal for video content and tutorials — add if relevant to your content strategy.", priority: "medium" },
+    "No brand assets": { detail: "No logos or brand assets in the Brand Vault.", recommendation: "Upload your logo (PNG with transparency), brand guidelines, and key visual assets. This enables consistent branding across all content.", priority: "high" },
+  };
+
+  for (const g of reportGaps) {
+    const rec = improvementRecs[g.title] ?? { detail: g.description, recommendation: `Address this gap: ${g.title}. Review the analysis above for context.`, priority: "medium" as const };
+    const item = { area: g.title, detail: rec.detail, recommendation: rec.recommendation, priority: rec.priority };
+    if (g.platform === "website") improvements.website.push(item);
+    else if (g.platform === "brand") improvements.brand.push(item);
+    else improvements.social.push({ ...item, platform: g.platform });
+  }
+
+  // Legacy inPlace for backwards compatibility
+  const inPlace: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  for (const s of strengths.website) inPlace.website.push(s.title);
+  for (const s of strengths.social) inPlace.social.push(s.title);
+  for (const s of strengths.brand) inPlace.brand.push(s.title);
+  const legacyImprovements: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  for (const i of improvements.website) legacyImprovements.website.push(i.area);
+  for (const i of improvements.social) legacyImprovements.social.push(i.area);
+  for (const i of improvements.brand) legacyImprovements.brand.push(i.area);
+
   const pulseReport = {
     generatedAt: new Date().toISOString(),
     score: total,
-    inPlace,
+    breakdown: { website: websiteScore, social: socialScore, brand: brandScore },
+    clientName: client.businessName,
+    websiteUrl: client.websiteUrl ?? undefined,
+    scoreLabel,
+    strengths,
+    weaknesses,
     improvements,
+    inPlace,
+    improvementsLegacy: legacyImprovements,
     assetsCrawled,
   };
 
