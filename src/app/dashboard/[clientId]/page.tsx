@@ -14,6 +14,8 @@ import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
+import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
+import { IntelligenceBrief } from '@/components/dashboard/IntelligenceBrief';
 
 type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'team';
 type SubTab = string;
@@ -317,21 +319,40 @@ export default function ClientDetailPage() {
         {/* ─── STRATEGY ─── */}
         {activeSection === 'strategy' && (
           <div className="space-y-6">
-            <StrategyDisplay clientId={clientId} strategy={client.marketingStrategy} canEdit={canEdit}
-              onRegenerate={() => { setLoading(true); apiFetch(`/api/clients/${clientId}`).then((r) => r.json()).then(setClient).finally(() => setLoading(false)); }} />
-            {!client.marketingStrategy && canEdit && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
-                <div className="w-16 h-16 bg-violet-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-violet-600">
-                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
-                </div>
-                <h3 className="text-lg font-semibold text-slate-900 mb-2">No strategy yet</h3>
-                <p className="text-sm text-slate-500 mb-4">Run a focused discovery session to generate a 90-day marketing strategy powered by AI.</p>
-                <Link href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`} prefetch={false}
-                  className="inline-flex px-6 py-2.5 bg-violet-600 text-white rounded-xl font-medium hover:bg-violet-700 transition-colors shadow-sm">
-                  Start 90-day discovery
-                </Link>
-              </div>
+            <div className="flex gap-2 mb-4">
+              {['plan', 'voice', 'intel'].map((t) => (
+                <button key={t} onClick={() => setSubTab(t)}
+                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
+                    (subTab === t || (subTab === 'overview' && t === 'plan')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}>
+                  {t === 'plan' ? 'Strategy Plan' : t === 'voice' ? 'Brand Voice DNA' : 'Intelligence Brief'}
+                </button>
+              ))}
+            </div>
+
+            {(subTab === 'overview' || subTab === 'plan') && (
+              <>
+                <StrategyDisplay clientId={clientId} strategy={client.marketingStrategy} canEdit={canEdit}
+                  onRegenerate={() => { setLoading(true); apiFetch(`/api/clients/${clientId}`).then((r) => r.json()).then(setClient).finally(() => setLoading(false)); }} />
+                {!client.marketingStrategy && canEdit && (
+                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
+                    <div className="w-16 h-16 bg-violet-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-violet-600">
+                      <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+                    </div>
+                    <h3 className="text-lg font-semibold text-slate-900 mb-2">No strategy yet</h3>
+                    <p className="text-sm text-slate-500 mb-4">Run a focused discovery session to generate a 90-day marketing strategy powered by AI.</p>
+                    <Link href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`} prefetch={false}
+                      className="inline-flex px-6 py-2.5 bg-violet-600 text-white rounded-xl font-medium hover:bg-violet-700 transition-colors shadow-sm">
+                      Start 90-day discovery
+                    </Link>
+                  </div>
+                )}
+              </>
             )}
+
+            {subTab === 'voice' && <BrandVoiceCard clientId={clientId} canEdit={canEdit} />}
+
+            {subTab === 'intel' && <IntelligenceBrief clientId={clientId} canEdit={canEdit} />}
           </div>
         )}
 

@@ -13,6 +13,8 @@ import { sharesRoutes } from "./shares";
 import { brandAssetsRoutes } from "./brand-assets";
 import { analysisRoutes } from "./analysis";
 import { pulseRoutes } from "./pulse";
+import { brandVoiceRoutes } from "./brand-voice";
+import { intelligenceRoutes } from "./intelligence";
 import { checkClientLimit } from "../lib/plan-limits-check";
 
 const router = Router();
@@ -157,6 +159,8 @@ router.use("/:clientId/shares", sharesRoutes);
 router.use("/:clientId/brand-assets", brandAssetsRoutes);
 router.use("/:clientId/analysis", analysisRoutes);
 router.use("/:clientId/pulse", pulseRoutes);
+router.use("/:clientId/brand-voice", brandVoiceRoutes);
+router.use("/:clientId/intelligence", intelligenceRoutes);
 
 /** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {
