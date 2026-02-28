@@ -300,6 +300,14 @@ export default function ClientDetailPage() {
   const insights = client.insights ?? [];
   const gaps = insights.filter((i) => ['seo_gap', 'social_gap', 'brand_gap'].includes(i.insightType));
   const wins = insights.filter((i) => ['brand_asset_found', 'social_discovered'].includes(i.insightType));
+  const socialGaps = gaps.filter((i) => i.insightType === 'social_gap' && i.platform !== 'website');
+  const isProceeding = !!client.marketingStrategy || ['discovery', 'active'].includes(client.onboardingStatus ?? '');
+  const showSocialPrompt = canEdit && socialGaps.length > 0 && isProceeding;
+
+  const goToChannels = () => {
+    setActiveSection('channels');
+    setSubTab('connections');
+  };
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -472,6 +480,11 @@ export default function ClientDetailPage() {
                               <li key={i} className="flex items-center gap-2"><span className="text-amber-500">•</span> {item}</li>
                             ))}
                           </ul>
+                          {showSocialPrompt && (
+                            <button onClick={goToChannels} className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline">
+                              Connect missing platforms →
+                            </button>
+                          )}
                         </div>
                       )}
                       {client.pulseReport.improvements?.brand && client.pulseReport.improvements.brand.length > 0 && (
@@ -535,6 +548,17 @@ export default function ClientDetailPage() {
                       </div>
                     ))}
                   </div>
+                  {showSocialPrompt && (
+                    <div className="mt-4 p-4 bg-indigo-50 rounded-xl border border-indigo-200">
+                      <p className="text-sm font-medium text-indigo-900 mb-1">Add missing social platforms</p>
+                      <p className="text-xs text-indigo-700 mb-3">Connect accounts to schedule and publish content for this brand.</p>
+                      <button onClick={goToChannels}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition-colors">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
+                        Go to Channels → Connect platforms
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {wins.length > 0 && (
