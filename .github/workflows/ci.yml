@@ -20,6 +20,7 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
       - run: pnpm run lint
       - name: Type check BFF
         run: npx tsc --noEmit
@@ -49,6 +50,7 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
       - name: Run tests
         run: pnpm test
         env:
@@ -68,5 +70,6 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
       - name: Build all services
         run: pnpm run build

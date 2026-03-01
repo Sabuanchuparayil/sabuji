@@ -12,7 +12,7 @@ export async function getStakeholderMemberships(userId: string): Promise<Stakeho
     where: { userId },
     select: { clientId: true, role: true },
   });
-  return list.map((s) => ({ clientId: s.clientId, role: s.role as StakeholderRole }));
+  return list.map((s: { clientId: string; role: string }) => ({ clientId: s.clientId, role: s.role as StakeholderRole }));
 }
 
 export async function getStakeholderRole(userId: string, clientId: string): Promise<StakeholderRole | null> {
