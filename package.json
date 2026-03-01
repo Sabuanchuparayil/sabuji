@@ -15,7 +15,7 @@
     "dev:clients": "npm run dev -w clients-service",
     "dev:social": "npm run dev -w social-service",
     "build": "npm run build --workspaces --if-present",
-    "db:generate": "prisma generate && npm run db:generate -w auth-service && npm run db:generate -w platform-service && npm run db:generate -w clients-service && npm run db:generate -w social-service",
+    "db:generate": "pnpm exec prisma generate && pnpm run db:generate -w auth-service && pnpm run db:generate -w platform-service && pnpm run db:generate -w clients-service && pnpm run db:generate -w social-service",
     "db:migrate:auth": "npm run db:migrate -w auth-service",
     "db:migrate:platform": "npm run db:migrate -w platform-service",
     "db:migrate:clients": "npm run db:migrate -w clients-service",
