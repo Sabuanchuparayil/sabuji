@@ -24,7 +24,7 @@ export interface PlanLimits {
 }
 
 export interface UsageResponse {
-  agency: { id: string; name: string; plan: string; credits: number | null; planLimits?: PlanLimits };
+  agency: { id: string; name: string; plan: string; credits: number | null; planLimits?: PlanLimits } | null;
   usageTypes: { id: UsageType; label: string; description?: string }[];
   byClient: { clientId: string; businessName: string; usage: Record<UsageType, number> }[];
   totals: Record<UsageType, number> & { content_items_this_month?: number };
@@ -154,7 +154,7 @@ export default function UsagePage() {
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
               <p className="font-semibold text-slate-900">{agency?.name ?? ''}</p>
-              <p className="text-sm text-slate-500">Plan: {agency.plan} · Credits: {agency.credits ?? "—"}</p>
+              <p className="text-sm text-slate-500">Plan: {agency?.plan ?? "—"} · Credits: {agency?.credits ?? "—"}</p>
               <button
                 type="button"
                 onClick={handleTopUp}
@@ -168,12 +168,12 @@ export default function UsagePage() {
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Brands</p>
               <p className="font-semibold text-slate-900">
                 {totals.clients}
-                {agency.planLimits?.maxClients != null && agency.planLimits.maxClients > 0 && (
+                {agency?.planLimits?.maxClients != null && agency.planLimits.maxClients > 0 && (
                   <span className="text-slate-500 font-normal"> / {agency.planLimits.maxClients}</span>
                 )}
               </p>
             </div>
-            {agency.planLimits?.maxContentPerMonth != null && agency.planLimits.maxContentPerMonth > 0 && (
+            {agency?.planLimits?.maxContentPerMonth != null && agency.planLimits.maxContentPerMonth > 0 && (
               <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
                 <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Content this month</p>
                 <p className="font-semibold text-slate-900">

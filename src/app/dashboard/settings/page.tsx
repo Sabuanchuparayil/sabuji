@@ -248,7 +248,7 @@ export default function SettingsPage() {
           <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-3">Partner</h2>
             <p className="text-sm font-medium text-slate-700">{me.agency?.name ?? ''}</p>
-            <p className="text-sm text-slate-500 mb-4">{me.agency.slug}</p>
+            <p className="text-sm text-slate-500 mb-4">{me.agency?.slug ?? ''}</p>
             {features && (
               <p className="text-xs text-slate-600 mb-3">
                 Your partner account has access to:{" "}
@@ -260,13 +260,13 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100">
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900">{me.agency.plan ?? "free"}</p>
+                <p className="font-medium text-slate-900">{me.agency?.plan ?? "free"}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Credits</span>
-                <p className="font-medium text-slate-900">{me.agency.creditExempt ? "Unlimited" : (me.agency.credits ?? "—")}</p>
+                <p className="font-medium text-slate-900">{me.agency?.creditExempt ? "Unlimited" : (me.agency?.credits ?? "—")}</p>
               </div>
-              {me.agency.creditExempt && (
+              {me.agency?.creditExempt && (
                 <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded self-center">No credit limit</span>
               )}
             </div>
