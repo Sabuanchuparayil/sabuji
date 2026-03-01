@@ -247,7 +247,7 @@ export default function SettingsPage() {
         {me?.agency && (
           <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-3">Partner</h2>
-            <p className="text-sm font-medium text-slate-700">{me.agency.name}</p>
+            <p className="text-sm font-medium text-slate-700">{me.agency?.name ?? ''}</p>
             <p className="text-sm text-slate-500 mb-4">{me.agency.slug}</p>
             {features && (
               <p className="text-xs text-slate-600 mb-3">

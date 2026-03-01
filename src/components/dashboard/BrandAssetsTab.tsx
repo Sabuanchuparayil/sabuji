@@ -136,11 +136,11 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
 
       <h3 className="font-medium text-gray-900 mb-2">Assets</h3>
       <ul className="space-y-3">
-        {list.map((item) => (
+        {list.filter((item): item is NonNullable<typeof item> => item != null).map((item) => (
           <li key={item.id} className="p-4 bg-white rounded-lg border border-gray-200 flex justify-between items-start">
             <div>
-              <p className="font-medium text-gray-900">{item.type.replace("_", " ")}</p>
-              {item.name && <p className="text-sm text-gray-600">{item.name}</p>}
+              <p className="font-medium text-gray-900">{item?.type?.replace("_", " ") ?? ''}</p>
+              {item?.name && <p className="text-sm text-gray-600">{item.name}</p>}
               {item.url && (
                 <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
                   {item.url}

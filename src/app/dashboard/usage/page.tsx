@@ -153,7 +153,7 @@ export default function UsagePage() {
           <div className="flex flex-wrap gap-4 mb-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
-              <p className="font-semibold text-slate-900">{agency.name}</p>
+              <p className="font-semibold text-slate-900">{agency?.name ?? ''}</p>
               <p className="text-sm text-slate-500">Plan: {agency.plan} · Credits: {agency.credits ?? "—"}</p>
               <button
                 type="button"

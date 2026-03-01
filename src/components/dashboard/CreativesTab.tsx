@@ -175,8 +175,8 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
               {templates.length === 0 ? (
                 <option value="square">Square (1:1)</option>
               ) : (
-                templates.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({t.width}×{t.height})</option>
+                templates.filter((t): t is NonNullable<typeof t> => t != null).map((t) => (
+                  <option key={t.id} value={t.id}>{t?.name ?? ''} ({t?.width ?? 0}×{t?.height ?? 0})</option>
                 ))
               )}
             </select>
@@ -256,18 +256,18 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
       <h3 className="font-medium text-gray-900 mb-2">Creative library</h3>
       <p className="text-sm text-gray-500 mb-3">Share with brand to make a creative visible in their portal.</p>
       <ul className="space-y-3">
-        {list.map((c) => {
+        {list.filter((c): c is NonNullable<typeof c> => c != null).map((c) => {
           const share = getShareForCreative(c.id);
           return (
             <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
               {c.type === "image" && c.url && (
-                <img src={c.url} alt={c.name || ""} className="w-16 h-16 object-cover rounded" />
+                <img src={c.url} alt={c?.name ?? ""} className="w-16 h-16 object-cover rounded" />
               )}
               {c.type === "video" && (
                 <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center text-xs text-gray-500">Video</div>
               )}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-gray-900 truncate">{c.name || "Unnamed"}</p>
+                <p className="font-medium text-gray-900 truncate">{c?.name ?? "Unnamed"}</p>
                 <p className="text-sm text-gray-500">{c.type}</p>
                 {c.url && (
                   <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate block">
@@ -292,7 +292,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleShare(c.id, c.name)}
+                    onClick={() => handleShare(c.id, c?.name ?? null)}
                     disabled={shareLoadingId === c.id}
                     className="px-2 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
                   >

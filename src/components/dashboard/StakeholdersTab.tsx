@@ -133,11 +133,11 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
       <h3 className="font-medium text-gray-900 mb-2">Stakeholders</h3>
       <ul className="space-y-2 mb-6">
-        {stakeholders.map((s) => (
+        {stakeholders.filter((s): s is NonNullable<typeof s> => s != null).map((s) => (
           <li key={s.id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
             <div>
-              <p className="font-medium text-gray-900">{s.name || s.email}</p>
-              <p className="text-sm text-gray-600">{s.email} · {s.role.replace('CLIENT_', '').toLowerCase()}</p>
+              <p className="font-medium text-gray-900">{s?.name ?? s?.email ?? ''}</p>
+              <p className="text-sm text-gray-600">{s?.email ?? ''} · {(s?.role ?? '').replace('CLIENT_', '').toLowerCase()}</p>
             </div>
             {canEdit && (
             <button type="button" onClick={() => handleRemove(s.id)} className="text-sm text-red-600 hover:underline">

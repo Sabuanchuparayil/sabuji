@@ -203,10 +203,10 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
           </div>
         ) : (
           <ul className="divide-y divide-gray-200">
-            {campaigns.map((c) => (
+            {campaigns.filter((c): c is NonNullable<typeof c> => c != null).map((c) => (
               <li key={c.id} className="py-4 flex items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="font-medium text-gray-900 truncate">{c.name}</p>
+                  <p className="font-medium text-gray-900 truncate">{c?.name ?? ''}</p>
                   <p className="text-sm text-gray-500">
                     {c.connection?.accountName ?? c.platform} · {c.objective}
                     {c.budget?.daily && ` · $${c.budget.daily}/day`}

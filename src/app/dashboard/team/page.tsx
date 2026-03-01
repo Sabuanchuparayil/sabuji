@@ -164,11 +164,11 @@ export default function TeamPage() {
 
       <h2 className="font-semibold text-gray-900 mb-2">Users</h2>
       <ul className="space-y-2 mb-6">
-        {users.map((u) => (
+        {users.filter((u): u is NonNullable<typeof u> => u != null).map((u) => (
           <li key={u.id} className="flex justify-between items-center p-3 bg-white rounded-lg border border-gray-200">
             <div>
-              <p className="font-medium text-gray-900">{u.name || u.email}</p>
-              <p className="text-sm text-gray-600">{u.email} · {u.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}</p>
+              <p className="font-medium text-gray-900">{u?.name ?? u?.email ?? ''}</p>
+              <p className="text-sm text-gray-600">{u?.email ?? ''} · {u?.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}</p>
             </div>
           </li>
         ))}
