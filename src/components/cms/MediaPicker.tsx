@@ -102,7 +102,7 @@ export function MediaPicker({
                   }`}
                 >
                   {c.type === "image" && c.url ? (
-                    <img src={c.url} alt={c.name || ""} className="w-full h-full object-cover" />
+                    <img src={c.url} alt={c.name || ""} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                   ) : (
                     <div className="w-full h-full bg-gray-200 flex items-center justify-center text-xs text-gray-500">
                       Video
@@ -117,7 +117,7 @@ export function MediaPicker({
       {value && (
         <div className="mt-2">
           {value.match(/\.(jpg|jpeg|png|gif|webp)(\?|$)/i) ? (
-            <img src={value} alt="" className="max-h-24 rounded border border-gray-200" />
+            <img src={value} alt="" className="max-h-24 rounded border border-gray-200" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           ) : value.match(/\.(mp4|webm|mov)(\?|$)/i) ? (
             <video src={value} controls className="max-h-24 rounded border border-gray-200" />
           ) : null}

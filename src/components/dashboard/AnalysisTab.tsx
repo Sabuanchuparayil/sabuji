@@ -167,7 +167,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                   </p>
                 </div>
                 {a.ogImage && (
-                  <img src={a.ogImage} alt="" className="w-24 h-24 object-cover rounded border border-gray-200 flex-shrink-0" />
+                  <img src={a.ogImage} alt="" className="w-24 h-24 object-cover rounded border border-gray-200 flex-shrink-0" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                 )}
               </div>
             </li>

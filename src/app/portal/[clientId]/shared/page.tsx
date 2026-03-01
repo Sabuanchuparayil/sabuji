@@ -108,7 +108,7 @@ function CreativePreview({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="flex items-center gap-4">
       {type === "image" && url && (
-        <img src={url} alt={name} className="w-20 h-20 object-cover rounded-lg border border-slate-200" />
+        <img src={url} alt={name} className="w-20 h-20 object-cover rounded-lg border border-slate-200" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
       )}
       <div>
         <h3 className="font-medium text-slate-900">{name}</h3>
