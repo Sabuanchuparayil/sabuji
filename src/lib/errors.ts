@@ -10,6 +10,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   404: 'The requested item was not found.',
   429: 'Too many attempts. Please try again later.',
   500: 'Something went wrong. Please try again.',
+  503: 'Service temporarily unavailable. Please try again.',
 };
 
 export function messageForStatus(status: number): string {
@@ -21,7 +22,6 @@ export function messageFromApi(status: number, bodyError?: string | null): strin
     const msg = bodyError.trim();
     if (status === 402 && !msg.toLowerCase().includes('credit')) return 'Insufficient credits. Contact your Glob admin or check Credits & Plans.';
     if (status === 429) return 'Too many attempts. Please try again later.';
-    if (status === 503 && !msg.toLowerCase().includes('unavailable')) return 'Service temporarily unavailable. Please try again.';
     return msg;
   }
   return messageForStatus(status);
