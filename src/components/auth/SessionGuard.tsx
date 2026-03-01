@@ -22,10 +22,8 @@ export function SessionGuard({
 
   useEffect(() => {
     if (serverSession?.user) return;
-    if (retriedRef.current) {
-      setStatus('redirect');
-      return;
-    }
+    // Already verified session via client fetch — waiting for router.refresh() to complete
+    if (retriedRef.current) return;
     let cancelled = false;
     (async () => {
       try {
@@ -35,7 +33,6 @@ export function SessionGuard({
         if (data?.user?.id) {
           retriedRef.current = true;
           router.refresh();
-          setStatus('checking');
         } else {
           setStatus('redirect');
         }
