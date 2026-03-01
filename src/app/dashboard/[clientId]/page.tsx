@@ -98,14 +98,14 @@ function buildPulseReportPrintHtml(
   const r = client.pulseReport!;
   const sb = (b: string) => `<li style="margin:0.25rem 0">${b}</li>`;
 
-  const strengthsWeb = (r.strengths?.website ?? r.inPlace?.website ?? []).map((x) =>
-    typeof x === 'string' ? x : `<strong>${x.title}</strong> — ${(x as { description?: string }).description || ''}`
+  const strengthsWeb = (r.strengths?.website ?? r.inPlace?.website ?? []).filter(Boolean).map((x) =>
+    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
   );
-  const strengthsSocial = (r.strengths?.social ?? r.inPlace?.social ?? []).map((x) =>
-    typeof x === 'string' ? x : `<strong>${(x as { title: string }).title}</strong> — ${(x as { description?: string }).description || ''}`
+  const strengthsSocial = (r.strengths?.social ?? r.inPlace?.social ?? []).filter(Boolean).map((x) =>
+    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
   );
-  const strengthsBrand = (r.strengths?.brand ?? r.inPlace?.brand ?? []).map((x) =>
-    typeof x === 'string' ? x : `<strong>${(x as { title: string }).title}</strong> — ${(x as { description?: string }).description || ''}`
+  const strengthsBrand = (r.strengths?.brand ?? r.inPlace?.brand ?? []).filter(Boolean).map((x) =>
+    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
   );
 
   const imp = r.improvements;
@@ -115,10 +115,11 @@ function buildPulseReportPrintHtml(
   const brandItems = isNewFormat ? (imp as { brand?: Array<{ area: string; detail: string; recommendation: string; priority?: string }> }).brand ?? [] : ((r.improvementsLegacy?.brand ?? (imp as { brand?: string[] })?.brand ?? []) as string[]).map((a) => ({ area: a, detail: '', recommendation: '' }));
 
   const impBlock = (items: Array<{ area: string; detail: string; recommendation: string; platform?: string; priority?: string }>, label: string) => {
-    if (items.length === 0) return '';
+    const filtered = items.filter((i): i is NonNullable<typeof i> => i != null);
+    if (filtered.length === 0) return '';
     return `
       <h3 style="font-size:0.9rem;color:#475569;margin:1rem 0 0.5rem">${label}</h3>
-      ${items.map((i) => `
+      ${filtered.map((i) => `
         <div class="improvement" style="background:#fef3c7;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #f59e0b">
           <p style="margin:0;font-weight:600">${i.platform ? `[${i.platform}] ` : ''}${i.area}</p>
           ${i.detail ? `<p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${i.detail}</p>` : ''}
@@ -147,9 +148,9 @@ function buildPulseReportPrintHtml(
 
     <h2 style="font-size:1.1rem;color:#dc2626;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Weaknesses</h2>
     ${r.weaknesses?.website?.length || r.weaknesses?.social?.length || r.weaknesses?.brand?.length ? `
-      ${r.weaknesses?.website?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Website</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.website ?? []).map((w) => sb(`<strong>${w.title}</strong> — ${w.description}`)).join('')}</ul>` : ''}
-      ${r.weaknesses?.social?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Social media</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.social ?? []).map((w) => sb(`${w.platform ? `[${w.platform}] ` : ''}<strong>${w.title}</strong> — ${w.description}`)).join('')}</ul>` : ''}
-      ${r.weaknesses?.brand?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Brand</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.brand ?? []).map((w) => sb(`<strong>${w.title}</strong> — ${w.description}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.website?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Website</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.website ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.social?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Social media</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.social ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`${w?.platform ? `[${w.platform}] ` : ''}<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.brand?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Brand</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.brand ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
     ` : '<p style="color:#64748b;font-size:0.9rem">No weaknesses identified.</p>'}
 
     <h2 style="font-size:1.1rem;color:#d97706;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Areas of improvement & recommendations</h2>
@@ -160,7 +161,7 @@ function buildPulseReportPrintHtml(
 
     ${r.assetsCrawled && r.assetsCrawled.length > 0 ? `
       <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Brand assets crawled</h2>
-      <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.map((a) => sb(`${a.name} (${a.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
+      <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a) => sb(`${a?.name ?? ''} (${a?.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
     ` : ''}
   `;
 }
@@ -589,10 +590,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {(client.pulseReport.strengths?.website ?? client.pulseReport.inPlace?.website ?? []).map((item, i) => (
+                            {(client.pulseReport.strengths?.website ?? client.pulseReport.inPlace?.website ?? []).filter(Boolean).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-emerald-500 shrink-0">✓</span>
-                                <span>{typeof item === 'string' ? item : (item as { title: string; description: string }).title} {typeof item === 'object' && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
+                                <span>{typeof item === 'string' ? item : (item && typeof item === 'object' && 'title' in item ? (item as { title: string; description?: string }).title : String(item ?? ''))} {item != null && typeof item === 'object' && 'description' in item && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
                               </li>
                             ))}
                           </ul>
@@ -602,10 +603,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {(client.pulseReport.strengths?.social ?? client.pulseReport.inPlace?.social ?? []).map((item, i) => (
+                            {(client.pulseReport.strengths?.social ?? client.pulseReport.inPlace?.social ?? []).filter(Boolean).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-emerald-500 shrink-0">✓</span>
-                                <span>{typeof item === 'string' ? item : (item as { title: string; description: string }).title} {typeof item === 'object' && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
+                                <span>{typeof item === 'string' ? item : (item != null && typeof item === 'object' && 'title' in item ? (item as { title: string; description?: string }).title : String(item ?? ''))} {item != null && typeof item === 'object' && 'description' in item && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
                               </li>
                             ))}
                           </ul>
@@ -615,10 +616,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {(client.pulseReport.strengths?.brand ?? client.pulseReport.inPlace?.brand ?? []).map((item, i) => (
+                            {(client.pulseReport.strengths?.brand ?? client.pulseReport.inPlace?.brand ?? []).filter(Boolean).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-emerald-500 shrink-0">✓</span>
-                                <span>{typeof item === 'string' ? item : (item as { title: string; description: string }).title} {typeof item === 'object' && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
+                                <span>{typeof item === 'string' ? item : (item != null && typeof item === 'object' && 'title' in item ? (item as { title: string; description?: string }).title : String(item ?? ''))} {item != null && typeof item === 'object' && 'description' in item && (item as { description?: string }).description && <span className="text-slate-500">— {(item as { description: string }).description}</span>}</span>
                               </li>
                             ))}
                           </ul>
@@ -640,10 +641,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {client.pulseReport.weaknesses.website.map((item, i) => (
+                            {client.pulseReport.weaknesses.website.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-rose-500 shrink-0">•</span>
-                                <span><strong>{item.title}</strong> — {item.description}</span>
+                                <span><strong>{item?.title ?? ''}</strong> — {item?.description ?? ''}</span>
                               </li>
                             ))}
                           </ul>
@@ -653,10 +654,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {client.pulseReport.weaknesses.social.map((item, i) => (
+                            {client.pulseReport.weaknesses.social.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-rose-500 shrink-0">•</span>
-                                <span>{item.platform && <strong>[{item.platform}] </strong>}{item.title} — {item.description}</span>
+                                <span>{item?.platform && <strong>[{item.platform}] </strong>}{item?.title ?? ''} — {item?.description ?? ''}</span>
                               </li>
                             ))}
                           </ul>
@@ -669,10 +670,10 @@ export default function ClientDetailPage() {
                         <div>
                           <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
                           <ul className="text-sm text-slate-700 space-y-1.5">
-                            {client.pulseReport.weaknesses.brand.map((item, i) => (
+                            {client.pulseReport.weaknesses.brand.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                               <li key={i} className="flex gap-2">
                                 <span className="text-rose-500 shrink-0">•</span>
-                                <span><strong>{item.title}</strong> — {item.description}</span>
+                                <span><strong>{item?.title ?? ''}</strong> — {item?.description ?? ''}</span>
                               </li>
                             ))}
                           </ul>
@@ -786,13 +787,13 @@ export default function ClientDetailPage() {
                   <div className="mt-6 pt-6 border-t border-slate-100">
                     <h4 className="text-sm font-semibold text-slate-700 mb-2">Brand assets crawled from website</h4>
                     <div className="flex flex-wrap gap-2">
-                      {client.pulseReport.assetsCrawled.map((a, i) => (
+                      {client.pulseReport.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a, i) => (
                         <div key={i} className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-xl text-sm">
                           {a.url && (a.type === 'logo' || a.type === 'og-image') ? (
-                            <img src={a.url} alt={a.name} className="w-8 h-8 object-contain rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                            <img src={a.url} alt={a?.name ?? ''} className="w-8 h-8 object-contain rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                           ) : null}
                           <div>
-                            <p className="font-medium text-slate-800">{a.name}</p>
+                            <p className="font-medium text-slate-800">{a?.name ?? ''}</p>
                             <p className="text-xs text-slate-500">{a.stored ? 'Stored in Brand Vault' : 'Could not store'}</p>
                           </div>
                         </div>
@@ -819,10 +820,10 @@ export default function ClientDetailPage() {
                     )}
                   </div>
                   <div className="space-y-2">
-                    {gaps.slice(0, 6).map((g, i) => (
+                    {gaps.filter((g): g is NonNullable<typeof g> => g != null).slice(0, 6).map((g, i) => (
                       <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                        <p className="text-sm font-medium text-slate-800">{g.title}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">{g.description}</p>
+                        <p className="text-sm font-medium text-slate-800">{g?.title ?? ''}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{g?.description ?? ''}</p>
                       </div>
                     ))}
                   </div>
@@ -845,10 +846,10 @@ export default function ClientDetailPage() {
                     <span className="w-2 h-2 bg-emerald-400 rounded-full" /> Discoveries ({wins.length})
                   </h3>
                   <div className="space-y-2">
-                    {wins.map((w, i) => (
+                    {wins.filter((w): w is NonNullable<typeof w> => w != null).map((w, i) => (
                       <div key={i} className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                        <p className="text-sm font-medium text-slate-800">{w.title}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">{w.description}</p>
+                        <p className="text-sm font-medium text-slate-800">{w?.title ?? ''}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{w?.description ?? ''}</p>
                       </div>
                     ))}
                   </div>
@@ -911,10 +912,10 @@ export default function ClientDetailPage() {
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">Site analyses</h3>
                 <div className="space-y-2">
-                  {client.siteAnalyses!.slice(0, 5).map((a) => (
+                  {client.siteAnalyses!.filter((a): a is NonNullable<typeof a> => a != null).slice(0, 5).map((a) => (
                     <div key={a.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
                       <div>
-                        <p className="text-sm font-medium text-slate-800 truncate max-w-xs">{a.title || a.url}</p>
+                        <p className="text-sm font-medium text-slate-800 truncate max-w-xs">{a?.title ?? a?.url ?? ''}</p>
                         <p className="text-xs text-slate-400">{a.type} &middot; {new Date(a.crawledAt).toLocaleDateString()}</p>
                       </div>
                       {a.seoScore != null && (

@@ -216,8 +216,8 @@ export function StrategyDisplay({
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Content Themes</h3>
             <ul className="list-disc pl-6">
-              {strategy.contentThemes?.map((theme, i) => (
-                <li key={i}>{theme}</li>
+              {(strategy.contentThemes ?? []).filter(Boolean).map((theme, i) => (
+                <li key={i}>{typeof theme === 'string' ? theme : String(theme ?? '')}</li>
               ))}
             </ul>
           </section>
@@ -240,8 +240,8 @@ export function StrategyDisplay({
           <section className="mb-6">
             <h3 className="text-lg font-medium text-gray-900 mb-2">Key Messages</h3>
             <ul className="list-disc pl-6">
-              {strategy.keyMessages?.map((msg, i) => (
-                <li key={i}>{msg}</li>
+              {(strategy.keyMessages ?? []).filter(Boolean).map((msg, i) => (
+                <li key={i}>{typeof msg === 'string' ? msg : String(msg ?? '')}</li>
               ))}
             </ul>
           </section>
@@ -293,12 +293,12 @@ export function StrategyDisplay({
             <h3 className="text-lg font-medium text-gray-900 mb-2">Implementation Timeline</h3>
             <p className="whitespace-pre-wrap">{strategy.implementationTimeline}</p>
           </section>
-          {strategy.keyMilestones?.length > 0 && (
+          {strategy.keyMilestones && strategy.keyMilestones.length > 0 && (
             <section className="mb-6">
               <h3 className="text-lg font-medium text-gray-900 mb-2">Key Milestones</h3>
               <ul className="list-disc pl-6">
-                {strategy.keyMilestones.map((m, i) => (
-                  <li key={i}>{m}</li>
+                {strategy.keyMilestones.filter(Boolean).map((m, i) => (
+                  <li key={i}>{typeof m === 'string' ? m : String(m ?? '')}</li>
                 ))}
               </ul>
             </section>
