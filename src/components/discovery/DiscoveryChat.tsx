@@ -126,7 +126,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [adaptiveQuestions, setAdaptiveQuestions] = useState<string[]>([]);
   const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
   const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
-  const [completionStatus, setCompletionStatus] = useState<'saving' | 'generating' | 'done' | null>(null);
+  const [completionStatus, setCompletionStatus] = useState<'saving' | 'done' | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
@@ -361,79 +361,18 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         throw new Error(msg);
       }
 
-      const completionMessage: Message = {
+      setCompletionStatus('done');
+      const successMessage: Message = {
         role: 'assistant',
-        content: '🎉 Great! I\'ve gathered all the information I need. Now generating your personalized marketing strategy (this may take 1–2 minutes)...'
+        content: '🎉 All done! Your discovery data has been saved. Go to your client dashboard and click "Generate strategy" on the Strategy tab to create your 90-day plan (uses 1 credit, takes 1–2 min).'
       };
-      setMessages(prev => [...prev, completionMessage]);
+      setMessages(prev => [...prev, successMessage]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      setCompletionStatus('generating');
-
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 120_000); // 2 min for AI
-        const strategyRes = await apiFetch(`/api/clients/${clientId}/strategy`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            businessName: profile.businessName,
-            businessDescription: profile.businessDescription,
-            industry: profile.industry,
-            targetAudience: profile.targetAudience,
-            competitors: profile.competitors,
-            goals: profile.goals,
-            budget: profile.budget,
-            platforms: profile.platforms,
-            tone: profile.tone,
-            painPoints: profile.painPoints,
-            businessLocation: profile.businessLocation,
-            serviceArea: profile.serviceArea,
-            targetGeographies: profile.targetGeographies,
-            languages: profile.languages,
-            currency: profile.currency ?? 'USD',
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        if (strategyRes.status === 402) {
-          setCompletionStatus('done');
-          const data = await strategyRes.json().catch(() => ({}));
-          const msg: Message = {
-            role: 'assistant',
-            content: (data.error || 'Insufficient credits to generate strategy.') + ' Check Usage & billing or contact your admin. You can still view the client and regenerate strategy later when credits are added.'
-          };
-          setMessages(prev => [...prev, msg]);
-        } else if (!strategyRes.ok) {
-          setCompletionStatus('done');
-          const data = await strategyRes.json().catch(() => ({}));
-          const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Set CLAUDE_API_KEY on clients-service (Railway) and redeploy. Get a key from console.anthropic.com.' : 'Strategy generation failed. You can try again from the Strategy tab.');
-          setMessages(prev => [
-            ...prev,
-            { role: 'assistant', content: '✅ Your discovery data was saved successfully.' },
-            { role: 'assistant', content: errMsg + ' Use the button below to view your client — you can generate the strategy from the Strategy tab later.' },
-          ]);
-        } else {
-          setCompletionStatus('done');
-        }
-      } catch (err) {
-        setCompletionStatus('done');
-        const isTimeout = err instanceof Error && err.name === 'AbortError';
-        setMessages(prev => [
-          ...prev,
-          { role: 'assistant', content: '✅ Your discovery data was saved successfully.' },
-          {
-            role: 'assistant',
-            content: isTimeout
-              ? 'Strategy generation is taking longer than usual. Go to the Strategy tab to generate or try again.'
-              : 'Strategy generation failed or the request timed out. Go to the Strategy tab to try again.',
-          },
-        ]);
-      }
 
       if (onComplete) {
         onComplete(profile as BusinessProfile);
       } else if (clientId) {
-        setRedirectCountdown(5);
+        setRedirectCountdown(3);
       }
     } catch (error) {
       setCompletionStatus('done');
@@ -593,14 +532,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 {redirectCountdown != null && redirectCountdown > 0
                   ? `Redirecting in ${redirectCountdown}s...`
                   : isLoading
-                    ? (completionStatus === 'saving'
-                      ? 'Saving your answers...'
-                      : completionStatus === 'generating'
-                        ? 'Generating your strategy (1–2 min)...'
-                        : 'Generating your strategy...')
+                    ? (completionStatus === 'saving' ? 'Saving your answers...' : 'Saving...')
                     : isSavingProgress
                       ? 'Saving progress...'
-                      : 'Processing...'}
+                      : 'Complete'}
               </span>
             </div>
             {clientId && (
@@ -611,7 +546,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   onClick={() => router.push(`/dashboard/${clientId}`)}
                   className="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-colors"
                 >
-                  {isLoading ? 'Go to client (strategy generating in background)' : 'Go to client →'}
+                  {isLoading ? 'Go to client (saving...)' : 'Go to client →'}
                 </button>
               </div>
             )}

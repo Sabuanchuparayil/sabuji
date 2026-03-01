@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -338,11 +338,12 @@ function ScoreRing({ score, size = 80 }: { score: number; size?: number }) {
 export default function ClientDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const apiFetch = useDashboardFetch();
   const clientId = params.clientId as string;
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeSection, setActiveSection] = useState<Section>('pulse');
+  const [activeSection, setActiveSection] = useState<Section>(() => (searchParams.get('section') === 'strategy' ? 'strategy' : 'pulse'));
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
