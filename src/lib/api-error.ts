@@ -11,6 +11,6 @@ export function parseApiError(res: Response, data: { error?: string; code?: stri
       ? `Too many requests. Please try again in ${retry} seconds.`
       : "Too many requests. Please try again in a few minutes.";
   }
-  if (res.status === 503) return msg.includes("unavailable") ? msg : "Service temporarily unavailable. Please try again.";
+  if (res.status === 503) return msg && msg !== "Something went wrong" ? msg : "Service temporarily unavailable. Please try again.";
   return msg;
 }

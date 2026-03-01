@@ -244,10 +244,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       });
   };
 
-  const advanceToNextMain = (nextIndex: number) => {
+  const advanceToNextMain = (nextIndex: number, profileToUse?: Partial<BusinessProfile>) => {
     if (nextIndex >= DISCOVERY_QUESTIONS.length) {
-      setCurrentQuestionIndex(nextIndex); // so isComplete=true, Processing footer shows
-      handleDiscoveryComplete();
+      setCurrentQuestionIndex(nextIndex);
+      setIsLoading(true);
+      handleDiscoveryComplete(profileToUse ?? businessProfile);
       return;
     }
     const next = DISCOVERY_QUESTIONS[nextIndex];
@@ -318,23 +319,24 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       }
     } else {
       saveProgress(nextProfile);
-      setIsLoading(true);
       const nextIdx = currentQuestionIndex + 1;
-      setTimeout(() => {
-        if (nextIdx >= DISCOVERY_QUESTIONS.length) {
-          advanceToNextMain(nextIdx);
-        } else {
+      if (nextIdx >= DISCOVERY_QUESTIONS.length) {
+        advanceToNextMain(nextIdx, nextProfile);
+      } else {
+        setIsLoading(true);
+        setTimeout(() => {
           advanceToNextMain(nextIdx);
           setIsLoading(false);
-        }
-      }, 800);
+        }, 800);
+      }
     }
   };
 
-  const handleDiscoveryComplete = async () => {
+  const handleDiscoveryComplete = async (profileOverride?: Partial<BusinessProfile>) => {
+    const profile = profileOverride ?? businessProfile;
     setIsLoading(true);
     try {
-      const payload: Record<string, unknown> = { ...businessProfile };
+      const payload: Record<string, unknown> = { ...profile };
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
       const discoveryController = new AbortController();
       const discoveryTimeoutId = setTimeout(() => discoveryController.abort(), 30_000);
@@ -366,21 +368,21 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            businessName: businessProfile.businessName,
-            businessDescription: businessProfile.businessDescription,
-            industry: businessProfile.industry,
-            targetAudience: businessProfile.targetAudience,
-            competitors: businessProfile.competitors,
-            goals: businessProfile.goals,
-            budget: businessProfile.budget,
-            platforms: businessProfile.platforms,
-            tone: businessProfile.tone,
-            painPoints: businessProfile.painPoints,
-            businessLocation: businessProfile.businessLocation,
-            serviceArea: businessProfile.serviceArea,
-            targetGeographies: businessProfile.targetGeographies,
-            languages: businessProfile.languages,
-            currency: businessProfile.currency ?? 'USD',
+            businessName: profile.businessName,
+            businessDescription: profile.businessDescription,
+            industry: profile.industry,
+            targetAudience: profile.targetAudience,
+            competitors: profile.competitors,
+            goals: profile.goals,
+            budget: profile.budget,
+            platforms: profile.platforms,
+            tone: profile.tone,
+            painPoints: profile.painPoints,
+            businessLocation: profile.businessLocation,
+            serviceArea: profile.serviceArea,
+            targetGeographies: profile.targetGeographies,
+            languages: profile.languages,
+            currency: profile.currency ?? 'USD',
           }),
           signal: controller.signal,
         });
@@ -416,7 +418,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       }
 
       if (onComplete) {
-        onComplete(businessProfile as BusinessProfile);
+        onComplete(profile as BusinessProfile);
       } else if (clientId) {
         setRedirectCountdown(5);
       }
@@ -583,13 +585,13 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                       : 'Processing your discovery data...'}
               </span>
             </div>
-            {!isLoading && clientId && (
+            {clientId && (
               <button
                 type="button"
                 onClick={() => router.push(`/dashboard/${clientId}`)}
                 className="text-blue-600 hover:underline font-medium"
               >
-                Go to client →
+                {isLoading ? 'Go to client (discovery saved)' : 'Go to client →'}
               </button>
             )}
           </div>

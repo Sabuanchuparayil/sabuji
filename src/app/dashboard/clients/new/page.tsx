@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
 type WizardStep = 'profile' | 'presence' | 'scanning' | 'complete';
 
@@ -141,7 +142,6 @@ function OnboardingWizardContent() {
   // When coming from pulse dashboard with step=discovery, show DiscoveryChat immediately (before scanning)
   const discoveryClientId = searchParams.get('step') === 'discovery' ? (clientId || existingClientId) : null;
   if (discoveryClientId) {
-    const DiscoveryChat = require('@/components/discovery/DiscoveryChat').default;
     return (
       <div className="min-h-screen flex flex-col bg-gray-100">
         <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
