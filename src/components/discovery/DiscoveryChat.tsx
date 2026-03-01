@@ -126,6 +126,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [adaptiveQuestions, setAdaptiveQuestions] = useState<string[]>([]);
   const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
   const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
+  const [completionStatus, setCompletionStatus] = useState<'saving' | 'generating' | 'done' | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
@@ -170,7 +171,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   useEffect(() => {
     if (!clientId || hasLoadedExisting) return;
     let cancelled = false;
-    apiFetch(`/api/clients/${clientId}`)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    apiFetch(`/api/clients/${clientId}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((client) => {
         if (!client || cancelled) return;
@@ -221,8 +224,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         setHasLoadedExisting(true);
       })
       .catch(() => {})
-      .finally(() => setHasLoadedExisting(true));
-    return () => { cancelled = true; };
+      .finally(() => {
+        clearTimeout(timeoutId);
+        setHasLoadedExisting(true);
+      });
+    return () => { cancelled = true; clearTimeout(timeoutId); };
   }, [clientId, apiFetch, hasLoadedExisting]);
 
   const saveProgress = (profile: Partial<BusinessProfile>) => {
@@ -335,6 +341,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const handleDiscoveryComplete = async (profileOverride?: Partial<BusinessProfile>) => {
     const profile = profileOverride ?? businessProfile;
     setIsLoading(true);
+    setCompletionStatus('saving');
     try {
       const payload: Record<string, unknown> = { ...profile };
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
@@ -356,10 +363,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
       const completionMessage: Message = {
         role: 'assistant',
-        content: '🎉 Great! I\'ve gathered all the information I need. Now generating your personalized marketing strategy...'
+        content: '🎉 Great! I\'ve gathered all the information I need. Now generating your personalized marketing strategy (this may take 1–2 minutes)...'
       };
       setMessages(prev => [...prev, completionMessage]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setCompletionStatus('generating');
 
       try {
         const controller = new AbortController();
@@ -388,6 +396,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         });
         clearTimeout(timeoutId);
         if (strategyRes.status === 402) {
+          setCompletionStatus('done');
           const data = await strategyRes.json().catch(() => ({}));
           const msg: Message = {
             role: 'assistant',
@@ -395,6 +404,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           };
           setMessages(prev => [...prev, msg]);
         } else if (!strategyRes.ok) {
+          setCompletionStatus('done');
           const data = await strategyRes.json().catch(() => ({}));
           const errMsg = data?.error || (strategyRes.status === 503 ? 'AI is not configured. Set CLAUDE_API_KEY on clients-service (Railway) and redeploy. Get a key from console.anthropic.com.' : 'Strategy generation failed. You can try again from the Strategy tab.');
           setMessages(prev => [
@@ -402,8 +412,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             { role: 'assistant', content: '✅ Your discovery data was saved successfully.' },
             { role: 'assistant', content: errMsg + ' Use the button below to view your client — you can generate the strategy from the Strategy tab later.' },
           ]);
+        } else {
+          setCompletionStatus('done');
         }
       } catch (err) {
+        setCompletionStatus('done');
         const isTimeout = err instanceof Error && err.name === 'AbortError';
         setMessages(prev => [
           ...prev,
@@ -423,6 +436,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         setRedirectCountdown(5);
       }
     } catch (error) {
+      setCompletionStatus('done');
       console.error('Error saving discovery:', error);
       const isAbort = error instanceof Error && error.name === 'AbortError';
       const msg = isAbort
@@ -579,20 +593,27 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 {redirectCountdown != null && redirectCountdown > 0
                   ? `Redirecting in ${redirectCountdown}s...`
                   : isLoading
-                    ? 'Generating your strategy...'
+                    ? (completionStatus === 'saving'
+                      ? 'Saving your answers...'
+                      : completionStatus === 'generating'
+                        ? 'Generating your strategy (1–2 min)...'
+                        : 'Generating your strategy...')
                     : isSavingProgress
                       ? 'Saving progress...'
-                      : 'Processing your discovery data...'}
+                      : 'Processing...'}
               </span>
             </div>
             {clientId && (
-              <button
-                type="button"
-                onClick={() => router.push(`/dashboard/${clientId}`)}
-                className="text-blue-600 hover:underline font-medium"
-              >
-                {isLoading ? 'Go to client (discovery saved)' : 'Go to client →'}
-              </button>
+              <div className="flex flex-col items-center gap-1">
+                <p className="text-xs text-slate-500">Your answers are saved. You can leave anytime.</p>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/dashboard/${clientId}`)}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+                >
+                  {isLoading ? 'Go to client (strategy generating in background)' : 'Go to client →'}
+                </button>
+              </div>
             )}
           </div>
         </div>
