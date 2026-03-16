@@ -192,7 +192,7 @@ function OnboardingWizardContent() {
 
   if (step === 'complete') {
     const score = pulseData?.presenceScore ?? 0;
-    const breakdown = (pulseData?.presenceBreakdown ?? {}) as Record<string, number>;
+    const breakdown = (pulseData?.presenceBreakdown ?? {}) as Record<string, unknown>;
     const insights = (pulseData?.insights ?? []) as { insightType: string; title: string; description: string; platform: string }[];
     const gaps = insights.filter((i) => ['seo_gap', 'social_gap', 'brand_gap'].includes(i.insightType));
     const wins = insights.filter((i) => ['brand_asset_found', 'social_discovered'].includes(i.insightType));
@@ -231,7 +231,9 @@ function OnboardingWizardContent() {
               </div>
               <div className="flex-1 w-full space-y-3">
                 <p className={`text-lg font-semibold ${scoreColor}`}>{scoreLabel}</p>
-                {Object.entries(breakdown).map(([key, val]) => (
+                {Object.entries(breakdown).map(([key, raw]) => {
+                  const val = typeof raw === 'number' ? raw : (typeof raw === 'object' && raw !== null && 'score' in raw ? Number((raw as Record<string, unknown>).score) : Number(raw) || 0);
+                  return (
                   <div key={key}>
                     <div className="flex justify-between text-sm mb-1">
                       <span className="text-slate-600 capitalize">{key}</span>
@@ -241,7 +243,8 @@ function OnboardingWizardContent() {
                       <div className="h-2 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500" style={{ width: `${val}%` }} />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
