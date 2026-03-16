@@ -35,6 +35,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     ...(canBilling
       ? [{ href: '/dashboard/usage', label: 'Credits & Plans', icon: '\uD83D\uDCCA' }]
       : []),
+    { href: '/dashboard/referrals', label: 'Referrals', icon: '\uD83C\uDF81' },
     { href: '/dashboard/settings', label: 'Settings', icon: '\u2699\uFE0F', dataTour: 'nav-settings' },
   ];
 

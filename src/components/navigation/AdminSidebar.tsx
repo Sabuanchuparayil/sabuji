@@ -13,8 +13,10 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
     { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false, fullPage: true },
     { href: '/admin', label: 'Partners', icon: '\uD83C\uDFE2' },
     { href: '/admin/plans', label: 'Plans', icon: '\uD83D\uDCC8' },
+    { href: '/admin/onboarding', label: 'Onboarding Links', icon: '\uD83D\uDD17' },
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
     { href: '/admin/roles', label: 'Roles & Permissions', icon: '\uD83D\uDD10' },
+    { href: '/admin/notifications', label: 'Notifications', icon: '\uD83D\uDD14' },
     { href: '/admin/audit-logs', label: 'Audit Logs', icon: '\uD83D\uDCDD' },
   ];
 
