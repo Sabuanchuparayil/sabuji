@@ -68,10 +68,20 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   };
 
   const handleDelete = async (id: string) => {
-    const res = await apiFetch(`/api/clients/${clientId}/brand-assets/${id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) fetchList();
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/brand-assets/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        fetchList();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || "Failed to delete asset");
+      }
+    } catch (err) {
+      toast.error("Network error while deleting asset");
+      console.error("[BrandAssetsTab] delete error:", err);
+    }
   };
 
   if (loading) return <div className="text-gray-500">Loading…</div>;

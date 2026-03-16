@@ -3,6 +3,7 @@
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
@@ -350,6 +351,7 @@ export default function ClientDetailPage() {
   const [pulseError, setPulseError] = useState<string | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch("/api/auth/session").then((r) => r.json()).then((data: { agencyRole?: string; isPlatformAdmin?: boolean }) => {
@@ -359,12 +361,38 @@ export default function ClientDetailPage() {
 
   const refetchClient = () => {
     if (!clientId) return;
-    apiFetch(`/api/clients/${clientId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setClient(d)).catch(console.error);
+    apiFetch(`/api/clients/${clientId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setClient(d))
+      .catch((err) => {
+        toast.error('Failed to refresh brand data');
+        console.error('[ClientDetail] refetch error:', err);
+      });
   };
 
   useEffect(() => {
     if (!clientId) return;
-    apiFetch(`/api/clients/${clientId}`).then((r) => { if (r.status === 401) { router.push('/auth/login'); return null; } return r.json(); }).then(setClient).catch(console.error).finally(() => setLoading(false));
+    setFetchError(null);
+    apiFetch(`/api/clients/${clientId}`)
+      .then((r) => {
+        if (r.status === 401) { router.push('/auth/login'); return null; }
+        if (!r.ok) {
+          const msg = r.status === 502 || r.status === 503
+            ? 'Backend service is temporarily unavailable.'
+            : r.status === 404
+            ? 'Brand not found.'
+            : `Failed to load brand (${r.status}).`;
+          setFetchError(msg);
+          return null;
+        }
+        return r.json();
+      })
+      .then((d) => d && setClient(d))
+      .catch((err) => {
+        setFetchError('Network error. Please check your connection and try again.');
+        console.error('[ClientDetail] initial fetch error:', err);
+      })
+      .finally(() => setLoading(false));
   }, [clientId, router, apiFetch]);
 
   const handleRunPulse = async () => {
@@ -388,7 +416,26 @@ export default function ClientDetailPage() {
   if (loading) return <ClientDetailSkeleton />;
   if (!client) return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50">
-      <div className="text-center"><p className="text-slate-600 mb-4">Brand not found.</p><Link href="/dashboard/clients" className="text-indigo-600 hover:underline">Back to brands</Link></div>
+      <div className="text-center max-w-md">
+        {fetchError ? (
+          <>
+            <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-1.333-2.694-1.333-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+            </div>
+            <p className="text-slate-700 font-medium mb-2">{fetchError}</p>
+            <p className="text-sm text-slate-500 mb-4">Please try again or go back to your brands list.</p>
+            <div className="flex items-center justify-center gap-3">
+              <button onClick={() => window.location.reload()} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors">Try again</button>
+              <Link href="/dashboard/clients" className="px-4 py-2 text-indigo-600 text-sm font-medium hover:underline">Back to brands</Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-slate-600 mb-4">Brand not found.</p>
+            <Link href="/dashboard/clients" className="text-indigo-600 hover:underline">Back to brands</Link>
+          </>
+        )}
+      </div>
     </div>
   );
 
@@ -954,6 +1001,7 @@ export default function ClientDetailPage() {
             {(subTab === 'overview' || subTab === 'plan') && (
               <>
                 <StrategyDisplay clientId={clientId} strategy={client.marketingStrategy} canEdit={canEdit}
+                  autoGenerate={searchParams.get('generate') === '1'}
                   onRegenerate={() => { setLoading(true); apiFetch(`/api/clients/${clientId}`).then((r) => r.json()).then(setClient).finally(() => setLoading(false)); }} />
                 {!client.marketingStrategy && canEdit && (
                   <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">

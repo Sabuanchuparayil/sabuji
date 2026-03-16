@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface Brief {
@@ -16,14 +17,29 @@ interface Brief {
 export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const apiFetch = useDashboardFetch();
   const [brief, setBrief] = useState<Brief | null>(null);
-  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const generate = async () => {
     setGenerating(true);
+    setError(null);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/intelligence`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      if (res.ok) { const d = await res.json(); setBrief(d.brief); }
+      if (res.ok) {
+        const d = await res.json();
+        setBrief(d.brief);
+        toast.success('Intelligence brief generated');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        const msg = data?.error || 'Failed to generate intelligence brief';
+        setError(msg);
+        toast.error(msg);
+      }
+    } catch (err) {
+      const msg = 'Network error generating intelligence brief';
+      setError(msg);
+      toast.error(msg);
+      console.error('[IntelligenceBrief] generate error:', err);
     } finally { setGenerating(false); }
   };
 
@@ -35,6 +51,7 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
         </div>
         <h3 className="text-lg font-semibold text-slate-900 mb-2">Brand Intelligence Brief</h3>
         <p className="text-sm text-slate-500 mb-4">AI-generated competitive analysis with market positioning, audience insights, and quick wins.</p>
+        {error && <p className="text-sm text-rose-600 mb-4">{error}</p>}
         {canEdit && (
           <button onClick={generate} disabled={generating} className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-sm">
             {generating ? 'Generating...' : 'Generate Intelligence Brief'}

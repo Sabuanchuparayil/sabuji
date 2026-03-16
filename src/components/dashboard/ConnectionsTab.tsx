@@ -31,9 +31,19 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
 
   useEffect(() => {
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => {
+        if (!r.ok) {
+          if (r.status !== 401) toast.error(`Failed to load connections (${r.status})`);
+          return [];
+        }
+        return r.json();
+      })
       .then(setConnections)
-      .catch(() => setConnections([]))
+      .catch((err) => {
+        toast.error('Network error loading connections');
+        console.error('[ConnectionsTab] fetch error:', err);
+        setConnections([]);
+      })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
 

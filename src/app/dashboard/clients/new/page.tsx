@@ -145,7 +145,7 @@ function OnboardingWizardContent() {
     return (
       <div className="min-h-screen flex flex-col bg-gray-100">
         <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
-          <DiscoveryChat clientId={discoveryClientId} onComplete={() => router.push(`/dashboard/${discoveryClientId}?section=strategy`)} />
+          <DiscoveryChat clientId={discoveryClientId} onComplete={() => router.push(`/dashboard/${discoveryClientId}?section=strategy&generate=1`)} />
         </div>
       </div>
     );

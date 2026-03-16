@@ -63,7 +63,10 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
     apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then(setCampaigns)
-      .catch(() => setCampaigns([]));
+      .catch((err) => {
+        console.error('[CampaignsTab] refetch error:', err);
+        setCampaigns([]);
+      });
   };
 
   useEffect(() => {
@@ -73,13 +76,16 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
       if (done >= 2) setLoading(false);
     };
     apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => {
+        if (!r.ok && r.status !== 401) toast.error(`Failed to load campaigns (${r.status})`);
+        return r.ok ? r.json() : [];
+      })
       .then((data) => { setCampaigns(data); check(); })
-      .catch(() => { setCampaigns([]); check(); });
+      .catch((err) => { toast.error('Network error loading campaigns'); console.error('[CampaignsTab] campaigns fetch:', err); setCampaigns([]); check(); });
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => { setConnections(data); check(); })
-      .catch(() => { setConnections([]); check(); });
+      .catch((err) => { console.error('[CampaignsTab] connections fetch:', err); setConnections([]); check(); });
   }, [clientId, apiFetch]);
 
   const handleLaunch = async (id: string) => {

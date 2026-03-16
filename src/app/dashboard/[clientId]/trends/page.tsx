@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface TrendData {
@@ -39,16 +40,29 @@ export default function TrendsPage() {
     apiFetch(`/api/social/trends/${clientId}?platform=${platform}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
-      .catch(() => setData(null))
+      .catch((err) => {
+        toast.error('Failed to load trend data');
+        console.error('[Trends] fetch error:', err);
+        setData(null);
+      })
       .finally(() => setLoading(false));
   }, [clientId, platform, trendEnabled, apiFetch]);
 
   const handleRefresh = () => {
     setRefreshing(true);
     apiFetch(`/api/social/trends/${clientId}?platform=${platform}&trigger=true`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) {
+          toast.error(`Failed to refresh trends (${r.status})`);
+          return null;
+        }
+        return r.json();
+      })
       .then(setData)
-      .catch(() => {})
+      .catch((err) => {
+        toast.error('Network error refreshing trends');
+        console.error('[Trends] refresh error:', err);
+      })
       .finally(() => setRefreshing(false));
   };
 

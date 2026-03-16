@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
@@ -80,7 +81,16 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resourceType: "creative", resourceId: creativeId, title: creativeName || "Creative" }),
       });
-      if (res.ok) fetchShares();
+      if (res.ok) {
+        toast.success("Creative shared with brand");
+        fetchShares();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || "Failed to share creative");
+      }
+    } catch (err) {
+      toast.error("Network error while sharing creative");
+      console.error("[CreativesTab] share error:", err);
     } finally {
       setShareLoadingId(null);
     }
@@ -90,7 +100,16 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
     setShareLoadingId(shareId);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: "DELETE" });
-      if (res.ok) fetchShares();
+      if (res.ok) {
+        toast.success("Creative unshared");
+        fetchShares();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || "Failed to unshare creative");
+      }
+    } catch (err) {
+      toast.error("Network error while unsharing creative");
+      console.error("[CreativesTab] unshare error:", err);
     } finally {
       setShareLoadingId(null);
     }

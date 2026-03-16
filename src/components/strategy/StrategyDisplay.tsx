@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
 
 interface StrategyDisplayProps {
   clientId: string;
   canEdit?: boolean;
+  autoGenerate?: boolean;
   strategy: {
     id: string;
     strategyTitle: string;
@@ -37,12 +39,14 @@ export function StrategyDisplay({
   strategy,
   onRegenerate,
   canEdit = true,
+  autoGenerate = false,
 }: StrategyDisplayProps) {
   const apiFetch = useDashboardFetch();
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const [shareId, setShareId] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
+  const [autoTriggered, setAutoTriggered] = useState(false);
 
   useEffect(() => {
     if (!strategy?.id) return;
@@ -52,7 +56,10 @@ export function StrategyDisplay({
         const s = list.find((x) => x.resourceType === 'strategy' && x.resourceId === strategy.id);
         setShareId(s ? s.id : null);
       })
-      .catch(() => setShareId(null));
+      .catch((err) => {
+        console.error('[StrategyDisplay] shares fetch error:', err);
+        setShareId(null);
+      });
   }, [clientId, strategy?.id, apiFetch]);
 
   const handleShareWithClient = async () => {
@@ -67,7 +74,14 @@ export function StrategyDisplay({
       if (res.ok) {
         const created = await res.json();
         setShareId(created.id);
+        toast.success('Strategy shared with brand');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || 'Failed to share strategy');
       }
+    } catch (err) {
+      toast.error('Network error while sharing strategy');
+      console.error('[StrategyDisplay] share error:', err);
     } finally {
       setShareLoading(false);
     }
@@ -78,7 +92,16 @@ export function StrategyDisplay({
     setShareLoading(true);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: 'DELETE' });
-      if (res.ok) setShareId(null);
+      if (res.ok) {
+        setShareId(null);
+        toast.success('Strategy unshared');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || 'Failed to unshare strategy');
+      }
+    } catch (err) {
+      toast.error('Network error while unsharing strategy');
+      console.error('[StrategyDisplay] unshare error:', err);
     } finally {
       setShareLoading(false);
     }
@@ -106,26 +129,44 @@ export function StrategyDisplay({
     }
   };
 
+  useEffect(() => {
+    if (autoGenerate && !strategy && canEdit && !autoTriggered && !regenerating) {
+      setAutoTriggered(true);
+      handleRegenerate();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoGenerate, strategy, canEdit, autoTriggered]);
+
   if (!strategy) {
     return (
       <div className="bg-white rounded-lg shadow p-6">
-        <p className="text-gray-500 mb-4">
-          No strategy generated yet. Generate one from existing brand data, or run discovery to answer questions again.
-        </p>
+        {regenerating ? (
+          <div className="text-center py-6">
+            <div className="inline-flex items-center gap-3 text-indigo-600 mb-3">
+              <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              <span className="font-medium">Generating your 90-day strategy...</span>
+            </div>
+            <p className="text-sm text-slate-500">This typically takes 1–2 minutes. AI is analyzing your brand data and building a custom plan.</p>
+          </div>
+        ) : (
+          <p className="text-gray-500 mb-4">
+            No strategy generated yet. Generate one from existing brand data, or run discovery to answer questions again.
+          </p>
+        )}
         {error && (
           <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
             <span>{error}</span>
             <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
           </div>
         )}
-        {canEdit && (
+        {canEdit && !regenerating && (
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handleRegenerate}
             disabled={regenerating}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium text-sm"
           >
-            {regenerating ? 'Generating...' : 'Generate strategy'}
+            Generate strategy
           </button>
           <Link
             href={`/dashboard/clients/new?clientId=${clientId}`}

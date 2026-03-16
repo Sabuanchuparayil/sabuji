@@ -73,12 +73,16 @@ export default function TeamPage() {
     apiFetch("/api/agency/invites")
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setInvites(Array.isArray(data) ? data : []))
-      .catch(() => {});
+      .catch((err) => {
+        console.error('[Team] invites fetch error:', err);
+      });
 
     apiFetch("/api/agency/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setAgencyRole(data.agencyRole))
-      .catch(() => {});
+      .catch((err) => {
+        console.error('[Team] me fetch error:', err);
+      });
   }, [router, apiFetch]);
 
   const canInvite = (agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER")) || hasUiPermission(permissions, "team.invite");

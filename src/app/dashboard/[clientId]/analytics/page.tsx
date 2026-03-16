@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import {
   ResponsiveContainer,
@@ -61,10 +62,17 @@ export default function AnalyticsPage() {
           router.push('/auth/login');
           return null;
         }
+        if (!res.ok) {
+          toast.error(`Failed to load analytics data (${res.status})`);
+          return null;
+        }
         return res.json();
       })
       .then((data) => setClient(data))
-      .catch(console.error)
+      .catch((err) => {
+        toast.error('Network error loading analytics');
+        console.error('[Analytics] client fetch error:', err);
+      })
       .finally(() => setLoading(false));
   }, [clientId, router, apiFetch]);
 
@@ -75,7 +83,9 @@ export default function AnalyticsPage() {
       .then((metrics) => {
         if (metrics && client) setClient((prev) => (prev ? { ...prev, performanceMetrics: metrics } : null));
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.error('[Analytics] metrics fetch error:', err);
+      });
   }, [clientId, apiFetch]);
 
   if (loading) {

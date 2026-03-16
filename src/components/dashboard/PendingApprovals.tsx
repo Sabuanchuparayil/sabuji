@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface ApprovalRequest {
@@ -43,8 +44,15 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
       });
       if (res.ok) {
         setList((prev) => prev.filter((a) => a.id !== id));
+        toast.success(`Approval ${status}`);
         onUpdated?.();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || `Failed to ${status === 'approved' ? 'approve' : 'reject'}`);
       }
+    } catch (err) {
+      toast.error('Network error processing approval');
+      console.error('[PendingApprovals] review error:', err);
     } finally {
       setActionId(null);
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { useDashboardFetch } from './DashboardTokenProvider';
 
 interface ClientSummary {
@@ -21,16 +22,30 @@ export default function DashboardPage() {
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState('');
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch('/api/auth/session').then((r) => r.json()).then((d: { name?: string }) => setUserName(d.name ?? '')).catch(() => {});
   }, [apiFetch]);
 
   useEffect(() => {
+    setFetchError(null);
     apiFetch('/api/clients')
-      .then((r) => { if (!r.ok) return []; return r.json(); })
+      .then((r) => {
+        if (!r.ok) {
+          if (r.status === 502 || r.status === 503) setFetchError('Backend service is temporarily unavailable. Please try again in a moment.');
+          else if (r.status !== 401) setFetchError(`Failed to load brands (${r.status}). Please refresh the page.`);
+          return [];
+        }
+        return r.json();
+      })
       .then((data) => setClients(Array.isArray(data) ? data : (data?.items ?? [])))
-      .catch(() => setClients([]))
+      .catch((err) => {
+        setFetchError('Network error loading brands. Please check your connection.');
+        toast.error('Failed to load brands');
+        console.error('[Dashboard] clients fetch error:', err);
+        setClients([]);
+      })
       .finally(() => setLoading(false));
   }, [apiFetch]);
 
@@ -90,6 +105,19 @@ export default function DashboardPage() {
             Premium mode enabled
           </div>
         </div>
+
+        {/* Fetch Error */}
+        {fetchError && (
+          <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 bg-rose-100 rounded-lg flex items-center justify-center shrink-0">
+                <svg className="w-4 h-4 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-1.333-2.694-1.333-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+              </div>
+              <p className="text-sm text-rose-700">{fetchError}</p>
+            </div>
+            <button onClick={() => setFetchError(null)} className="text-rose-500 hover:text-rose-700 text-sm font-medium shrink-0">Dismiss</button>
+          </div>
+        )}
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">

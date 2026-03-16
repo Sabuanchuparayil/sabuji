@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface VoiceDna {
@@ -19,20 +20,39 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
   const [voiceDna, setVoiceDna] = useState<VoiceDna | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/brand-voice`)
       .then((r) => r.ok ? r.json() : null)
       .then((d) => { if (d?.voiceDna) setVoiceDna(d.voiceDna); })
-      .catch(() => {})
+      .catch((err) => {
+        console.error('[BrandVoiceCard] fetch error:', err);
+        toast.error('Failed to load brand voice data');
+      })
       .finally(() => setLoading(false));
   }, [apiFetch, clientId]);
 
   const generate = async () => {
     setGenerating(true);
+    setError(null);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/brand-voice`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      if (res.ok) { const d = await res.json(); setVoiceDna(d.voiceDna); }
+      if (res.ok) {
+        const d = await res.json();
+        setVoiceDna(d.voiceDna);
+        toast.success('Brand Voice DNA extracted');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        const msg = data?.error || 'Failed to generate Brand Voice DNA';
+        setError(msg);
+        toast.error(msg);
+      }
+    } catch (err) {
+      const msg = 'Network error generating Brand Voice DNA';
+      setError(msg);
+      toast.error(msg);
+      console.error('[BrandVoiceCard] generate error:', err);
     } finally { setGenerating(false); }
   };
 
@@ -46,6 +66,7 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
         </div>
         <h3 className="text-lg font-semibold text-slate-900 mb-2">Brand Voice DNA</h3>
         <p className="text-sm text-slate-500 mb-4">AI-analyze your content to extract a unique voice profile for consistent messaging.</p>
+        {error && <p className="text-sm text-rose-600 mb-4">{error}</p>}
         {canEdit && (
           <button onClick={generate} disabled={generating} className="px-5 py-2.5 bg-violet-600 text-white rounded-xl text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-colors shadow-sm">
             {generating ? 'Analyzing...' : 'Extract Voice DNA'}
