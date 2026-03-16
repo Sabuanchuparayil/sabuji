@@ -1,36 +1,24 @@
 #!/usr/bin/env bash
-# Set required environment variables for all Sabuji services via Railway CLI.
+# Configure environment variables for all Sabuji services via Railway CLI.
 #
-# Prerequisites:
-#   1. railway login
-#   2. railway link   (from repo root, link to your sabuji project)
-#   3. Create services in Railway: bff, auth-service, platform-service, clients-service, social-service
-#   4. First deploy to get service URLs (add NEXTAUTH_SECRET, JWT_SECRET in dashboard for build)
+# Prerequisites: railway login, railway link (from repo root).
 #
-# Usage (production - requires real URLs from Railway dashboard):
-#   cd /path/to/Sabuji
-#   railway link
-#   BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... ./scripts/railway-set-variables.sh
+# Usage:
+#   ./scripts/railway-set-variables.sh              # Try to fetch domains via CLI, then set secrets + URLs
+#   ./scripts/railway-set-variables.sh --secrets-only   # Only set NODE_ENV, PORT, and generated secrets (no URLs)
+#   BFF_URL=https://xxx.up.railway.app AUTH_URL=... ./scripts/railway-set-variables.sh   # Use env vars for URLs
 #
-# First deploy only (minimal for build):
-#   railway variable set -s bff NEXTAUTH_SECRET=$(openssl rand -hex 32) JWT_SECRET=$(openssl rand -hex 32)
+# Database URLs (AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc.): add in Railway dashboard
+# as variable references, e.g. AUTH_DATABASE_URL = ${{Postgres.DATABASE_URL}}
 #
-# Optional: pass BFF_URL (your BFF public URL) and service URLs if you have them after first deploy:
-#   BFF_URL=https://your-app.up.railway.app \
-#   AUTH_URL=https://auth-service-xxx.up.railway.app \
-#   PLATFORM_URL=https://platform-service-xxx.up.railway.app \
-#   CLIENTS_URL=https://clients-service-xxx.up.railway.app \
-#   SOCIAL_URL=https://social-service-xxx.up.railway.app \
-#   ./scripts/railway-set-variables.sh
-#
-# For DATABASE_URL: Add Postgres in Railway dashboard, then in each service's Variables,
-# add AUTH_DATABASE_URL etc. and reference: ${{Postgres.DATABASE_URL}} (or create separate DBs).
-# This script sets generated secrets; you must add DB URLs and service URLs in the dashboard
-# or run with the URL env vars above.
+# API keys: use ./scripts/railway-set-api-keys.sh after setting CLAUDE_API_KEY, RESEND_API_KEY, etc.
 
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR/.."
+
+SECRETS_ONLY=false
+[[ "${1:-}" == "--secrets-only" ]] && SECRETS_ONLY=true
 
 # Check railway is linked
 STATUS_JSON=$(railway status --json 2>/dev/null) || true
@@ -40,103 +28,131 @@ if [[ -z "$STATUS_JSON" ]]; then
 fi
 
 # Generate secrets (same across services where needed)
-JWT_SECRET=$(openssl rand -hex 32)
-NEXTAUTH_SECRET=$(openssl rand -hex 32)
-INTERNAL_TOKEN=$(openssl rand -hex 32)
-ENCRYPTION_KEY=$(openssl rand -hex 32)
-ENCRYPTION_SALT=$(openssl rand -hex 16)
+JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
+NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(openssl rand -hex 32)}"
+INTERNAL_TOKEN="${INTERNAL_SERVICE_TOKEN:-$(openssl rand -hex 32)}"
+ENCRYPTION_KEY="${ENCRYPTION_KEY:-$(openssl rand -hex 32)}"
+ENCRYPTION_SALT="${ENCRYPTION_SALT:-$(openssl rand -hex 16)}"
 
-# URLs - required for production; no placeholder fallbacks
+# URLs from env or try to fetch via CLI (railway domain -s <service>)
 BFF_URL="${BFF_URL:-}"
 AUTH_URL="${AUTH_URL:-}"
 PLATFORM_URL="${PLATFORM_URL:-}"
 CLIENTS_URL="${CLIENTS_URL:-}"
 SOCIAL_URL="${SOCIAL_URL:-}"
+INTELLIGENCE_URL="${INTELLIGENCE_URL:-}"
+MARKETPLACE_URL="${MARKETPLACE_URL:-}"
 
-if [[ -z "$BFF_URL" || -z "$AUTH_URL" || -z "$PLATFORM_URL" || -z "$CLIENTS_URL" || -z "$SOCIAL_URL" ]]; then
-  echo "Error: All service URLs are required for production. Get them from Railway dashboard after first deploy, then run:"
-  echo "  BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... $0"
-  exit 1
+if [[ "$SECRETS_ONLY" != true ]]; then
+  echo "Fetching service domains from Railway (if not set)..."
+  fetch_domain() {
+    local out
+    out=$(railway domain -s "$1" 2>/dev/null | head -1 | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    if [[ -n "$out" && "$out" == *"railway"* ]]; then
+      [[ "$out" != https://* ]] && out="https://$out"
+      echo "$out"
+    fi
+  }
+  [[ -z "$BFF_URL" ]] && BFF_URL=$(fetch_domain "bff")
+  [[ -z "$AUTH_URL" ]] && AUTH_URL=$(fetch_domain "auth-service")
+  [[ -z "$PLATFORM_URL" ]] && PLATFORM_URL=$(fetch_domain "platform-service")
+  [[ -z "$CLIENTS_URL" ]] && CLIENTS_URL=$(fetch_domain "clients-service")
+  [[ -z "$SOCIAL_URL" ]] && SOCIAL_URL=$(fetch_domain "social-service")
+  [[ -z "$INTELLIGENCE_URL" ]] && INTELLIGENCE_URL=$(fetch_domain "intelligence-service")
+  [[ -z "$MARKETPLACE_URL" ]] && MARKETPLACE_URL=$(fetch_domain "marketplace-service")
 fi
 
-echo "Setting production variables..."
-echo "  URLs: BFF=$BFF_URL"
+echo "Setting variables via Railway CLI..."
+echo "  JWT_SECRET, NEXTAUTH_SECRET, INTERNAL_SERVICE_TOKEN, ENCRYPTION_* (generated)"
+if [[ -n "$BFF_URL" ]]; then echo "  BFF_URL=$BFF_URL"; else echo "  BFF_URL: (not set - add in dashboard or pass BFF_URL=...)"; fi
 echo ""
 
 set_var() {
   local svc="$1"
   shift
-  if railway variable set -s "$svc" "$@" 2>/dev/null; then
-    echo "  OK $svc ($# vars)"
+  local args=()
+  for arg in "$@"; do
+    [[ -n "$arg" ]] && args+=("$arg")
+  done
+  if [[ ${#args[@]} -eq 0 ]]; then return; fi
+  if railway variable set -s "$svc" "${args[@]}" 2>/dev/null; then
+    echo "  OK $svc (${#args[@]} vars)"
   else
-    echo "  FAIL $svc (service may not exist or not linked)"
+    echo "  FAIL $svc (service may not exist)"
   fi
 }
 
+# Warn about missing required URLs (services will fail without them)
+MISSING_URLS=""
+[[ -z "$BFF_URL" ]] && MISSING_URLS="$MISSING_URLS BFF_URL"
+[[ -z "$AUTH_URL" ]] && MISSING_URLS="$MISSING_URLS AUTH_URL"
+[[ -z "$PLATFORM_URL" ]] && MISSING_URLS="$MISSING_URLS PLATFORM_URL"
+[[ -z "$CLIENTS_URL" ]] && MISSING_URLS="$MISSING_URLS CLIENTS_URL"
+[[ -z "$SOCIAL_URL" ]] && MISSING_URLS="$MISSING_URLS SOCIAL_URL"
+if [[ -n "$MISSING_URLS" && "$SECRETS_ONLY" != true ]]; then
+  echo "  WARNING: Missing required URLs:$MISSING_URLS"
+  echo "  Services need these to communicate. Get them from Railway dashboard (Settings → Domains)"
+  echo "  and re-run with e.g.: BFF_URL=https://... AUTH_URL=... $0"
+  echo ""
+fi
+
 # --- BFF ---
-set_var "bff" \
-  "NODE_ENV=production" \
-  "JWT_SECRET=$JWT_SECRET" \
-  "NEXTAUTH_SECRET=$NEXTAUTH_SECRET" \
-  "NEXTAUTH_URL=$BFF_URL" \
-  "AUTH_SERVICE_URL=$AUTH_URL" \
-  "PLATFORM_SERVICE_URL=$PLATFORM_URL" \
-  "CLIENTS_SERVICE_URL=$CLIENTS_URL" \
-  "SOCIAL_SERVICE_URL=$SOCIAL_URL" \
-  "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN"
+bff_vars=("NODE_ENV=production" "JWT_SECRET=$JWT_SECRET" "NEXTAUTH_SECRET=$NEXTAUTH_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$BFF_URL" ]] && bff_vars+=("NEXTAUTH_URL=$BFF_URL")
+[[ -n "$AUTH_URL" ]] && bff_vars+=("AUTH_SERVICE_URL=$AUTH_URL")
+[[ -n "$PLATFORM_URL" ]] && bff_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
+[[ -n "$CLIENTS_URL" ]] && bff_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
+[[ -n "$SOCIAL_URL" ]] && bff_vars+=("SOCIAL_SERVICE_URL=$SOCIAL_URL")
+[[ -n "$INTELLIGENCE_URL" ]] && bff_vars+=("INTELLIGENCE_SERVICE_URL=$INTELLIGENCE_URL")
+[[ -n "$MARKETPLACE_URL" ]] && bff_vars+=("MARKETPLACE_SERVICE_URL=$MARKETPLACE_URL")
+set_var "bff" "${bff_vars[@]}"
 
 # --- Auth service ---
-set_var "auth-service" \
-  "NODE_ENV=production" \
-  "PORT=4001" \
-  "JWT_SECRET=$JWT_SECRET" \
-  "PLATFORM_SERVICE_URL=$PLATFORM_URL" \
-  "CLIENTS_SERVICE_URL=$CLIENTS_URL" \
-  "BASE_URL=$BFF_URL" \
-  "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN"
-# Add AUTH_DATABASE_URL in dashboard (reference Postgres) and RESEND_API_KEY for password reset emails
+auth_vars=("NODE_ENV=production" "PORT=4001" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$BFF_URL" ]] && auth_vars+=("BASE_URL=$BFF_URL")
+[[ -n "$PLATFORM_URL" ]] && auth_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
+[[ -n "$CLIENTS_URL" ]] && auth_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
+set_var "auth-service" "${auth_vars[@]}"
+# Add AUTH_DATABASE_URL in dashboard: ${{Postgres.DATABASE_URL}}
 
 # --- Platform service ---
-set_var "platform-service" \
-  "NODE_ENV=production" \
-  "PORT=4002" \
-  "JWT_SECRET=$JWT_SECRET" \
-  "AUTH_SERVICE_URL=$AUTH_URL" \
-  "CLIENTS_SERVICE_URL=$CLIENTS_URL" \
-  "BASE_URL=$BFF_URL" \
-  "ENCRYPTION_KEY=$ENCRYPTION_KEY" \
-  "ENCRYPTION_SALT=$ENCRYPTION_SALT" \
-  "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN"
-# Add PLATFORM_DATABASE_URL in dashboard and RESEND_API_KEY for agency invite emails
+plat_vars=("NODE_ENV=production" "PORT=4002" "JWT_SECRET=$JWT_SECRET" "ENCRYPTION_KEY=$ENCRYPTION_KEY" "ENCRYPTION_SALT=$ENCRYPTION_SALT" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$AUTH_URL" ]] && plat_vars+=("AUTH_SERVICE_URL=$AUTH_URL")
+[[ -n "$CLIENTS_URL" ]] && plat_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
+[[ -n "$BFF_URL" ]] && plat_vars+=("BASE_URL=$BFF_URL")
+set_var "platform-service" "${plat_vars[@]}"
+# Add PLATFORM_DATABASE_URL in dashboard
 
 # --- Clients service ---
-set_var "clients-service" \
-  "NODE_ENV=production" \
-  "PORT=4003" \
-  "JWT_SECRET=$JWT_SECRET" \
-  "PLATFORM_SERVICE_URL=$PLATFORM_URL" \
-  "SOCIAL_SERVICE_URL=$SOCIAL_URL" \
-  "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN"
-# Add CLIENTS_DATABASE_URL, CLAUDE_API_KEY, RESEND_API_KEY in dashboard
+clients_vars=("NODE_ENV=production" "PORT=4003" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$PLATFORM_URL" ]] && clients_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
+[[ -n "$SOCIAL_URL" ]] && clients_vars+=("SOCIAL_SERVICE_URL=$SOCIAL_URL")
+[[ -n "$INTELLIGENCE_URL" ]] && clients_vars+=("INTELLIGENCE_SERVICE_URL=$INTELLIGENCE_URL")
+set_var "clients-service" "${clients_vars[@]}"
+# Add CLIENTS_DATABASE_URL in dashboard; CLAUDE_API_KEY via railway-set-api-keys.sh
 
 # --- Social service ---
-set_var "social-service" \
-  "NODE_ENV=production" \
-  "PORT=4004" \
-  "JWT_SECRET=$JWT_SECRET" \
-  "PLATFORM_SERVICE_URL=$PLATFORM_URL" \
-  "CLIENTS_SERVICE_URL=$CLIENTS_URL" \
-  "BASE_URL=$BFF_URL" \
-  "ENCRYPTION_KEY=$ENCRYPTION_KEY" \
-  "ENCRYPTION_SALT=$ENCRYPTION_SALT" \
-  "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN"
-# Add SOCIAL_DATABASE_URL, REDIS_URL, CLAUDE_API_KEY in dashboard
+social_vars=("NODE_ENV=production" "PORT=4004" "JWT_SECRET=$JWT_SECRET" "ENCRYPTION_KEY=$ENCRYPTION_KEY" "ENCRYPTION_SALT=$ENCRYPTION_SALT" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$PLATFORM_URL" ]] && social_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
+[[ -n "$CLIENTS_URL" ]] && social_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
+[[ -n "$BFF_URL" ]] && social_vars+=("BASE_URL=$BFF_URL")
+set_var "social-service" "${social_vars[@]}"
+# Add SOCIAL_DATABASE_URL, REDIS_URL in dashboard
+
+# --- Intelligence service (optional) ---
+intel_vars=("NODE_ENV=production" "PORT=4007" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+set_var "intelligence-service" "${intel_vars[@]}"
+
+# --- Marketplace service (optional) ---
+mkt_vars=("NODE_ENV=production" "PORT=4008" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+set_var "marketplace-service" "${mkt_vars[@]}"
+# Add MARKETPLACE_DATABASE_URL in dashboard
 
 echo ""
 echo "Done. Next steps:"
-echo "  1. Add Postgres (and Redis for social) in Railway; link AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, CLIENTS_DATABASE_URL, SOCIAL_DATABASE_URL, REDIS_URL"
-echo "  2. Add CLAUDE_API_KEY (Anthropic) for clients and social services"
-echo "  3. Add RESEND_API_KEY for auth, platform, clients (password reset + invite emails)"
-echo "  4. After first deploy, run this script again with real URLs:"
-echo "     BFF_URL=https://xxx.up.railway.app AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... ./scripts/railway-set-variables.sh"
-echo "  5. Run: railway open  (to add DB refs and remaining vars in dashboard)"
+echo "  1. Database URLs: In Railway dashboard add for each service: AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc. = \${{Postgres.DATABASE_URL}}"
+echo "  2. Social: add REDIS_URL = \${{Redis.REDIS_URL}} if using Redis"
+echo "  3. API keys: export CLAUDE_API_KEY=... RESEND_API_KEY=... && ./scripts/railway-set-api-keys.sh"
+echo "  4. If any service URL was missing, get it from dashboard (Settings → Domains) and run:"
+echo "     BFF_URL=https://... AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... ./scripts/railway-set-variables.sh"
+echo "  5. Verify: ./scripts/railway-verify-config.sh"

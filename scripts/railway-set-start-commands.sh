@@ -35,7 +35,7 @@ START_CMD="node dist/index.js"
 
 echo "Setting start command to: $START_CMD"
 
-for SVC_NAME in auth-service platform-service clients-service social-service; do
+for SVC_NAME in auth-service platform-service clients-service social-service intelligence-service marketplace-service; do
   SVC_ID=$(echo "$STATUS_JSON" | node -e "
   const d = JSON.parse(require('fs').readFileSync('/dev/stdin', 'utf8'));
   const edges = d.services?.edges || d.environments?.edges?.[0]?.node?.serviceInstances?.edges || [];

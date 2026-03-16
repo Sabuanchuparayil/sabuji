@@ -128,6 +128,29 @@ If `/api/clients/:id/strategy` returns 503:
 
 ---
 
+## Configure all variables via CLI
+
+From repo root after `railway login` and `railway link`:
+
+```bash
+# Set secrets (JWT, NEXTAUTH, INTERNAL_SERVICE_TOKEN, ENCRYPTION_*) and service URLs.
+# Script tries to fetch each service's domain with `railway domain -s <service>`; any missing URLs can be passed as env vars.
+./scripts/railway-set-variables.sh
+
+# Or only set secrets and PORT/NODE_ENV (no URLs):
+./scripts/railway-set-variables.sh --secrets-only
+
+# With explicit URLs (e.g. if domain fetch didn't work):
+BFF_URL=https://your-bff.up.railway.app \
+AUTH_URL=https://auth-service-xxx.up.railway.app \
+PLATFORM_URL=https://platform-xxx.up.railway.app \
+CLIENTS_URL=https://clients-xxx.up.railway.app \
+SOCIAL_URL=https://social-xxx.up.railway.app \
+./scripts/railway-set-variables.sh
+```
+
+Database URLs (AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc.) must be added in the Railway dashboard as variable references, e.g. `AUTH_DATABASE_URL = ${{Postgres.DATABASE_URL}}`. Then run `./scripts/railway-set-api-keys.sh` for CLAUDE_API_KEY, RESEND_API_KEY, etc. Verify with `./scripts/railway-verify-config.sh`.
+
 ## Quick Fix Commands
 
 ```bash
