@@ -136,7 +136,7 @@ function buildPulseReportPrintHtml(
 
     <div style="background:#f8fafc;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #e2e8f0">
       <p style="margin:0;font-size:0.9rem"><strong>${r.clientName ?? client.businessName}</strong>${r.websiteUrl ? ` · ${r.websiteUrl}` : ''}</p>
-      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${r.breakdown?.website ?? breakdown?.website ?? 0}, Social: ${r.breakdown?.social ?? breakdown?.social ?? 0}, Brand: ${r.breakdown?.brand ?? breakdown?.brand ?? 0}</p>
+      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof (r.breakdown?.website ?? breakdown?.website) === 'number' ? (r.breakdown?.website ?? breakdown?.website) : 0}, Social: ${typeof (r.breakdown?.social ?? breakdown?.social) === 'number' ? (r.breakdown?.social ?? breakdown?.social) : 0}, Brand: ${typeof (r.breakdown?.brand ?? breakdown?.brand) === 'number' ? (r.breakdown?.brand ?? breakdown?.brand) : 0}</p>
     </div>
 
     <h2 style="font-size:1.1rem;color:#059669;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Strengths</h2>
@@ -486,7 +486,9 @@ export default function ClientDetailPage() {
                 <div className="flex flex-col md:flex-row items-center gap-8">
                   <ScoreRing score={score} size={120} />
                   <div className="flex-1 w-full space-y-3">
-                    {Object.entries(breakdown).map(([key, val]) => (
+                    {Object.entries(breakdown).map(([key, raw]) => {
+                      const val = typeof raw === 'number' ? raw : (typeof raw === 'object' && raw !== null && 'score' in raw ? Number((raw as Record<string, unknown>).score) : Number(raw) || 0);
+                      return (
                       <div key={key}>
                         <div className="flex justify-between text-sm mb-1">
                           <span className="text-slate-600 capitalize">{key}</span>
@@ -496,7 +498,8 @@ export default function ClientDetailPage() {
                           <div className={`h-2 rounded-full transition-all ${val >= 70 ? 'bg-emerald-500' : val >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${val}%` }} />
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -576,9 +579,9 @@ export default function ClientDetailPage() {
                     {client.pulseReport.scoreLabel && <span> ({client.pulseReport.scoreLabel})</span>}
                     {client.pulseReport.breakdown && (
                       <span className="ml-2 text-slate-500">
-                        — Website: {client.pulseReport.breakdown.website ?? breakdown.website},
-                        Social: {client.pulseReport.breakdown.social ?? breakdown.social},
-                        Brand: {client.pulseReport.breakdown.brand ?? breakdown.brand}
+                        — Website: {typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0},
+                        Social: {typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0},
+                        Brand: {typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0}
                       </span>
                     )}
                   </p>
