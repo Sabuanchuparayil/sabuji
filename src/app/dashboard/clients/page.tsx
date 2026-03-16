@@ -80,18 +80,24 @@ export default function ClientsPage() {
   const avgPulse = clients.length > 0 ? Math.round(clients.reduce((s, c) => s + (c.presenceScore ?? c.healthScore ?? 0), 0) / clients.length) : 0;
   const withStrategy = clients.filter((c) => !!c.marketingStrategy).length;
   const totalContent = clients.reduce((s, c) => s + c._count.contentCalendar, 0);
+  const stats = [
+    { label: 'Total brands', value: clients.length, color: 'indigo', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5' },
+    { label: 'Avg Pulse', value: avgPulse, color: avgPulse >= 70 ? 'emerald' : avgPulse >= 50 ? 'amber' : 'rose', icon: 'M5 13l4 4L19 7' },
+    { label: 'With strategy', value: `${withStrategy}/${clients.length}`, color: 'violet', icon: 'M9 12h6m-6 4h6M8 6h8a2 2 0 012 2v10a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2z' },
+    { label: 'Content items', value: totalContent, color: 'blue', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5a1 1 0 01.7.3l3.5 3.5a1 1 0 01.3.7V19a2 2 0 01-2 2z' },
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-8">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_40%,_#ffffff_100%)] p-6 md:p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Brands</h1>
-            <p className="text-sm text-slate-500 mt-0.5">{clients.length} brand{clients.length !== 1 ? 's' : ''} managed</p>
+            <p className="text-sm text-slate-500 mt-0.5">{clients.length} brand{clients.length !== 1 ? 's' : ''} under managed growth</p>
           </div>
           <Link href="/dashboard/clients/new" prefetch={false}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm transition-colors">
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl font-medium hover:opacity-95 shadow-sm transition">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
             Add brand
           </Link>
@@ -99,18 +105,24 @@ export default function ClientsPage() {
 
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          {[
-            { label: 'Total brands', value: clients.length, color: 'indigo' },
-            { label: 'Avg Pulse', value: avgPulse, color: avgPulse >= 70 ? 'emerald' : avgPulse >= 50 ? 'amber' : 'rose' },
-            { label: 'With strategy', value: `${withStrategy}/${clients.length}`, color: 'violet' },
-            { label: 'Content items', value: totalContent, color: 'blue' },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-              <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{stat.label}</p>
+          {stats.map((stat) => (
+            <div key={stat.label} className="bg-white/90 rounded-2xl border border-slate-200 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+              <div className="flex items-start justify-between">
+                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{stat.label}</p>
+                <div className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
+                  stat.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' : stat.color === 'amber' ? 'bg-amber-50 text-amber-600' : stat.color === 'rose' ? 'bg-rose-50 text-rose-600' :
+                  stat.color === 'violet' ? 'bg-violet-50 text-violet-600' : stat.color === 'blue' ? 'bg-blue-50 text-blue-600' : 'bg-indigo-50 text-indigo-600'
+                }`}>
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d={stat.icon} />
+                  </svg>
+                </div>
+              </div>
               <p className={`text-2xl font-bold mt-1 ${
                 stat.color === 'emerald' ? 'text-emerald-600' : stat.color === 'amber' ? 'text-amber-600' : stat.color === 'rose' ? 'text-rose-600' :
                 stat.color === 'violet' ? 'text-violet-600' : stat.color === 'blue' ? 'text-blue-600' : 'text-slate-900'
               }`}>{stat.value}</p>
+              <p className="text-[11px] mt-1 text-slate-400">Portfolio insight</p>
             </div>
           ))}
         </div>
@@ -120,7 +132,7 @@ export default function ClientsPage() {
           <div className="relative max-w-sm">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search brands..."
-              className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" />
+              className="w-full pl-10 pr-4 py-2.5 bg-white/90 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" />
           </div>
         </div>
 
@@ -151,7 +163,7 @@ export default function ClientsPage() {
                 client.onboardingStatus === 'pulse_ready' ? 'Pulse ready' : null;
 
               return (
-                <div key={client.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all p-5 group relative">
+                <div key={client.id} className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm hover:shadow-lg hover:border-indigo-200 transition-all p-5 group relative">
                   <Link href={`/dashboard/${client.id}`} className="absolute inset-0 rounded-2xl z-0" />
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">

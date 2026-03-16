@@ -16,6 +16,27 @@ const colorMap: Record<string, { bg: string; text: string; badge: string; border
   sky: { bg: "bg-sky-100", text: "text-sky-600", badge: "bg-sky-50 text-sky-700 border-sky-100", border: "border-sky-200" },
 };
 
+type HeroTextData = {
+  badge: string;
+  titleLead: string;
+  titleAccent: string;
+  description: string;
+  trustLine: string;
+  proofLine: string;
+  primaryCtaLabel: string;
+  primaryCtaHref: string;
+  secondaryCtaLabel: string;
+  secondaryCtaHref: string;
+};
+
+type HeroVisualMetric = {
+  label: string;
+  value: string;
+  color: string;
+  position: string;
+  delay: string;
+};
+
 // ─── Nav Actions (with language switcher) ────────────────────────────────
 
 function NavActions() {
@@ -42,41 +63,43 @@ function NavActions() {
 
 // ─── Hero Text ───────────────────────────────────────────────────────────
 
-function HeroText() {
+function HeroText({ content }: { content: HeroTextData }) {
   return (
     <AnimatedSection direction="up" className="text-center lg:text-start">
       <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-full mb-6 border border-indigo-100">
         <span className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-pulse" />
-        Digital Presence Intelligence Platform
+        {content.badge}
       </div>
-      <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-slate-900 tracking-tight mb-6 leading-[1.1] text-balance">
-        Your entire digital presence.{" "}
+      <h1 className="type-display-enterprise text-slate-900 mb-6 text-balance">
+        {content.titleLead}{" "}
         <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-violet-600">
-          One pulse.
+          {content.titleAccent}
         </span>
       </h1>
-      <p className="text-lg md:text-xl text-slate-600 mb-4 max-w-xl leading-relaxed">
-        Sabuji connects your website, social channels, and SEO into a single
-        intelligent dashboard. Know where you stand. Know where to grow.
+      <p className="type-body-luxury text-slate-600 mb-4 max-w-xl">
+        {content.description}
+      </p>
+      <p className="text-sm text-slate-500 mb-4 max-w-xl">
+        {content.trustLine}
       </p>
       <p className="text-sm text-emerald-600 font-medium mb-8">
-        Free Pulse Check &middot; No credit card required &middot; Results in 30 seconds
+        {content.proofLine}
       </p>
       <div className="flex flex-wrap justify-center lg:justify-start gap-4">
         <Link
-          href="/auth/signup"
+          href={content.primaryCtaHref}
           className="group inline-flex px-8 py-3.5 bg-indigo-600 text-white rounded-xl font-semibold hover:bg-indigo-700 shadow-lg shadow-indigo-500/25 transition-all text-base"
         >
-          Get your Pulse Check
+          {content.primaryCtaLabel}
           <svg className="w-5 h-5 ms-2 group-hover:translate-x-0.5 transition-transform icon-directional" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
           </svg>
         </Link>
         <a
-          href="#pulse-check"
+          href={content.secondaryCtaHref}
           className="inline-flex px-8 py-3.5 border-2 border-slate-200 text-slate-700 rounded-xl font-semibold hover:border-slate-300 hover:bg-slate-50 transition-all text-base"
         >
-          See how it works
+          {content.secondaryCtaLabel}
         </a>
       </div>
     </AnimatedSection>
@@ -85,7 +108,7 @@ function HeroText() {
 
 // ─── Hero Visual (animated score ring + floating cards) ──────────────────
 
-function HeroVisual() {
+function HeroVisual({ score, metrics }: { score: number; metrics: HeroVisualMetric[] }) {
   return (
     <AnimatedSection direction="right" delay={200} className="relative flex items-center justify-center">
       <div className="relative w-full max-w-md mx-auto aspect-square">
@@ -94,24 +117,16 @@ function HeroVisual() {
 
         {/* Score ring */}
         <div className="relative flex items-center justify-center h-full">
-          <PulseScoreRing score={87} size={200} strokeWidth={10} />
+          <PulseScoreRing score={score} size={200} strokeWidth={10} />
         </div>
 
         {/* Floating metric cards */}
-        <FloatingCard position="top-4 -start-4 sm:top-8 sm:-start-8" delay="0s" color="emerald">
-          <span className="text-xs font-semibold text-emerald-700">SEO Health</span>
-          <span className="text-lg font-bold text-emerald-900">92</span>
-        </FloatingCard>
-
-        <FloatingCard position="bottom-12 -end-2 sm:bottom-16 sm:-end-4" delay="0.5s" color="violet">
-          <span className="text-xs font-semibold text-violet-700">Social Reach</span>
-          <span className="text-lg font-bold text-violet-900">78</span>
-        </FloatingCard>
-
-        <FloatingCard position="-bottom-2 start-4 sm:bottom-0 sm:start-8" delay="1s" color="amber">
-          <span className="text-xs font-semibold text-amber-700">Content Score</span>
-          <span className="text-lg font-bold text-amber-900">85</span>
-        </FloatingCard>
+        {metrics.map((metric) => (
+          <FloatingCard key={`${metric.label}-${metric.value}`} position={metric.position} delay={metric.delay} color={metric.color}>
+            <span className="text-xs font-semibold">{metric.label}</span>
+            <span className="text-lg font-bold">{metric.value}</span>
+          </FloatingCard>
+        ))}
 
         {/* Pulse EKG line */}
         <svg className="absolute bottom-0 left-0 w-full h-16 opacity-15" viewBox="0 0 400 60" preserveAspectRatio="none">
@@ -142,7 +157,7 @@ function FloatingCard({
   const c = colorMap[color] ?? colorMap.indigo;
   return (
     <div
-      className={`absolute ${position} ${c.bg} backdrop-blur-sm rounded-xl px-4 py-2.5 shadow-lg border ${c.border} flex flex-col items-center animate-float`}
+      className={`absolute ${position} ${c.bg} ${c.text} backdrop-blur-sm rounded-xl px-4 py-2.5 shadow-lg border ${c.border} flex flex-col items-center animate-float`}
       style={{ animationDelay: delay }}
     >
       {children}
@@ -186,7 +201,7 @@ function SectionHeader({
       <div className={`inline-flex items-center gap-2 px-3 py-1.5 ${c.badge} text-xs font-semibold rounded-full mb-4 border`}>
         {badge}
       </div>
-      <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-3 text-balance">
+      <h2 className="type-h2-enterprise font-bold text-slate-900 mb-3 text-balance">
         {title}
       </h2>
       <p className="text-slate-500 max-w-xl mx-auto text-lg">

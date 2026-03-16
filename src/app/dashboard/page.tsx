@@ -36,7 +36,6 @@ export default function DashboardPage() {
 
   const avgScore = clients.length > 0 ? Math.round(clients.reduce((s, c) => s + (c.presenceScore ?? c.healthScore ?? 0), 0) / clients.length) : 0;
   const needsAttention = clients.filter((c) => (c.presenceScore ?? c.healthScore ?? 0) < 50).length;
-  const withStrategy = clients.filter((c) => !!c.marketingStrategy).length;
   const totalContent = clients.reduce((s, c) => s + (c._count?.contentCalendar ?? 0), 0);
 
   const hour = new Date().getHours();
@@ -44,7 +43,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)]">
         <div className="flex items-center gap-3 text-slate-400">
           <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
           <span className="font-medium">Loading dashboard...</span>
@@ -53,35 +52,78 @@ export default function DashboardPage() {
     );
   }
 
+  const stats = [
+    {
+      label: 'Brands',
+      value: clients.length,
+      tone: 'indigo',
+      icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5',
+    },
+    {
+      label: 'Average Pulse',
+      value: avgScore,
+      tone: avgScore >= 70 ? 'emerald' : avgScore >= 50 ? 'amber' : 'rose',
+      icon: 'M5 13l4 4L19 7',
+    },
+    {
+      label: 'Needs Action',
+      value: needsAttention,
+      tone: needsAttention > 0 ? 'amber' : 'emerald',
+      icon: 'M12 8v4m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z',
+    },
+    {
+      label: 'Content Items',
+      value: totalContent,
+      tone: 'violet',
+      icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5a1 1 0 01.7.3l3.5 3.5a1 1 0 01.3.7V19a2 2 0 01-2 2z',
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-8">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)] p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-8 rounded-3xl border border-indigo-100 bg-white/80 p-6 shadow-sm backdrop-blur">
           <h1 className="text-2xl font-bold text-slate-900">{greeting}{userName ? `, ${userName.split(' ')[0]}` : ''}.</h1>
-          <p className="text-slate-500 mt-1">Here&apos;s your agency pulse.</p>
+          <p className="text-slate-500 mt-1">Your executive pulse cockpit is ready.</p>
+          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+            Premium mode enabled
+          </div>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {[
-            { label: 'Brands', value: clients.length, color: 'indigo' },
-            { label: 'Avg Pulse', value: avgScore, color: avgScore >= 70 ? 'emerald' : avgScore >= 50 ? 'amber' : 'rose' },
-            { label: 'Need action', value: needsAttention, color: needsAttention > 0 ? 'amber' : 'emerald' },
-            { label: 'Content items', value: totalContent, color: 'indigo' },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{stat.label}</p>
-              <p className={`text-3xl font-bold mt-1 ${
-                stat.color === 'emerald' ? 'text-emerald-600' : stat.color === 'amber' ? 'text-amber-600' : stat.color === 'rose' ? 'text-rose-600' : 'text-slate-900'
+          {stats.map((stat) => (
+            <div key={stat.label} className="rounded-2xl border border-slate-200 bg-white/85 p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+              <div className="flex items-start justify-between">
+                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{stat.label}</p>
+                <div className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${
+                  stat.tone === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
+                  stat.tone === 'amber' ? 'bg-amber-50 text-amber-600' :
+                  stat.tone === 'rose' ? 'bg-rose-50 text-rose-600' :
+                  stat.tone === 'violet' ? 'bg-violet-50 text-violet-600' :
+                  'bg-indigo-50 text-indigo-600'
+                }`}>
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d={stat.icon} />
+                  </svg>
+                </div>
+              </div>
+              <p className={`text-3xl font-bold mt-2 ${
+                stat.tone === 'emerald' ? 'text-emerald-600' :
+                stat.tone === 'amber' ? 'text-amber-600' :
+                stat.tone === 'rose' ? 'text-rose-600' :
+                stat.tone === 'violet' ? 'text-violet-600' :
+                'text-slate-900'
               }`}>{stat.value}</p>
+              <p className="text-[11px] mt-1 text-slate-400">Updated in real time</p>
             </div>
           ))}
         </div>
 
         {/* Quick Actions */}
         <div className="flex flex-wrap gap-3 mb-8">
-          <Link href="/dashboard/clients/new" className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 shadow-sm transition-colors">
+          <Link href="/dashboard/clients/new" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl text-sm font-medium hover:opacity-95 shadow-sm transition">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
             Add brand
           </Link>
@@ -95,9 +137,9 @@ export default function DashboardPage() {
 
         {/* Brand Health Grid */}
         {clients.length > 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white/90 rounded-2xl border border-slate-200 shadow-sm overflow-hidden backdrop-blur">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
-              <h2 className="text-lg font-semibold text-slate-900">Brand health</h2>
+              <h2 className="text-lg font-semibold text-slate-900">Brand health matrix</h2>
               <Link href="/dashboard/clients" className="text-indigo-600 hover:underline text-sm font-medium">View all &rarr;</Link>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-slate-100">
