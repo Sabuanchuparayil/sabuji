@@ -279,6 +279,125 @@ router.get("/callback", async (req, res) => {
       },
     });
     addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "whatsapp") {
+    const graph = "https://graph.facebook.com/v21.0";
+    let wabaId = "unknown";
+    let phoneNumberId = "unknown";
+    let displayPhone = "";
+    try {
+      const wabaListRes = await fetch(`${graph}/me/businesses?access_token=${encodeURIComponent(tokens.accessToken)}`);
+      if (wabaListRes.ok) {
+        const businesses = (await wabaListRes.json()) as { data?: Array<{ id: string; name: string }> };
+        const businessId = businesses.data?.[0]?.id;
+        if (businessId) {
+          const ownedRes = await fetch(`${graph}/${businessId}/owned_whatsapp_business_accounts?access_token=${encodeURIComponent(tokens.accessToken)}`);
+          if (ownedRes.ok) {
+            const owned = (await ownedRes.json()) as { data?: Array<{ id: string }> };
+            wabaId = owned.data?.[0]?.id ?? "unknown";
+          }
+        }
+      }
+      if (wabaId !== "unknown") {
+        const phoneRes = await fetch(`${graph}/${wabaId}/phone_numbers?access_token=${encodeURIComponent(tokens.accessToken)}`);
+        if (phoneRes.ok) {
+          const phones = (await phoneRes.json()) as { data?: Array<{ id: string; display_phone_number?: string }> };
+          phoneNumberId = phones.data?.[0]?.id ?? phoneNumberId;
+          displayPhone = phones.data?.[0]?.display_phone_number ?? displayPhone;
+        }
+      }
+    } catch { /* best-effort WABA discovery */ }
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "whatsapp",
+          platformUserId: phoneNumberId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "whatsapp",
+        accountName: displayPhone || "WhatsApp Business",
+        accountHandle: displayPhone || phoneNumberId,
+        platformUserId: phoneNumberId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: { wabaId, displayPhoneNumber: displayPhone },
+      },
+      update: {
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+        metadata: { wabaId, displayPhoneNumber: displayPhone },
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "google_business" || platform === "gbp") {
+    let accountId = "unknown";
+    let locationId = "unknown";
+    let locationName = "Google Business Profile";
+    try {
+      const acctRes = await fetch("https://mybusinessaccountmanagement.googleapis.com/v1/accounts", {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (acctRes.ok) {
+        const acctData = (await acctRes.json()) as { accounts?: Array<{ name: string; accountName?: string }> };
+        const acct = acctData.accounts?.[0];
+        if (acct) {
+          accountId = acct.name.replace("accounts/", "");
+          locationName = acct.accountName ?? locationName;
+          const locRes = await fetch(`https://mybusinessbusinessinformation.googleapis.com/v1/accounts/${accountId}/locations`, {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          });
+          if (locRes.ok) {
+            const locData = (await locRes.json()) as { locations?: Array<{ name: string; title?: string }> };
+            const loc = locData.locations?.[0];
+            if (loc) {
+              locationId = loc.name.split("/").pop() ?? locationId;
+              locationName = loc.title ?? locationName;
+            }
+          }
+        }
+      }
+    } catch { /* best-effort account/location discovery */ }
+    if (locationId === "unknown" && accountId !== "unknown") {
+      locationId = accountId;
+    }
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "google_business",
+          platformUserId: locationId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "google_business",
+        accountName: locationName,
+        accountHandle: locationId,
+        platformUserId: locationId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: { accountId, locationId },
+      },
+      update: {
+        accountName: locationName,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+        metadata: { accountId, locationId },
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "youtube") {
     const channelRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
@@ -411,7 +530,11 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
             ? ["user.info.basic", "video.list", "video.publish"]
             : platform === "youtube"
               ? ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"]
-              : [];
+              : platform === "whatsapp"
+                ? ["whatsapp_business_management", "whatsapp_business_messaging"]
+                : platform === "google_business" || platform === "gbp"
+                  ? ["https://www.googleapis.com/auth/business.manage"]
+                  : [];
   const url = adapter.getAuthUrl(state, scopes, redirectUri);
   res.json({ url, state });
 });

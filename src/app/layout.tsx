@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
+import { LocaleProvider } from "@/components/providers/LocaleProvider";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
@@ -18,12 +19,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Amaranth:ital,wght@0,400;0,700;1,400;1,700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Amaranth:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
       </head>
@@ -32,11 +33,13 @@ export default function RootLayout({
           Skip to main content
         </a>
         <SessionProvider>
-          <CsrfProvider>
-            <main id="main-content" tabIndex={-1}>
-              {children}
-            </main>
-          </CsrfProvider>
+          <LocaleProvider>
+            <CsrfProvider>
+              <main id="main-content" tabIndex={-1}>
+                {children}
+              </main>
+            </CsrfProvider>
+          </LocaleProvider>
           <Toaster position="top-right" />
         </SessionProvider>
       </body>

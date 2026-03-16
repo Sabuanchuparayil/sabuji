@@ -166,6 +166,11 @@ export function startPublishWorker() {
           where: { id: jobId },
           data: { status: "failed", error: msg, retryCount: publishJob.retryCount + 1 },
         });
+        await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "failed", publishError: msg }),
+        }).catch(() => {});
         throw e;
       }
     },

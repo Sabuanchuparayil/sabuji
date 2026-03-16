@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
+import { addTrendJob } from "../lib/queue";
 
 const router = Router();
 
@@ -99,5 +100,20 @@ router.get("/agency/:agencyId/connection-counts", async (req, res) => {
 
 /** GET /internal/health — no auth health check */
 router.get("/health", (_req, res) => res.json({ status: "ok", service: "social" }));
+
+/** POST /internal/trigger-competitor-scan — enqueue trend jobs for competitor refresh */
+router.post("/trigger-competitor-scan", async (req, res) => {
+  const { clientId, agencyId, platform, platforms } = req.body ?? {};
+  if (!clientId || !agencyId) {
+    return res.status(400).json({ error: "clientId and agencyId are required" });
+  }
+  const targets = Array.isArray(platforms) && platforms.length > 0
+    ? platforms
+    : [typeof platform === "string" ? platform : "instagram"];
+  for (const p of targets) {
+    await addTrendJob(String(agencyId), String(p), String(clientId));
+  }
+  return res.json({ queued: true, jobs: targets.length });
+});
 
 export { router as internalRoutes };

@@ -10,6 +10,9 @@ import { internalRoutes } from "./routes/internal";
 import { clientsRoutes } from "./routes/clients";
 import { portalRoutes } from "./routes/portal";
 import { invitesRoutes } from "./routes/invites";
+import { publicRoutes } from "./routes/public";
+import { webhookRoutes } from "./routes/webhooks";
+import { culturalEventRoutes } from "./routes/cultural-events";
 import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET) {
@@ -29,10 +32,13 @@ app.use(express.json({ limit: "2mb" }));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
+app.use("/public", publicRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 app.use("/clients", clientsRoutes);
 app.use("/portal", portalRoutes);
 app.use("/invites", invitesRoutes);
+app.use("/webhooks", webhookRoutes);
+app.use("/cultural-events", culturalEventRoutes);
 
 app.get("/health", (_req, res) => {
   const aiOk = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);

@@ -3,6 +3,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canApproveContent, getStakeholderRole, canEditAsAgency } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { dispatchWebhook } from "../lib/webhook-dispatcher";
 
 const router = Router({ mergeParams: true });
 
@@ -91,6 +92,10 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
       console.error("Failed to record follow-up error on approval:", dbErr);
     }
   };
+
+  dispatchWebhook(clientId, "approval.status_changed", {
+    approvalId: id, status, contentId: existing.contentId, campaignId: existing.campaignId, reviewedBy: reviewerId,
+  }).catch(() => {});
 
   if (status === "approved") {
     if (existing.contentId && existing.type === "content_publish") {

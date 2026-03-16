@@ -14,14 +14,42 @@ export default async function PortalClientDashboard({
   const session = await getSession();
   if (!session?.user?.email) redirect("/portal");
 
-  let data: OverviewRes;
+  let data: OverviewRes | null = null;
+  let loadError = false;
   try {
     data = await portalFetch<OverviewRes>(`/clients/${clientId}/overview`);
   } catch {
-    redirect("/portal");
+    loadError = true;
   }
+
+  if (loadError || !data?.client) {
+    return (
+      <div className="max-w-2xl">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+          <h2 className="text-lg font-semibold text-red-800 mb-2">Unable to load overview</h2>
+          <p className="text-sm text-red-600 mb-4">
+            We couldn&apos;t fetch your brand data. This may be a temporary issue — please try again.
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <Link
+              href={`/portal/${clientId}`}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
+            >
+              Retry
+            </Link>
+            <Link
+              href="/portal"
+              className="px-4 py-2 bg-white text-slate-700 rounded-lg text-sm font-medium border border-slate-300 hover:bg-slate-50 transition-colors"
+            >
+              Back to brands
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const { client, requirements, socialHandles, brandAssets } = data;
-  if (!client) redirect("/portal");
 
   const items = [
     { label: "Project Brief", filled: !!requirements?.requirementsText || (!!requirements && (!!requirements.timeline || (requirements.preferredChannels?.length ?? 0) > 0)), href: `/portal/${clientId}/requirements` },
@@ -31,7 +59,7 @@ export default async function PortalClientDashboard({
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-slate-900 mb-4">Overview</h2>
+      <h2 className="text-lg font-semibold text-slate-900 mb-1">{client.businessName}</h2>
       <p className="text-slate-600 mb-6">Complete your profile so we can deliver the best strategy and content.</p>
       <ul className="space-y-3">
         {items.map((item) => (

@@ -6,6 +6,10 @@ export default defineConfig({
     globals: true,
     include: ["src/**/*.test.ts"],
     exclude: ["**/node_modules/**", "**/dist/**"],
+    env: {
+      META_APP_ID: "test-app-id",
+      META_APP_SECRET: "test-app-secret",
+    },
   },
   resolve: {
     alias: {

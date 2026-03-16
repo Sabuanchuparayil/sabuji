@@ -1,0 +1,243 @@
+import { Router } from "express";
+import Anthropic from "@anthropic-ai/sdk";
+import {
+  getCalendarEntries,
+  getMarketData,
+  getIndustryBenchmark,
+  getLanguageConfig,
+  getLanguagesForMarket,
+  LANGUAGES,
+  type MarketData,
+} from "@sabuji/regional-data";
+
+const router = Router();
+
+interface CachedTrend {
+  data: unknown;
+  cachedAt: number;
+}
+
+const trendCache = new Map<string, CachedTrend>();
+const TREND_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+router.get("/market/:market", (req, res) => {
+  const market = req.params.market ?? "";
+  const data = getMarketData(market);
+  if (!data) {
+    return res.status(404).json({ error: `Unknown market: ${market}` });
+  }
+  return res.json(data);
+});
+
+router.get("/calendar", (req, res) => {
+  const market = typeof req.query.market === "string" ? req.query.market : undefined;
+  const year = typeof req.query.year === "string" ? Number(req.query.year) : undefined;
+  const month = typeof req.query.month === "string" ? Number(req.query.month) : undefined;
+
+  const entries = getCalendarEntries({
+    market,
+    year: Number.isFinite(year as number) ? year : undefined,
+    month: Number.isFinite(month as number) ? month : undefined,
+  });
+
+  return res.json({ entries, count: entries.length });
+});
+
+router.get("/benchmarks", (req, res) => {
+  const market = typeof req.query.market === "string" ? req.query.market : "UAE";
+  const industry = typeof req.query.industry === "string" ? req.query.industry : "general";
+  const benchmark = getIndustryBenchmark(market, industry);
+  return res.json({
+    ...benchmark,
+    source: "seed",
+  });
+});
+
+router.get("/compliance/:market", (req, res) => {
+  const market = (req.params.market ?? "").toUpperCase();
+  if (!market) {
+    return res.status(400).json({ error: "market is required" });
+  }
+  const data = getMarketData(market);
+  if (data) {
+    return res.json({
+      market,
+      ...data.regulatory,
+    });
+  }
+  return res.json({
+    market,
+    paidPartnershipDisclosureRequired: true,
+    notes: ["Review local advertising and platform policy requirements."],
+  });
+});
+
+router.get("/languages", (_req, res) => {
+  const codes = Object.keys(LANGUAGES);
+  return res.json({ languages: codes.map((code) => LANGUAGES[code]), count: codes.length });
+});
+
+router.get("/languages/market/:market", (req, res) => {
+  const languages = getLanguagesForMarket(req.params.market ?? "");
+  return res.json({ market: (req.params.market ?? "").toUpperCase(), languages, count: languages.length });
+});
+
+router.get("/languages/:code", (req, res) => {
+  const config = getLanguageConfig(req.params.code ?? "");
+  if (!config) return res.status(404).json({ error: `Unknown language: ${req.params.code}` });
+  return res.json(config);
+});
+
+/** GET /intelligence/live-trends/:market — fetch live trending data */
+router.get("/live-trends/:market", (req, res) => {
+  const market = (req.params.market ?? "").toUpperCase();
+  const marketData = getMarketData(market);
+  if (!marketData) {
+    return res.status(404).json({ error: `Unknown market: ${market}` });
+  }
+
+  const cacheKey = `trends_${market}`;
+  const cached = trendCache.get(cacheKey);
+  const now = Date.now();
+
+  if (cached) {
+    const age = now - cached.cachedAt;
+    return res.json({
+      market,
+      trends: cached.data,
+      cachedAt: new Date(cached.cachedAt).toISOString(),
+      stale: age > TREND_TTL_MS,
+      ageMs: age,
+    });
+  }
+
+  const calendarEntries = getCalendarEntries({ market });
+  const benchmark = getIndustryBenchmark(market, "general");
+
+  const trendData = {
+    upcomingEvents: calendarEntries.slice(0, 10),
+    platforms: marketData.platforms,
+    socialMediaPenetration: marketData.socialMediaPenetration,
+    avgDailySocialUsageHours: marketData.avgDailySocialUsageHours,
+    benchmark,
+    generatedAt: new Date().toISOString(),
+  };
+
+  trendCache.set(cacheKey, { data: trendData, cachedAt: now });
+
+  return res.json({
+    market,
+    trends: trendData,
+    cachedAt: new Date(now).toISOString(),
+    stale: false,
+    ageMs: 0,
+  });
+});
+
+/** GET /intelligence/industry-report/:market/:industry — comprehensive industry report */
+router.get("/industry-report/:market/:industry", (req, res) => {
+  const market = (req.params.market ?? "").toUpperCase();
+  const industry = (req.params.industry ?? "").toLowerCase();
+  const marketData = getMarketData(market);
+
+  if (!marketData) {
+    return res.status(404).json({ error: `Unknown market: ${market}` });
+  }
+
+  const benchmark = getIndustryBenchmark(market, industry);
+  const calendarEntries = getCalendarEntries({ market });
+
+  const report = {
+    market,
+    industry,
+    marketOverview: {
+      name: marketData.name,
+      currency: marketData.currency,
+      primaryLanguage: marketData.primaryLanguage,
+      languages: marketData.languages,
+      socialMediaPenetration: marketData.socialMediaPenetration,
+      internetPenetration: marketData.internetPenetration,
+      mobileOnlyPercent: marketData.mobileOnlyPercent,
+      avgDailySocialUsageHours: marketData.avgDailySocialUsageHours,
+      notes: marketData.notes,
+    },
+    platformPenetration: marketData.platforms,
+    benchmark,
+    upcomingEvents: calendarEntries,
+    regulatory: marketData.regulatory,
+    generatedAt: new Date().toISOString(),
+  };
+
+  return res.json(report);
+});
+
+/** POST /intelligence/analyze — AI-powered market analysis */
+router.post("/analyze", async (req, res) => {
+  const apiKey = process.env.CLAUDE_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ error: "CLAUDE_API_KEY is not configured" });
+  }
+
+  const { market, industry, competitors, currentMetrics } = req.body ?? {};
+  if (!market || !industry) {
+    return res.status(400).json({ error: "market and industry are required" });
+  }
+
+  const marketData = getMarketData(market);
+  const benchmark = getIndustryBenchmark(market, industry);
+  const calendarEntries = getCalendarEntries({ market });
+
+  const competitorList = Array.isArray(competitors) ? competitors.slice(0, 10) : [];
+
+  const prompt = `You are an expert social media market analyst. Analyze the following market position and provide strategic insights.
+
+Market: ${market}${marketData ? ` (${marketData.name})` : ""}
+Industry: ${industry}
+${competitorList.length > 0 ? `Competitors: ${competitorList.join(", ")}` : ""}
+${currentMetrics ? `Current Metrics: ${JSON.stringify(currentMetrics)}` : ""}
+
+Market Context:
+${marketData ? `- Social media penetration: ${marketData.socialMediaPenetration}%` : ""}
+${marketData ? `- Primary platforms: ${Object.entries(marketData.platforms).sort((a, b) => a[1].priority - b[1].priority).slice(0, 5).map(([p, d]) => `${p} (${d.penetration}%)`).join(", ")}` : ""}
+- Industry benchmark engagement rate: ${benchmark.avgEngagementRate}%
+- Recommended posting frequency: ${benchmark.recommendedPostingFrequency}
+- Upcoming events: ${calendarEntries.slice(0, 5).map((e) => e.name).join(", ")}
+
+Provide a JSON response with EXACTLY this structure:
+{
+  "analysis": "2-3 paragraph market analysis",
+  "opportunities": ["opportunity 1", "opportunity 2", ...],
+  "threats": ["threat 1", "threat 2", ...],
+  "recommendations": ["recommendation 1", "recommendation 2", ...]
+}`;
+
+  try {
+    const anthropic = new Anthropic({ apiKey });
+    const model = process.env.AI_MODEL || "claude-sonnet-4-20250514";
+    const response = await anthropic.messages.create({
+      model,
+      max_tokens: 2000,
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      return res.status(502).json({ error: "Failed to parse AI response" });
+    }
+
+    const result = JSON.parse(jsonMatch[0]);
+
+    return res.json({
+      market,
+      industry,
+      ...result,
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    console.error("Intelligence analyze error:", err?.message ?? err);
+    return res.status(503).json({ error: "AI analysis failed" });
+  }
+});
+
+export { router as intelligenceRoutes };

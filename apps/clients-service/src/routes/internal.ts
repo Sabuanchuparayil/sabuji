@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { dispatchWebhook } from "../lib/webhook-dispatcher";
 
 const router = Router();
 
@@ -260,6 +261,23 @@ router.post("/metrics", async (req, res) => {
   return res.status(201).json(created);
 });
 
+/** GET /internal/content/due?before= - returns content items due for auto-publishing.
+ *  MUST be defined BEFORE /content/:contentId to avoid Express param shadowing. */
+router.get("/content/due", async (req, res) => {
+  const before = req.query.before ? new Date(req.query.before as string) : new Date();
+  const dueItems = await prisma.contentItem.findMany({
+    where: {
+      scheduledFor: { lte: before },
+      status: { in: ["scheduled", "approved"] },
+      posted: false,
+    },
+    select: { id: true, clientId: true, platform: true, scheduledFor: true },
+    take: 50,
+    orderBy: { scheduledFor: "asc" },
+  });
+  return res.json(dueItems);
+});
+
 /** GET /internal/content/:contentId - used by Social service publish worker */
 router.get("/content/:contentId", async (req, res) => {
   const { contentId } = req.params;
@@ -279,14 +297,124 @@ router.patch("/content/:contentId", async (req, res) => {
   if (body.posted === true) {
     data.posted = true;
     data.postedAt = body.postedAt ? new Date(body.postedAt as string) : new Date();
+    data.status = "published";
   }
+  if (body.status && !data.status) data.status = body.status;
+  if (body.publishError !== undefined) data.publishError = body.publishError;
   const updated = await prisma.contentItem.updateMany({
     where: { id: contentId },
     data: data as any,
   });
   if (updated.count === 0) return res.status(404).json({ error: "Content not found" });
   const item = await prisma.contentItem.findUnique({ where: { id: contentId } });
+
+  if (data.status === "published" && item?.clientId) {
+    dispatchWebhook(item.clientId, "content.published", { contentId, postedAt: data.postedAt }).catch(() => {});
+  }
+
   return res.json(item);
+});
+
+/**
+ * POST /internal/create-onboarding-client
+ * Called by platform-service during public onboarding link completion.
+ * Creates a minimal client with onboardingStatus="kyc" and auto-triggers pulse scan.
+ */
+router.post("/create-onboarding-client", async (req, res) => {
+  const { agencyId, createdById, businessName, industry, businessDescription, websiteUrl, contactEmail, contactName } = req.body ?? {};
+  if (!agencyId || !businessName || !industry) {
+    return res.status(400).json({ error: "agencyId, businessName, and industry are required" });
+  }
+
+  const client = await prisma.client.create({
+    data: {
+      agencyId,
+      createdById: createdById ?? null,
+      businessName: String(businessName).trim(),
+      industry: String(industry).trim(),
+      businessDescription: businessDescription ? String(businessDescription).trim() : "",
+      targetAudience: "",
+      primaryGoal: "brand_awareness",
+      targetMetrics: {},
+      budget: {},
+      websiteUrl: websiteUrl ? String(websiteUrl).trim() : null,
+      contactEmail: contactEmail ? String(contactEmail).trim() : null,
+      contactName: contactName ? String(contactName).trim() : null,
+      onboardingStatus: "kyc",
+    },
+  });
+
+  // Link the creating user as CLIENT_ADMIN stakeholder
+  if (createdById) {
+    await prisma.clientStakeholder.create({
+      data: {
+        clientId: client.id,
+        userId: createdById,
+        role: "CLIENT_ADMIN",
+        invitedBy: "system_onboarding",
+        inviteAcceptedAt: new Date(),
+      },
+    }).catch(() => {});
+  }
+
+  // Auto-trigger pulse scan if website is provided
+  if (websiteUrl) {
+    setImmediate(async () => {
+      try {
+        const pulseUrl = `http://localhost:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
+        await internalFetch(pulseUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId: client.id }),
+        });
+      } catch (e) {
+        console.warn("Auto pulse trigger failed for onboarding client:", client.id, e);
+      }
+    });
+  }
+
+  return res.status(201).json({ id: client.id, businessName: client.businessName, onboardingStatus: client.onboardingStatus });
+});
+
+/**
+ * POST /internal/trigger-pulse
+ * Internal-only endpoint to trigger a pulse scan for a client.
+ */
+router.post("/trigger-pulse", async (req, res) => {
+  const { clientId } = req.body ?? {};
+  if (!clientId) return res.status(400).json({ error: "clientId required" });
+
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { id: true, websiteUrl: true, onboardingStatus: true },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+
+  await prisma.client.update({
+    where: { id: clientId },
+    data: { onboardingStatus: "scanning" },
+  });
+
+  return res.json({ triggered: true, clientId });
+});
+
+/**
+ * POST /internal/competitor-intelligence
+ * Called by social-service trend worker when competitor moves are detected.
+ */
+router.post("/competitor-intelligence", async (req, res) => {
+  const { clientId, competitorMoves, competitors } = req.body ?? {};
+  if (!clientId || !Array.isArray(competitorMoves)) {
+    return res.status(400).json({ error: "clientId and competitorMoves[] required" });
+  }
+  try {
+    const { processCompetitorIntelligence } = await import("./competitors");
+    await processCompetitorIntelligence(clientId, competitorMoves, competitors ?? []);
+    return res.json({ processed: competitorMoves.length });
+  } catch (e) {
+    console.error("Competitor intelligence processing failed:", e);
+    return res.status(500).json({ error: "Processing failed" });
+  }
 });
 
 export { router as internalRoutes };

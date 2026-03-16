@@ -8,6 +8,8 @@ export interface OAuthTokens {
   refreshToken?: string | null;
   expiresIn?: number;
   tokenExpiresAt?: Date;
+  platformUserId?: string;
+  accountHandle?: string;
 }
 
 export interface ConnectionForAdapter {

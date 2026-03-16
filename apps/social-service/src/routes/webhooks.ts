@@ -73,4 +73,50 @@ router.post("/twitter", async (req: Request, res: Response) => {
   res.status(200).send("OK");
 });
 
+/** GET /webhooks/whatsapp — WhatsApp webhook verification (same Meta endpoint pattern) */
+router.get("/whatsapp", (req, res) => {
+  const mode = req.query["hub.mode"];
+  const token = req.query["hub.verify_token"];
+  const challenge = req.query["hub.challenge"];
+  const verifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN ?? process.env.META_WEBHOOK_VERIFY_TOKEN;
+  if (mode === "subscribe" && verifyToken && token === verifyToken && challenge) {
+    return res.status(200).send(challenge);
+  }
+  res.status(403).send("Forbidden");
+});
+
+/** POST /webhooks/whatsapp — WhatsApp delivery/read status callbacks */
+router.post("/whatsapp", async (req: Request, res: Response) => {
+  const secret = process.env.META_APP_SECRET;
+  const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body ?? {}));
+  if (secret) {
+    const sig = req.headers["x-hub-signature-256"] as string | undefined;
+    if (!verifyMetaSignature(rawBody, sig, secret)) {
+      return res.status(401).send("Invalid signature");
+    }
+  }
+
+  try {
+    const body = Buffer.isBuffer(req.body)
+      ? JSON.parse(rawBody || "{}")
+      : req.body as any;
+    const entries = body?.entry ?? [];
+    for (const entry of entries) {
+      const changes = entry?.changes ?? [];
+      for (const change of changes) {
+        if (change.field === "messages") {
+          const statuses = change.value?.statuses ?? [];
+          for (const status of statuses) {
+            console.log(`[whatsapp-webhook] Message ${status.id}: ${status.status} (recipient: ${status.recipient_id})`);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("[whatsapp-webhook] Error processing:", e);
+  }
+
+  res.status(200).send("OK");
+});
+
 export { router as webhooksRoutes };

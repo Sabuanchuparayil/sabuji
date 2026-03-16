@@ -11,6 +11,8 @@ import { internalRoutes } from "./routes/internal";
 import { adminRoutes } from "./routes/admin";
 import { agencyRoutes } from "./routes/agency";
 import { notificationsRoutes } from "./routes/notifications";
+import { onboardingRoutes, onboardingPublicRoutes } from "./routes/onboarding";
+import { referralRoutes } from "./routes/referrals";
 import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET) {
@@ -31,6 +33,10 @@ app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
+
+// Public onboarding endpoints (no JWT required)
+app.use("/onboarding", onboardingPublicRoutes);
+
 app.get("/plans", async (_req, res) => {
   const plans = await prisma.planLimit.findMany({
     where: { isActive: true },
@@ -48,6 +54,8 @@ app.get("/plans", async (_req, res) => {
 app.use("/admin", adminRoutes);
 app.use("/agency", agencyRoutes);
 app.use("/notifications", notificationsRoutes);
+app.use("/onboarding", onboardingRoutes);
+app.use("/referrals", referralRoutes);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
 

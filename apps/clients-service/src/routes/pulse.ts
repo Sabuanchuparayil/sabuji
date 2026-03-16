@@ -5,6 +5,57 @@ import { canAccessClient, canEditAsAgency } from "../lib/access";
 
 const router = Router({ mergeParams: true });
 
+function inferMarketCode(input?: string | null): string | null {
+  const value = (input ?? "").toLowerCase();
+  if (!value) return null;
+  if (value.includes("uae") || value.includes("united arab emirates") || value.includes("dubai") || value.includes("abu dhabi")) return "UAE";
+  if (value.includes("saudi") || value.includes("ksa") || value.includes("riyadh") || value.includes("jeddah")) return "KSA";
+  if (value.includes("india") || value.includes("mumbai") || value.includes("delhi") || value.includes("bengaluru")) return "INDIA";
+  if (value.includes("pakistan") || value.includes("karachi") || value.includes("lahore")) return "PAKISTAN";
+  if (value.includes("bangladesh") || value.includes("dhaka")) return "BANGLADESH";
+  if (value.includes("united kingdom") || value.includes("uk") || value.includes("london")) return "UK";
+  if (value.includes("united states") || value.includes("usa") || /\bus\b/.test(value) || value.includes("new york")) return "US";
+  return null;
+}
+
+function getClientMarket(client: {
+  businessLocation?: string | null;
+  targetGeographies?: string[];
+}): string {
+  const candidates = [client.businessLocation ?? "", ...(client.targetGeographies ?? [])];
+  for (const value of candidates) {
+    const market = inferMarketCode(value);
+    if (market) return market;
+  }
+  return "UAE";
+}
+
+async function getRegionalContext(market: string, industry: string): Promise<{
+  marketData?: unknown;
+  benchmark?: unknown;
+  upcomingEvents?: unknown;
+}> {
+  const base = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  const [marketRes, benchmarkRes, calendarRes] = await Promise.allSettled([
+    fetch(`${base}/intelligence/market/${market}`, { signal: AbortSignal.timeout(6000) }),
+    fetch(`${base}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(industry)}`, { signal: AbortSignal.timeout(6000) }),
+    fetch(`${base}/intelligence/calendar?market=${encodeURIComponent(market)}`, { signal: AbortSignal.timeout(6000) }),
+  ]);
+
+  const out: { marketData?: unknown; benchmark?: unknown; upcomingEvents?: unknown } = {};
+  if (marketRes.status === "fulfilled" && marketRes.value.ok) {
+    out.marketData = await marketRes.value.json();
+  }
+  if (benchmarkRes.status === "fulfilled" && benchmarkRes.value.ok) {
+    out.benchmark = await benchmarkRes.value.json();
+  }
+  if (calendarRes.status === "fulfilled" && calendarRes.value.ok) {
+    const body = await calendarRes.value.json();
+    out.upcomingEvents = body?.entries ?? [];
+  }
+  return out;
+}
+
 function normalizeUrl(url: string): string {
   let u = url.trim();
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
@@ -103,10 +154,80 @@ function computeSeoScore(meta: { title?: string; metaDescription?: string; ogIma
   return Math.min(100, score);
 }
 
-function computePresenceScore(websiteScore: number, socialScore: number, brandScore: number): { total: number; breakdown: Record<string, number> } {
-  const weights = { website: 0.35, social: 0.40, brand: 0.25 };
-  const total = Math.round(websiteScore * weights.website + socialScore * weights.social + brandScore * weights.brand);
-  return { total: Math.min(100, Math.max(0, total)), breakdown: { website: websiteScore, social: socialScore, brand: brandScore } };
+/**
+ * PRD-aligned 6-dimension Presence Score (deterministic, auditable).
+ * Each dimension: 0-100, weighted average.
+ */
+const SCORE_WEIGHTS = {
+  contentQuality: 0.25,
+  postingConsistency: 0.15,
+  engagementRate: 0.20,
+  seoHealth: 0.20,
+  brandVoiceConsistency: 0.10,
+  competitorGap: 0.10,
+};
+
+interface PresenceScoreInput {
+  seoScore: number;
+  socialCoverage: number;
+  brandCompleteness: number;
+  contentItemCount: number;
+  benchmarkMedian: number;
+}
+
+function computePresenceScore(input: PresenceScoreInput): {
+  total: number;
+  breakdown: {
+    contentQuality: number;
+    postingConsistency: number;
+    engagementRate: number;
+    seoHealth: number;
+    brandVoiceConsistency: number;
+    competitorGap: number;
+  };
+  trend: "improving" | "declining" | "stable";
+} {
+  const seoHealth = Math.min(100, input.seoScore);
+
+  const contentQuality = Math.min(100, Math.round(
+    (input.seoScore * 0.4) + (input.brandCompleteness * 0.3) + (input.socialCoverage * 0.3)
+  ));
+
+  const postingConsistency = Math.min(100, Math.round(
+    input.contentItemCount >= 20 ? 90 :
+    input.contentItemCount >= 10 ? 70 :
+    input.contentItemCount >= 5 ? 50 :
+    input.contentItemCount >= 1 ? 30 : 10
+  ));
+
+  // Placeholder until real engagement data is available from social-service
+  const engagementRate = Math.min(100, Math.round(input.socialCoverage * 0.8));
+
+  const brandVoiceConsistency = Math.min(100, Math.round(input.brandCompleteness * 0.9));
+
+  const competitorGap = Math.min(100, Math.max(0, Math.round(
+    50 + (((contentQuality + seoHealth) / 2 - input.benchmarkMedian) / input.benchmarkMedian) * 50
+  )));
+
+  const breakdown = {
+    contentQuality,
+    postingConsistency,
+    engagementRate,
+    seoHealth,
+    brandVoiceConsistency,
+    competitorGap,
+  };
+
+  const total = Math.min(100, Math.max(0, Math.round(
+    breakdown.contentQuality * SCORE_WEIGHTS.contentQuality +
+    breakdown.postingConsistency * SCORE_WEIGHTS.postingConsistency +
+    breakdown.engagementRate * SCORE_WEIGHTS.engagementRate +
+    breakdown.seoHealth * SCORE_WEIGHTS.seoHealth +
+    breakdown.brandVoiceConsistency * SCORE_WEIGHTS.brandVoiceConsistency +
+    breakdown.competitorGap * SCORE_WEIGHTS.competitorGap
+  )));
+
+  return { total, breakdown, trend: "stable" };
 }
 
 function platformFromUrl(url: string): string | null {
@@ -273,15 +394,35 @@ router.post("/", async (req: any, res) => {
 
   if (brandAssetCount === 0) insights.push({ insightType: "brand_gap", title: "No brand assets", description: "Upload your logo, brand guidelines, or other visual assets to the Brand Vault.", platform: "brand", confidence: 1.0 });
 
-  // --- Compute composite score ---
-  const { total, breakdown } = computePresenceScore(websiteScore, socialScore, brandScore);
+  // --- Content item count for posting consistency ---
+  const contentItemCount = await prisma.contentItem.count({ where: { clientId } });
+
+  // Fetch benchmark median from intelligence service (best-effort, default 58)
+  let benchmarkMedian = 58;
+  const intelligenceBase = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  try {
+    const bmRes = await fetch(`${intelligenceBase}/intelligence/benchmarks?market=${encodeURIComponent(getClientMarket({ businessLocation: client.businessLocation, targetGeographies: client.targetGeographies }))}&industry=${encodeURIComponent(client.industry)}`, { signal: AbortSignal.timeout(4000) });
+    if (bmRes.ok) {
+      const bmData = await bmRes.json();
+      benchmarkMedian = bmData?.medianPresenceScore ?? 58;
+    }
+  } catch { /* use default */ }
+
+  // --- Compute composite score (6-dimension PRD model) ---
+  const { total, breakdown, trend } = computePresenceScore({
+    seoScore: websiteScore,
+    socialCoverage: socialScore,
+    brandCompleteness: brandScore,
+    contentItemCount,
+    benchmarkMedian,
+  });
 
   let scoreLabel = "Critical";
   if (total >= 90) scoreLabel = "Excellent";
   else if (total >= 70) scoreLabel = "Strong";
   else if (total >= 50) scoreLabel = "Needs work";
 
-  insights.unshift({ insightType: "presence_score", title: `Presence Score: ${total}/100`, description: `Overall digital presence is "${scoreLabel}". Website: ${websiteScore}, Social: ${socialScore}, Brand: ${brandScore}.`, platform: "overall", confidence: 1.0 });
+  insights.unshift({ insightType: "presence_score", title: `Presence Score: ${total}/100`, description: `Overall digital presence is "${scoreLabel}". Content Quality: ${breakdown.contentQuality}, Posting Consistency: ${breakdown.postingConsistency}, Engagement: ${breakdown.engagementRate}, SEO: ${breakdown.seoHealth}, Brand Voice: ${breakdown.brandVoiceConsistency}, Competitor Gap: ${breakdown.competitorGap}. Benchmark median: ${benchmarkMedian}.`, platform: "overall", confidence: 1.0 });
 
   // --- Persist insights ---
   await prisma.clientInsight.deleteMany({ where: { clientId, insightType: { in: ["presence_score", "seo_gap", "social_gap", "social_discovered", "brand_gap", "brand_asset_found"] } } });
@@ -372,19 +513,30 @@ router.post("/", async (req: any, res) => {
   for (const i of improvements.social) legacyImprovements.social.push(i.area);
   for (const i of improvements.brand) legacyImprovements.brand.push(i.area);
 
+  const market = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+  const regionalContext = await getRegionalContext(market, client.industry).catch(() => ({}));
+
   const pulseReport = {
     generatedAt: new Date().toISOString(),
     score: total,
-    breakdown: { website: websiteScore, social: socialScore, brand: brandScore },
+    scoreLabel,
+    trend,
+    breakdown,
+    rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore },
+    benchmarkMedian,
     clientName: client.businessName,
     websiteUrl: client.websiteUrl ?? undefined,
-    scoreLabel,
+    market,
     strengths,
     weaknesses,
     improvements,
     inPlace,
     improvementsLegacy: legacyImprovements,
     assetsCrawled,
+    regionalContext,
   };
 
   // --- Update client ---
@@ -392,7 +544,7 @@ router.post("/", async (req: any, res) => {
     where: { id: clientId },
     data: {
       presenceScore: total,
-      presenceBreakdown: breakdown as Prisma.InputJsonValue,
+      presenceBreakdown: { ...breakdown, rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore } } as Prisma.InputJsonValue,
       pulseGeneratedAt: new Date(),
       onboardingStatus: "pulse_ready",
       pulseReport: pulseReport as Prisma.InputJsonValue,

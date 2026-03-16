@@ -54,6 +54,8 @@ model Agency {
   planOverride     AgencyPlanOverride?
   apiUsage         ApiUsage[]
   customRoles      CustomRole[]
+  onboardingLinks  OnboardingLink[]
+  referralsGiven   Referral[]     @relation("ReferrerAgency")
 
   @@schema("platform")
 }
@@ -235,5 +237,47 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
+  @@schema("platform")
+}
+
+model OnboardingLink {
+  id            String    @id @default(cuid())
+  token         String    @unique
+  agencyId      String
+  agency        Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  createdBy     String
+  label         String?
+  defaultPlan   String?
+  maxUses       Int       @default(0) // 0 = unlimited
+  useCount      Int       @default(0)
+  expiresAt     DateTime?
+  isActive      Boolean   @default(true)
+  metadata      Json?     // { utm_source?, campaign?, ... }
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([agencyId])
+  @@schema("platform")
+}
+
+model Referral {
+  id              String    @id @default(cuid())
+  referrerAgencyId String
+  referrerAgency  Agency    @relation("ReferrerAgency", fields: [referrerAgencyId], references: [id], onDelete: Cascade)
+  referredAgencyId String?
+  referredClientId String?
+  referralCode    String
+  source          String?   // "onboarding_link" | "manual" | "affiliate_code"
+  status          String    @default("pending") // pending | converted | paid | expired
+  commissionAmount Float?
+  commissionCurrency String @default("USD")
+  paidAt          DateTime?
+  convertedAt     DateTime?
+  metadata        Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([referrerAgencyId])
+  @@index([referralCode])
   @@schema("platform")
 }

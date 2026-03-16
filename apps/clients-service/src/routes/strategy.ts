@@ -7,6 +7,8 @@ import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { generateStrategyChain } from "../lib/strategy-chain";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { dispatchWebhook } from "../lib/webhook-dispatcher";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -85,14 +87,14 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       const checkRes = await internalFetch(`${platformUrl}/internal/credits/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, required: 1 }),
+        body: JSON.stringify({ agencyId, required: getCreditWeight("strategy") }),
       });
       const checkData = await checkRes.json();
       if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
       const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: 1 }),
+        body: JSON.stringify({ agencyId, amount: getCreditWeight("strategy") }),
       });
       if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
@@ -150,7 +152,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         await internalFetch(`${platformUrl}/internal/credits/refund`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agencyId, amount: 1 }),
+          body: JSON.stringify({ agencyId, amount: getCreditWeight("strategy") }),
         }).catch(() => {});
       }
       return res.status(503).json({ error: "Strategy generation failed. Your discovery data was saved — you can try again from the Strategy tab." });
@@ -196,10 +198,41 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         await internalFetch(`${platformUrl}/internal/credits/refund`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agencyId, amount: 1 }),
+          body: JSON.stringify({ agencyId, amount: getCreditWeight("strategy") }),
         }).catch(() => {});
       }
       return res.status(503).json({ error: "Failed to save strategy. Your discovery data was saved — try again from the Strategy tab." });
+    }
+
+    // Auto-generate milestones from keyMilestones
+    try {
+      const existingMilestones = await prisma.milestone.count({ where: { strategyId: saved.id } });
+      if (existingMilestones === 0 && strategy.keyMilestones.length > 0) {
+        const horizonDays = 90;
+        const interval = Math.floor(horizonDays / strategy.keyMilestones.length);
+        const startDate = new Date();
+        for (let i = 0; i < strategy.keyMilestones.length; i++) {
+          const targetDate = new Date(startDate);
+          targetDate.setDate(targetDate.getDate() + interval * (i + 1));
+          const lower = strategy.keyMilestones[i].toLowerCase();
+          let category = "general";
+          if (lower.includes("content") || lower.includes("post")) category = "content";
+          else if (lower.includes("engage") || lower.includes("comment")) category = "engagement";
+          else if (lower.includes("follow") || lower.includes("grow") || lower.includes("reach")) category = "growth";
+          else if (lower.includes("brand") || lower.includes("voice")) category = "brand";
+          else if (lower.includes("campaign") || lower.includes("launch")) category = "campaign";
+          await prisma.milestone.create({
+            data: {
+              strategyId: saved.id,
+              title: strategy.keyMilestones[i].slice(0, 500),
+              targetDate,
+              category,
+            },
+          });
+        }
+      }
+    } catch (milestoneErr) {
+      console.warn("Auto-milestone generation failed (non-fatal):", milestoneErr);
     }
 
     try {
@@ -261,6 +294,10 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         }).catch(() => {})
       );
     }
+    dispatchWebhook(clientId, "strategy.generated", {
+      strategyId: saved.id, clientId, title: saved.strategyTitle,
+    }).catch(() => {});
+
     return res.status(201).json(saved);
   } catch (e) {
     console.error("Strategy error:", e);

@@ -436,4 +436,313 @@ router.get("/agency/users", requireAuth as any, async (req: any, res) => {
   return res.json(users);
 });
 
+/** POST /oauth/google — exchange Google auth code for Sabuji JWT */
+router.post("/oauth/google", loginRateLimit, async (req, res) => {
+  try {
+    const { code, redirectUri } = req.body ?? {};
+    if (!code) return res.status(400).json({ error: "Authorization code required" });
+
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
+
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`,
+        grant_type: "authorization_code",
+      }),
+    });
+    if (!tokenRes.ok) {
+      const err = await tokenRes.text();
+      console.error("Google token exchange failed:", err);
+      return res.status(401).json({ error: "Google authentication failed" });
+    }
+    const tokens = (await tokenRes.json()) as { access_token: string; refresh_token?: string; id_token?: string };
+
+    const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+    });
+    if (!userInfoRes.ok) return res.status(401).json({ error: "Failed to fetch Google user info" });
+    const googleUser = (await userInfoRes.json()) as { id: string; email: string; name: string; picture?: string };
+
+    if (!googleUser.email) return res.status(400).json({ error: "Google account has no email" });
+    const normalizedEmail = googleUser.email.trim().toLowerCase();
+
+    let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) {
+      const count = await prisma.user.count();
+      const allowSignup = process.env.ALLOW_SIGNUP === "true" || process.env.ALLOW_SIGNUP === "1";
+      if (count > 0 && !allowSignup) {
+        return res.status(403).json({ error: "Signup is disabled. Contact your agency admin." });
+      }
+      user = await prisma.user.create({
+        data: {
+          name: googleUser.name || normalizedEmail.split("@")[0],
+          email: normalizedEmail,
+          password: "",
+          profileImage: googleUser.picture ?? null,
+          agencyId: null,
+          agencyRole: count === 0 ? "PLATFORM_ADMIN" : "AGENCY_VIEWER",
+        },
+      });
+    }
+
+    await prisma.oAuthAccount.upsert({
+      where: { provider_providerUserId: { provider: "google", providerUserId: googleUser.id } },
+      create: {
+        userId: user.id,
+        provider: "google",
+        providerUserId: googleUser.id,
+        email: normalizedEmail,
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token ?? null,
+      },
+      update: {
+        userId: user.id,
+        email: normalizedEmail,
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token ?? undefined,
+      },
+    });
+
+    if (!user.profileImage && googleUser.picture) {
+      await prisma.user.update({ where: { id: user.id }, data: { profileImage: googleUser.picture } });
+    }
+
+    const [suspended, memberships, customPerms] = await Promise.all([
+      isAgencySuspended(user.agencyId),
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
+    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
+
+    const perms = resolvePermissions(user.agencyRole, {
+      isPlatformAdmin: user.agencyId === null,
+      customPermissions: customPerms,
+    });
+    const token = signToken({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      agencyId: user.agencyId,
+      agencyRole: user.agencyRole,
+      isPlatformAdmin: user.agencyId === null,
+      permissions: [...perms],
+      stakeholderClients: memberships as any,
+    });
+    return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
+  } catch (e) {
+    console.error("Google OAuth error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** POST /oauth/github — exchange GitHub auth code for Sabuji JWT */
+router.post("/oauth/github", loginRateLimit, async (req, res) => {
+  try {
+    const { code } = req.body ?? {};
+    if (!code) return res.status(400).json({ error: "Authorization code required" });
+
+    const clientId = process.env.GITHUB_CLIENT_ID;
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+    if (!clientId || !clientSecret) return res.status(503).json({ error: "GitHub OAuth not configured" });
+
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code: String(code) }),
+    });
+    if (!tokenRes.ok) return res.status(401).json({ error: "GitHub authentication failed" });
+    const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string };
+    if (!tokenData.access_token) return res.status(401).json({ error: tokenData.error ?? "GitHub authentication failed" });
+
+    const [userRes, emailsRes] = await Promise.all([
+      fetch("https://api.github.com/user", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
+      }),
+      fetch("https://api.github.com/user/emails", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
+      }),
+    ]);
+    if (!userRes.ok) return res.status(401).json({ error: "Failed to fetch GitHub user info" });
+    const ghUser = (await userRes.json()) as { id: number; login: string; name?: string; avatar_url?: string; email?: string };
+
+    let email = ghUser.email;
+    if (!email && emailsRes.ok) {
+      const emails = (await emailsRes.json()) as Array<{ email: string; primary: boolean; verified: boolean }>;
+      const primary = emails.find((e) => e.primary && e.verified) ?? emails.find((e) => e.verified);
+      email = primary?.email;
+    }
+    if (!email) return res.status(400).json({ error: "No verified email found on GitHub account" });
+    const normalizedEmail = email.trim().toLowerCase();
+
+    let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) {
+      const count = await prisma.user.count();
+      const allowSignup = process.env.ALLOW_SIGNUP === "true" || process.env.ALLOW_SIGNUP === "1";
+      if (count > 0 && !allowSignup) {
+        return res.status(403).json({ error: "Signup is disabled. Contact your agency admin." });
+      }
+      user = await prisma.user.create({
+        data: {
+          name: ghUser.name || ghUser.login,
+          email: normalizedEmail,
+          password: "",
+          profileImage: ghUser.avatar_url ?? null,
+          agencyId: null,
+          agencyRole: count === 0 ? "PLATFORM_ADMIN" : "AGENCY_VIEWER",
+        },
+      });
+    }
+
+    await prisma.oAuthAccount.upsert({
+      where: { provider_providerUserId: { provider: "github", providerUserId: String(ghUser.id) } },
+      create: {
+        userId: user.id,
+        provider: "github",
+        providerUserId: String(ghUser.id),
+        email: normalizedEmail,
+        accessToken: tokenData.access_token,
+      },
+      update: {
+        userId: user.id,
+        email: normalizedEmail,
+        accessToken: tokenData.access_token,
+      },
+    });
+
+    if (!user.profileImage && ghUser.avatar_url) {
+      await prisma.user.update({ where: { id: user.id }, data: { profileImage: ghUser.avatar_url } });
+    }
+
+    const [suspended, memberships, customPerms] = await Promise.all([
+      isAgencySuspended(user.agencyId),
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
+    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
+
+    const perms = resolvePermissions(user.agencyRole, {
+      isPlatformAdmin: user.agencyId === null,
+      customPermissions: customPerms,
+    });
+    const token = signToken({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      agencyId: user.agencyId,
+      agencyRole: user.agencyRole,
+      isPlatformAdmin: user.agencyId === null,
+      permissions: [...perms],
+      stakeholderClients: memberships as any,
+    });
+    return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
+  } catch (e) {
+    console.error("GitHub OAuth error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** GET /oauth/providers — list configured OAuth providers */
+router.get("/oauth/providers", (_req, res) => {
+  const providers: { id: string; name: string; configured: boolean }[] = [
+    { id: "google", name: "Google", configured: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) },
+    { id: "github", name: "GitHub", configured: !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) },
+  ];
+  return res.json({ providers });
+});
+
+/** POST /magic-link/send — send a magic login link */
+router.post("/magic-link/send", loginRateLimit, async (req, res) => {
+  try {
+    const { email } = req.body ?? {};
+    if (!email || typeof email !== "string") return res.status(400).json({ error: "Email is required" });
+    const normalizedEmail = email.trim().toLowerCase();
+    const genericMsg = "If that email is registered, you will receive a login link.";
+
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) return res.json({ message: genericMsg });
+
+    const suspended = await isAgencySuspended(user.agencyId);
+    if (suspended) return res.json({ message: genericMsg });
+
+    const magicToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date();
+    expiresAt.setMinutes(expiresAt.getMinutes() + 15);
+
+    await prisma.magicLinkToken.create({
+      data: { email: normalizedEmail, token: magicToken, expiresAt },
+    });
+
+    const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
+    const loginLink = `${baseUrl}/auth/magic-link?token=${magicToken}`;
+
+    if (process.env.NODE_ENV !== "production") {
+      return res.json({ message: genericMsg, loginLink });
+    }
+
+    const { sendMagicLinkEmail } = await import("../lib/email");
+    await sendMagicLinkEmail(normalizedEmail, loginLink).catch((e: Error) => {
+      console.error("Failed to send magic link email:", e.message);
+    });
+
+    return res.json({ message: genericMsg });
+  } catch (e) {
+    console.error("Magic link send error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** POST /magic-link/verify — verify a magic link token and return JWT */
+router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
+  try {
+    const { token } = req.body ?? {};
+    if (!token || typeof token !== "string") return res.status(400).json({ error: "Token is required" });
+
+    const record = await prisma.magicLinkToken.findUnique({ where: { token } });
+    if (!record || record.used || record.expiresAt < new Date()) {
+      return res.status(400).json({ error: "Invalid or expired magic link" });
+    }
+
+    await prisma.magicLinkToken.update({ where: { id: record.id }, data: { used: true } });
+
+    const user = await prisma.user.findUnique({
+      where: { email: record.email },
+      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true },
+    });
+    if (!user) return res.status(401).json({ error: "User not found" });
+
+    const [suspended, memberships, customPerms] = await Promise.all([
+      isAgencySuspended(user.agencyId),
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
+    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
+
+    const perms = resolvePermissions(user.agencyRole, {
+      isPlatformAdmin: user.agencyId === null,
+      customPermissions: customPerms,
+    });
+    const jwtToken = signToken({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      agencyId: user.agencyId,
+      agencyRole: user.agencyRole,
+      isPlatformAdmin: user.agencyId === null,
+      permissions: [...perms],
+      stakeholderClients: memberships as any,
+    });
+    return res.json({ token: jwtToken, user: { id: user.id, email: user.email, name: user.name } });
+  } catch (e) {
+    console.error("Magic link verify error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export { router as authRoutes };

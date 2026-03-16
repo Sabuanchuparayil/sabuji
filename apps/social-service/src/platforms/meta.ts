@@ -13,7 +13,6 @@ import type {
   PlatformCampaign,
   CampaignInsights,
 } from "./types";
-import { notImplemented } from "./types";
 
 const META_APP_ID = process.env.META_APP_ID ?? "";
 const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
@@ -39,7 +38,7 @@ export const metaAdapter: PlatformAdapter = {
   async exchangeCode(code: string, redirectUri: string, _state?: string): Promise<OAuthTokens> {
     const { appId, appSecret } = getMetaConfig();
     const url = `${META_GRAPH}/${META_GRAPH_VER}/oauth/access_token?client_id=${appId}&client_secret=${appSecret}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${encodeURIComponent(code)}`;
-    const res = await fetch(url, { method: "GET" });
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       const err = await res.text();
       throw new Error(`Meta token exchange failed: ${res.status} ${err}`);
@@ -58,7 +57,7 @@ export const metaAdapter: PlatformAdapter = {
   async refreshAccessToken(refreshToken: string): Promise<OAuthTokens> {
     const { appId, appSecret } = getMetaConfig();
     const url = `${META_GRAPH}/${META_GRAPH_VER}/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${encodeURIComponent(refreshToken)}`;
-    const res = await fetch(url, { method: "GET" });
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       const err = await res.text();
       throw new Error(`Meta token refresh failed: ${res.status} ${err}`);
@@ -94,6 +93,7 @@ export const metaAdapter: PlatformAdapter = {
           video_url: isVideo ? mediaUrl : undefined,
           caption: content.caption,
         }),
+        signal: AbortSignal.timeout(30_000),
       });
       if (!containerRes.ok) {
         const err = await containerRes.text();
@@ -107,6 +107,7 @@ export const metaAdapter: PlatformAdapter = {
           access_token: connection.accessToken,
           creation_id: container.id,
         }),
+        signal: AbortSignal.timeout(30_000),
       });
       if (!publishRes.ok) {
         const err = await publishRes.text();
@@ -125,6 +126,7 @@ export const metaAdapter: PlatformAdapter = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
       const err = await res.text();
@@ -141,6 +143,7 @@ export const metaAdapter: PlatformAdapter = {
   async deletePost(connection: ConnectionForAdapter, platformPostId: string): Promise<void> {
     const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${platformPostId}?access_token=${encodeURIComponent(connection.accessToken)}`, {
       method: "DELETE",
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok && res.status !== 404) {
       const err = await res.text();
@@ -150,7 +153,7 @@ export const metaAdapter: PlatformAdapter = {
 
   async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
     const metrics = "impressions,reach,engagement,saved";
-    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${platformPostId}/insights?metric=${metrics}&access_token=${encodeURIComponent(connection.accessToken)}`);
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${platformPostId}/insights?metric=${metrics}&access_token=${encodeURIComponent(connection.accessToken)}`, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       const err = await res.text();
       throw new Error(`Meta post insights failed: ${res.status} ${err}`);
@@ -179,7 +182,8 @@ export const metaAdapter: PlatformAdapter = {
       ? "impressions,reach,engagement"
       : "page_impressions,page_engaged_users";
     const res = await fetch(
-      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=${metrics}&period=day&since=${Math.floor(dateRange.since.getTime() / 1000)}&until=${Math.floor(dateRange.until.getTime() / 1000)}&access_token=${encodeURIComponent(connection.accessToken)}`
+      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=${metrics}&period=day&since=${Math.floor(dateRange.since.getTime() / 1000)}&until=${Math.floor(dateRange.until.getTime() / 1000)}&access_token=${encodeURIComponent(connection.accessToken)}`,
+      { signal: AbortSignal.timeout(30_000) }
     );
     if (!res.ok) {
       const err = await res.text();
@@ -207,16 +211,104 @@ export const metaAdapter: PlatformAdapter = {
     };
   },
 
-  getTrends(_connection: ConnectionForAdapter, _params: TrendParams): Promise<TrendData> {
-    notImplemented("meta", "getTrends");
+  async getTrends(connection: ConnectionForAdapter, _params: TrendParams): Promise<TrendData> {
+    const id = connection.metadata?.pageId ?? connection.metadata?.instagramBusinessAccountId ?? "me";
+    const isInstagram = connection.platform === "instagram";
+    const metrics = isInstagram
+      ? "impressions,reach,follower_count"
+      : "page_impressions,page_post_engagements,page_fans";
+    const now = Math.floor(Date.now() / 1000);
+    const since = now - 7 * 24 * 60 * 60;
+    const res = await fetch(
+      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=${metrics}&period=day&since=${since}&until=${now}&access_token=${encodeURIComponent(connection.accessToken)}`,
+      { signal: AbortSignal.timeout(30_000) }
+    );
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta trends fetch failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { data?: Array<{ name: string; values?: Array<{ value: number; end_time: string }> }> };
+    const trends: Record<string, Array<{ date: string; value: number }>> = {};
+    for (const metric of data.data ?? []) {
+      trends[metric.name] = (metric.values ?? []).map((v) => ({ date: v.end_time, value: v.value ?? 0 }));
+    }
+    return {
+      raw: { platform: connection.platform, trends, fetchedAt: new Date().toISOString() },
+    };
   },
-  createCampaign(_connection: ConnectionForAdapter, _campaign: AdCampaignPayload): Promise<PlatformCampaign> {
-    notImplemented("meta", "createCampaign");
+
+  async createCampaign(connection: ConnectionForAdapter, campaign: AdCampaignPayload): Promise<PlatformCampaign> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required in connection metadata for ads");
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/campaigns`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        access_token: connection.accessToken,
+        name: campaign.name,
+        objective: campaign.objective?.toUpperCase() ?? "OUTCOME_ENGAGEMENT",
+        status: "PAUSED",
+        special_ad_categories: [],
+        ...(campaign.budget?.daily ? { daily_budget: Math.round(campaign.budget.daily * 100) } : {}),
+        ...(campaign.budget?.lifetime ? { lifetime_budget: Math.round(campaign.budget.lifetime * 100) } : {}),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta campaign creation failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id: string };
+    return {
+      platformCampaignId: data.id,
+      status: "PAUSED",
+      platformData: { name: campaign.name },
+    };
   },
-  updateCampaign(_connection: ConnectionForAdapter, _campaignId: string, _updates: Partial<AdCampaignPayload>): Promise<PlatformCampaign> {
-    notImplemented("meta", "updateCampaign");
+
+  async updateCampaign(connection: ConnectionForAdapter, campaignId: string, updates: Partial<AdCampaignPayload>): Promise<PlatformCampaign> {
+    const body: Record<string, unknown> = { access_token: connection.accessToken };
+    if (updates.name) body.name = updates.name;
+    if (updates.objective) body.objective = updates.objective.toUpperCase();
+    if (updates.budget?.daily) body.daily_budget = Math.round(updates.budget.daily * 100);
+    if (updates.budget?.lifetime) body.lifetime_budget = Math.round(updates.budget.lifetime * 100);
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${campaignId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta campaign update failed: ${res.status} ${err}`);
+    }
+    return {
+      platformCampaignId: campaignId,
+      status: "ACTIVE",
+      platformData: { name: updates.name },
+    };
   },
-  getCampaignInsights(_connection: ConnectionForAdapter, _campaignId: string): Promise<CampaignInsights> {
-    notImplemented("meta", "getCampaignInsights");
+
+  async getCampaignInsights(connection: ConnectionForAdapter, campaignId: string): Promise<CampaignInsights> {
+    const res = await fetch(
+      `${META_GRAPH}/${META_GRAPH_VER}/${campaignId}/insights?fields=impressions,reach,spend,clicks,conversions&access_token=${encodeURIComponent(connection.accessToken)}`,
+      { signal: AbortSignal.timeout(30_000) }
+    );
+    if (!res.ok) {
+      return { platformCampaignId: campaignId, impressions: 0, reach: 0, spend: 0, clicks: 0, fetchedAt: new Date() };
+    }
+    const data = (await res.json()) as { data?: Array<Record<string, string>> };
+    const row = data.data?.[0] ?? {};
+    return {
+      platformCampaignId: campaignId,
+      impressions: parseInt(row.impressions ?? "0", 10),
+      reach: parseInt(row.reach ?? "0", 10),
+      spend: parseFloat(row.spend ?? "0"),
+      clicks: parseInt(row.clicks ?? "0", 10),
+      conversions: parseInt(row.conversions ?? "0", 10),
+      fetchedAt: new Date(),
+    };
   },
 };

@@ -1,0 +1,65 @@
+"use client";
+
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { type SupportedLocale, SUPPORTED_LOCALES, RTL_LOCALES, LOCALE_NAMES } from "@/lib/i18n";
+
+interface LocaleContextValue {
+  locale: SupportedLocale;
+  direction: "ltr" | "rtl";
+  isRtl: boolean;
+  setLocale: (locale: SupportedLocale) => void;
+  localeNames: typeof LOCALE_NAMES;
+  supportedLocales: typeof SUPPORTED_LOCALES;
+}
+
+const LocaleContext = createContext<LocaleContextValue>({
+  locale: "en",
+  direction: "ltr",
+  isRtl: false,
+  setLocale: () => {},
+  localeNames: LOCALE_NAMES,
+  supportedLocales: SUPPORTED_LOCALES,
+});
+
+export function useLocale() {
+  return useContext(LocaleContext);
+}
+
+function getStoredLocale(): SupportedLocale {
+  if (typeof window === "undefined") return "en";
+  const stored = localStorage.getItem("sabuji-locale");
+  if (stored && SUPPORTED_LOCALES.includes(stored as SupportedLocale)) {
+    return stored as SupportedLocale;
+  }
+  return "en";
+}
+
+export function LocaleProvider({ children }: { children: ReactNode }) {
+  const [locale, setLocaleState] = useState<SupportedLocale>("en");
+
+  useEffect(() => {
+    setLocaleState(getStoredLocale());
+  }, []);
+
+  const isRtl = RTL_LOCALES.includes(locale);
+  const direction = isRtl ? "rtl" : "ltr";
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = direction;
+  }, [locale, direction]);
+
+  const setLocale = useCallback((newLocale: SupportedLocale) => {
+    if (!SUPPORTED_LOCALES.includes(newLocale)) return;
+    setLocaleState(newLocale);
+    localStorage.setItem("sabuji-locale", newLocale);
+  }, []);
+
+  return (
+    <LocaleContext.Provider
+      value={{ locale, direction, isRtl, setLocale, localeNames: LOCALE_NAMES, supportedLocales: SUPPORTED_LOCALES }}
+    >
+      {children}
+    </LocaleContext.Provider>
+  );
+}

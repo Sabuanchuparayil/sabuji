@@ -99,8 +99,125 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* RTL + Bidi hardening */
+[dir="rtl"] {
+  text-align: right;
+}
+
+[dir="rtl"] .container-narrow,
+[dir="rtl"] .container-wide {
+  direction: rtl;
+}
+
+[dir="rtl"] .btn-primary,
+[dir="rtl"] .btn-secondary {
+  flex-direction: row-reverse;
+}
+
+/* RTL-aware spacing: swap margin/padding-left/right with logical properties */
+[dir="rtl"] .ms-auto { margin-inline-start: auto; }
+[dir="rtl"] .me-auto { margin-inline-end: auto; }
+
+/* RTL font stacks for Arabic and Urdu */
+[lang="ar"] body,
+[lang="ar"] input,
+[lang="ar"] textarea,
+[lang="ar"] select {
+  font-family: 'Noto Sans Arabic', 'Noto Kufi Arabic', 'Tahoma', 'Arial', sans-serif;
+}
+
+[lang="ur"] body,
+[lang="ur"] input,
+[lang="ur"] textarea,
+[lang="ur"] select {
+  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', sans-serif;
+  line-height: 2;
+}
+
+/* Indic font stacks */
+[lang="hi"] body { font-family: 'Noto Sans Devanagari', 'Mangal', sans-serif; }
+[lang="bn"] body { font-family: 'Noto Sans Bengali', 'SolaimanLipi', sans-serif; }
+[lang="ta"] body { font-family: 'Noto Sans Tamil', 'Latha', sans-serif; }
+[lang="te"] body { font-family: 'Noto Sans Telugu', 'Gautami', sans-serif; }
+[lang="ml"] body { font-family: 'Noto Sans Malayalam', 'Kartika', sans-serif; }
+
+/* Sidebar/nav flipping for RTL */
+[dir="rtl"] .sidebar-left {
+  left: auto;
+  right: 0;
+  border-left: 1px solid var(--border);
+  border-right: none;
+}
+
+/* Form alignment for RTL */
+[dir="rtl"] label {
+  text-align: right;
+}
+
+[dir="rtl"] .input-base {
+  text-align: right;
+}
+
+/* Icon flip for directional icons (arrows, chevrons) in RTL */
+[dir="rtl"] .icon-directional {
+  transform: scaleX(-1);
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+}
+
+/* ─── Homepage animations ──────────────────────────────────────────── */
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes pulse-line {
+  0% { stroke-dashoffset: 400; opacity: 0.2; }
+  50% { stroke-dashoffset: 0; opacity: 0.4; }
+  100% { stroke-dashoffset: -400; opacity: 0.2; }
+}
+
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+
+.animate-pulse-line {
+  stroke-dasharray: 400;
+  animation: pulse-line 3s ease-in-out infinite;
+}
+
+/* Progressive enhancement: disable animations for low-power/reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-pulse-line,
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Performance: contain layout for animated sections */
+.animate-float {
+  will-change: transform;
+  contain: layout style;
+}
+
+/* Touch device optimizations: disable hover effects that cause layout shifts */
+@media (hover: none) {
+  .hover\:shadow-lg:hover {
+    box-shadow: none;
+  }
+  .hover\:-translate-y-0\.5:hover {
+    transform: none;
   }
 }

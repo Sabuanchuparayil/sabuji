@@ -1,0 +1,99 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
+import jwt from "jsonwebtoken";
+
+export async function proxyToMarketplace(
+  request: NextRequest,
+  pathPrefix: string,
+  pathSegments: string[] | undefined
+): Promise<NextResponse> {
+  let base: string;
+  try {
+    base = getServiceBaseUrl("marketplace");
+  } catch (err) {
+    console.error("[proxy-to-marketplace] MARKETPLACE_SERVICE_URL missing:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Marketplace service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503 }
+    );
+  }
+
+  const path =
+    pathSegments && pathSegments.length > 0
+      ? `/${pathPrefix}/${pathSegments.join("/")}`
+      : `/${pathPrefix}`;
+  const url = new URL(base + path);
+  request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+
+  const token = extractToken(request);
+  if (!token) {
+    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+  }
+
+  const secret = process.env.JWT_SECRET;
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean };
+  let payload: PayloadShape | null = null;
+  if (secret) {
+    try {
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
+    } catch {
+      return NextResponse.json({ error: "Session expired or invalid.", code: "TOKEN_INVALID" }, { status: 401 });
+    }
+  }
+
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
+      headers[key] = value;
+    }
+  });
+  headers["Authorization"] = `Bearer ${token}`;
+  if (internalToken && payload?.sub) {
+    headers["x-internal-token"] = internalToken;
+    headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+  }
+
+  let body: string | undefined;
+  try {
+    body = await request.text();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: request.method,
+      headers,
+      body: body || undefined,
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (err) {
+    console.error("[proxy-to-marketplace] fetch failed:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Marketplace service unavailable", code: "SERVICE_UNREACHABLE" },
+      { status: 503 }
+    );
+  }
+
+  let data: string;
+  try {
+    data = await res.text();
+  } catch {
+    return NextResponse.json({ error: "Invalid response from marketplace service" }, { status: 502 });
+  }
+
+  const contentType = res.headers.get("content-type") ?? "application/json";
+  return new NextResponse(data, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: { "Content-Type": contentType },
+  });
+}

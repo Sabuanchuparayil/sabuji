@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { extractToken } from "@/lib/extract-token";
+
+export async function proxyToIntelligence(
+  request: NextRequest,
+  pathPrefix: string,
+  pathSegments: string[] | undefined
+): Promise<NextResponse> {
+  let base: string;
+  try {
+    base = getServiceBaseUrl("intelligence");
+  } catch (err) {
+    console.error("[proxy-to-intelligence] INTELLIGENCE_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Intelligence service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503 }
+    );
+  }
+
+  const path =
+    pathSegments && pathSegments.length > 0
+      ? `/${pathPrefix}/${pathSegments.join("/")}`
+      : `/${pathPrefix}`;
+  const url = new URL(base + path);
+  request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+
+  const token = extractToken(request);
+  if (!token) {
+    return NextResponse.json({
+      error: "Session expired. Please sign in again.",
+      code: "NO_TOKEN",
+    }, { status: 401 });
+  }
+
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
+      headers[key] = value;
+    }
+  });
+  headers["Authorization"] = `Bearer ${token}`;
+
+  let body: string | undefined;
+  try {
+    body = await request.text();
+  } catch (err) {
+    console.error("Intelligence proxy: failed to read request body", err);
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: request.method,
+      headers,
+      body: body || undefined,
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch (err) {
+    console.error("[proxy-to-intelligence] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
+    return NextResponse.json(
+      { error: "Intelligence service unavailable", code: "SERVICE_UNREACHABLE" },
+      { status: 503 }
+    );
+  }
+
+  let data: string;
+  try {
+    data = await res.text();
+  } catch (err) {
+    console.error("[proxy-to-intelligence] failed to read response:", err);
+    return NextResponse.json(
+      { error: "Invalid response from intelligence service", code: "BAD_RESPONSE" },
+      { status: 502 }
+    );
+  }
+  const contentType = res.headers.get("content-type") ?? "application/json";
+
+  return new NextResponse(data, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: { "Content-Type": contentType },
+  });
+}

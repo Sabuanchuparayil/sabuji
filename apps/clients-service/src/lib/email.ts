@@ -79,3 +79,172 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
     return false;
   }
 }
+
+export async function sendContentScheduledEmail(to: string[], clientName: string, contentCount: number, scheduledDate: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: `Sabuji: Content scheduled for ${clientName}`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Content scheduled</h2>
+          <p style="color:#475569;line-height:1.6;"><strong>${contentCount}</strong> content item${contentCount === 1 ? "" : "s"} have been scheduled for <strong>${clientName}</strong> on <strong>${scheduledDate}</strong>.</p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/portal" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">View schedule</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const label = decision === "approved" ? "Approved" : "Rejected";
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: `Sabuji: ${contentType} ${decision} for ${clientName}`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">${contentType} ${label}</h2>
+          <p style="color:#475569;line-height:1.6;">The <strong>${contentType}</strong> for <strong>${clientName}</strong> has been <strong>${decision}</strong>.</p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/portal" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">View in portal</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendCompetitorAlertEmail(to: string[], clientName: string, alertCount: number): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: `Sabuji: ${alertCount} competitor alert${alertCount === 1 ? "" : "s"} for ${clientName}`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Competitor alerts</h2>
+          <p style="color:#475569;line-height:1.6;">There are <strong>${alertCount}</strong> new competitor alert${alertCount === 1 ? "" : "s"} for <strong>${clientName}</strong>. Review them to stay ahead of the competition.</p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/portal" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">View alerts</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendCreditLowEmail(to: string[], agencyName: string, creditsRemaining: number): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: "Sabuji: Credits running low",
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Credits running low</h2>
+          <p style="color:#475569;line-height:1.6;"><strong>${agencyName}</strong> has only <strong>${creditsRemaining}</strong> credit${creditsRemaining === 1 ? "" : "s"} remaining. Top up to avoid service interruptions.</p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/billing" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Top up credits</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const { error: sendError } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: `Sabuji: Publish failed on ${platform}`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Publish failed</h2>
+          <p style="color:#475569;line-height:1.6;">A post for <strong>${clientName}</strong> failed to publish on <strong>${platform}</strong>.</p>
+          <p style="color:#475569;line-height:1.6;">Error: <em>${error}</em></p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/portal" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">View details</a>
+        </div>
+      `,
+    });
+    return !sendError;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendWeeklyDigestEmail(to: string[], agencyName: string, stats: { published: number; engagement: number; newAlerts: number; pendingApprovals: number }): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || to.length === 0) return false;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: `Sabuji: Weekly digest for ${agencyName}`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Weekly digest</h2>
+          <p style="color:#475569;line-height:1.6;">Here's your weekly summary for <strong>${agencyName}</strong>:</p>
+          <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Published</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.published}</td></tr>
+            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Engagement</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.engagement}</td></tr>
+            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">New alerts</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.newAlerts}</td></tr>
+            <tr><td style="color:#475569;padding:8px 0;">Pending approvals</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;">${stats.pendingApprovals}</td></tr>
+          </table>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/dashboard" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">View dashboard</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendWelcomeEmail(to: string, name: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return false;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject: "Welcome to Sabuji!",
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+          <h2 style="color:#1e293b;">Welcome to Sabuji!</h2>
+          <p style="color:#475569;line-height:1.6;">Hi <strong>${name}</strong>, thanks for joining Sabuji! We're excited to help you manage your social media presence.</p>
+          <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/dashboard" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Get started</a>
+        </div>
+      `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}

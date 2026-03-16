@@ -7,6 +7,7 @@ import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { checkContentLimit } from "../lib/plan-limits-check";
+import { dispatchWebhook } from "../lib/webhook-dispatcher";
 
 const router = Router({ mergeParams: true });
 
@@ -20,18 +21,48 @@ async function generateContent(params: {
   tone: string;
   goal: string;
   keyMessages?: string[];
-}): Promise<{ caption: string; hashtags: string[]; cta: string }> {
+  language?: string;
+  brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
+}): Promise<{ caption: string; hashtags: string[]; cta: string; language: string }> {
   const { apiKey, model } = await getAiConfig(params.agencyId, "content");
   const anthropic = new Anthropic({ apiKey });
-  const prompt = `Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}. Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "..." }`;
+  const langCode = params.language || "en";
+
+  let langPrefix = "";
+  try {
+    const { buildContentPromptPrefix } = await import("@sabuji/regional-data");
+    langPrefix = buildContentPromptPrefix(langCode, params.brandVoiceDna);
+  } catch { /* regional-data not available — proceed without lang prefix */ }
+
+  const prompt = `${langPrefix}Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""} Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}" }`;
   const response = await anthropic.messages.create({
     model,
-    max_tokens: 1500,
+    max_tokens: 2000,
     messages: [{ role: "user", content: prompt }],
   });
   const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("No JSON in response");
+  const parsed = JSON.parse(m[0]);
+  return { ...parsed, language: parsed.language || langCode };
+}
+
+async function checkVoiceAlignment(params: {
+  caption: string;
+  brandVoiceDna: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } };
+  agencyId: string | null;
+}): Promise<{ score: number; notes: string }> {
+  const { apiKey, model } = await getAiConfig(params.agencyId, "content");
+  const anthropic = new Anthropic({ apiKey });
+  const prompt = `Score this content's alignment with the brand voice. Brand tone: ${params.brandVoiceDna.toneAttributes?.join(", ") ?? "professional"}. Preferred words: ${params.brandVoiceDna.vocabulary?.preferred?.join(", ") ?? "none"}. Words to avoid: ${params.brandVoiceDna.vocabulary?.avoid?.join(", ") ?? "none"}. Content: "${params.caption}". Return ONLY JSON: { "score": 0-100, "notes": "brief explanation" }`;
+  const response = await anthropic.messages.create({
+    model,
+    max_tokens: 300,
+    messages: [{ role: "user", content: prompt }],
+  });
+  const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) return { score: 75, notes: "Voice check unavailable" };
   return JSON.parse(m[0]);
 }
 
@@ -112,20 +143,92 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     const theme =
       body.contentTheme ??
       (Array.isArray(client.marketingStrategy?.contentThemes) ? client.marketingStrategy!.contentThemes[0] : "Brand story");
+    const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const brandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
+    const brandVoiceDna = (brandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
     try {
-      const generated = await generateContent({
+      let generated = await generateContent({
         agencyId: req.user.agencyId ?? null,
         platform,
         contentType,
         contentTheme: theme,
         businessDescription: client.businessDescription,
         targetAudience: client.targetAudience,
-        tone: "professional",
+        tone: client.brandTone ?? "professional",
         goal,
         keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
+        language,
+        brandVoiceDna,
       });
 
+      let voiceScore: number | undefined;
+      let voiceNotes: string | undefined;
+
+      if (brandVoiceDna) {
+        try {
+          const voiceResult = await checkVoiceAlignment({
+            caption: generated.caption,
+            brandVoiceDna,
+            agencyId: req.user.agencyId ?? null,
+          });
+          voiceScore = voiceResult.score;
+          voiceNotes = voiceResult.notes;
+
+          if (voiceResult.score < 60) {
+            const toneAttrs = brandVoiceDna.toneAttributes?.join(", ") ?? "professional";
+            const preferred = brandVoiceDna.vocabulary?.preferred?.join(", ") ?? "";
+            const avoid = brandVoiceDna.vocabulary?.avoid?.join(", ") ?? "";
+            generated = await generateContent({
+              agencyId: req.user.agencyId ?? null,
+              platform,
+              contentType,
+              contentTheme: `CRITICAL: The content MUST use these tone attributes: ${toneAttrs}. ${preferred ? `Use these preferred words where natural: ${preferred}.` : ""} ${avoid ? `NEVER use: ${avoid}.` : ""} Theme: ${theme}`,
+              businessDescription: client.businessDescription,
+              targetAudience: client.targetAudience,
+              tone: client.brandTone ?? "professional",
+              goal,
+              keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
+              language,
+              brandVoiceDna,
+            });
+
+            const recheck = await checkVoiceAlignment({
+              caption: generated.caption,
+              brandVoiceDna,
+              agencyId: req.user.agencyId ?? null,
+            });
+            voiceScore = recheck.score;
+            voiceNotes = recheck.notes;
+          }
+        } catch (voiceErr) {
+          console.error("Voice check failed (non-fatal):", voiceErr);
+        }
+      }
+
+      // Inject commerce links if product IDs provided
+      let commerceLinks: Array<{ productId: string; url: string; utmSource: string; utmMedium: string; utmCampaign: string }> | null = null;
+      if (Array.isArray(body.productIds) && body.productIds.length > 0) {
+        try {
+          const marketplaceUrl = getServiceUrl("MARKETPLACE_SERVICE_URL", "http://localhost:4006");
+          const productRes = await internalFetch(`${marketplaceUrl}/internal/products?ids=${body.productIds.join(",")}`);
+          if (productRes.ok) {
+            const products = (await productRes.json()) as Array<{ id: string; name: string; url?: string }>;
+            commerceLinks = products
+              .map((p) => ({
+              productId: p.id,
+              url: p.url ? `${p.url}?utm_source=${platform}&utm_medium=social&utm_campaign=content_${clientId}` : "",
+              utmSource: platform,
+              utmMedium: "social",
+              utmCampaign: `content_${clientId}`,
+              }))
+              .filter((p) => p.url);
+          }
+        } catch { /* non-fatal: commerce links are optional */ }
+      }
+
+      const scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+      const contentStatus = scheduledFor ? "scheduled" : "draft";
       const item = await prisma.contentItem.create({
         data: {
           clientId,
@@ -136,9 +239,32 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
           contentTheme: theme,
           cta: generated.cta,
           hashtags: generated.hashtags ?? [],
+          scheduledFor,
+          status: contentStatus,
+          commerceLinks: commerceLinks ? commerceLinks as any : undefined,
         },
       });
-      return res.status(201).json(item);
+
+      await prisma.contentVersion.create({
+        data: {
+          contentItemId: item.id,
+          version: 1,
+          caption: generated.caption,
+          title: item.title,
+          cta: generated.cta,
+          hashtags: generated.hashtags ?? [],
+          editedBy: req.user.sub ?? req.user.id ?? "system",
+          changeNote: "Initial AI generation",
+        },
+      });
+
+      const webhookEvent = contentStatus === "scheduled" ? "content.scheduled" as const : "content.created" as const;
+      dispatchWebhook(clientId, webhookEvent, { contentId: item.id, platform, status: contentStatus }).catch(() => {});
+
+      return res.status(201).json({
+        ...item,
+        ...(voiceScore !== undefined ? { voiceScore, voiceNotes } : {}),
+      });
     } catch (createErr) {
       if (agencyId) {
         await internalFetch(`${url}/internal/credits/refund`, {
@@ -203,6 +329,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
     const keyMessages = Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : [];
     const tone = client.brandTone ?? "professional";
+    const batchLanguage = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const batchBrandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
+    const batchVoiceDna = (batchBrandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
     const created: Awaited<ReturnType<typeof prisma.contentItem.create>>[] = [];
     const startDate = new Date();
@@ -223,7 +352,10 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
           tone,
           goal: "engagement",
           keyMessages: keyMessages.length > 0 ? keyMessages : undefined,
+          language: batchLanguage,
+          brandVoiceDna: batchVoiceDna,
         });
+        const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
         const item = await prisma.contentItem.create({
           data: {
             clientId,
@@ -234,7 +366,8 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
             contentTheme: theme,
             cta: generated.cta,
             hashtags: generated.hashtags ?? [],
-            scheduledFor: spreadDays > 0 ? scheduledFor : null,
+            scheduledFor: batchScheduledFor,
+            status: batchScheduledFor ? "scheduled" : "draft",
           },
         });
         created.push(item);
@@ -279,21 +412,53 @@ router.patch("/:contentId", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
-  if (body.scheduledFor !== undefined) data.scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+  if (body.scheduledFor !== undefined) {
+    data.scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+    if (body.scheduledFor && !body.status) data.status = "scheduled";
+  }
+  if (body.status !== undefined) data.status = body.status;
   if (body.posted === true) {
     data.posted = true;
     data.postedAt = new Date();
+    data.status = "published";
   }
   if (body.caption !== undefined) data.caption = body.caption;
   if (body.title !== undefined) data.title = body.title;
   if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ?? null;
   if (body.videoUrl !== undefined) data.videoUrl = body.videoUrl ?? null;
+
   const updated = await prisma.contentItem.updateMany({
     where: { id: contentId, clientId },
     data: data as any,
   });
   if (updated.count === 0) return res.status(404).json({ error: "Content not found" });
+
   const item = await prisma.contentItem.findUnique({ where: { id: contentId } });
+
+  const hasContentChange = body.caption !== undefined || body.title !== undefined ||
+    body.imageUrl !== undefined || body.videoUrl !== undefined;
+  if (hasContentChange && item) {
+    const lastVersion = await prisma.contentVersion.findFirst({
+      where: { contentItemId: contentId },
+      orderBy: { version: "desc" },
+      select: { version: true },
+    });
+    await prisma.contentVersion.create({
+      data: {
+        contentItemId: contentId,
+        version: (lastVersion?.version ?? 0) + 1,
+        caption: item.caption,
+        title: item.title,
+        imageUrl: item.imageUrl,
+        videoUrl: item.videoUrl,
+        cta: item.cta,
+        hashtags: item.hashtags,
+        editedBy: req.user.sub ?? req.user.id ?? "system",
+        changeNote: body.changeNote ?? null,
+      },
+    });
+  }
+
   return res.json(item);
 });
 

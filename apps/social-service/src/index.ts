@@ -20,6 +20,7 @@ import { startInsightsWorker } from "./workers/insightsWorker";
 import { startTokenRefreshWorker } from "./workers/tokenRefreshWorker";
 import { startInsightsScheduler } from "./lib/insights-scheduler";
 import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
+import { startContentScheduler } from "./lib/content-scheduler";
 
 if (!process.env.JWT_SECRET) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -83,7 +84,8 @@ if (process.env.REDIS_URL) {
   startTokenRefreshWorker();
   startInsightsScheduler();
   startTokenRefreshScheduler();
-  console.log("Publish, trend, insights, token-refresh workers and schedulers started");
+  startContentScheduler();
+  console.log("Publish, trend, insights, token-refresh workers, content scheduler started");
 }
 
 app.listen(Number(port), "0.0.0.0", () => {

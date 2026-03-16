@@ -85,6 +85,16 @@ Return ONLY valid JSON (no markdown) with this exact structure:
           expiresAt,
         },
       });
+
+      // Push competitor intelligence to clients-service for alert creation
+      const competitorMoves = Array.isArray(data.competitorMoves) ? data.competitorMoves as string[] : [];
+      if (clientId && competitorMoves.length > 0 && competitors.length > 0) {
+        internalFetch(`${getClientsServiceUrl()}/internal/competitor-intelligence`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId, competitorMoves, competitors }),
+        }).catch((e) => console.warn("Failed to push competitor intelligence:", e));
+      }
     },
     { connection: connectionOptions.connection, concurrency: 2 }
   );

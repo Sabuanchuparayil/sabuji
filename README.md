@@ -21,10 +21,12 @@ Sabuji/
 │   ├── platform-service/   # Agencies, plans, features (port 4002)
 │   ├── clients-service/   # Clients, strategy, content, discovery (port 4003)
 │   ├── social-service/   # Connections, publish, trends, ads (port 4004)
+│   ├── intelligence-service/ # Regional intelligence APIs (port 4007)
 │   └── web/              # Next.js BFF + UI (port 3000)
 ├── packages/
 │   ├── shared/           # env, encryption, ai-config, logger
-│   └── types/            # Shared types (JwtPayload, etc.)
+│   ├── types/            # Shared types (JwtPayload, etc.)
+│   └── regional-data/    # Market + cultural calendar seed data
 ├── scripts/              # api-test.sh, reset-user-password, etc.
 └── docs/                 # ADRs (e.g. PlatformConnection ownership)
 ```
@@ -89,6 +91,7 @@ pnpm run dev:auth
 pnpm run dev:platform
 pnpm run dev:clients
 pnpm run dev:social
+pnpm run dev:intelligence
 pnpm run dev:bff   # or: npx next dev
 ```
 

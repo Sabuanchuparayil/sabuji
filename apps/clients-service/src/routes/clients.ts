@@ -15,6 +15,19 @@ import { analysisRoutes } from "./analysis";
 import { pulseRoutes } from "./pulse";
 import { brandVoiceRoutes } from "./brand-voice";
 import { intelligenceRoutes } from "./intelligence";
+import { milestonesRoutes } from "./milestones";
+import { swipeRoutes } from "./swipe";
+import { voiceCheckRoutes } from "./voice-check";
+import { competitorRoutes } from "./competitors";
+import { roiRoutes } from "./roi";
+import { mediaRoutes } from "./media";
+import { contentRepurposeRoutes } from "./content-repurpose";
+import { taskRoutes } from "./tasks";
+import { contentCommentRoutes } from "./content-comments";
+import { hashtagSetRoutes } from "./hashtag-sets";
+import { creditAllocationRoutes } from "./credit-allocations";
+import { abTestRoutes } from "./ab-tests";
+import { reportRoutes } from "./reports";
 import { checkClientLimit } from "../lib/plan-limits-check";
 
 const router = Router();
@@ -150,6 +163,7 @@ router.use("/:clientId", (req: any, res, next) => {
 /** Mount nested routes (mergeParams so :clientId is available) */
 router.use("/:clientId/strategy", strategyRoutes);
 router.use("/:clientId/content", contentRoutes);
+router.use("/:clientId/content", contentRepurposeRoutes);
 router.use("/:clientId/creatives", creativesRoutes);
 router.use("/:clientId/stakeholders", stakeholdersRoutes);
 router.use("/:clientId/discovery", discoveryRoutes);
@@ -161,6 +175,18 @@ router.use("/:clientId/analysis", analysisRoutes);
 router.use("/:clientId/pulse", pulseRoutes);
 router.use("/:clientId/brand-voice", brandVoiceRoutes);
 router.use("/:clientId/intelligence", intelligenceRoutes);
+router.use("/:clientId/milestones", milestonesRoutes);
+router.use("/:clientId/swipe", swipeRoutes);
+router.use("/:clientId/voice-check", voiceCheckRoutes);
+router.use("/:clientId/competitors", competitorRoutes);
+router.use("/:clientId/roi", roiRoutes);
+router.use("/:clientId/tasks", taskRoutes);
+router.use("/:clientId/content", contentCommentRoutes);
+router.use("/:clientId/hashtag-sets", hashtagSetRoutes);
+router.use("/:clientId/media", mediaRoutes);
+router.use("/:clientId/credit-allocation", creditAllocationRoutes);
+router.use("/:clientId/ab-tests", abTestRoutes);
+router.use("/:clientId/reports", reportRoutes);
 
 /** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {

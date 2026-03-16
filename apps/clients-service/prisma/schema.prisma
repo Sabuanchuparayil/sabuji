@@ -17,6 +17,18 @@ enum StakeholderRole {
   @@schema("clients")
 }
 
+enum ContentStatus {
+  draft
+  scheduled
+  in_review
+  approved
+  publishing
+  published
+  failed
+
+  @@schema("clients")
+}
+
 model Client {
   id                   String    @id @default(cuid())
   agencyId             String
@@ -70,6 +82,11 @@ model Client {
   approvalRequests    ApprovalRequest[]
   clientShares        ClientShare[]
   siteAnalyses        ClientSiteAnalysis[]
+  contentVariations   ContentVariation[]
+  competitorAlerts    CompetitorAlert[]
+  teamTasks           TeamTask[]
+  hashtagSets         HashtagSet[]
+  creditAllocation    ClientCreditAllocation?
 
   @@schema("clients")
 }
@@ -270,30 +287,84 @@ model MarketingStrategy {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   predictions            Prediction[]
+  milestones             Milestone[]
+
+  @@schema("clients")
+}
+
+model Milestone {
+  id           String    @id @default(cuid())
+  strategyId   String
+  strategy     MarketingStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?   @db.Text
+  targetDate   DateTime
+  completedAt  DateTime?
+  status       String    @default("pending") // pending | in_progress | completed | missed
+  category     String    @default("general") // content | engagement | growth | brand | campaign
+  kpiTarget    Json?     // { metric: "followers", target: 10000 }
+  kpiActual    Json?     // { metric: "followers", actual: 8500 }
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@schema("clients")
 }
 
 model ContentItem {
-  id           String   @id @default(cuid())
+  id           String        @id @default(cuid())
   clientId     String
-  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
   contentType  String
   platform     String
   title        String
-  caption      String   @db.Text
+  caption      String        @db.Text
   imageUrl     String?
   videoUrl     String?
   contentTheme String
   cta          String?
   hashtags     String[]
   scheduledFor DateTime?
-  posted       Boolean  @default(false)
+  posted       Boolean       @default(false)
   postedAt     DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  status       ContentStatus @default(draft)
+  publishError String?       @db.Text
+  commerceLinks Json?        // [{ productId, url, utmSource, utmMedium, utmCampaign }]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
   metrics      ContentMetric[]
+  variations   ContentVariation[]
+  versions     ContentVersion[]
+  comments     ContentComment[]
 
+  @@index([clientId, status])
+  @@index([clientId, scheduledFor])
+  @@schema("clients")
+}
+
+model ContentVariation {
+  id              String    @id @default(cuid())
+  contentItemId   String?
+  contentItem     ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  swipeSessionId  String
+  variantIndex    Int
+  caption         String    @db.Text
+  cta             String?
+  hashtags        String[]
+  language        String    @default("en")
+  platform        String
+  contentTheme    String
+  voiceScore      Int?      // 0-100 brand voice alignment
+  voiceNotes      String?   @db.Text
+  decision        String    @default("pending") // pending | approved | rejected | saved
+  decidedAt       DateTime?
+  decidedBy       String?
+  editedCaption   String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([clientId, swipeSessionId])
   @@schema("clients")
 }
 
@@ -425,5 +496,153 @@ model CampaignPerformance {
   roi                Float
   updatedAt         DateTime @updatedAt
 
+  @@schema("clients")
+}
+
+model CompetitorAlert {
+  id             String    @id @default(cuid())
+  clientId       String
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  competitorUrl  String
+  alertType      String    // new_content | rank_change | social_spike | mention | strategy_shift
+  severity       String    @default("medium") // low | medium | high | critical
+  title          String
+  description    String    @db.Text
+  data           Json?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([clientId, readAt])
+  @@index([clientId, alertType])
+  @@schema("clients")
+}
+
+// --- Edit history for content items ---
+model ContentVersion {
+  id            String      @id @default(cuid())
+  contentItemId String
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  version       Int
+  caption       String      @db.Text
+  title         String?
+  imageUrl      String?
+  videoUrl      String?
+  cta           String?
+  hashtags      String[]
+  editedBy      String
+  changeNote    String?     @db.Text
+  createdAt     DateTime    @default(now())
+
+  @@unique([contentItemId, version])
+  @@schema("clients")
+}
+
+// --- Comments on content items (team collaboration) ---
+model ContentComment {
+  id            String      @id @default(cuid())
+  contentItemId String
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  clientId      String
+  userId        String
+  body          String      @db.Text
+  parentId      String?     // for threaded replies
+  resolvedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([contentItemId])
+  @@schema("clients")
+}
+
+// --- Team task assignments ---
+model TeamTask {
+  id          String    @id @default(cuid())
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title       String
+  description String?   @db.Text
+  assigneeId  String?
+  assignedBy  String?
+  status      String    @default("pending") // pending | in_progress | completed | cancelled
+  priority    String    @default("medium")  // low | medium | high | urgent
+  category    String    @default("general") // content | strategy | creative | campaign | admin
+  contentId   String?   // optional link to ContentItem
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([clientId, status])
+  @@index([assigneeId, status])
+  @@schema("clients")
+}
+
+// --- Curated hashtag sets per brand ---
+model HashtagSet {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name      String
+  hashtags  String[]
+  platform  String?
+  category  String?
+  usageCount Int     @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@schema("clients")
+}
+
+// --- Custom cultural calendar events ---
+model CulturalEvent {
+  id                    String   @id @default(cuid())
+  agencyId              String
+  name                  String
+  date                  DateTime
+  endDate               DateTime?
+  type                  String   // religious | national | shopping | global | custom
+  markets               String[] @default([])
+  commercialOpportunity String?  @db.Text
+  leadTimeDays          Int      @default(14)
+  hashtags              String[]
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([agencyId])
+  @@index([date])
+  @@schema("clients")
+}
+
+// --- Per-client credit allocation ---
+model ClientCreditAllocation {
+  id            String   @id @default(cuid())
+  clientId      String   @unique
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  monthlyBudget Int?     // max credits per month for this client
+  spentThisMonth Int     @default(0)
+  alertThreshold Int?    // alert when remaining < this
+  resetDay      Int      @default(1) // day of month to reset
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@schema("clients")
+}
+
+// --- Webhook endpoints for external integrations ---
+model WebhookEndpoint {
+  id        String   @id @default(cuid())
+  agencyId  String
+  url       String   @db.Text
+  events    String[] // content.published | approval.status_changed | alert.triggered | strategy.generated
+  secret    String   @db.Text
+  isActive  Boolean  @default(true)
+  failCount Int      @default(0)
+  lastSentAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([agencyId, isActive])
   @@schema("clients")
 }

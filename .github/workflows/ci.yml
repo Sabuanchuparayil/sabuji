@@ -36,6 +36,12 @@ jobs:
       - name: Type check social-service
         run: npx tsc --noEmit
         working-directory: apps/social-service
+      - name: Type check intelligence-service
+        run: npx tsc --noEmit
+        working-directory: apps/intelligence-service
+      - name: Type check marketplace-service
+        run: npx tsc --noEmit
+        working-directory: apps/marketplace-service
 
   test:
     name: Unit Tests
@@ -55,6 +61,9 @@ jobs:
         run: pnpm test
         env:
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+      - name: Test summary
+        if: always()
+        run: echo "Test run completed — see output above for pass/fail details"
 
   build:
     name: Build

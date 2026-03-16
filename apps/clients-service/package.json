@@ -23,6 +23,7 @@
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.18.0",
     "resend": "^6.9.2",
+    "@sabuji/regional-data": "workspace:*",
     "@sabuji/shared": "workspace:*",
     "@sabuji/types": "workspace:*"
   },
