@@ -5,6 +5,9 @@ const nextConfig = {
     return [{ source: "/favicon.ico", destination: "/futureglob-logo.png", permanent: false }];
   },
   images: {
+    dangerouslyAllowSVG: true,
+    contentDispositionType: "attachment",
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     remotePatterns: [
       { protocol: "https", hostname: "picsum.photos", pathname: "/**" },
     ],

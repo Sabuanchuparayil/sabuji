@@ -219,7 +219,7 @@ function PulseSteps({ steps }: { steps: { step: string; title: string; desc: str
       {steps.map((s, i) => (
         <AnimatedSection key={s.step} delay={i * 80}>
           <div className="relative bg-gradient-to-br from-slate-50 to-white rounded-2xl p-7 border border-slate-200/80 hover:shadow-lg hover:-translate-y-0.5 transition-all group h-full">
-            <span className="text-5xl font-black text-slate-100 absolute top-4 end-5 group-hover:text-indigo-100 transition-colors select-none">
+            <span className="text-5xl font-black text-slate-200 absolute top-4 end-5 group-hover:text-indigo-200 transition-colors select-none">
               {s.step}
             </span>
             <h3 className="font-semibold text-slate-900 mb-2 text-lg relative">{s.title}</h3>
