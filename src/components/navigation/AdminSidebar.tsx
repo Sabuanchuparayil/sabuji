@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { Sidebar } from './Sidebar';
 
 interface Props {
@@ -35,9 +34,9 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
       brandSub="Glob Admin"
       bottomSlot={
         signOutHref ? (
-          <Link href={signOutHref} className="block w-full">
+          <a href={signOutHref} className="block w-full">
             {signOutButton}
-          </Link>
+          </a>
         ) : signOutAction ? (
           <form action={signOutAction}>
             <button type="submit" className="w-full text-left">
