@@ -278,8 +278,8 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
       try {
         const apiKey = decrypt(a.config.apiKey);
         providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
-      } catch {
-        /* skip invalid config */
+      } catch (decErr) {
+        console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
       }
     }
     console.log(`[ai-config] action assignments found: ${assignments.length}, active providers: ${providers.length}`);
