@@ -28,6 +28,8 @@ const AI_ACTIONS = [
 
 type AiAssignments = Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
 
+type ApiTestResult = { id: string; provider: string; displayName: string; model: string; status: "ok" | "error"; message?: string };
+
 function AiActionAssignments({
   configs,
   assignments,
@@ -286,6 +288,9 @@ export default function ApiSettingsPage() {
     isActive: true,
   });
 
+  const [testResults, setTestResults] = useState<ApiTestResult[] | null>(null);
+  const [testLoading, setTestLoading] = useState(false);
+
   const fetchConfigs = async () => {
     const res = await apiFetch("/api/admin/api-settings");
     if (res.ok) {
@@ -299,6 +304,28 @@ export default function ApiSettingsPage() {
       }
     }
     setLoading(false);
+  };
+
+  const testApiConnections = async (id?: string) => {
+    setTestLoading(true);
+    setTestResults(null);
+    try {
+      const res = await apiFetch("/api/admin/api-settings/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id != null ? { id } : {}),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.results)) {
+        setTestResults(data.results);
+      } else {
+        setTestResults([{ id: "", provider: "", displayName: "", model: "", status: "error", message: data?.error || "Test request failed" }]);
+      }
+    } catch {
+      setTestResults([{ id: "", provider: "", displayName: "", model: "", status: "error", message: "Request failed" }]);
+    } finally {
+      setTestLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -420,6 +447,36 @@ export default function ApiSettingsPage() {
         </button>
       </div>
 
+      {/* API status test */}
+      <div className="mb-6 bg-white rounded-xl border border-slate-200 p-4">
+        <h2 className="text-lg font-semibold text-slate-900 mb-2">API status</h2>
+        <p className="text-sm text-slate-500 mb-3">
+          Test each provider’s connection and key. Run after adding or changing keys.
+        </p>
+        <button
+          type="button"
+          onClick={() => testApiConnections()}
+          disabled={testLoading || configs.length === 0}
+          className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {testLoading ? "Testing…" : "Test all providers"}
+        </button>
+        {testResults != null && (
+          <div className="mt-3 space-y-2">
+            {testResults.map((r) => (
+              <div
+                key={r.id || r.displayName}
+                className={`flex items-center gap-3 text-sm ${r.status === "ok" ? "text-emerald-700" : "text-red-700"}`}
+              >
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${r.status === "ok" ? "bg-emerald-500" : "bg-red-500"}`} />
+                <span className="font-medium">{r.displayName || r.provider || "—"}</span>
+                <span>{r.status === "ok" ? "OK" : r.message ?? "Error"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Provider cards */}
       <div className="space-y-3 mb-8">
         {configs.length === 0 ? (
@@ -454,6 +511,14 @@ export default function ApiSettingsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => testApiConnections(c.id)}
+                    disabled={testLoading}
+                    className="px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+                  >
+                    Test
+                  </button>
                   <button
                     onClick={() => handleToggleActive(c)}
                     className={`px-2 py-1 rounded text-xs ${

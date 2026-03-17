@@ -1,5 +1,18 @@
 #!/usr/bin/env node
 import { chromium } from "playwright";
+import { appendFileSync } from "fs";
+import { join } from "path";
+
+// #region agent log
+const DEBUG_INGEST = "http://127.0.0.1:7301/ingest/031de23c-3efa-475c-b982-0a85a9551b26";
+const SID = "1f3147";
+const LOG_PATH = join(process.cwd(), ".cursor", "debug-1f3147.log");
+function debugLog(location, message, data, hypothesisId) {
+  const payload = { sessionId: SID, location, message, data: data || {}, hypothesisId, timestamp: Date.now() };
+  fetch(DEBUG_INGEST, { method: "POST", headers: { "Content-Type": "application/json", "X-Debug-Session-Id": SID }, body: JSON.stringify(payload) }).catch(() => {});
+  try { appendFileSync(LOG_PATH, JSON.stringify(payload) + "\n"); } catch (_) {}
+}
+// #endregion
 
 const BASE = "https://sabuji.up.railway.app";
 const EMAIL = "seeglobcare@gmail.com";
@@ -14,6 +27,9 @@ async function sleep(ms) {
 }
 
 async function run() {
+  // #region agent log
+  debugLog("strategy-test.mjs:run", "Strategy test started", { base: BASE, brand: BRAND_NAME }, "H0");
+  // #endregion
   console.log("=== Strategy Generation Test ===");
   console.log(`Target: ${BASE}`);
   console.log(`Brand: ${BRAND_NAME}\n`);
@@ -133,6 +149,9 @@ async function run() {
           console.log("[4] Clicking 'Generate strategy'...");
           await genBtn.click({ force: true });
         } else {
+          // #region agent log
+          debugLog("strategy-test.mjs:alreadyExists", "Strategy already present", {}, "H1");
+          // #endregion
           console.log("[4] Strategy exists and is complete.");
           console.log("=== Test Complete (Strategy already present) ===");
           await browser.close();
@@ -150,6 +169,9 @@ async function run() {
 
       const generateBtn = page.locator('button:has-text("Generate strategy")');
       if (await generateBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        // #region agent log
+        debugLog("strategy-test.mjs:generate", "Clicking Generate strategy", {}, "H1");
+        // #endregion
         console.log("[4] Clicking 'Generate strategy'...");
         await generateBtn.click({ force: true });
       } else {
@@ -187,6 +209,9 @@ async function run() {
         .catch(() => false);
 
       if (strategyTitleVisible || executiveSummary) {
+        // #region agent log
+        debugLog("strategy-test.mjs:success", "Strategy generated successfully", { elapsedSec: elapsed / 1000 }, "H1");
+        // #endregion
         console.log(`[5] Strategy generated successfully! (took ~${elapsed / 1000}s)`);
         succeeded = true;
         break;
@@ -199,6 +224,9 @@ async function run() {
 
       if (errorBanner) {
         const errorText = await page.locator('.bg-amber-50, .bg-rose-50, .bg-red-50').first().textContent();
+        // #region agent log
+        debugLog("strategy-test.mjs:errorBanner", "Strategy generation failed (error banner)", { errorSnippet: (errorText || "").slice(0, 120) }, "H2");
+        // #endregion
         console.error(`[5] Strategy generation FAILED: ${errorText}`);
         await screenshot("strategy-09-error.png");
         throw new Error(`Strategy generation failed: ${errorText}`);
@@ -239,6 +267,9 @@ async function run() {
     console.log("Screenshots saved in test-screenshots/strategy-*.png");
 
   } catch (err) {
+    // #region agent log
+    debugLog("strategy-test.mjs:catch", "Test failed", { message: (err && err.message) ? String(err.message).slice(0, 200) : "unknown" }, "H2");
+    // #endregion
     console.error("\n=== Test FAILED ===");
     console.error(err.message);
     await screenshot("strategy-FAIL.png");

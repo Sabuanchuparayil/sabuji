@@ -13,6 +13,106 @@ router.use(requirePlatformAdmin);
 
 const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
 
+/** Minimal API ping: returns { status: 'ok' } or { status: 'error', message: string }. */
+async function testProviderConnection(
+  provider: string,
+  apiKey: string,
+  model: string
+): Promise<{ status: "ok" } | { status: "error"; message: string }> {
+  const p = provider.toLowerCase();
+  try {
+    if (p === "google" || p === "gemini") {
+      const modelId = model && model.length > 0 ? model : "gemini-2.0-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "Reply with exactly: OK" }] }],
+          generationConfig: { maxOutputTokens: 10 },
+        }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
+    if (p === "groq") {
+      const modelId = model && model.length > 0 ? model : "llama-3.3-70b-versatile";
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: "user", content: "Reply with exactly: OK" }],
+          max_tokens: 5,
+        }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
+    if (p === "anthropic") {
+      const modelId = model && model.length > 0 ? model : "claude-sonnet-4-20250514";
+      const res = await fetch(
+        `https://api.anthropic.com/v1/messages`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model: modelId,
+            max_tokens: 5,
+            messages: [{ role: "user", content: "Reply with exactly: OK" }],
+          }),
+        }
+      );
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
+    if (p === "openai") {
+      const modelId = model && model.length > 0 ? model : "gpt-4o-mini";
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: "user", content: "Reply with exactly: OK" }],
+          max_tokens: 5,
+        }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
+    return { status: "error", message: `Unknown provider: ${provider}` };
+  } catch (err: any) {
+    const message = err?.message ?? String(err);
+    return { status: "error", message: message.length > 200 ? message.slice(0, 200) + "…" : message };
+  }
+}
+
 async function logAdminAction(
   userId: string,
   action: string,
@@ -355,6 +455,33 @@ router.delete("/api-settings", async (req, res) => {
   if (!id || typeof id !== "string") return res.status(400).json({ error: "id query required" });
   await prisma.apiProviderConfig.delete({ where: { id } });
   return res.json({ ok: true });
+});
+
+/** POST /admin/api-settings/test - test one or all API provider connections. Body: { id?: string }. */
+router.post("/api-settings/test", async (req: any, res) => {
+  const id = req.body?.id;
+  const where = id ? { id: String(id) } : { isActive: true };
+  const configs = await prisma.apiProviderConfig.findMany({ where, orderBy: [{ priority: "asc" }, { provider: "asc" }] });
+  const results: { id: string; provider: string; displayName: string; model: string; status: "ok" | "error"; message?: string }[] = [];
+  for (const c of configs) {
+    let apiKey: string;
+    try {
+      apiKey = decrypt(c.apiKey);
+    } catch {
+      results.push({ id: c.id, provider: c.provider, displayName: c.displayName, model: c.model, status: "error", message: "Could not decrypt API key (wrong ENCRYPTION_KEY?)" });
+      continue;
+    }
+    const out = await testProviderConnection(c.provider, apiKey, c.model);
+    results.push({
+      id: c.id,
+      provider: c.provider,
+      displayName: c.displayName,
+      model: c.model,
+      status: out.status,
+      ...(out.status === "error" ? { message: out.message } : {}),
+    });
+  }
+  return res.json({ results });
 });
 
 /** GET /admin/ai-actions - list action assignments with fallback chains */
