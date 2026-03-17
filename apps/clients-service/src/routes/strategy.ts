@@ -140,7 +140,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       apiKey = config.apiKey;
       model = config.model;
       provider = config.provider;
-      console.log(`[strategy] AI config resolved — provider: ${provider ?? "default(anthropic)"}, model: ${model}, keyPrefix: ${apiKey?.slice(0, 8)}...`);
+      console.log(`[strategy] agencyId: ${req.user.agencyId ?? "NULL"}, AI config — provider: ${provider ?? "default(anthropic)"}, model: ${model}, keyPrefix: ${apiKey?.slice(0, 8)}...`);
     } catch (configErr) {
       console.error("AI config for strategy:", configErr);
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
