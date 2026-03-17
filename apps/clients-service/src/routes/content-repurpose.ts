@@ -159,7 +159,7 @@ Return ONLY a JSON array:
         messages: [{ role: "user", content: prompt }],
       });
 
-      const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+      const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       const arrayMatch = text.match(/\[[\s\S]*\]/);
       if (!arrayMatch) throw new Error("No JSON array in AI response");
 

@@ -243,7 +243,7 @@ Return ONLY valid JSON (no markdown) with this structure:
       max_tokens: 2000,
       messages: [{ role: "user", content: prompt }],
     });
-    const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return res.status(500).json({ error: "AI returned no valid JSON" });
     const narrative = JSON.parse(match[0]);

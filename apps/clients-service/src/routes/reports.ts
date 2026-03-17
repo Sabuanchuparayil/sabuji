@@ -183,7 +183,7 @@ Write a professional narrative highlighting key wins, areas for improvement, and
         max_tokens: 1000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+      const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       if (text.trim()) aiNarrative = text.trim();
     } catch {
       // AI narrative is best-effort; continue without it
@@ -232,7 +232,7 @@ Write a professional narrative. Return ONLY the narrative text.`;
         max_tokens: 1000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+      const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       if (text.trim()) aiNarrative = text.trim();
     } catch {
       // AI narrative is best-effort

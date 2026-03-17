@@ -40,7 +40,7 @@ async function generateContent(params: {
     max_tokens: 2000,
     messages: [{ role: "user", content: prompt }],
   });
-  const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+  const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("No JSON in response");
   const parsed = JSON.parse(m[0]);
@@ -60,7 +60,7 @@ async function checkVoiceAlignment(params: {
     max_tokens: 300,
     messages: [{ role: "user", content: prompt }],
   });
-  const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+  const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return { score: 75, notes: "Voice check unavailable" };
   return JSON.parse(m[0]);

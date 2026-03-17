@@ -73,7 +73,7 @@ Return JSON with:
   const anthropic = createAiClient(apiKey, provider);
   try {
     const response = await anthropic.messages.create({ model, max_tokens: 3000, messages: [{ role: "user", content: prompt }] });
-    const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
 

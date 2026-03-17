@@ -96,7 +96,7 @@ Scoring guide:
       messages: [{ role: "user", content: prompt }],
     });
 
-    const responseText = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
 
@@ -186,7 +186,7 @@ Return ONLY a JSON array with one object per item:
       messages: [{ role: "user", content: prompt }],
     });
 
-    const responseText = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const arrayMatch = responseText.match(/\[[\s\S]*\]/);
     if (!arrayMatch) return res.status(500).json({ error: "Could not parse AI response" });
 

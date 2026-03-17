@@ -246,7 +246,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
           content: `Based on ${strategyData.industry} business, $${strategyData.budget}/month, ${strategyData.platforms.join(", ")}. Return JSON: { "predictions": [ {"type":"reach","timeframe":"week_1","value":15000,"confidence":80}, {"type":"engagement","timeframe":"week_1","value":750,"confidence":75} ] }`,
         }],
       });
-      const predText = predRes.content?.[0]?.type === "text" ? predRes.content[0].text : "";
+      const predText = predRes.content?.[0]?.type === "text" ? (predRes.content[0].text ?? "") : "";
       const predMatch = predText.match(/\{[\s\S]*\}/);
       if (predMatch) {
         const { predictions } = JSON.parse(predMatch[0]) as { predictions?: Array<{ type: string; timeframe: string; value: number; confidence: number }> };
