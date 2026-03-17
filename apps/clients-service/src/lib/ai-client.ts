@@ -64,9 +64,20 @@ function mapModelToGemini(model: string): string {
 
 class OpenAICompatClient implements UnifiedAiClient {
   private openai: OpenAI;
+  private mapModel: (model: string) => string;
 
-  constructor(apiKey: string) {
-    this.openai = new OpenAI({ apiKey });
+  constructor(
+    apiKey: string,
+    opts?: {
+      baseURL?: string;
+      mapModel?: (model: string) => string;
+    }
+  ) {
+    this.openai = new OpenAI({
+      apiKey,
+      ...(opts?.baseURL ? { baseURL: opts.baseURL } : {}),
+    });
+    this.mapModel = opts?.mapModel ?? mapModelToOpenAI;
   }
 
   messages: AiMessagesClient = {
@@ -87,7 +98,7 @@ class OpenAICompatClient implements UnifiedAiClient {
         }
       }
 
-      const model = mapModelToOpenAI(params.model);
+      const model = this.mapModel(params.model);
 
       const response = await this.openai.chat.completions.create({
         model,
@@ -146,7 +157,7 @@ class GeminiCompatClient implements UnifiedAiClient {
 
 /**
  * Creates a unified AI client for any supported provider.
- * Supports: "anthropic" (default), "openai", "google" (Gemini).
+ * Supports: "anthropic" (default), "openai", "google"/"gemini", "groq".
  */
 export function createAiClient(
   apiKey: string,
@@ -155,6 +166,13 @@ export function createAiClient(
   const p = provider?.toLowerCase();
   if (p === "openai") {
     return new OpenAICompatClient(apiKey);
+  }
+  if (p === "groq") {
+    return new OpenAICompatClient(apiKey, {
+      baseURL: "https://api.groq.com/openai/v1",
+      // Groq models are already configured in API settings; don't remap.
+      mapModel: (model) => model,
+    });
   }
   if (p === "google" || p === "gemini") {
     return new GeminiCompatClient(apiKey);
