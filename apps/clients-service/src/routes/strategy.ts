@@ -2,7 +2,7 @@ import { Router } from "express";
 import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { getAiConfig, getAiConfigProviders } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { generateStrategyChain } from "../lib/strategy-chain";
@@ -132,25 +132,50 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       currency: body.currency ?? clientGeo.currency ?? "USD",
     };
 
-    let apiKey: string;
-    let model: string;
-    let provider: string | undefined;
-    try {
-      const config = await getAiConfig(req.user.agencyId ?? null, "strategy");
-      apiKey = config.apiKey;
-      model = config.model;
-      provider = config.provider;
-      console.log(`[strategy] agencyId: ${req.user.agencyId ?? "NULL"}, AI config — provider: ${provider ?? "default(anthropic)"}, model: ${model}, keyPrefix: ${apiKey?.slice(0, 8)}...`);
-    } catch (configErr) {
-      console.error("AI config for strategy:", configErr);
+    const agencyIdOrNull = req.user.agencyId ?? null;
+    const providers = await getAiConfigProviders(agencyIdOrNull, "strategy");
+    const configsToTry: { apiKey: string; model: string; provider: string | undefined }[] =
+      Array.isArray(providers) && providers.length > 0
+        ? providers.map((p) => ({ apiKey: p.apiKey, model: p.model, provider: p.provider }))
+        : await (async () => {
+            try {
+              const c = await getAiConfig(agencyIdOrNull, "strategy");
+              return [{ apiKey: c.apiKey, model: c.model, provider: c.provider }];
+            } catch {
+              return [];
+            }
+          })();
+    if (configsToTry.length === 0) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }
-    const anthropic = createAiClient(apiKey, provider);
-    let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
-    try {
-      strategy = await generateStrategyChain(anthropic as any, model, strategyData, trends);
-    } catch (chainErr) {
-      console.error("Strategy chain error:", chainErr);
+
+    let strategy: Awaited<ReturnType<typeof generateStrategyChain>> | null = null;
+    let winningAiClient: ReturnType<typeof createAiClient> | null = null;
+    let winningModel: string = "";
+    let lastErr: unknown = null;
+    for (let i = 0; i < configsToTry.length; i++) {
+      const { apiKey, model, provider } = configsToTry[i];
+      console.log(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}, keyPrefix: ${apiKey?.slice(0, 8)}...`);
+      const aiClient = createAiClient(apiKey, provider);
+      try {
+        strategy = await generateStrategyChain(aiClient as any, model, strategyData, trends);
+        winningAiClient = aiClient;
+        winningModel = model;
+        if (i > 0) console.log(`[strategy] succeeded with fallback provider: ${provider}`);
+        break;
+      } catch (chainErr: any) {
+        lastErr = chainErr;
+        const is429 = chainErr?.message?.includes("429") || chainErr?.status === 429;
+        const isQuota = chainErr?.message?.toLowerCase().includes("quota");
+        if ((is429 || isQuota) && i < configsToTry.length - 1) {
+          console.warn(`[strategy] provider ${provider} failed (429/quota), trying next:`, chainErr?.message?.slice(0, 120));
+          continue;
+        }
+        console.error("Strategy chain error:", chainErr);
+        break;
+      }
+    }
+    if (!strategy) {
       if (agencyId) {
         await internalFetch(`${platformUrl}/internal/credits/refund`, {
           method: "POST",
@@ -239,8 +264,9 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     }
 
     try {
-      const predRes = await anthropic.messages.create({
-        model,
+      if (!winningAiClient || !winningModel) throw new Error("No AI client");
+      const predRes = await (winningAiClient as any).messages.create({
+        model: winningModel,
         max_tokens: 1000,
         messages: [{
           role: "user",
