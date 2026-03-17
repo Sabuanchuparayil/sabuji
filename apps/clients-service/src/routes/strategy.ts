@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -134,15 +134,17 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
 
     let apiKey: string;
     let model: string;
+    let provider: string | undefined;
     try {
       const config = await getAiConfig(req.user.agencyId ?? null, "strategy");
       apiKey = config.apiKey;
       model = config.model;
+      provider = config.provider;
     } catch (configErr) {
       console.error("AI config for strategy:", configErr);
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }
-    const anthropic = new Anthropic({ apiKey });
+    const anthropic = createAiClient(apiKey, provider);
     let strategy: Awaited<ReturnType<typeof generateStrategyChain>>;
     try {
       strategy = await generateStrategyChain(anthropic as any, model, strategyData, trends);

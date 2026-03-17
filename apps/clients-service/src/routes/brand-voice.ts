@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -69,10 +69,12 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
   let apiKey: string;
   let model: string;
+  let provider: string | undefined;
   try {
     const config = await getAiConfig(req.user.agencyId ?? null, "content");
     apiKey = config.apiKey;
     model = config.model;
+    provider = config.provider;
   } catch {
     return res.status(503).json({ error: "AI not configured." });
   }
@@ -83,7 +85,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
   const prompt = voiceDnaPrompt(client, siteInfo, existingContent, language);
 
-  const anthropic = new Anthropic({ apiKey });
+  const anthropic = createAiClient(apiKey, provider);
   try {
     const response = await anthropic.messages.create({ model, max_tokens: 2000, messages: [{ role: "user", content: prompt }] });
     const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";

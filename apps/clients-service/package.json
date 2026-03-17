@@ -13,19 +13,21 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "dotenv": "^17.3.1",
     "@anthropic-ai/sdk": "^0.74.0",
+    "@google/generative-ai": "^0.24.1",
     "@prisma/adapter-pg": "^7.4.1",
     "@prisma/client": "^7.4.1",
+    "@sabuji/regional-data": "workspace:*",
+    "@sabuji/shared": "workspace:*",
+    "@sabuji/types": "workspace:*",
     "cors": "^2.8.5",
+    "dotenv": "^17.3.1",
     "express": "^4.21.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
+    "openai": "^6.31.0",
     "pg": "^8.18.0",
-    "resend": "^6.9.2",
-    "@sabuji/regional-data": "workspace:*",
-    "@sabuji/shared": "workspace:*",
-    "@sabuji/types": "workspace:*"
+    "resend": "^6.9.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

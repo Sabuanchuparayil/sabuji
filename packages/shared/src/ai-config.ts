@@ -7,10 +7,31 @@ export interface AiConfig {
 }
 
 const DEFAULT_MODEL = "claude-sonnet-4-20250514";
+const DEFAULT_OPENAI_MODEL = "gpt-4o";
+const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
 
 export function getSystemAiConfig(): AiConfig {
-  const key = process.env.CLAUDE_API_KEY;
-  if (!key) throw new Error("CLAUDE_API_KEY not set");
+  const provider = process.env.AI_PROVIDER?.toLowerCase();
+
+  if (provider === "google" || provider === "gemini") {
+    const key = process.env.GOOGLE_AI_KEY || process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("GOOGLE_AI_KEY or GEMINI_API_KEY not set (AI_PROVIDER=google)");
+    return { apiKey: key, model: process.env.AI_MODEL || DEFAULT_GEMINI_MODEL, provider: "google" };
+  }
+
+  if (provider === "openai") {
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new Error("OPENAI_API_KEY not set (AI_PROVIDER=openai)");
+    return { apiKey: key, model: process.env.AI_MODEL || DEFAULT_OPENAI_MODEL, provider: "openai" };
+  }
+
+  const key = process.env.CLAUDE_API_KEY || process.env.OPENAI_API_KEY;
+  if (!key) throw new Error("CLAUDE_API_KEY or OPENAI_API_KEY must be set");
+
+  if (!process.env.CLAUDE_API_KEY && process.env.OPENAI_API_KEY) {
+    return { apiKey: key, model: process.env.AI_MODEL || DEFAULT_OPENAI_MODEL, provider: "openai" };
+  }
+
   return { apiKey: key, model: process.env.AI_MODEL || DEFAULT_MODEL };
 }
 

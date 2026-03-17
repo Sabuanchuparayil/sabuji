@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -194,8 +194,8 @@ router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (r
 
   const roiMetrics = computeROIMetrics(current, previous);
   const agencyId = req.user.agencyId ?? null;
-  const { apiKey, model } = await getAiConfig(agencyId, "content");
-  const anthropic = new Anthropic({ apiKey });
+  const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
+  const anthropic = createAiClient(apiKey, provider);
 
   const prompt = `You are a digital marketing ROI analyst creating an executive summary for a client.
 

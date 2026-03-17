@@ -41,12 +41,16 @@ app.use("/webhooks", webhookRoutes);
 app.use("/cultural-events", culturalEventRoutes);
 
 app.get("/health", (_req, res) => {
-  const aiOk = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+  const aiOk = !!(
+    (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
+    (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
+    (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
+    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
+  );
   res.json({
     status: "ok",
     service: "clients",
     aiConfigured: aiOk,
-    ...(process.env.NODE_ENV !== "production" && { hint: aiOk ? "AI ready" : "Set CLAUDE_API_KEY for discovery/strategy" }),
   });
 });
 
@@ -55,9 +59,14 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+const aiConfigured = !!(
+  (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
+  (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
+  (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
+  (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
+);
 if (!aiConfigured) {
-  console.warn("WARN: CLAUDE_API_KEY not set — discovery follow-ups and strategy generation will return 503. Set it in Railway or .env.");
+  console.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
 }
 
 app.listen(Number(port), "0.0.0.0", () => {

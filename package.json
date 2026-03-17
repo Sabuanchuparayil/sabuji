@@ -30,6 +30,7 @@
     "test": "pnpm -r --filter=auth-service --filter=clients-service --filter=platform-service --filter=social-service --filter=marketplace-service --filter=@sabuji/shared --filter=@sabuji/regional-data run test",
     "test:api": "./scripts/api-test.sh",
     "test:curl": "./scripts/curl-api-tests.sh",
+    "test:dashboard-walkthrough": "node scripts/dashboard-walkthrough-test.mjs",
     "dev:all": "./scripts/dev-all.sh"
   },
   "dependencies": {
@@ -62,6 +63,7 @@
     "@typescript-eslint/parser": "^7.0.0",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.0",
+    "playwright": "^1.49.0",
     "prisma": "^7.4.1",
     "supertest": "^7.2.2",
     "tailwindcss": "^3.4.0",

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -158,8 +158,8 @@ router.get("/generate", ensureAgencyRead, aiRateLimit("report_generate"), async 
   if (req.query.includeNarrative === "true") {
     try {
       const agencyId = req.user.agencyId ?? null;
-      const { apiKey, model } = await getAiConfig(agencyId, "content");
-      const anthropic = new Anthropic({ apiKey });
+      const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
+      const anthropic = createAiClient(apiKey, provider);
 
       const prompt = `You are a digital marketing analyst. Write a concise 2-3 paragraph executive narrative for a performance report.
 
@@ -210,8 +210,8 @@ router.get("/data", ensureAgencyRead, async (req: any, res) => {
   if (req.query.includeNarrative === "true") {
     try {
       const agencyId = req.user.agencyId ?? null;
-      const { apiKey, model } = await getAiConfig(agencyId, "content");
-      const anthropic = new Anthropic({ apiKey });
+      const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
+      const anthropic = createAiClient(apiKey, provider);
 
       const prompt = `You are a digital marketing analyst. Write a concise 2-3 paragraph executive narrative for a performance report.
 

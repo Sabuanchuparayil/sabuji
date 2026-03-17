@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -47,10 +47,12 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
   let apiKey: string;
   let model: string;
+  let provider: string | undefined;
   try {
     const config = await getAiConfig(req.user.agencyId ?? null, "content");
     apiKey = config.apiKey;
     model = config.model;
+    provider = config.provider;
   } catch {
     return res.status(503).json({ error: "AI not configured." });
   }
@@ -86,7 +88,7 @@ Scoring guide:
 - 50-69: Recognizable but needs significant tone/style work
 - 0-49: Off brand — doesn't reflect the brand voice`;
 
-  const anthropic = new Anthropic({ apiKey });
+  const anthropic = createAiClient(apiKey, provider);
   try {
     const response = await anthropic.messages.create({
       model,
@@ -143,10 +145,12 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
 
   let apiKey: string;
   let model: string;
+  let provider: string | undefined;
   try {
     const config = await getAiConfig(req.user.agencyId ?? null, "content");
     apiKey = config.apiKey;
     model = config.model;
+    provider = config.provider;
   } catch {
     return res.status(503).json({ error: "AI not configured." });
   }
@@ -174,7 +178,7 @@ Return ONLY a JSON array with one object per item:
   ...
 ]`;
 
-  const anthropic = new Anthropic({ apiKey });
+  const anthropic = createAiClient(apiKey, provider);
   try {
     const response = await anthropic.messages.create({
       model,

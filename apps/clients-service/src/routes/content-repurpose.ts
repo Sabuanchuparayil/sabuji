@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -109,8 +109,8 @@ router.post("/:contentId/repurpose", aiRateLimit("content"), async (req: any, re
     }
 
     try {
-      const { apiKey, model } = await getAiConfig(agencyId ?? null, "content");
-      const anthropic = new Anthropic({ apiKey });
+      const { apiKey, model, provider } = await getAiConfig(agencyId ?? null, "content");
+      const anthropic = createAiClient(apiKey, provider);
 
       const platformBlocks = targetPlatforms
         .map((p) => {

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -24,8 +24,8 @@ async function generateContent(params: {
   language?: string;
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
 }): Promise<{ caption: string; hashtags: string[]; cta: string; language: string }> {
-  const { apiKey, model } = await getAiConfig(params.agencyId, "content");
-  const anthropic = new Anthropic({ apiKey });
+  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
+  const anthropic = createAiClient(apiKey, provider);
   const langCode = params.language || "en";
 
   let langPrefix = "";
@@ -52,8 +52,8 @@ async function checkVoiceAlignment(params: {
   brandVoiceDna: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } };
   agencyId: string | null;
 }): Promise<{ score: number; notes: string }> {
-  const { apiKey, model } = await getAiConfig(params.agencyId, "content");
-  const anthropic = new Anthropic({ apiKey });
+  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
+  const anthropic = createAiClient(apiKey, provider);
   const prompt = `Score this content's alignment with the brand voice. Brand tone: ${params.brandVoiceDna.toneAttributes?.join(", ") ?? "professional"}. Preferred words: ${params.brandVoiceDna.vocabulary?.preferred?.join(", ") ?? "none"}. Words to avoid: ${params.brandVoiceDna.vocabulary?.avoid?.join(", ") ?? "none"}. Content: "${params.caption}". Return ONLY JSON: { "score": 0-100, "notes": "brief explanation" }`;
   const response = await anthropic.messages.create({
     model,

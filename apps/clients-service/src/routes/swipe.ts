@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency, isAgencyUser } from "../lib/access";
 import { getAiConfig } from "../lib/ai";
@@ -28,8 +28,8 @@ async function generateVariations(params: {
   language?: string;
   brandVoiceDna?: Record<string, unknown> | null;
 }): Promise<Array<{ caption: string; hashtags: string[]; cta: string; language: string }>> {
-  const { apiKey, model } = await getAiConfig(params.agencyId, "content");
-  const anthropic = new Anthropic({ apiKey });
+  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
+  const anthropic = createAiClient(apiKey, provider);
   const langCode = params.language || "en";
   const count = Math.min(Math.max(params.count, 2), 20);
 
