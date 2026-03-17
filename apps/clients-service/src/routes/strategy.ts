@@ -167,10 +167,14 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         break;
       } catch (chainErr: any) {
         lastErr = chainErr;
+        const msg = String(chainErr?.message ?? "").toLowerCase();
         const is429 = chainErr?.message?.includes("429") || chainErr?.status === 429;
-        const isQuota = chainErr?.message?.toLowerCase().includes("quota");
-        if ((is429 || isQuota) && i < configsToTry.length - 1) {
-          console.warn(`[strategy] provider ${provider} failed (429/quota), trying next:`, chainErr?.message?.slice(0, 120));
+        const isQuota = msg.includes("quota");
+        const isAuth = chainErr?.status === 401 || msg.includes("authentication_error") || msg.includes("invalid x-api-key") || msg.includes("invalid api key");
+        const isModel = chainErr?.status === 404 || msg.includes("model") || msg.includes("not found");
+        if (i < configsToTry.length - 1) {
+          const reason = is429 || isQuota ? "429/quota" : isAuth ? "auth/key" : isModel ? "model" : "provider error";
+          console.warn(`[strategy] provider ${provider} failed (${reason}), trying next:`, chainErr?.message?.slice(0, 120));
           continue;
         }
         console.error("Strategy chain error:", chainErr);
