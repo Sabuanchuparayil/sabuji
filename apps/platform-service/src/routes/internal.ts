@@ -263,6 +263,7 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
   const ownApi = await prisma.agencyFeature.findUnique({
     where: { agencyId_feature: { agencyId, feature: "own_api" } },
   });
+  console.log(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApi?.enabled ?? "not-set"}`);
   if (!ownApi?.enabled) {
     const assignments = await prisma.aiActionAssignment.findMany({
       where: { action },
@@ -281,7 +282,9 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
         /* skip invalid config */
       }
     }
+    console.log(`[ai-config] action assignments found: ${assignments.length}, active providers: ${providers.length}`);
     if (providers.length > 0) {
+      console.log(`[ai-config] returning ${providers.length} providers: ${providers.map(p => p.provider).join(", ")}`);
       return res.json({ useSystemApi: true, providers });
     }
     // No action-specific assignments — fall back to any active global API provider config
