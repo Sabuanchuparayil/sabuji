@@ -83,7 +83,8 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     if (!client) return res.status(404).json({ error: "Client not found" });
 
     const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-    const agencyId = req.user.agencyId;
+    // Some tokens may not carry agencyId; fall back to the client's agency.
+    const agencyId = req.user.agencyId ?? client.agencyId ?? null;
     if (agencyId) {
       const checkRes = await internalFetch(`${platformUrl}/internal/credits/check`, {
         method: "POST",
@@ -133,7 +134,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       currency: body.currency ?? clientGeo.currency ?? "USD",
     };
 
-    const agencyIdOrNull = req.user.agencyId ?? null;
+    const agencyIdOrNull = agencyId;
     const providers = await getAiConfigProviders(agencyIdOrNull, "strategy");
     const configsToTry: { apiKey: string; model: string; provider: string | undefined }[] =
       Array.isArray(providers) && providers.length > 0
