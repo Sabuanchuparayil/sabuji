@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
@@ -67,27 +66,16 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
 
-  let apiKey: string;
-  let model: string;
-  let provider: string | undefined;
-  try {
-    const config = await getAiConfig(req.user.agencyId ?? null, "content");
-    apiKey = config.apiKey;
-    model = config.model;
-    provider = config.provider;
-  } catch {
-    return res.status(503).json({ error: "AI not configured." });
-  }
-
   const language = req.body?.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
   const existingContent = (client.contentCalendar ?? []).map((c) => `[${c.platform}] ${c.title}: ${c.caption}`).join("\n").slice(0, 3000);
   const siteInfo = client.siteAnalyses.map((s) => `Title: ${s.title ?? "N/A"}\nMeta: ${s.metaDescription ?? "N/A"}`).join("\n---\n").slice(0, 2000);
 
   const prompt = voiceDnaPrompt(client, siteInfo, existingContent, language);
 
-  const anthropic = createAiClient(apiKey, provider);
   try {
-    const response = await anthropic.messages.create({ model, max_tokens: 2000, messages: [{ role: "user", content: prompt }] });
+    const response = await runWithAiFallback(req.user.agencyId ?? client.agencyId ?? null, "content", async ({ client: aiClient, model }) =>
+      aiClient.messages.create({ model, max_tokens: 2000, messages: [{ role: "user", content: prompt }] })
+    );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
@@ -113,6 +101,9 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     return res.json({ voiceDna, language });
   } catch (e) {
     console.error("Brand voice generation error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(503).json({ error: "Brand voice generation failed." });
   }
 });

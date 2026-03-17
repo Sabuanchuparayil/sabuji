@@ -177,11 +177,15 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="p-6 max-w-2xl">
-      <h1 className="text-2xl font-bold text-slate-900 mb-6">Settings</h1>
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_40%,_#ffffff_100%)] p-6 md:p-8">
+      <div className="max-w-4xl mx-auto">
+      <div className="mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
+        <p className="text-sm text-slate-500 mt-1">Manage profile, security, API access, and workspace controls.</p>
+      </div>
 
       <div className="space-y-6">
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Profile</h2>
           <p className="text-sm text-slate-600 mb-4">
             {me?.email ?? "—"} · {me?.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}
@@ -204,7 +208,7 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Change password</h2>
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
             <div>
@@ -245,7 +249,7 @@ export default function SettingsPage() {
         </section>
 
         {me?.agency && (
-          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+          <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
             <h2 className="text-lg font-semibold text-slate-900 mb-3">Partner</h2>
             <p className="text-sm font-medium text-slate-700">{me.agency?.name ?? ''}</p>
             <p className="text-sm text-slate-500 mb-4">{me.agency?.slug ?? ''}</p>
@@ -274,7 +278,7 @@ export default function SettingsPage() {
         )}
 
         {features?.own_api && (
-          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+          <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
             <h2 className="text-lg font-semibold text-slate-900 mb-3">AI API Configuration</h2>
             <p className="text-sm text-slate-600 mb-4">
               Use your own API keys to manage AI costs. If none are set, the platform default is used.
@@ -333,7 +337,7 @@ export default function SettingsPage() {
           </section>
         )}
 
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Integrations</h2>
           <p className="text-sm text-slate-600 mb-2">
             Connect Facebook and Instagram (and more soon) from each brand&apos;s <strong>Connections</strong> tab to schedule and publish content.
@@ -343,7 +347,7 @@ export default function SettingsPage() {
           </a>
         </section>
 
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Data & privacy</h2>
           <p className="text-sm text-slate-600 mb-4">
             Download a copy of your data (GDPR right to export). Includes profile, partner info, Pulse Alerts, brand memberships, and content you created.
@@ -462,6 +466,7 @@ export default function SettingsPage() {
           </div>
         </section>
       </div>
-    </div>
+      </div>
+      </div>
   );
 }

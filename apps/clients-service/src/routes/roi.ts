@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
@@ -194,8 +193,6 @@ router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (r
 
   const roiMetrics = computeROIMetrics(current, previous);
   const agencyId = req.user.agencyId ?? null;
-  const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
-  const anthropic = createAiClient(apiKey, provider);
 
   const prompt = `You are a digital marketing ROI analyst creating an executive summary for a client.
 
@@ -238,11 +235,13 @@ Return ONLY valid JSON (no markdown) with this structure:
 }`;
 
   try {
-    const response = await anthropic.messages.create({
-      model,
-      max_tokens: 2000,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const response = await runWithAiFallback(agencyId, "content", async ({ client, model }) =>
+      client.messages.create({
+        model,
+        max_tokens: 2000,
+        messages: [{ role: "user", content: prompt }],
+      })
+    );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return res.status(500).json({ error: "AI returned no valid JSON" });
@@ -256,6 +255,9 @@ Return ONLY valid JSON (no markdown) with this structure:
     });
   } catch (e) {
     console.error("ROI narrative generation failed:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(503).json({ error: "AI service unavailable" });
   }
 });

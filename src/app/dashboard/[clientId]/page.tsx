@@ -454,9 +454,9 @@ export default function ClientDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)]">
       {/* Header */}
-      <div className="bg-white border-b border-slate-200">
+      <div className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -490,8 +490,8 @@ export default function ClientDetailPage() {
           </div>
         </div>
         {/* Section nav */}
-        <div className="max-w-7xl mx-auto px-6">
-          <nav className="flex gap-1 -mb-px">
+        <div className="max-w-7xl mx-auto px-6 overflow-x-auto">
+          <nav className="flex gap-1 -mb-px min-w-max">
             {SECTIONS.map((s) => (
               <button key={s.id} onClick={() => { setActiveSection(s.id); setSubTab('overview'); }}
                 className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
@@ -505,7 +505,7 @@ export default function ClientDetailPage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-6">
+      <div className="max-w-7xl mx-auto p-6 pb-10">
         {/* ─── PULSE ─── */}
         {activeSection === 'pulse' && (
           <div className="space-y-6">

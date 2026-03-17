@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { generateReportHtml, type ReportData } from "../lib/report-generator";
 
@@ -158,8 +157,6 @@ router.get("/generate", ensureAgencyRead, aiRateLimit("report_generate"), async 
   if (req.query.includeNarrative === "true") {
     try {
       const agencyId = req.user.agencyId ?? null;
-      const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
-      const anthropic = createAiClient(apiKey, provider);
 
       const prompt = `You are a digital marketing analyst. Write a concise 2-3 paragraph executive narrative for a performance report.
 
@@ -178,11 +175,13 @@ Competitor alerts: ${reportData.competitorAlerts}
 
 Write a professional narrative highlighting key wins, areas for improvement, and strategic recommendations. Return ONLY the narrative text, no JSON or markdown.`;
 
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 1000,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const response = await runWithAiFallback(agencyId, "content", async ({ client, model }) =>
+        client.messages.create({
+          model,
+          max_tokens: 1000,
+          messages: [{ role: "user", content: prompt }],
+        })
+      );
       const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       if (text.trim()) aiNarrative = text.trim();
     } catch {
@@ -210,8 +209,6 @@ router.get("/data", ensureAgencyRead, async (req: any, res) => {
   if (req.query.includeNarrative === "true") {
     try {
       const agencyId = req.user.agencyId ?? null;
-      const { apiKey, model, provider } = await getAiConfig(agencyId, "content");
-      const anthropic = createAiClient(apiKey, provider);
 
       const prompt = `You are a digital marketing analyst. Write a concise 2-3 paragraph executive narrative for a performance report.
 
@@ -227,11 +224,13 @@ ROI: ${reportData.metrics.roi !== null ? reportData.metrics.roi + "%" : "N/A"}
 
 Write a professional narrative. Return ONLY the narrative text.`;
 
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 1000,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const response = await runWithAiFallback(agencyId, "content", async ({ client, model }) =>
+        client.messages.create({
+          model,
+          max_tokens: 1000,
+          messages: [{ role: "user", content: prompt }],
+        })
+      );
       const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       if (text.trim()) aiNarrative = text.trim();
     } catch {

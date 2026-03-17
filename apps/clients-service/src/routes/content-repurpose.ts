@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
@@ -109,9 +108,6 @@ router.post("/:contentId/repurpose", aiRateLimit("content"), async (req: any, re
     }
 
     try {
-      const { apiKey, model, provider } = await getAiConfig(agencyId ?? null, "content");
-      const anthropic = createAiClient(apiKey, provider);
-
       const platformBlocks = targetPlatforms
         .map((p) => {
           const c = PLATFORM_CONSTRAINTS[p.toLowerCase()] ?? {
@@ -153,11 +149,13 @@ Return ONLY a JSON array:
   }
 ]`;
 
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 4000,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const response = await runWithAiFallback(agencyId ?? null, "content", async ({ client, model }) =>
+        client.messages.create({
+          model,
+          max_tokens: 4000,
+          messages: [{ role: "user", content: prompt }],
+        })
+      );
 
       const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
       const arrayMatch = text.match(/\[[\s\S]*\]/);
@@ -199,6 +197,9 @@ Return ONLY a JSON array:
     }
   } catch (e) {
     console.error("Content repurpose error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(500).json({ error: "Failed to repurpose content" });
   }
 });

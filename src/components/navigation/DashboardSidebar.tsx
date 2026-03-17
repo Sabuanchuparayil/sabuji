@@ -24,23 +24,34 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
 
   const items = [
     ...(isPlatformAdmin
-      ? [{ href: '/admin', label: 'Glob Admin', icon: '\u2699\uFE0F', matchPrefix: true, fullPage: true }]
+      ? [{ href: '/admin', label: 'Glob Admin', iconPath: 'M11.49 3.17c.325-1.168 1.99-1.168 2.314 0a1.724 1.724 0 002.573 1.01c1.04-.6 2.217.58 1.616 1.619a1.724 1.724 0 001.007 2.574c1.168.325 1.168 1.99 0 2.314a1.724 1.724 0 00-1.01 2.573c.6 1.04-.58 2.217-1.619 1.616a1.724 1.724 0 00-2.574 1.007c-.325 1.168-1.99 1.168-2.314 0a1.724 1.724 0 00-2.573-1.01c-1.04.6-2.217-.58-1.616-1.619a1.724 1.724 0 00-1.007-2.574c-1.168-.325-1.168-1.99 0-2.314a1.724 1.724 0 001.01-2.573c-.6-1.04.58-2.217 1.619-1.616.996.575 2.269.061 2.573-1.01zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z', matchPrefix: true, fullPage: true }]
       : []),
-    { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false },
-    { href: '/dashboard/clients', label: 'Brands', icon: '\uD83D\uDCBC', dataTour: 'nav-clients', matchPrefix: true },
+    { href: '/dashboard', label: 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
+    { href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', dataTour: 'nav-clients', matchPrefix: true },
     ...(canTeam
-      ? [{ href: '/dashboard/team', label: 'Team Hub', icon: '\uD83D\uDC65', dataTour: 'nav-team' }]
+      ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
       : []),
     ...(canBilling
-      ? [{ href: '/dashboard/usage', label: 'Credits & Plans', icon: '\uD83D\uDCCA' }]
+      ? [{ href: '/dashboard/usage', label: 'Credits & Plans', iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4' }]
       : []),
-    { href: '/dashboard/referrals', label: 'Referrals', icon: '\uD83C\uDF81' },
-    { href: '/dashboard/settings', label: 'Settings', icon: '\u2699\uFE0F', dataTour: 'nav-settings' },
+    { href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4', },
+    { href: '/dashboard/settings', label: 'Settings', iconPath: 'M11.49 3.17c.325-1.168 1.99-1.168 2.314 0a1.724 1.724 0 002.573 1.01c1.04-.6 2.217.58 1.616 1.619a1.724 1.724 0 001.007 2.574c1.168.325 1.168 1.99 0 2.314a1.724 1.724 0 00-1.01 2.573c.6 1.04-.58 2.217-1.619 1.616a1.724 1.724 0 00-2.574 1.007c-.325 1.168-1.99 1.168-2.314 0a1.724 1.724 0 00-2.573-1.01c-1.04.6-2.217-.58-1.616-1.619a1.724 1.724 0 00-1.007-2.574c-1.168-.325-1.168-1.99 0-2.314a1.724 1.724 0 001.01-2.573c-.6-1.04.58-2.217 1.619-1.616.996.575 2.269.061 2.573-1.01z', dataTour: 'nav-settings' },
   ];
 
   return (
     <Sidebar
       items={items}
+      topSlot={
+        <a
+          href="/dashboard/clients/new"
+          className="flex items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium hover:opacity-95 transition"
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Add brand</span>
+        </a>
+      }
       brandHref="/dashboard"
       brandLabel={brandLabel}
       brandLogo={brandLogo}

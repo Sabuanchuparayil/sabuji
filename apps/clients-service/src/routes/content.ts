@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
@@ -24,8 +23,6 @@ async function generateContent(params: {
   language?: string;
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
 }): Promise<{ caption: string; hashtags: string[]; cta: string; language: string }> {
-  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
-  const anthropic = createAiClient(apiKey, provider);
   const langCode = params.language || "en";
 
   let langPrefix = "";
@@ -35,16 +32,18 @@ async function generateContent(params: {
   } catch { /* regional-data not available — proceed without lang prefix */ }
 
   const prompt = `${langPrefix}Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""} Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}" }`;
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: 2000,
-    messages: [{ role: "user", content: prompt }],
+  return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
+    const response = await client.messages.create({
+      model,
+      max_tokens: 2000,
+      messages: [{ role: "user", content: prompt }],
+    });
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("No JSON in response");
+    const parsed = JSON.parse(m[0]);
+    return { ...parsed, language: parsed.language || langCode };
   });
-  const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("No JSON in response");
-  const parsed = JSON.parse(m[0]);
-  return { ...parsed, language: parsed.language || langCode };
 }
 
 async function checkVoiceAlignment(params: {
@@ -52,18 +51,18 @@ async function checkVoiceAlignment(params: {
   brandVoiceDna: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } };
   agencyId: string | null;
 }): Promise<{ score: number; notes: string }> {
-  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
-  const anthropic = createAiClient(apiKey, provider);
   const prompt = `Score this content's alignment with the brand voice. Brand tone: ${params.brandVoiceDna.toneAttributes?.join(", ") ?? "professional"}. Preferred words: ${params.brandVoiceDna.vocabulary?.preferred?.join(", ") ?? "none"}. Words to avoid: ${params.brandVoiceDna.vocabulary?.avoid?.join(", ") ?? "none"}. Content: "${params.caption}". Return ONLY JSON: { "score": 0-100, "notes": "brief explanation" }`;
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: 300,
-    messages: [{ role: "user", content: prompt }],
+  return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
+    const response = await client.messages.create({
+      model,
+      max_tokens: 300,
+      messages: [{ role: "user", content: prompt }],
+    });
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) return { score: 75, notes: "Voice check unavailable" };
+    return JSON.parse(m[0]);
   });
-  const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
-  const m = text.match(/\{[\s\S]*\}/);
-  if (!m) return { score: 75, notes: "Voice check unavailable" };
-  return JSON.parse(m[0]);
 }
 
 /** GET /clients/:clientId/content — agency sees all; stakeholder sees only shared items */
@@ -277,6 +276,9 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     }
   } catch (e) {
     console.error("Content error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(500).json({ error: "Failed to generate content" });
   }
 });
@@ -400,6 +402,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     return res.status(201).json(created);
   } catch (e) {
     console.error("Batch content error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(500).json({ error: "Failed to generate batch content" });
   }
 });

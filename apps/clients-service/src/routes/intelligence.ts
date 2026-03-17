@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
@@ -23,18 +22,6 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
-
-  let apiKey: string;
-  let model: string;
-  let provider: string | undefined;
-  try {
-    const config = await getAiConfig(req.user.agencyId ?? null, "strategy");
-    apiKey = config.apiKey;
-    model = config.model;
-    provider = config.provider;
-  } catch {
-    return res.status(503).json({ error: "AI not configured." });
-  }
 
   const competitorData = client.siteAnalyses.filter((s) => s.type === "competitor").map((s) => `URL: ${s.url}\nTitle: ${s.title ?? "N/A"}\nSEO Score: ${s.seoScore ?? "N/A"}\nMeta: ${s.metaDescription ?? "N/A"}`).join("\n---\n").slice(0, 3000);
   const clientData = client.siteAnalyses.filter((s) => s.type === "client").map((s) => `URL: ${s.url}\nSEO: ${s.seoScore ?? "N/A"}\nMeta: ${s.metaDescription ?? "N/A"}`).join("\n").slice(0, 1000);
@@ -70,9 +57,10 @@ Return JSON with:
   "strategicRecommendations": ["recommendation 1", "recommendation 2"]
 }`;
 
-  const anthropic = createAiClient(apiKey, provider);
   try {
-    const response = await anthropic.messages.create({ model, max_tokens: 3000, messages: [{ role: "user", content: prompt }] });
+    const response = await runWithAiFallback(req.user.agencyId ?? client.agencyId ?? null, "strategy", async ({ client: aiClient, model }) =>
+      aiClient.messages.create({ model, max_tokens: 3000, messages: [{ role: "user", content: prompt }] })
+    );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
@@ -93,6 +81,9 @@ Return JSON with:
     return res.json({ brief });
   } catch (e) {
     console.error("Intelligence brief error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(503).json({ error: "Intelligence brief generation failed." });
   }
 });

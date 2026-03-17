@@ -7,7 +7,8 @@ import { useState, useEffect, useCallback } from 'react';
 interface NavItem {
   href: string;
   label: string;
-  icon: string;
+  icon?: string;
+  iconPath?: string;
   dataTour?: string;
   matchPrefix?: boolean;
   /** Use full page nav (avoids RSC fetch cookie issues when crossing admin/dashboard) */
@@ -60,7 +61,7 @@ export function Sidebar({
 
   const nav = (
     <>
-      <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+      <div className="p-4 border-b border-slate-200/80 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between gap-2">
         <Link href={brandHref} prefetch={false} className="flex items-center gap-2 min-w-0">
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[120px] object-contain" />
@@ -81,7 +82,7 @@ export function Sidebar({
           const active = isActive(item.href, item.matchPrefix);
           const className = `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
             active
-              ? 'bg-indigo-50 text-indigo-700 shadow-sm'
+              ? 'bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-100'
               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`;
           return item.fullPage ? (
@@ -92,7 +93,15 @@ export function Sidebar({
               className={className}
               aria-current={active ? 'page' : undefined}
             >
-              <span className="text-base w-5 text-center shrink-0">{item.icon}</span>
+              <span className="text-base w-5 text-center shrink-0">
+                {item.iconPath ? (
+                  <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
+                  </svg>
+                ) : (
+                  item.icon
+                )}
+              </span>
               <span>{item.label}</span>
             </a>
           ) : (
@@ -104,7 +113,15 @@ export function Sidebar({
               className={className}
               aria-current={active ? 'page' : undefined}
             >
-              <span className="text-base w-5 text-center shrink-0">{item.icon}</span>
+              <span className="text-base w-5 text-center shrink-0">
+                {item.iconPath ? (
+                  <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
+                  </svg>
+                ) : (
+                  item.icon
+                )}
+              </span>
               <span>{item.label}</span>
             </Link>
           );

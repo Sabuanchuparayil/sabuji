@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency, isAgencyUser } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
@@ -28,8 +27,6 @@ async function generateVariations(params: {
   language?: string;
   brandVoiceDna?: Record<string, unknown> | null;
 }): Promise<Array<{ caption: string; hashtags: string[]; cta: string; language: string }>> {
-  const { apiKey, model, provider } = await getAiConfig(params.agencyId, "content");
-  const anthropic = createAiClient(apiKey, provider);
   const langCode = params.language || "en";
   const count = Math.min(Math.max(params.count, 2), 20);
 
@@ -67,18 +64,20 @@ Return ONLY a JSON array:
   ...
 ]`;
 
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: count * 500,
-    messages: [{ role: "user", content: prompt }],
+  return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
+    const response = await client.messages.create({
+      model,
+      max_tokens: count * 500,
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
+    const arrayMatch = text.match(/\[[\s\S]*\]/);
+    if (!arrayMatch) throw new Error("No JSON array in AI response");
+
+    const parsed = JSON.parse(arrayMatch[0]) as Array<{ caption: string; hashtags: string[]; cta: string; language?: string }>;
+    return parsed.map((v) => ({ ...v, language: v.language || langCode }));
   });
-
-  const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
-  const arrayMatch = text.match(/\[[\s\S]*\]/);
-  if (!arrayMatch) throw new Error("No JSON array in AI response");
-
-  const parsed = JSON.parse(arrayMatch[0]) as Array<{ caption: string; hashtags: string[]; cta: string; language?: string }>;
-  return parsed.map((v) => ({ ...v, language: v.language || langCode }));
 }
 
 /**
@@ -190,6 +189,9 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agencyId, amount: Math.ceil(count / 5) }),
       }).catch(() => {});
+    }
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }
     return res.status(503).json({ error: "Failed to generate content variations" });
   }

@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
-import { getAiConfig } from "../lib/ai";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
@@ -45,18 +44,6 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     });
   }
 
-  let apiKey: string;
-  let model: string;
-  let provider: string | undefined;
-  try {
-    const config = await getAiConfig(req.user.agencyId ?? null, "content");
-    apiKey = config.apiKey;
-    model = config.model;
-    provider = config.provider;
-  } catch {
-    return res.status(503).json({ error: "AI not configured." });
-  }
-
   const voiceContext = buildVoiceContext(voiceDna);
 
   const prompt = `You are a Brand Voice Guardian for "${client.businessName}" (${client.industry}).
@@ -88,13 +75,14 @@ Scoring guide:
 - 50-69: Recognizable but needs significant tone/style work
 - 0-49: Off brand — doesn't reflect the brand voice`;
 
-  const anthropic = createAiClient(apiKey, provider);
   try {
-    const response = await anthropic.messages.create({
-      model,
-      max_tokens: 2000,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const response = await runWithAiFallback(req.user.agencyId ?? null, "content", async ({ client, model }) =>
+      client.messages.create({
+        model,
+        max_tokens: 2000,
+        messages: [{ role: "user", content: prompt }],
+      })
+    );
 
     const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
@@ -112,6 +100,9 @@ Scoring guide:
     return res.json(result);
   } catch (e) {
     console.error("Voice check error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(503).json({ error: "Voice check failed." });
   }
 });
@@ -143,18 +134,6 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     return res.status(400).json({ error: "Brand voice DNA not generated yet." });
   }
 
-  let apiKey: string;
-  let model: string;
-  let provider: string | undefined;
-  try {
-    const config = await getAiConfig(req.user.agencyId ?? null, "content");
-    apiKey = config.apiKey;
-    model = config.model;
-    provider = config.provider;
-  } catch {
-    return res.status(503).json({ error: "AI not configured." });
-  }
-
   const voiceContext = buildVoiceContext(voiceDna);
   const batch = items.slice(0, 10) as Array<{ id: string; text: string }>;
 
@@ -178,13 +157,14 @@ Return ONLY a JSON array with one object per item:
   ...
 ]`;
 
-  const anthropic = createAiClient(apiKey, provider);
   try {
-    const response = await anthropic.messages.create({
-      model,
-      max_tokens: 2000,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const response = await runWithAiFallback(req.user.agencyId ?? null, "content", async ({ client, model }) =>
+      client.messages.create({
+        model,
+        max_tokens: 2000,
+        messages: [{ role: "user", content: prompt }],
+      })
+    );
 
     const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const arrayMatch = responseText.match(/\[[\s\S]*\]/);
@@ -194,6 +174,9 @@ Return ONLY a JSON array with one object per item:
     return res.json({ results, count: results.length });
   } catch (e) {
     console.error("Batch voice check error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
     return res.status(503).json({ error: "Batch voice check failed." });
   }
 });
