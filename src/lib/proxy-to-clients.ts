@@ -72,8 +72,8 @@ export async function proxyToClients(
     console.error("Clients proxy: failed to read request body", err);
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
-  // Strategy generation can take 60–90s (Anthropic); use 2 min for all clients proxy
-  const timeoutMs = 120_000;
+  // Strategy generation can take 60–90s per provider; with fallback (429 → next) use 3 min
+  const timeoutMs = 180_000;
   let res: Response;
   try {
     res = await fetch(url.toString(), {

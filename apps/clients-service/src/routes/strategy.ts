@@ -73,9 +73,10 @@ router.get("/", async (req: any, res) => {
 
 /** POST /clients/:clientId/strategy — agency only */
 router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
+  const { clientId } = req.params;
+  console.log("[strategy] POST received", { clientId });
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate strategy" });
   try {
-    const { clientId } = req.params;
     const allowed = await canAccessClient(req.user, clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
     const client = await prisma.client.findFirst({ where: { id: clientId } });
