@@ -284,6 +284,23 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
     if (providers.length > 0) {
       return res.json({ useSystemApi: true, providers });
     }
+    // No action-specific assignments — fall back to any active global API provider config
+    const globalConfigs = await prisma.apiProviderConfig.findMany({
+      where: { isActive: true },
+      orderBy: { priority: "asc" },
+    });
+    const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
+    for (const c of globalConfigs) {
+      try {
+        const apiKey = decrypt(c.apiKey);
+        globalProviders.push({ apiKey, model: c.model, provider: c.provider });
+      } catch {
+        /* skip */
+      }
+    }
+    if (globalProviders.length > 0) {
+      return res.json({ useSystemApi: true, providers: globalProviders });
+    }
     return res.json({ useSystemApi: true });
   }
 

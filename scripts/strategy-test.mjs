@@ -91,26 +91,28 @@ async function run() {
       throw new Error(`Brand "${BRAND_NAME}" not found in brand list`);
     }
 
-    console.log(`[2] Found brand link: ${brandLink}. Navigating...`);
-    await page.goto(`${BASE}${brandLink}`, { waitUntil: "domcontentloaded", timeout: 15000 });
-    await sleep(3000);
-
-    await page.waitForURL(/dashboard\/[a-z0-9]+/, { timeout: 10000 });
-    const brandUrl = page.url();
-    console.log(`[2] On brand detail page: ${brandUrl}`);
-    await screenshot("strategy-05-brand-detail.png");
-
+    console.log(`[2] Found brand link: ${brandLink}. Navigating to Strategy section...`);
+    // Navigate directly to the brand detail page with strategy section pre-selected
+    await page.goto(`${BASE}${brandLink}?section=strategy`, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await sleep(5000);
+    
     // Dismiss any tour/onboarding overlay (driver.js)
     await page.evaluate(() => {
       document.querySelectorAll('.driver-overlay, .driver-popover, .driver-popover-tip').forEach(el => el.remove());
     });
     await sleep(500);
 
-    // Step 3: Navigate to Strategy tab
-    console.log("[3] Clicking Strategy tab...");
-    const strategyTab = page.locator('button:has-text("Strategy")');
-    await strategyTab.click({ force: true });
-    await sleep(2000);
+    const brandUrl = page.url();
+    console.log(`[2] On brand detail page: ${brandUrl}`);
+    await screenshot("strategy-05-brand-detail.png");
+
+    // Ensure Strategy Plan sub-tab is active
+    console.log("[3] Ensuring Strategy Plan tab is active...");
+    const planTab = page.locator('button:has-text("Strategy Plan")');
+    if (await planTab.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await planTab.click({ force: true });
+      await sleep(2000);
+    }
     await screenshot("strategy-06-strategy-tab.png");
 
     // Step 4: Check if strategy already exists
