@@ -373,7 +373,7 @@ export default function ApiSettingsPage() {
     setForm({
       provider: c.provider,
       displayName: c.displayName,
-      apiKey: c.apiKey,
+      apiKey: "",
       model: c.model,
       maxTokens: c.maxTokens,
       costPer1kIn: c.costPer1kIn,

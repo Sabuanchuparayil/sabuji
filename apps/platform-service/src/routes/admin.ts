@@ -334,7 +334,7 @@ router.patch("/api-settings", async (req: any, res) => {
   const data: Record<string, unknown> = {};
   if (rest.provider !== undefined) data.provider = String(rest.provider).trim().toLowerCase();
   if (rest.displayName !== undefined) data.displayName = String(rest.displayName).trim();
-  if (rest.apiKey !== undefined) data.apiKey = encrypt(String(rest.apiKey));
+  if (rest.apiKey && String(rest.apiKey).trim()) data.apiKey = encrypt(String(rest.apiKey).trim());
   if (rest.model !== undefined) data.model = String(rest.model);
   if (rest.isActive !== undefined) data.isActive = !!rest.isActive;
   if (rest.priority !== undefined) data.priority = Number(rest.priority);
