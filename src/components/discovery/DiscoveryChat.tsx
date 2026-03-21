@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -30,10 +31,10 @@ interface BusinessProfile {
 
 const ADAPTIVE_TRIGGER_KEYS = ['industry', 'goals'];
 
-const DISCOVERY_QUESTIONS = [
+const BASE_DISCOVERY_QUESTIONS = [
   {
     id: 'intro',
-    question: "Hello! I'm your AI marketing strategist. Let's build a winning strategy for your business. What's the name of your company?",
+    question: "Hello! I'm your strategy assistant. Let's build a winning strategy for your business. What's the name of your company?",
     key: 'businessName'
   },
   {
@@ -82,18 +83,15 @@ const DISCOVERY_QUESTIONS = [
     key: 'painPoints'
   },
   {
-    id: 'location',
-    question: "Where is your business based? (city, state/province, country — e.g. Mumbai, Maharashtra, India)",
-    key: 'businessLocation'
-  },
-  {
     id: 'serviceArea',
-    question: "What's your primary service area? (local, regional, national, or international)",
+    question:
+      "What is your primary service or delivery scope? Choose the best fit: local (one city/area), regional (multiple cities in a region), national (across one country), or international (multiple countries). This describes how far you operate — different from the marketing targets in the next question.",
     key: 'serviceArea'
   },
   {
     id: 'targetMarkets',
-    question: "Which specific markets/regions do you target? (e.g. India - Mumbai, India - Delhi, UAE, UK)",
+    question:
+      "Which specific cities, regions, or countries should your marketing campaigns prioritize? (e.g. Mumbai, Delhi, UAE, UK). This can differ from where your team is headquartered.",
     key: 'targetGeographies'
   },
   {
@@ -116,6 +114,11 @@ interface DiscoveryChatProps {
 export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatProps) {
   const router = useRouter();
   const apiFetch = useDashboardFetch();
+  const { discoveryBotName } = useWhiteLabel();
+  const discoveryQuestions = useMemo(() => {
+    const intro = `Hello! I'm ${discoveryBotName}. Let's build a winning strategy for your business. What's the name of your company?`;
+    return BASE_DISCOVERY_QUESTIONS.map((q, i) => (i === 0 ? { ...q, question: intro } : q));
+  }, [discoveryBotName]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [businessProfile, setBusinessProfile] = useState<Partial<BusinessProfile>>({});
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -131,9 +134,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
   const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
-  const currentQuestion = DISCOVERY_QUESTIONS[currentQuestionIndex];
+  const currentQuestion = discoveryQuestions[currentQuestionIndex];
   const _displayQuestion = currentAdaptiveQuestion ?? currentQuestion?.question ?? '';
-  const isComplete = !inAdaptivePhase && currentQuestionIndex >= DISCOVERY_QUESTIONS.length;
+  const isComplete = !inAdaptivePhase && currentQuestionIndex >= discoveryQuestions.length;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -162,11 +165,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     if (messages.length === 0 && !resumePrompt) {
       const firstMessage: Message = {
         role: 'assistant',
-        content: DISCOVERY_QUESTIONS[0].question
+        content: discoveryQuestions[0].question
       };
       setMessages([firstMessage]);
     }
-  }, [resumePrompt]);
+  }, [resumePrompt, discoveryQuestions]);
 
   useEffect(() => {
     if (!clientId || hasLoadedExisting) return;
@@ -199,21 +202,21 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           setHasLoadedExisting(true);
           return;
         }
-        const firstEmpty = DISCOVERY_QUESTIONS.findIndex((q) => {
+        const firstEmpty = discoveryQuestions.findIndex((q) => {
           const v = profile[q.key as keyof BusinessProfile];
           return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
         });
-        const index = firstEmpty >= 0 ? firstEmpty : DISCOVERY_QUESTIONS.length;
+        const index = firstEmpty >= 0 ? firstEmpty : discoveryQuestions.length;
         const buildMessages: Message[] = [];
         for (let i = 0; i < index; i++) {
-          const q = DISCOVERY_QUESTIONS[i];
+          const q = discoveryQuestions[i];
           buildMessages.push({ role: 'assistant', content: q.question });
           const val = profile[q.key as keyof BusinessProfile];
           const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
           buildMessages.push({ role: 'user', content: display });
         }
-        if (index < DISCOVERY_QUESTIONS.length) {
-          buildMessages.push({ role: 'assistant', content: DISCOVERY_QUESTIONS[index].question });
+        if (index < discoveryQuestions.length) {
+          buildMessages.push({ role: 'assistant', content: discoveryQuestions[index].question });
         }
         setResumePrompt({
           clientName: client.businessName ?? 'this brand',
@@ -251,13 +254,13 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   };
 
   const advanceToNextMain = (nextIndex: number, profileToUse?: Partial<BusinessProfile>) => {
-    if (nextIndex >= DISCOVERY_QUESTIONS.length) {
+    if (nextIndex >= discoveryQuestions.length) {
       setCurrentQuestionIndex(nextIndex);
       setIsLoading(true);
       handleDiscoveryComplete(profileToUse ?? businessProfile);
       return;
     }
-    const next = DISCOVERY_QUESTIONS[nextIndex];
+    const next = discoveryQuestions[nextIndex];
     setMessages(prev => [...prev, { role: 'assistant', content: next.question }]);
     setCurrentQuestionIndex(nextIndex);
   };
@@ -326,7 +329,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     } else {
       saveProgress(nextProfile);
       const nextIdx = currentQuestionIndex + 1;
-      if (nextIdx >= DISCOVERY_QUESTIONS.length) {
+      if (nextIdx >= discoveryQuestions.length) {
         advanceToNextMain(nextIdx, nextProfile);
       } else {
         setIsLoading(true);
@@ -391,12 +394,12 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
   };
 
-  const totalSteps = DISCOVERY_QUESTIONS.length + (adaptiveQuestions.length || 0);
+  const totalSteps = discoveryQuestions.length + (adaptiveQuestions.length || 0);
   const doneSteps = currentQuestionIndex + (inAdaptivePhase ? adaptiveQuestionIndex : 0) + 1;
-  const progress = totalSteps > 0 ? Math.min(100, (doneSteps / totalSteps) * 100) : ((currentQuestionIndex + 1) / DISCOVERY_QUESTIONS.length) * 100;
+  const progress = totalSteps > 0 ? Math.min(100, (doneSteps / totalSteps) * 100) : ((currentQuestionIndex + 1) / discoveryQuestions.length) * 100;
 
   if (resumePrompt) {
-    const progressPct = Math.round((resumePrompt.questionIndex / DISCOVERY_QUESTIONS.length) * 100);
+    const progressPct = Math.round((resumePrompt.questionIndex / discoveryQuestions.length) * 100);
     return (
       <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
         <div className="flex-1 flex items-center justify-center p-6">
@@ -422,7 +425,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 type="button"
                 onClick={() => {
                   setResumePrompt(null);
-                  setMessages([{ role: 'assistant', content: DISCOVERY_QUESTIONS[0].question }]);
+                  setMessages([{ role: 'assistant', content: discoveryQuestions[0].question }]);
                   setBusinessProfile({});
                   setCurrentQuestionIndex(0);
                 }}

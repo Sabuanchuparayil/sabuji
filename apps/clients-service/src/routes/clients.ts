@@ -29,6 +29,7 @@ import { creditAllocationRoutes } from "./credit-allocations";
 import { abTestRoutes } from "./ab-tests";
 import { reportRoutes } from "./reports";
 import { checkClientLimit } from "../lib/plan-limits-check";
+import { fetchSocialHandlesFromWebsiteUrl } from "../lib/website-social-from-url";
 
 const router = Router();
 router.use(requireAuth);
@@ -148,6 +149,22 @@ router.post("/", async (req: any, res) => {
     return res.status(201).json(client);
   } catch (createErr) {
     throw createErr;
+  }
+});
+
+/** POST /clients/preview-website — crawl URL and return social handles found in page (for onboarding; no client yet) */
+router.post("/preview-website", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can preview websites" });
+  const raw = req.body?.url;
+  if (!raw || typeof raw !== "string" || raw.trim().length < 4) {
+    return res.status(400).json({ error: "url is required" });
+  }
+  try {
+    const { handles, byPlatform } = await fetchSocialHandlesFromWebsiteUrl(raw);
+    return res.json({ handles, byPlatform });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Could not fetch website";
+    return res.status(422).json({ error: msg });
   }
 });
 

@@ -23,6 +23,8 @@ export interface JwtPayload {
   permissions?: string[];
   /** For client portal: list of { clientId, role } */
   stakeholderClients?: { clientId: string; role: StakeholderRole }[];
+  /** When false, user must verify email before certain actions (e.g. brand onboarding). */
+  emailVerified?: boolean;
   iat?: number;
   exp?: number;
 }

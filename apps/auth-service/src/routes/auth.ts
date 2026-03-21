@@ -70,7 +70,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
     }
     const user = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
-      select: { id: true, email: true, name: true, password: true, agencyId: true, agencyRole: true, customRoleId: true },
+      select: { id: true, email: true, name: true, password: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
     if (!user) return res.status(401).json({ error: "Invalid credentials" });
 
@@ -96,6 +96,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
       isPlatformAdmin: user.agencyId === null,
       permissions: [...perms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
+      emailVerified: user.emailVerified !== false,
     });
     return res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
@@ -157,7 +158,7 @@ router.post("/refresh", async (req, res) => {
     const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true },
+      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
     if (!user) return res.status(401).json({ error: "User not found" });
     const suspended = await isAgencySuspended(user.agencyId);
@@ -177,6 +178,7 @@ router.post("/refresh", async (req, res) => {
       isPlatformAdmin: user.agencyId === null,
       permissions: [...refreshPerms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
+      emailVerified: user.emailVerified !== false,
     });
     return res.json({ token: newToken });
   } catch {
@@ -384,7 +386,7 @@ router.get("/me", requireAuth as any, async (req: any, res) => {
   const payload = req.user as JwtPayload;
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, profileImage: true, agencyId: true, agencyRole: true },
+    select: { id: true, email: true, name: true, profileImage: true, agencyId: true, agencyRole: true, emailVerified: true },
   });
   if (!user) return res.status(404).json({ error: "User not found" });
   return res.json({
@@ -395,6 +397,7 @@ router.get("/me", requireAuth as any, async (req: any, res) => {
     agencyId: user.agencyId,
     agencyRole: user.agencyRole,
     isPlatformAdmin: user.agencyId === null,
+    emailVerified: user.emailVerified !== false,
   });
 });
 
@@ -426,7 +429,7 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
 router.get("/agency/users", requireAuth as any, async (req: any, res) => {
   const payload = req.user as JwtPayload;
   if (!payload.agencyId) return res.status(400).json({ error: "Platform admin: list users via an agency context" });
-  const allowed = ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR"].includes(payload.agencyRole);
+  const allowed = ["AGENCY_SUPER_ADMIN", "AGENCY_ADMIN", "AGENCY_EDITOR", "AGENCY_VIEWER"].includes(payload.agencyRole);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const users = await prisma.user.findMany({
     where: { agencyId: payload.agencyId },
@@ -534,6 +537,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       isPlatformAdmin: user.agencyId === null,
       permissions: [...perms],
       stakeholderClients: memberships as any,
+      emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
     return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
   } catch (e) {
@@ -640,6 +644,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
       isPlatformAdmin: user.agencyId === null,
       permissions: [...perms],
       stakeholderClients: memberships as any,
+      emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
     return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
   } catch (e) {
@@ -713,7 +718,7 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { email: record.email },
-      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true },
+      select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
     if (!user) return res.status(401).json({ error: "User not found" });
 
@@ -737,6 +742,7 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
       isPlatformAdmin: user.agencyId === null,
       permissions: [...perms],
       stakeholderClients: memberships as any,
+      emailVerified: user.emailVerified !== false,
     });
     return res.json({ token: jwtToken, user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {

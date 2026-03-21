@@ -10,6 +10,7 @@ interface JwtPayload {
   agencyRole: string;
   isPlatformAdmin: boolean;
   stakeholderClients?: { clientId: string; role: string }[];
+  emailVerified?: boolean;
 }
 
 /**
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
         id: payload.sub,
         email: payload.email,
         name: payload.name,
+        emailVerified: payload.emailVerified !== false,
       },
       agencyId: payload.agencyId,
       agencyRole: payload.agencyRole,

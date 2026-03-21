@@ -228,9 +228,11 @@ router.delete("/api-settings/:id", async (req: any, res) => {
   return res.json({ ok: true });
 });
 
-/** GET /agency/invites */
+/** GET /agency/invites — list pending invites (viewers may read; only admins create) */
 router.get("/invites", async (req: any, res) => {
-  if (!canManageAgencyUsers(req.user.agencyRole)) {
+  const role = req.user.agencyRole;
+  const canView = role === "AGENCY_SUPER_ADMIN" || role === "AGENCY_ADMIN" || role === "AGENCY_EDITOR" || role === "AGENCY_VIEWER";
+  if (!canView) {
     return res.status(403).json({ error: "Forbidden" });
   }
   const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? req.query.agencyId : null);

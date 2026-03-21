@@ -51,14 +51,81 @@ function OnboardingWizardContent() {
   const [pulseData, setPulseData] = useState<any>(null);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanStage, setScanStage] = useState('Preparing...');
+  const [emailVerified, setEmailVerified] = useState(true);
+  const [fetchingSocial, setFetchingSocial] = useState(false);
+  const [socialFetchNote, setSocialFetchNote] = useState<string | null>(null);
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  useEffect(() => {
+    fetch('/api/auth/session', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((d: { user?: { emailVerified?: boolean } }) => {
+        if (d.user && d.user.emailVerified === false) setEmailVerified(false);
+      })
+      .catch(() => {});
+  }, []);
 
   const updateHandle = (platform: string, value: string) => {
     setHandles((prev) => ({ ...prev, [platform]: value }));
   };
 
+  useEffect(() => {
+    const url = websiteUrl.trim();
+    if (step !== 'presence' || url.length < 8) return;
+    const t = setTimeout(async () => {
+      setFetchingSocial(true);
+      setSocialFetchNote(null);
+      try {
+        const res = await apiFetch('/api/clients/preview-website', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setSocialFetchNote(typeof data.error === 'string' ? data.error : 'Could not read social links from this URL.');
+          return;
+        }
+        const byPlatform = data.byPlatform as Record<string, string> | undefined;
+        if (byPlatform && typeof byPlatform === 'object') {
+          setHandles((prev) => {
+            const next = { ...prev };
+            let n = 0;
+            for (const [plat, handle] of Object.entries(byPlatform)) {
+              if (handle && !next[plat]?.trim()) {
+                next[plat] = handle.startsWith('@') ? handle : handle;
+                n += 1;
+              }
+            }
+            if (n > 0) setSocialFetchNote(`Prefilled ${n} social handle(s) from your website.`);
+            return next;
+          });
+        }
+      } catch {
+        setSocialFetchNote('Could not auto-fetch social handles.');
+      } finally {
+        setFetchingSocial(false);
+      }
+    }, 900);
+    return () => clearTimeout(t);
+  }, [websiteUrl, step, apiFetch]);
+
   const handleCreateClient = async () => {
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }
     if (profile.industry.length === 0) { setError('Select at least one industry'); return; }
+    if (!profile.contactEmail?.trim()) {
+      setError('Business contact email is required before we scan your website and social presence.');
+      return;
+    }
+    if (!emailRegex.test(profile.contactEmail.trim())) {
+      setError('Enter a valid business contact email.');
+      return;
+    }
+    if (!emailVerified) {
+      setError('Verify your account email before adding website and social links. Check your inbox or contact support.');
+      return;
+    }
     setLoading(true);
     setError('');
 
@@ -364,6 +431,11 @@ function OnboardingWizardContent() {
 
           {step === 'profile' && (
             <>
+              {!emailVerified && (
+                <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+                  Your account email is not verified yet. Verify it before you can add website and social links. Refresh after verifying, or contact support.
+                </div>
+              )}
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900">Add a new brand</h1>
                 <p className="text-slate-500 mt-1 text-sm">Tell us about the business. We&apos;ll investigate their online presence next.</p>
@@ -402,15 +474,23 @@ function OnboardingWizardContent() {
                       className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="John Doe" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Contact email</label>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">Business contact email *</label>
                     <input type="email" value={profile.contactEmail} onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@example.com" />
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@example.com" required />
+                    <p className="text-xs text-slate-500 mt-1">Required to continue to website &amp; social setup. Use a monitored inbox for this brand.</p>
                   </div>
                 </div>
               </div>
               <div className="mt-8 flex justify-between">
                 <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700">Cancel</button>
-                <button type="button" onClick={() => { if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; } setError(''); setStep('presence'); }}
+                <button type="button" onClick={() => {
+                  if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; }
+                  if (!profile.contactEmail?.trim()) { setError('Business contact email is required before Digital Presence.'); return; }
+                  if (!emailRegex.test(profile.contactEmail.trim())) { setError('Enter a valid business contact email.'); return; }
+                  if (!emailVerified) { setError('Your account email must be verified before adding website and social links.'); return; }
+                  setError('');
+                  setStep('presence');
+                }}
                   className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-sm">
                   Next: Digital Presence
                 </button>
@@ -422,13 +502,15 @@ function OnboardingWizardContent() {
             <>
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900">Digital presence</h1>
-                <p className="text-slate-500 mt-1 text-sm">Add a website URL and social handles. We&apos;ll crawl and analyze them automatically.</p>
+                <p className="text-slate-500 mt-1 text-sm">Add a website URL and social handles. We crawl the site and prefill handles when we find public profile links — you can edit before scanning.</p>
               </div>
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Website URL</label>
                   <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
                     className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="https://example.com" />
+                  {fetchingSocial && <p className="text-xs text-indigo-600 mt-1">Looking for social links on your site…</p>}
+                  {socialFetchNote && !fetchingSocial && <p className="text-xs text-slate-600 mt-1">{socialFetchNote}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-3">Social handles</label>

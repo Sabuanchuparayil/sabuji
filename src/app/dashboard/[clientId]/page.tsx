@@ -1028,6 +1028,13 @@ export default function ClientDetailPage() {
         {/* ─── STUDIO ─── */}
         {activeSection === 'studio' && (
           <div className="space-y-6">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/80 p-4 text-sm text-slate-700">
+              <p className="font-medium text-slate-900 mb-1">Creative Studio — roles & approvals</p>
+              <p className="text-slate-600">
+                Editors and above create and schedule content. Pending items appear in <strong>Pending approvals</strong> above the calendar — approvers (agency admins or workflow you define) release content to publish.
+                Brand Vault stores logos and assets for your team to reuse.
+              </p>
+            </div>
             <div className="flex gap-2 mb-4">
               {['content', 'creatives', 'brand-vault'].map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}

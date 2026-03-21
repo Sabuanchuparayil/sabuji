@@ -4,7 +4,7 @@ import { Sidebar } from './Sidebar';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { DashboardTourTrigger } from '@/components/tours/DashboardTourTrigger';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
-import { canManageAgencyUsers, hasUiPermission } from '@/lib/agency-rbac';
+import { hasUiPermission } from '@/lib/agency-rbac';
 import type { AgencyRole } from '@/lib/agency-rbac';
 
 interface Props {
@@ -19,7 +19,8 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
   const role = agencyRole as AgencyRole | null;
   const { brandLabel, brandLogo } = useWhiteLabel();
 
-  const canTeam = isPlatformAdmin || canManageAgencyUsers(role) || hasUiPermission(permissions, "team.invite");
+  /** All agency members can open Team Hub (view roster); only admins/editors+ can invite */
+  const canTeam = isPlatformAdmin || agencyRole != null;
   const canBilling = isPlatformAdmin || hasUiPermission(permissions, "settings.billing");
 
   const items = [
