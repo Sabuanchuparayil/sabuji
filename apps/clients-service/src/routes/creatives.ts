@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { runWithAiFallback } from "../lib/ai";
+import { searchImages, trackDownload } from "../lib/media-service";
 
 const router = Router({ mergeParams: true });
 
@@ -15,6 +17,68 @@ export const CREATIVE_TEMPLATES = [
   { id: "square", name: "Square (1:1)", width: 1024, height: 1024 },
 ];
 
+function templateOrientation(t: (typeof CREATIVE_TEMPLATES)[number]): "squarish" | "landscape" | "portrait" {
+  const ratio = t.width / t.height;
+  if (ratio > 1.1) return "landscape";
+  if (ratio < 0.9) return "portrait";
+  return "squarish";
+}
+
+async function extractSearchQuery(
+  prompt: string,
+  agencyId: string | null,
+): Promise<string> {
+  try {
+    const result = await runWithAiFallback(agencyId, "content", async ({ client, model }) => {
+      const resp = await client.messages.create({
+        model,
+        max_tokens: 60,
+        temperature: 0.3,
+        system: "Extract 2-4 concise English search keywords from the user's image description. Return ONLY the keywords separated by spaces, nothing else. Example input: 'Modern minimalist office with plants' → output: 'minimalist office plants'",
+        messages: [{ role: "user", content: prompt }],
+      });
+      return resp.content[0]?.text?.trim() ?? "";
+    });
+    if (result && result.length > 0 && result.length < 100) return result;
+  } catch {
+    // AI unavailable — fall through to manual extraction
+  }
+  return prompt.replace(/[^\w\s]/g, " ").split(/\s+/).filter((w) => w.length > 3).slice(0, 3).join(" ");
+}
+
+async function generateImageDallE(
+  prompt: string,
+  template: (typeof CREATIVE_TEMPLATES)[number],
+): Promise<string | null> {
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!openaiKey) return null;
+  const size = template.width === template.height ? "1024x1024" : template.width > template.height ? "1024x1792" : "1792x1024";
+  const r = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
+    body: JSON.stringify({
+      model: "dall-e-3",
+      prompt: `${prompt}. Professional quality, suitable for social media.`,
+      n: 1,
+      size,
+    }),
+  });
+  if (!r.ok) return null;
+  const data = (await r.json()) as { data?: { url?: string }[] };
+  return data.data?.[0]?.url ?? null;
+}
+
+async function findUnsplashImage(
+  query: string,
+  template: (typeof CREATIVE_TEMPLATES)[number],
+): Promise<{ url: string; downloadUrl?: string } | null> {
+  if (!process.env.UNSPLASH_ACCESS_KEY) return null;
+  const orientation = templateOrientation(template);
+  const { results } = await searchImages(query, { perPage: 1, orientation });
+  if (results.length === 0) return null;
+  return { url: results[0].url, downloadUrl: results[0].downloadUrl };
+}
+
 /** GET /clients/:clientId/creatives/templates — list templates for AI creative studio */
 router.get("/templates", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
@@ -22,7 +86,7 @@ router.get("/templates", async (req: any, res) => {
   return res.json(CREATIVE_TEMPLATES);
 });
 
-/** POST /clients/:clientId/creatives/generate — agency only. Body: { prompt, templateId?, name? }. Generates image (OpenAI DALL-E or placeholder) and creates creative. */
+/** POST /clients/:clientId/creatives/generate */
 router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate creatives" });
   if (!req.user.isPlatformAdmin && !canUploadCreatives(req.user.agencyRole)) return res.status(403).json({ error: "Forbidden" });
@@ -35,38 +99,38 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const templateId = body.templateId ?? "square";
   const template = CREATIVE_TEMPLATES.find((t) => t.id === templateId) ?? CREATIVE_TEMPLATES[CREATIVE_TEMPLATES.length - 1];
   const name = typeof body.name === "string" ? body.name.trim() || null : null;
+  const agencyId = req.user.agencyId ?? null;
 
-  let imageUrl: string;
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (openaiKey) {
+  let imageUrl: string | null = null;
+  let source: "dall-e" | "unsplash" | "placeholder" = "placeholder";
+
+  try {
+    imageUrl = await generateImageDallE(prompt, template);
+    if (imageUrl) source = "dall-e";
+  } catch (e: any) {
+    console.warn("[creatives/generate] DALL-E failed:", e?.message);
+  }
+
+  if (!imageUrl) {
     try {
-      const size = template.width === template.height ? "1024x1024" : template.width > template.height ? "1024x1792" : "1792x1024";
-      const r = await fetch("https://api.openai.com/v1/images/generations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-        body: JSON.stringify({
-          model: "dall-e-3",
-          prompt: `${prompt}. Professional quality, suitable for social media.`,
-          n: 1,
-          size,
-        }),
-      });
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        return res.status(502).json({ error: (err as { error?: { message?: string } }).error?.message ?? "Image generation failed" });
+      const query = await extractSearchQuery(prompt, agencyId);
+      const result = await findUnsplashImage(query, template);
+      if (result) {
+        imageUrl = result.url;
+        source = "unsplash";
+        if (result.downloadUrl) trackDownload(result.downloadUrl).catch(() => {});
       }
-      const data = (await r.json()) as { data?: { url?: string }[] };
-      imageUrl = data.data?.[0]?.url ?? "";
-      if (!imageUrl) return res.status(502).json({ error: "No image URL in response" });
     } catch (e: any) {
-      console.error("DALL-E error:", e?.message || e);
-      return res.status(502).json({ error: "Image generation failed: " + (e?.message || "Unknown error") });
+      console.warn("[creatives/generate] Unsplash search failed:", e?.message);
     }
-  } else {
+  }
+
+  if (!imageUrl) {
     const seed = createHash("md5").update(prompt).digest("hex").slice(0, 8);
     const w = Math.min(template.width, 1024);
     const h = Math.min(template.height, 1024);
-    imageUrl = `https://picsum.photos/seed/${seed}/${w}/${h}`;
+    imageUrl = `https://placehold.co/${w}x${h}/e2e8f0/475569?text=${encodeURIComponent(prompt.slice(0, 30))}`;
+    source = "placeholder";
   }
 
   const creative = await prisma.creative.create({
@@ -79,7 +143,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       uploadedBy: req.user.sub,
     },
   });
-  return res.status(201).json(creative);
+  return res.status(201).json({ ...creative, source });
 });
 
 /** GET /clients/:clientId/creatives — agency sees all; stakeholder sees only shared creatives */
