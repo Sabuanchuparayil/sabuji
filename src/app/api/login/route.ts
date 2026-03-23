@@ -22,11 +22,18 @@ export async function POST(request: NextRequest) {
     );
   }
   const body = await request.text();
+  const clientIp = ip !== "unknown" ? ip : undefined;
+  const fwd = request.headers.get("x-forwarded-for");
   let res: Response;
   try {
     res = await proxyToService("auth", "/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        // So auth-service login rate limit keys per browser user, not the BFF container IP
+        ...(clientIp ? { "x-real-ip": clientIp } : {}),
+        ...(fwd ? { "x-forwarded-for": fwd } : clientIp ? { "x-forwarded-for": clientIp } : {}),
+      },
       body,
       signal: AbortSignal.timeout(15000),
     });

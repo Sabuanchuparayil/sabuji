@@ -21,7 +21,8 @@ const DEFAULT_CONFIG: RateLimitConfig = {
 };
 
 const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
-  login:  { windowMs: 15 * 60 * 1000, maxAttempts: 10 },
+  /** Brute-force protection; per real client IP when headers are correct */
+  login:  { windowMs: 15 * 60 * 1000, maxAttempts: 20 },
   signup: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   forgot: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   invite_accept: { windowMs: 60 * 60 * 1000, maxAttempts: 20 },
@@ -137,19 +138,33 @@ export function recordAttempt(ip: string, suffix?: string): void {
 }
 
 /**
- * Get client IP for rate limiting.
- * When behind a trusted proxy (e.g. Vercel, Railway), use the rightmost forwarded IP
- * (last proxy before us). Set TRUSTED_PROXY=1 to use x-forwarded-for; otherwise
- * we only trust x-real-ip when set by our own proxy.
+ * Whether we trust X-Forwarded-For for the client IP (first hop = original client).
+ * On Railway/Vercel the edge sets these; without this, IP often becomes "unknown" and
+ * every user shares one login rate-limit bucket → 429 for everyone.
+ */
+function trustForwardedChain(): boolean {
+  return (
+    process.env.TRUSTED_PROXY === '1' ||
+    process.env.TRUSTED_PROXY === 'true' ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    process.env.VERCEL === '1'
+  );
+}
+
+/**
+ * Get client IP for rate limiting behind reverse proxies (Railway, Vercel, nginx).
+ * Prefer x-real-ip, then first address in x-forwarded-for (original client).
  */
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  const real = request.headers.get('x-real-ip');
-  const useForwarded = process.env.TRUSTED_PROXY === '1' || process.env.TRUSTED_PROXY === 'true';
-  if (useForwarded && forwarded) {
-    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
-    return parts[parts.length - 1] ?? 'unknown';
-  }
+  const real = request.headers.get('x-real-ip')?.trim();
   if (real) return real;
+
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded && trustForwardedChain()) {
+    const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    const client = parts[0];
+    if (client) return client;
+  }
+
   return 'unknown';
 }

@@ -30,10 +30,11 @@ describe("loginRateLimit", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it("returns 429 after 10 attempts from same IP", () => {
+  it("returns 429 after max attempts from same IP", () => {
     const req = mockReq();
     const next = vi.fn();
-    for (let i = 0; i < 10; i++) {
+    const max = 20; // keep in sync with login-rate-limit MAX_ATTEMPTS
+    for (let i = 0; i < max; i++) {
       const res = mockRes();
       loginRateLimit(req, res, next);
     }
@@ -43,16 +44,17 @@ describe("loginRateLimit", () => {
     expect(res429.json).toHaveBeenCalledWith(
       expect.objectContaining({ code: "RATE_LIMIT_EXCEEDED" })
     );
-    expect(next).toHaveBeenCalledTimes(10);
+    expect(next).toHaveBeenCalledTimes(max);
   });
 
   it("allows requests from different IPs independently", () => {
     const next = vi.fn();
-    for (let i = 0; i < 10; i++) {
+    const max = 20;
+    for (let i = 0; i < max; i++) {
       loginRateLimit(mockReq(`1.2.3.${i}`), mockRes(), next);
     }
-    expect(next).toHaveBeenCalledTimes(10);
-    for (let i = 0; i < 10; i++) {
+    expect(next).toHaveBeenCalledTimes(max);
+    for (let i = 0; i < max; i++) {
       loginRateLimit(mockReq("1.2.3.0"), mockRes(), next);
     }
     const res429 = mockRes();

@@ -5,7 +5,7 @@
 import type { Request, Response, NextFunction } from "express";
 
 const store = new Map<string, { count: number; resetAt: number }>();
-const MAX_ATTEMPTS = 10;
+const MAX_ATTEMPTS = 20;
 const WINDOW_MS = 15 * 60 * 1000; // 15 min
 
 function getIp(req: Request): string {
