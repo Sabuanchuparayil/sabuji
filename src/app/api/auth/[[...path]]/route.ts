@@ -40,7 +40,7 @@ async function handleSession(request: NextRequest): Promise<NextResponse> {
 
 const SKIP_PROXY = new Set<string>();
 // Delegate to NextAuth (single catch-all avoids conflict with [...nextauth])
-const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers"]);
+const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers", "error"]);
 
 function useNextAuth(path: string[] | undefined): boolean {
   return !path?.length || (path[0] ? NEXTAUTH_PATHS.has(path[0]) : false);
@@ -55,6 +55,10 @@ function ensureAuthSecret(): void {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
   if (path?.[0] === "session") return handleSession(request);
+  if (path?.[0] === "error") {
+    const errorType = request.nextUrl.searchParams.get("error") ?? "unknown";
+    return NextResponse.redirect(new URL(`/auth/login?error=${encodeURIComponent(errorType)}`, request.url));
+  }
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (useNextAuth(path)) {
     ensureAuthSecret();

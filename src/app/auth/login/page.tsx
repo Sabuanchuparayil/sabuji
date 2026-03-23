@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -13,6 +13,15 @@ import {
 } from '@/lib/loginHelper';
 import { messageFromApi } from '@/lib/errors';
 
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  OAuthSignin: "Could not start sign-in with this provider. Please try again.",
+  OAuthCallback: "Sign-in was interrupted. Please try again.",
+  OAuthAccountNotLinked: "This email is already linked to another sign-in method. Use your original method.",
+  CredentialsSignin: "Invalid email or password.",
+  SessionRequired: "Please sign in to continue.",
+  Default: "An authentication error occurred. Please try again.",
+};
+
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,6 +29,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const errCode = searchParams.get("error");
+    if (errCode) {
+      setError(AUTH_ERROR_MESSAGES[errCode] ?? AUTH_ERROR_MESSAGES.Default);
+      window.history.replaceState({}, "", "/auth/login");
+    }
+  }, [searchParams]);
 
   const startOAuth = async (provider: 'google' | 'github') => {
     setError('');
