@@ -371,7 +371,7 @@ Discovery session notes (from onboarding Q&A, if any): ${context.discoverySummar
 
 Competitive scan summary (crawled competitor sites from discovery — SEO signals & discovered social URLs; follower counts when available): ${context.competitorDigest ?? "No competitor URLs configured or scans unavailable."}
 
-Broader online footprint (indexed-style mention estimates when search API configured; otherwise note may say not configured): ${context.onlineFootprintDigest ?? "Not run."}
+Broader online footprint (Wikipedia free lookup; optional Google Programmable Search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
 
 Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
 Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
@@ -738,10 +738,16 @@ router.post("/", async (req: any, res) => {
     }
   });
 
-  const [onlineFootprint, scanOutputs] = await Promise.all([
-    fetchOnlineFootprint({ businessName: client.businessName, industry: client.industry }),
+  const [footprintResult, scanOutputs] = await Promise.all([
+    fetchOnlineFootprint({
+      businessName: client.businessName,
+      industry: client.industry,
+      websiteUrl: client.websiteUrl,
+    }),
     Promise.all(scanTasks),
   ]);
+  const footprintChannels = footprintResult.channels;
+  const footprintIntegrations = footprintResult.activeIntegrations;
 
   const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];
   for (const out of scanOutputs) {
@@ -837,12 +843,13 @@ router.post("/", async (req: any, res) => {
           })
           .join("\n");
 
-  const onlineFootprintDigest = onlineFootprint.channels
+  const onlineFootprintDigest = footprintChannels
     .map((ch) => {
+      const src = ch.providerLabel ? `[${ch.providerLabel}] ` : "";
       if (ch.status === "ok" && ch.count != null) {
-        return `${ch.label}: ~${ch.count.toLocaleString()} indexed-style results. ${ch.note ?? ""}`;
+        return `${src}${ch.label}: ~${ch.count.toLocaleString()} results. ${ch.note ?? ""}`;
       }
-      return `${ch.label}: [${ch.status}]${ch.note ? ` ${ch.note}` : ""}`;
+      return `${src}${ch.label}: [${ch.status}]${ch.note ? ` ${ch.note}` : ""}`;
     })
     .join("\n");
 
@@ -1087,14 +1094,35 @@ router.post("/", async (req: any, res) => {
       detail: `Reference median presence score: ${benchmarkMedian}`,
     },
     {
-      id: "programmable_search",
-      label: "Open web, editorial-style, and YouTube index (Google Programmable Search)",
-      completed: onlineFootprint.channels.some((c) => c.status === "ok"),
-      detail:
-        onlineFootprint.channels
-          .filter((c) => c.status === "ok" && c.count != null)
-          .map((c) => `${c.label}: ~${c.count}`)
-          .join(" · ") || (onlineFootprint.channels[0]?.status === "not_configured" ? "API keys not set — counts skipped" : undefined),
+      id: "footprint_wikipedia",
+      label: "Wikipedia title index (free public API)",
+      completed: footprintChannels.some((c) => c.id === "wikipedia" && c.status === "ok"),
+      detail: (() => {
+        const w = footprintChannels.find((c) => c.id === "wikipedia");
+        if (w?.status === "ok" && w.count != null) return `${w.count} title match(es)`;
+        if (w?.status === "error") return w.note;
+        return "English Wikipedia OpenSearch";
+      })(),
+    },
+    {
+      id: "footprint_google_cse",
+      label: "Google Programmable Search (web, news-style, YouTube, site: domain)",
+      completed: footprintIntegrations.googleCse && footprintChannels.some((c) => c.provider === "google_cse" && c.status === "ok"),
+      detail: footprintIntegrations.googleCse
+        ? `${footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "ok").length} query group(s) with data`
+        : "Set GOOGLE_CSE_API_KEY + GOOGLE_CSE_CX",
+    },
+    {
+      id: "footprint_newsapi",
+      label: "NewsAPI article index",
+      completed: footprintIntegrations.newsApi && footprintChannels.some((c) => c.id === "newsapi_everything" && c.status === "ok"),
+      detail: footprintIntegrations.newsApi ? "NEWS_API_KEY configured" : "Set NEWS_API_KEY (newsapi.org)",
+    },
+    {
+      id: "footprint_youtube_data",
+      label: "YouTube Data API (video search)",
+      completed: footprintIntegrations.youtubeDataApi && footprintChannels.some((c) => c.id === "youtube_data_api" && c.status === "ok"),
+      detail: footprintIntegrations.youtubeDataApi ? "YOUTUBE_DATA_API_KEY configured" : "Set YOUTUBE_DATA_API_KEY",
     },
   ];
 
@@ -1126,7 +1154,8 @@ router.post("/", async (req: any, res) => {
     competitorAnalysis,
     onlineFootprint: {
       generatedAt: new Date().toISOString(),
-      channels: onlineFootprint.channels,
+      channels: footprintChannels,
+      activeIntegrations: footprintIntegrations,
     },
     scanCoverage,
   };

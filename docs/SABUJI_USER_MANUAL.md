@@ -267,11 +267,13 @@ Check:
 ## 14) Pulse report: competitors & online footprint
 
 - **Competitors:** Add competitor website URLs in **Discovery**. Each Pulse run crawls up to five of those URLs (public HTML), scores basic on-page SEO signals, notes tech/analytics hints from the page, pulls social profile links embedded on their site, and (when possible) estimates follower counts—then compares their checklist score to your brand’s homepage crawl.
-- **Scan coverage:** The Pulse report lists every major check Sabuji ran (website, your socials, competitor sites, discovery Q&A context, benchmarks, optional search index).
-- **Optional mention counts (news / web / YouTube-style):** To show approximate “how many results mention this brand” style metrics, deploy **clients-service** with Google **Programmable Search** (Custom Search JSON API):
-  - `GOOGLE_CSE_API_KEY` — API key from Google Cloud Console (Custom Search API enabled).
-  - `GOOGLE_CSE_CX` — Search engine ID from [Programmable Search Engine](https://programmablesearchengine.google.com/) (configure the engine to search the entire web, or the slices you want).
-  - Without these variables, the report still explains that this layer was skipped—no fabricated numbers.
+- **Scan coverage:** The Pulse report lists every major check Sabuji ran (website, your socials, competitor sites, discovery Q&A context, benchmarks, Wikipedia, and each optional API).
+- **Online footprint (multi-source):** **clients-service** runs these in parallel when a business name exists:
+  - **Wikipedia** (free): English Wikipedia OpenSearch title matches—no API key.
+  - **Google Programmable Search** (optional): `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX` — open-web query, news-oriented query, YouTube via Google, and (if the brand has a website URL) a `site:yourdomain` sample.
+  - **NewsAPI** (optional): `NEWS_API_KEY` from [newsapi.org](https://newsapi.org) — recent article search; respect their pricing and attribution rules.
+  - **YouTube Data API v3** (optional): `YOUTUBE_DATA_API_KEY` — video search totals and sample videos (enable the API in Google Cloud).
+  - Any source without keys is reported as “not configured”—Sabuji does not invent counts.
 
 ## 15) Browser console & common errors
 

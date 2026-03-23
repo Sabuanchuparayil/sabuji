@@ -119,16 +119,81 @@ interface Client {
     }>;
     onlineFootprint?: {
       generatedAt?: string;
+      activeIntegrations?: {
+        wikipedia?: boolean;
+        googleCse?: boolean;
+        newsApi?: boolean;
+        youtubeDataApi?: boolean;
+      };
       channels?: Array<{
         id: string;
         label: string;
         status: string;
         count?: number;
         note?: string;
+        provider?: string;
+        providerLabel?: string;
         topLinks?: Array<{ title: string; url: string }>;
       }>;
     };
   };
+}
+
+type PulseFootprintChannel = NonNullable<NonNullable<Client['pulseReport']>['onlineFootprint']>['channels'] extends (infer E)[] | undefined ? E : never;
+
+function groupPulseFootprintChannels(channels: PulseFootprintChannel[]) {
+  const free = channels.filter((c) => c.provider === 'free');
+  const google = channels.filter((c) => c.provider === 'google_cse');
+  const newsapi = channels.filter((c) => c.provider === 'newsapi');
+  const youtube = channels.filter((c) => c.provider === 'youtube_data');
+  const other = channels.filter((c) => !c.provider);
+  return { free, google, newsapi, youtube, other };
+}
+
+function FootprintChannelCards({
+  channels,
+  accentClass,
+}: {
+  channels: PulseFootprintChannel[];
+  accentClass: string;
+}) {
+  if (channels.length === 0) return null;
+  return (
+    <div className="space-y-3">
+      {channels.map((ch) => (
+        <div key={ch.id} className={`p-4 rounded-xl border ${accentClass}`}>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            {ch.providerLabel && (
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-white/80 px-1.5 py-0.5 rounded border border-slate-200/80">
+                {ch.providerLabel}
+              </span>
+            )}
+            <p className="text-sm font-medium text-slate-900">{ch.label}</p>
+          </div>
+          <p className="text-xs text-slate-600">
+            {ch.status === 'ok' && ch.count != null ? (
+              <>~{ch.count.toLocaleString()} results (estimate)</>
+            ) : (
+              <span className="uppercase tracking-wide text-slate-500">{ch.status.replace(/_/g, ' ')}</span>
+            )}
+            {ch.note ? ` — ${ch.note}` : ''}
+          </p>
+          {ch.topLinks && ch.topLinks.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs">
+              {ch.topLinks.map((l, i) => (
+                <li key={i}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline break-all">
+                    {(l.title || l.url).slice(0, 90)}
+                    {(l.title || l.url).length > 90 ? '…' : ''}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /* ── Build print-ready HTML for Pulse Report ── */
@@ -205,15 +270,23 @@ function buildPulseReportPrintHtml(
     </ul>
   ` : '';
 
-  const footprintHtml = (r.onlineFootprint?.channels && r.onlineFootprint.channels.length > 0) ? `
-    <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>
-    ${r.onlineFootprint.channels.map((ch: { label: string; status: string; count?: number; note?: string; topLinks?: Array<{ title: string; url: string }> }) => `
-      <div style="background:#f1f5f9;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #6366f1">
+  const fpCh = r.onlineFootprint?.channels ?? [];
+  const fpRow = (ch: { label: string; status: string; count?: number; note?: string; providerLabel?: string; topLinks?: Array<{ title: string; url: string }> }) => `
+      <div style="background:#f8fafc;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #6366f1">
+        ${ch.providerLabel ? `<p style="margin:0;font-size:0.65rem;color:#64748b;text-transform:uppercase;letter-spacing:0.04em">${ch.providerLabel}</p>` : ''}
         <p style="margin:0;font-weight:600">${ch.label}</p>
         <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : `[${ch.status}]`}${ch.note ? ` — ${ch.note}` : ''}</p>
         ${ch.topLinks && ch.topLinks.length > 0 ? `<ul style="margin:0.5rem 0 0;padding-left:1.1rem;font-size:0.8rem">${ch.topLinks.map((l: { title: string; url: string }) => `<li><a href="${l.url}">${(l.title || l.url).slice(0, 80)}</a></li>`).join('')}</ul>` : ''}
-      </div>
-    `).join('')}
+      </div>`;
+  const byProv = (p: string) => fpCh.filter((c: { provider?: string }) => c.provider === p);
+  const footprintHtml = fpCh.length > 0 ? `
+    <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>
+    <p style="font-size:0.8rem;color:#64748b;margin:0 0 0.75rem">Multi-source scan: free Wikipedia lookup plus optional Google Programmable Search, NewsAPI, and YouTube Data API (when keys are configured on the server).</p>
+    ${byProv('free').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Free sources</h3>${byProv('free').map(fpRow).join('')}` : ''}
+    ${byProv('google_cse').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Google Programmable Search</h3>${byProv('google_cse').map(fpRow).join('')}` : ''}
+    ${byProv('newsapi').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">NewsAPI.org</h3>${byProv('newsapi').map(fpRow).join('')}<p style="font-size:0.7rem;color:#94a3b8;margin:0.25rem 0 0">News content may be subject to NewsAPI.org terms and attribution.</p>` : ''}
+    ${byProv('youtube_data').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">YouTube Data API</h3>${byProv('youtube_data').map(fpRow).join('')}` : ''}
+    ${fpCh.filter((c: { provider?: string }) => !c.provider).length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Other</h3>${fpCh.filter((c: { provider?: string }) => !c.provider).map(fpRow).join('')}` : ''}
   ` : '';
 
   const compHtml = (r.competitorAnalysis && r.competitorAnalysis.length > 0) ? `
@@ -858,41 +931,69 @@ export default function ClientDetailPage() {
                   </div>
                 )}
 
-                {/* Online footprint / mention index */}
-                {client.pulseReport.onlineFootprint?.channels && client.pulseReport.onlineFootprint.channels.length > 0 && (
+                {/* Online footprint / mention index (Phase 2+3: grouped by provider) */}
+                {client.pulseReport.onlineFootprint?.channels && client.pulseReport.onlineFootprint.channels.length > 0 && (() => {
+                  const fpChannels = client.pulseReport.onlineFootprint.channels as PulseFootprintChannel[];
+                  const integ = client.pulseReport.onlineFootprint.activeIntegrations;
+                  const groups = groupPulseFootprintChannels(fpChannels);
+                  const showNewsAttribution = fpChannels.some((c) => c.provider === 'newsapi' && c.status === 'ok');
+                  return (
                   <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-indigo-800 mb-3 flex items-center gap-2">
+                    <h4 className="text-sm font-semibold text-indigo-800 mb-2 flex items-center gap-2">
                       <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                       Online footprint & mentions
                     </h4>
-                    <div className="space-y-3">
-                      {client.pulseReport.onlineFootprint.channels.map((ch) => (
-                        <div key={ch.id} className="p-4 bg-indigo-50/80 rounded-xl border border-indigo-100">
-                          <p className="text-sm font-medium text-slate-900">{ch.label}</p>
-                          <p className="text-xs text-slate-600 mt-1">
-                            {ch.status === 'ok' && ch.count != null ? (
-                              <>~{ch.count.toLocaleString()} indexed-style results</>
-                            ) : (
-                              <span className="uppercase tracking-wide text-slate-500">{ch.status.replace(/_/g, ' ')}</span>
-                            )}
-                            {ch.note ? ` — ${ch.note}` : ''}
-                          </p>
-                          {ch.topLinks && ch.topLinks.length > 0 && (
-                            <ul className="mt-2 space-y-1 text-xs">
-                              {ch.topLinks.map((l, i) => (
-                                <li key={i}>
-                                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline break-all">
-                                    {(l.title || l.url).slice(0, 90)}{(l.title || l.url).length > 90 ? '…' : ''}
-                                  </a>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
+                    <p className="text-xs text-slate-500 mb-3">
+                      Wikipedia (always attempted) plus optional Google Programmable Search, NewsAPI, and YouTube Data API. Counts are provider estimates—not a guarantee of every mention on the internet.
+                    </p>
+                    {integ && (
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.wikipedia ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Wikipedia</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.googleCse ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Google CSE</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.newsApi ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>NewsAPI</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.youtubeDataApi ? 'bg-red-50 text-red-800 border-red-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>YouTube API</span>
+                      </div>
+                    )}
+                    <div className="space-y-5">
+                      {groups.free.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Free sources</h5>
+                          <FootprintChannelCards channels={groups.free} accentClass="bg-slate-50/90 border-slate-200" />
                         </div>
-                      ))}
+                      )}
+                      {groups.google.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-2">Google Programmable Search</h5>
+                          <FootprintChannelCards channels={groups.google} accentClass="bg-violet-50/80 border-violet-100" />
+                        </div>
+                      )}
+                      {groups.newsapi.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-sky-700 uppercase tracking-wide mb-2">NewsAPI.org</h5>
+                          <FootprintChannelCards channels={groups.newsapi} accentClass="bg-sky-50/80 border-sky-100" />
+                        </div>
+                      )}
+                      {groups.youtube.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-red-700 uppercase tracking-wide mb-2">YouTube Data API</h5>
+                          <FootprintChannelCards channels={groups.youtube} accentClass="bg-red-50/60 border-red-100" />
+                        </div>
+                      )}
+                      {groups.other.length > 0 && (
+                        <div>
+                          <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Other</h5>
+                          <FootprintChannelCards channels={groups.other} accentClass="bg-indigo-50/80 border-indigo-100" />
+                        </div>
+                      )}
                     </div>
+                    {showNewsAttribution && (
+                      <p className="text-[10px] text-slate-400 mt-3">
+                        News article metadata may be subject to <a href="https://newsapi.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-600">NewsAPI.org</a> terms; display per your plan.
+                      </p>
+                    )}
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* Competitive landscape */}
                 {client.pulseReport.competitorAnalysis && client.pulseReport.competitorAnalysis.length > 0 && (
