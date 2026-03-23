@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { PricingContent } from "./PricingContent";
@@ -40,7 +41,9 @@ export default function PricingPage() {
             Choose the plan that fits your growth. Self-service subscriptions, no long-term contracts.
           </p>
         </div>
-        <PricingContent />
+        <Suspense fallback={<div className="text-center py-16 text-slate-500">Loading plans…</div>}>
+          <PricingContent />
+        </Suspense>
       </section>
 
       <footer className="border-t border-slate-200/80 bg-slate-50 py-6">

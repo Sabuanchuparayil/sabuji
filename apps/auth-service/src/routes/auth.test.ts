@@ -62,7 +62,6 @@ describe("Auth Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("JWT_SECRET", JWT_SECRET);
-    vi.stubEnv("ALLOW_SIGNUP", "true");
   });
 
   afterEach(() => {
@@ -144,13 +143,13 @@ describe("Auth Routes", () => {
       expect(res.body.user.id).toBe("new-u1");
     });
 
-    it("returns 403 when signup disabled and users exist", async () => {
-      vi.stubEnv("ALLOW_SIGNUP", "false");
+    it("returns 403 when invite-only (users already exist)", async () => {
       (prisma.user.findUnique as any).mockResolvedValue(null);
       (prisma.user.count as any).mockResolvedValue(5);
       const app = createApp();
       const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "password1!" });
       expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/invite/i);
     });
   });
 
@@ -237,12 +236,15 @@ describe("Auth Routes", () => {
       const token = jwt.sign({ sub: "u1", email: "t@t.com", name: "T", agencyId: null, agencyRole: "AGENCY_VIEWER", isPlatformAdmin: true, permissions: [], stakeholderClients: [] }, JWT_SECRET);
       (prisma.user.findUnique as any).mockResolvedValue({
         id: "u1", email: "t@t.com", name: "T", profileImage: null, agencyId: null, agencyRole: "AGENCY_VIEWER",
+        password: "$2a$10$hashedpasswordplaceholder",
+        emailVerified: true,
       });
       const app = createApp();
       const res = await request(app).get("/me").set("Authorization", `Bearer ${token}`);
       expect(res.status).toBe(200);
       expect(res.body.email).toBe("t@t.com");
       expect(res.body.isPlatformAdmin).toBe(true);
+      expect(res.body.needsPasswordSetup).toBe(false);
     });
   });
 
@@ -388,11 +390,15 @@ describe("Auth Routes", () => {
       expect(res.status).toBe(401);
     });
 
-    it("returns 403 for viewers", async () => {
+    it("returns roster for viewers (read-only team hub)", async () => {
       const token = jwt.sign({ sub: "u1", email: "t@t.com", name: "T", agencyId: "a1", agencyRole: "AGENCY_VIEWER", isPlatformAdmin: false, permissions: [], stakeholderClients: [] }, JWT_SECRET);
+      (prisma.user.findMany as any).mockResolvedValue([
+        { id: "u1", email: "t@t.com", name: "T", agencyRole: "AGENCY_VIEWER", createdAt: new Date() },
+      ]);
       const app = createApp();
       const res = await request(app).get("/agency/users").set("Authorization", `Bearer ${token}`);
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body)).toBe(true);
     });
 
     it("returns users for admins", async () => {

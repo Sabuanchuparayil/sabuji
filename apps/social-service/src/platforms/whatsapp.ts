@@ -59,6 +59,15 @@ export const whatsappAdapter: PlatformAdapter = {
     };
   },
 
+  async revokeAccess(accessToken: string): Promise<void> {
+    const url = `${WA_API_BASE}/me/permissions?access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url, { method: "DELETE", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("WhatsApp/Meta revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
+
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     const phoneNumberId = connection.platformUserId;
     const meta = (connection.metadata ?? {}) as Record<string, unknown>;

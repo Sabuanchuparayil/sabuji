@@ -114,6 +114,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch (e) {
       console.error(e);
+      toast.error("Could not load partners. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -165,6 +166,10 @@ export default function AdminPanel({ token }: { token: string }) {
         const data = await res.json().catch(() => ({}));
         toast.error(messageFromApi(res.status, data?.error));
         return;
+      }
+      const created = await res.json().catch(() => ({}));
+      if (created && typeof created === "object" && "adminWarning" in created && created.adminWarning) {
+        toast.warning(String(created.adminWarning));
       }
       setName("");
       setSlug("");
@@ -380,8 +385,8 @@ export default function AdminPanel({ token }: { token: string }) {
     }
   };
 
-  const handleSavePlanOverride = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSavePlanOverride = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!expandedAgencyId) return;
     setPlanOverrideSaving(true);
     try {
@@ -1024,7 +1029,7 @@ export default function AdminPanel({ token }: { token: string }) {
                               <p className="text-xs text-slate-500 mb-3">
                                 Override plan limits for this partner. Leave empty to use standard plan limits.
                               </p>
-                              <form onSubmit={handleSavePlanOverride} className="flex flex-wrap gap-4 items-end mb-4">
+                              <div className="flex flex-wrap gap-4 items-end mb-4">
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1">Max brands</label>
                                   <input
@@ -1052,7 +1057,8 @@ export default function AdminPanel({ token }: { token: string }) {
                                   />
                                 </div>
                                 <button
-                                  type="submit"
+                                  type="button"
+                                  onClick={() => handleSavePlanOverride()}
                                   disabled={planOverrideSaving}
                                   className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm hover:bg-slate-200 disabled:opacity-50"
                                 >
@@ -1068,7 +1074,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                     Clear override
                                   </button>
                                 )}
-                              </form>
+                              </div>
 
                               <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
                                 Access control

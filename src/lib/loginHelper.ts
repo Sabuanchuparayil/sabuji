@@ -50,6 +50,51 @@ export async function performLogin(
   };
 }
 
+/**
+ * When the auth microservice is unavailable, try NextAuth Credentials (local Prisma).
+ * Works when the BFF has NextAuth + DB configured; dashboard still needs a matching session mode.
+ */
+export async function tryCredentialsSignInViaNextAuth(
+  email: string,
+  password: string
+): Promise<LoginResult | null> {
+  try {
+    const { signIn, getSession: getNextAuthSession } = await import("next-auth/react");
+    const r = await signIn("credentials", {
+      email,
+      password,
+      redirect: false,
+    });
+    if (!r || r.error || !r.ok) return null;
+    const na = await getNextAuthSession();
+    if (!na?.user?.email) return null;
+    const ext = na as {
+      agencyId?: string | null;
+      agencyRole?: string;
+      isPlatformAdmin?: boolean;
+      stakeholderClients?: { clientId: string; role: string }[];
+    };
+    const session: SessionPayload = {
+      user: {
+        id: na.user.id ?? "",
+        email: na.user.email,
+        name: na.user.name ?? undefined,
+      },
+      agencyId: ext.agencyId ?? null,
+      agencyRole: ext.agencyRole,
+      isPlatformAdmin: ext.isPlatformAdmin,
+      stakeholderClients: ext.stakeholderClients,
+    };
+    return {
+      ok: true,
+      user: session.user ?? undefined,
+      session,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Fetch current session (role info) from /api/auth/session. Call after login to get redirect. */
 export async function getSession(): Promise<SessionPayload | null> {
   // Small delay to ensure browser has processed Set-Cookie header from login response

@@ -163,14 +163,19 @@ export default function UsagePage() {
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
               <p className="font-semibold text-slate-900">{agency?.name ?? ''}</p>
               <p className="text-sm text-slate-500">Plan: <span className="capitalize">{agency?.plan ?? "—"}</span> · Credits: {agency?.credits ?? "—"}</p>
-              <button
-                type="button"
-                onClick={handleTopUp}
-                disabled={topupLoading}
-                className="mt-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
-              >
-                {topupLoading ? "Redirecting…" : "Top up credits"}
-              </button>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                <button
+                  type="button"
+                  onClick={handleTopUp}
+                  disabled={topupLoading}
+                  className="text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+                >
+                  {topupLoading ? "Redirecting…" : "Top up credits"}
+                </button>
+                <Link href="/pricing" className="text-sm font-medium text-slate-600 hover:text-indigo-700">
+                  Change plan
+                </Link>
+              </div>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Brands</p>

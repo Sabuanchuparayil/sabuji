@@ -64,16 +64,22 @@ function AcceptInviteContent() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <p className="text-gray-600">Missing invite link.</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-gray-50 p-4">
+        <p className="text-gray-600">Missing invite link. Ask your admin for a new invitation.</p>
+        <Link href="/auth/login" className="text-indigo-600 hover:underline font-medium">Sign in</Link>
       </div>
     );
   }
 
   if (error && !invite) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-gray-50 p-4 text-center max-w-md mx-auto">
         <p className="text-red-600">{error}</p>
+        <p className="text-gray-600 text-sm">If your invite expired, request a new one from your agency admin.</p>
+        <div className="flex gap-4">
+          <Link href="/auth/login" className="text-indigo-600 hover:underline font-medium">Sign in</Link>
+          <Link href="/" className="text-gray-500 hover:underline text-sm">Home</Link>
+        </div>
       </div>
     );
   }

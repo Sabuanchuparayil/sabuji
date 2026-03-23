@@ -1,6 +1,6 @@
 import { handlers } from "@/lib/auth";
 import { proxyToAuth } from "@/lib/proxy-to-auth";
-import { proxyToService } from "@/lib/bff-proxy";
+import { proxyToService, getServiceBaseUrl } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { extractToken } from "@/lib/extract-token";
@@ -110,9 +110,62 @@ async function handleLogin(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+/** OAuth code exchange returns JWT; set cookie like email/password login. */
+async function handleOAuthExchange(request: NextRequest, path: string[]): Promise<NextResponse> {
+  const authUrl = process.env.AUTH_SERVICE_URL;
+  if (!authUrl) {
+    return NextResponse.json({ error: "Auth service not configured" }, { status: 503 });
+  }
+  let body: string;
+  try {
+    body = await request.text();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+  const base = getServiceBaseUrl("auth");
+  const pathStr = `/${path.join("/")}`;
+  let res: Response;
+  try {
+    res = await fetch(`${base.replace(/\/$/, "")}${pathStr}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Auth service unavailable", code: "SERVICE_UNREACHABLE" },
+      { status: 503 }
+    );
+  }
+  let data: Record<string, unknown>;
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid response from auth service" }, { status: 502 });
+  }
+  if (!res.ok) {
+    return NextResponse.json(data, { status: res.status });
+  }
+  const token = data.token;
+  if (typeof token !== "string" || !token) {
+    return NextResponse.json(data, { status: res.status });
+  }
+  const response = NextResponse.json({ user: data.user ?? data, ok: true });
+  response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
+  return response;
+}
+
 export async function POST(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
   if (path?.[0] === "login") return handleLogin(request);
+  if (
+    path?.[0] === "oauth" &&
+    (path?.[1] === "google" || path?.[1] === "github") &&
+    path?.[2] !== "authorize"
+  ) {
+    return handleOAuthExchange(request, path);
+  }
   if (path?.[0] === "session") return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (useNextAuth(path)) {

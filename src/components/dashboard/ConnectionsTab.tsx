@@ -29,6 +29,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState<string | null>(null);
 
   useEffect(() => {
     setLoadError(null);
@@ -67,6 +68,25 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       window.location.href = url;
     } catch {
       toast.error('Network error starting connection');
+    }
+  };
+
+  const handleRefresh = async (id: string) => {
+    setRefreshing(id);
+    try {
+      const res = await apiFetch(`/api/social/connections/${id}/refresh`, { method: 'POST' });
+      if (res.ok) {
+        toast.success('Connection refreshed');
+        const listRes = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+        if (listRes.ok) setConnections(await listRes.json());
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toastApiError(res.status, data?.error);
+      }
+    } catch {
+      toast.error('Could not refresh connection');
+    } finally {
+      setRefreshing(null);
     }
   };
 
@@ -119,66 +139,84 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     );
   }
 
-  const byPlatform = new Map(connections.map((c) => [c.platform, c]));
+  const connectionsForPlatform = (platformId: string) =>
+    connections.filter((c) => c.platform === platformId);
 
   return (
     <div className="bg-white rounded-lg shadow p-6">
       <h2 className="text-lg font-semibold text-gray-900 mb-2">Platform connections</h2>
       <p className="text-sm text-gray-500 mb-6">
-        Connect accounts to schedule and publish content. Connect Facebook to get both Facebook Pages and linked Instagram accounts.
+        Connect accounts to schedule and publish content. Connect Facebook to get both Facebook Pages and linked Instagram accounts. You can connect multiple accounts per platform when needed.
       </p>
       <div className="space-y-4">
         {PLATFORMS.map((p) => {
-          const conn = byPlatform.get(p.id);
+          const conns = connectionsForPlatform(p.id);
           return (
             <div
               key={p.id}
-              className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-200 bg-gray-50/50"
+              className="rounded-lg border border-gray-200 bg-gray-50/50 overflow-hidden"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 bg-white/60">
                 <span className="font-medium text-gray-900">{p.label}</span>
-                {conn ? (
-                  <>
-                    <span className="text-sm text-gray-600">{conn.accountName}</span>
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded ${
-                        conn.tokenStatus === 'active'
-                          ? 'bg-green-100 text-green-800'
-                          : conn.tokenStatus === 'expiring_soon'
-                            ? 'bg-amber-100 text-amber-800'
-                            : conn.tokenStatus === 'expired'
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {conn.tokenStatus.replace('_', ' ')}
-                    </span>
-                  </>
-                ) : (
-                  !p.supported && <span className="text-xs text-gray-400">Coming soon</span>
-                )}
-              </div>
-              <div>
-                {conn ? (
-                  canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => handleDisconnect(conn.id)}
-                    disabled={disconnecting === conn.id}
-                    className="text-sm text-red-600 hover:underline disabled:opacity-50"
-                  >
-                    {disconnecting === conn.id ? 'Disconnecting...' : 'Disconnect'}
-                  </button>
-                  )
-                ) : p.supported && canEdit ? (
+                {p.supported && canEdit && (
                   <button
                     type="button"
                     onClick={() => handleConnect(p.id)}
                     className="text-sm text-blue-600 hover:underline font-medium"
                   >
-                    Connect
+                    {conns.length ? 'Add another' : 'Connect'}
                   </button>
-                ) : null}
+                )}
+              </div>
+              <div className="divide-y divide-gray-100">
+                {conns.length === 0 ? (
+                  <div className="px-4 py-3 text-sm text-gray-500">
+                    {p.supported ? 'No account connected yet.' : <span className="text-gray-400">Coming soon</span>}
+                  </div>
+                ) : (
+                  conns.map((conn) => (
+                    <div key={conn.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-sm text-gray-700 truncate">{conn.accountName}</span>
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded shrink-0 ${
+                            conn.tokenStatus === 'active'
+                              ? 'bg-green-100 text-green-800'
+                              : conn.tokenStatus === 'expiring_soon'
+                                ? 'bg-amber-100 text-amber-800'
+                                : conn.tokenStatus === 'expired'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-gray-100 text-gray-600'
+                          }`}
+                        >
+                          {conn.tokenStatus.replace('_', ' ')}
+                        </span>
+                      </div>
+                      {canEdit && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          {(conn.tokenStatus === 'expiring_soon' || conn.tokenStatus === 'expired' || conn.tokenStatus === 'unknown') && (
+                            <button
+                              type="button"
+                              onClick={() => handleRefresh(conn.id)}
+                              disabled={refreshing === conn.id}
+                              className="text-sm text-indigo-600 hover:underline disabled:opacity-50"
+                            >
+                              {refreshing === conn.id ? 'Refreshing…' : 'Refresh token'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDisconnect(conn.id)}
+                            disabled={disconnecting === conn.id}
+                            className="text-sm text-red-600 hover:underline disabled:opacity-50"
+                          >
+                            {disconnecting === conn.id ? 'Disconnecting...' : 'Disconnect'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           );

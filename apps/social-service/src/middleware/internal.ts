@@ -4,18 +4,20 @@ import { timingSafeEqual } from "crypto";
 /**
  * Guards /internal routes with a shared service token.
  * Uses constant-time comparison to prevent timing attacks.
- * No loopback bypass — INTERNAL_SERVICE_TOKEN is required in all environments.
+ * Without INTERNAL_SERVICE_TOKEN, returns 503 unless dev-only ALLOW_INSECURE_INTERNAL=1.
  */
 export function requireInternalToken(req: Request, res: Response, next: NextFunction): void {
   const expected = process.env.INTERNAL_SERVICE_TOKEN;
 
   if (!expected) {
-    if (process.env.NODE_ENV === "production") {
-      res.status(503).json({ error: "Internal routes unavailable: INTERNAL_SERVICE_TOKEN not configured" });
-      return;
+    if (process.env.ALLOW_INSECURE_INTERNAL === "1" && process.env.NODE_ENV !== "production") {
+      console.warn(
+        "INTERNAL_SERVICE_TOKEN is not set; allowing internal routes because ALLOW_INSECURE_INTERNAL=1 (dev only)."
+      );
+      return next();
     }
-    console.warn("INTERNAL_SERVICE_TOKEN is not set. Internal routes are UNPROTECTED. Set this variable before deploying.");
-    return next();
+    res.status(503).json({ error: "Internal routes unavailable: INTERNAL_SERVICE_TOKEN not configured" });
+    return;
   }
 
   const provided = req.headers["x-internal-token"] as string | undefined;

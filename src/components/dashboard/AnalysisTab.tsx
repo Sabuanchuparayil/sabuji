@@ -177,7 +177,13 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
             </li>
           ))}
         </ul>
-        {list.length === 0 && <p className="text-gray-500">No analyses yet. Add a URL above and click Analyze.</p>}
+        {list.length === 0 && (
+          <p className="text-gray-500">
+            {canEdit
+              ? "No analyses yet. Add a URL above and click Analyze."
+              : "No saved analyses yet. Editors can run website analysis from this tab."}
+          </p>
+        )}
       </div>
     </div>
   );

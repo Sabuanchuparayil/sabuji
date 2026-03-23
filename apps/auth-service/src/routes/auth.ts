@@ -9,6 +9,12 @@ import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
 import { resolvePermissions } from "@sabuji/types";
+import {
+  generateCodeVerifier,
+  generateCodeChallengeS256,
+  signPkceState,
+  verifyPkceState,
+} from "../lib/oauth-pkce";
 
 const router = Router();
 
@@ -24,10 +30,14 @@ async function isAgencySuspended(agencyId: string | null): Promise<boolean> {
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   try {
     const res = await internalFetch(`${platformUrl}/internal/agency/${agencyId}/suspended`);
-    if (!res.ok) return false;
+    if (!res.ok) {
+      console.warn("isAgencySuspended: platform returned non-OK", res.status, agencyId);
+      return false;
+    }
     const data = await res.json();
     return data.suspended === true;
-  } catch {
+  } catch (e) {
+    console.error("isAgencySuspended: failed to reach platform service", agencyId, e);
     return false;
   }
 }
@@ -126,10 +136,10 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     if (existing) return res.status(400).json({ error: "Email already exists" });
 
     const count = await prisma.user.count();
-    const allowSignup = process.env.ALLOW_SIGNUP === "true" || process.env.ALLOW_SIGNUP === "1";
-    if (count > 0 && !allowSignup) {
+    /** Only the first account may self-register; additional users must use an invite (avoids agency-less limbo). */
+    if (count > 0) {
       return res.status(403).json({
-        error: "Signup is disabled. Ask your agency admin for an invite link, or contact Sabuji.",
+        error: "Signup is invite-only. Ask your agency admin for an invite link.",
       });
     }
 
@@ -205,13 +215,17 @@ router.post("/forgot-password", loginRateLimit, async (req, res) => {
       data: { email: user.email, token: resetToken, expiresAt },
     });
     const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
-    const resetLink = `${baseUrl}/auth/reset-password?token=${resetToken}`;
+    /** Fragment keeps token off server request logs & most Referer headers (client reads hash only). */
+    const resetLink = `${baseUrl}/auth/reset-password#token=${encodeURIComponent(resetToken)}`;
     if (process.env.NODE_ENV !== "production") {
       return res.json({ message: msg, resetLink });
     }
     const sent = await sendPasswordResetEmail(user.email, resetLink);
     if (!sent) {
       console.error("Failed to send password reset email to", user.email);
+      return res.status(503).json({
+        error: "Unable to send email right now. Try again later or contact support.",
+      });
     }
     return res.json({ message: msg });
   } catch (e) {
@@ -386,18 +400,16 @@ router.get("/me", requireAuth as any, async (req: any, res) => {
   const payload = req.user as JwtPayload;
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, profileImage: true, agencyId: true, agencyRole: true, emailVerified: true },
+    select: { id: true, email: true, name: true, profileImage: true, agencyId: true, agencyRole: true, emailVerified: true, password: true },
   });
   if (!user) return res.status(404).json({ error: "User not found" });
+  const needsPasswordSetup = !user.password || user.password.length === 0;
+  const { password: _p, ...rest } = user;
   return res.json({
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    profileImage: user.profileImage,
-    agencyId: user.agencyId,
-    agencyRole: user.agencyRole,
+    ...rest,
     isPlatformAdmin: user.agencyId === null,
     emailVerified: user.emailVerified !== false,
+    needsPasswordSetup,
   });
 });
 
@@ -408,16 +420,28 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
   const { name, currentPassword, newPassword } = body;
   const updates: { name?: string; password?: string } = {};
   if (typeof name === "string" && name.trim()) updates.name = name.trim();
-  if (currentPassword != null && newPassword != null) {
-    if (typeof newPassword !== "string" || newPassword.length < 8) {
+
+  if (newPassword != null && typeof newPassword === "string") {
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
       return res.status(400).json({ error: "New password must be at least 8 characters" });
+    }
+    if (!/[0-9]/.test(newPassword) && !/[^A-Za-z0-9]/.test(newPassword)) {
+      return res.status(400).json({ error: "Password should include a number or special character" });
     }
     const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { password: true } });
     if (!user) return res.status(404).json({ error: "User not found" });
-    const match = await bcrypt.compare(String(currentPassword), user.password);
-    if (!match) return res.status(400).json({ error: "Current password is incorrect" });
-    updates.password = await bcrypt.hash(newPassword, 10);
+    const noPassword = !user.password || user.password.length === 0;
+    if (noPassword) {
+      updates.password = await bcrypt.hash(newPassword, 10);
+    } else if (currentPassword != null) {
+      const match = await bcrypt.compare(String(currentPassword), user.password);
+      if (!match) return res.status(400).json({ error: "Current password is incorrect" });
+      updates.password = await bcrypt.hash(newPassword, 10);
+    } else {
+      return res.status(400).json({ error: "Current password is required to change your password" });
+    }
   }
+
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ error: "No valid updates" });
   }
@@ -439,26 +463,73 @@ router.get("/agency/users", requireAuth as any, async (req: any, res) => {
   return res.json(users);
 });
 
+/** POST /oauth/google/authorize — Google sign-in URL with PKCE (use this from the browser) */
+router.post("/oauth/google/authorize", loginRateLimit, async (req, res) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
+    const redirectUri =
+      (req.body?.redirectUri as string) || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`;
+    const verifier = generateCodeVerifier();
+    const challenge = generateCodeChallengeS256(verifier);
+    const state = signPkceState({ pv: verifier, typ: "google_oauth" }, getJwtSecret());
+    const scope = (process.env.GOOGLE_OAUTH_SCOPES as string) || "openid email profile";
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope,
+      state,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      access_type: "offline",
+      prompt: "consent",
+    });
+    const authorizationUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    return res.json({ authorizationUrl, state });
+  } catch (e) {
+    console.error("Google OAuth authorize error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 /** POST /oauth/google — exchange Google auth code for Sabuji JWT */
 router.post("/oauth/google", loginRateLimit, async (req, res) => {
   try {
-    const { code, redirectUri } = req.body ?? {};
+    const { code, redirectUri, state: stateBody, codeVerifier: codeVerifierBody } = req.body ?? {};
     if (!code) return res.status(400).json({ error: "Authorization code required" });
 
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
 
+    let codeVerifier: string | undefined;
+    if (stateBody && typeof stateBody === "string") {
+      try {
+        const decoded = verifyPkceState(stateBody, getJwtSecret());
+        if (decoded.typ !== "google_oauth") return res.status(400).json({ error: "Invalid OAuth state" });
+        codeVerifier = decoded.pv;
+      } catch {
+        return res.status(400).json({ error: "Invalid or expired OAuth state" });
+      }
+    } else if (typeof codeVerifierBody === "string" && codeVerifierBody.length > 0) {
+      codeVerifier = codeVerifierBody;
+    }
+
+    const tokenParams = new URLSearchParams({
+      code: String(code),
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`,
+      grant_type: "authorization_code",
+    });
+    if (codeVerifier) tokenParams.set("code_verifier", codeVerifier);
+
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code: String(code),
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`,
-        grant_type: "authorization_code",
-      }),
+      body: tokenParams,
     });
     if (!tokenRes.ok) {
       const err = await tokenRes.text();
@@ -479,9 +550,8 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       const count = await prisma.user.count();
-      const allowSignup = process.env.ALLOW_SIGNUP === "true" || process.env.ALLOW_SIGNUP === "1";
-      if (count > 0 && !allowSignup) {
-        return res.status(403).json({ error: "Signup is disabled. Contact your agency admin." });
+      if (count > 0) {
+        return res.status(403).json({ error: "Signup is invite-only. Contact your agency admin for an invite." });
       }
       user = await prisma.user.create({
         data: {
@@ -490,7 +560,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
           password: "",
           profileImage: googleUser.picture ?? null,
           agencyId: null,
-          agencyRole: count === 0 ? "PLATFORM_ADMIN" : "AGENCY_VIEWER",
+          agencyRole: "PLATFORM_ADMIN",
         },
       });
     }
@@ -546,20 +616,71 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
   }
 });
 
+/** POST /oauth/github/authorize — GitHub sign-in URL with PKCE */
+router.post("/oauth/github/authorize", loginRateLimit, async (req, res) => {
+  try {
+    const clientId = process.env.GITHUB_CLIENT_ID;
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+    if (!clientId || !clientSecret) return res.status(503).json({ error: "GitHub OAuth not configured" });
+    const redirectUri =
+      (req.body?.redirectUri as string) || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/github`;
+    const verifier = generateCodeVerifier();
+    const challenge = generateCodeChallengeS256(verifier);
+    const state = signPkceState({ pv: verifier, typ: "github_oauth" }, getJwtSecret());
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: "user:email",
+      state,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    const authorizationUrl = `https://github.com/login/oauth/authorize?${params.toString()}`;
+    return res.json({ authorizationUrl, state });
+  } catch (e) {
+    console.error("GitHub OAuth authorize error:", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 /** POST /oauth/github — exchange GitHub auth code for Sabuji JWT */
 router.post("/oauth/github", loginRateLimit, async (req, res) => {
   try {
-    const { code } = req.body ?? {};
+    const { code, redirectUri, state: stateBody, codeVerifier: codeVerifierBody } = req.body ?? {};
     if (!code) return res.status(400).json({ error: "Authorization code required" });
 
     const clientId = process.env.GITHUB_CLIENT_ID;
     const clientSecret = process.env.GITHUB_CLIENT_SECRET;
     if (!clientId || !clientSecret) return res.status(503).json({ error: "GitHub OAuth not configured" });
 
+    const defaultRedirect = `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/github`;
+    const resolvedRedirect = redirectUri || defaultRedirect;
+
+    let codeVerifier: string | undefined;
+    if (stateBody && typeof stateBody === "string") {
+      try {
+        const decoded = verifyPkceState(stateBody, getJwtSecret());
+        if (decoded.typ !== "github_oauth") return res.status(400).json({ error: "Invalid OAuth state" });
+        codeVerifier = decoded.pv;
+      } catch {
+        return res.status(400).json({ error: "Invalid or expired OAuth state" });
+      }
+    } else if (typeof codeVerifierBody === "string" && codeVerifierBody.length > 0) {
+      codeVerifier = codeVerifierBody;
+    }
+
+    const tokenBody: Record<string, string> = {
+      client_id: clientId,
+      client_secret: clientSecret,
+      code: String(code),
+      redirect_uri: resolvedRedirect,
+    };
+    if (codeVerifier) tokenBody.code_verifier = codeVerifier;
+
     const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code: String(code) }),
+      body: JSON.stringify(tokenBody),
     });
     if (!tokenRes.ok) return res.status(401).json({ error: "GitHub authentication failed" });
     const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string };
@@ -588,9 +709,8 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       const count = await prisma.user.count();
-      const allowSignup = process.env.ALLOW_SIGNUP === "true" || process.env.ALLOW_SIGNUP === "1";
-      if (count > 0 && !allowSignup) {
-        return res.status(403).json({ error: "Signup is disabled. Contact your agency admin." });
+      if (count > 0) {
+        return res.status(403).json({ error: "Signup is invite-only. Contact your agency admin for an invite." });
       }
       user = await prisma.user.create({
         data: {
@@ -599,7 +719,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
           password: "",
           profileImage: ghUser.avatar_url ?? null,
           agencyId: null,
-          agencyRole: count === 0 ? "PLATFORM_ADMIN" : "AGENCY_VIEWER",
+          agencyRole: "PLATFORM_ADMIN",
         },
       });
     }

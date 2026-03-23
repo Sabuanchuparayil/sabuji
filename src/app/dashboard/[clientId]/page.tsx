@@ -379,6 +379,24 @@ const SECTIONS: { id: Section; label: string; icon: string }[] = [
   { id: 'team', label: 'Team', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
 ];
 
+function parseTabQuery(tab: string | null): { section: Section; subTab: SubTab } {
+  if (!tab) return { section: 'pulse', subTab: 'overview' };
+  const t = tab.toLowerCase();
+  if (t === 'channels' || t === 'connections') return { section: 'channels', subTab: 'connections' };
+  if (t === 'campaigns') return { section: 'channels', subTab: 'campaigns' };
+  if (t === 'analytics') return { section: 'channels', subTab: 'analytics' };
+  if (t === 'trends') return { section: 'channels', subTab: 'trends' };
+  if (t === 'strategy') return { section: 'strategy', subTab: 'plan' };
+  if (t === 'plan' || t === 'voice' || t === 'intel') return { section: 'strategy', subTab: t };
+  if (t === 'studio' || t === 'content' || t === 'calendar') return { section: 'studio', subTab: 'content' };
+  if (t === 'creatives') return { section: 'studio', subTab: 'creatives' };
+  if (t === 'brand-vault' || t === 'brandvault') return { section: 'studio', subTab: 'brand-vault' };
+  if (t === 'team' || t === 'stakeholders') return { section: 'team', subTab: 'stakeholders' };
+  if (t === 'analysis') return { section: 'team', subTab: 'analysis' };
+  if (t === 'pulse') return { section: 'pulse', subTab: 'overview' };
+  return { section: 'pulse', subTab: 'overview' };
+}
+
 function fmtFollowers(count: number | null | undefined): string {
   if (count == null || count <= 0) return '';
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
@@ -416,13 +434,12 @@ export default function ClientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<Section>(() => {
     const tab = searchParams.get('tab') ?? searchParams.get('section');
-    if (tab === 'channels') return 'channels';
-    if (tab === 'strategy') return 'strategy';
-    if (tab === 'studio') return 'studio';
-    if (tab === 'team') return 'team';
-    return 'pulse';
+    return parseTabQuery(tab).section;
   });
-  const [subTab, setSubTab] = useState<SubTab>('overview');
+  const [subTab, setSubTab] = useState<SubTab>(() => {
+    const tab = searchParams.get('tab') ?? searchParams.get('section');
+    return parseTabQuery(tab).subTab;
+  });
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
   const [pulseError, setPulseError] = useState<string | null>(null);
@@ -431,9 +448,16 @@ export default function ClientDetailPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch("/api/auth/session").then((r) => r.json()).then((data: { agencyRole?: string; isPlatformAdmin?: boolean }) => {
-      setCanEdit(data.isPlatformAdmin === true || (data.agencyRole != null && data.agencyRole !== "AGENCY_VIEWER"));
-    }).catch(() => setCanEdit(false));
+    apiFetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((data: { agencyRole?: string | null; agencyId?: string | null; isPlatformAdmin?: boolean }) => {
+        const isViewer = data.agencyRole === "AGENCY_VIEWER";
+        setCanEdit(
+          data.isPlatformAdmin === true ||
+            (!!data.agencyId && !isViewer)
+        );
+      })
+      .catch(() => setCanEdit(false));
   }, [apiFetch]);
 
   useEffect(() => {
@@ -441,6 +465,23 @@ export default function ClientDetailPage() {
     if (connected) {
       toast.success(`${connected.charAt(0).toUpperCase() + connected.slice(1)} connected successfully!`);
     }
+    const oauthErr = searchParams.get('error');
+    if (oauthErr) {
+      toast.error(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('error');
+        window.history.replaceState({}, '', url.pathname + url.search + (url.hash || ''));
+      }
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const tab = searchParams.get('tab') ?? searchParams.get('section');
+    if (!tab) return;
+    const { section, subTab: st } = parseTabQuery(tab);
+    setActiveSection(section);
+    setSubTab(st);
   }, [searchParams]);
 
   const refetchClient = () => {
@@ -1251,18 +1292,25 @@ export default function ClientDetailPage() {
         {/* ─── CHANNELS ─── */}
         {activeSection === 'channels' && (
           <div className="space-y-6">
-            <div className="flex gap-2 mb-4">
-              {['connections', 'campaigns', 'analytics'].map((t) => (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {['connections', 'campaigns', 'analytics', 'trends'].map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
                     (subTab === t || (subTab === 'overview' && t === 'connections')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}>
-                  {t === 'connections' ? 'Connected Platforms' : t === 'campaigns' ? 'Campaigns' : 'Analytics'}
+                  {t === 'connections' ? 'Connected Platforms' : t === 'campaigns' ? 'Campaigns' : t === 'analytics' ? 'Analytics' : 'Trends'}
                 </button>
               ))}
             </div>
             {(subTab === 'overview' || subTab === 'connections') && <ConnectionsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'campaigns' && <CampaignsTab clientId={clientId} canEdit={canEdit} />}
+            {subTab === 'trends' && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h2 className="text-lg font-semibold text-slate-900 mb-2">Trend intelligence</h2>
+                <p className="text-slate-600 text-sm mb-4">Industry and content trends for this brand (requires connected accounts where applicable).</p>
+                <Link href={`/dashboard/${clientId}/trends`} className="text-indigo-600 hover:underline font-medium">Open trends workspace &rarr;</Link>
+              </div>
+            )}
             {subTab === 'analytics' && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h2 className="text-lg font-semibold text-slate-900 mb-4">Analytics</h2>

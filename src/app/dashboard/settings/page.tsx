@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { messageFromApi } from "@/lib/errors";
+import { validatePassword } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 
@@ -45,6 +46,7 @@ const PROVIDERS: Record<string, { displayName: string; defaultModel: string; mod
 export default function SettingsPage() {
   const apiFetch = useDashboardFetch();
   const [me, setMe] = useState<AgencyMe | null>(null);
+  const [needsPasswordSetup, setNeedsPasswordSetup] = useState(false);
   const [features, setFeatures] = useState<AgencyFeatures | null>(null);
   const [apiConfigs, setApiConfigs] = useState<AgencyApiConfigItem[]>([]);
   const [editName, setEditName] = useState("");
@@ -76,6 +78,12 @@ export default function SettingsPage() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   useEffect(() => {
+    apiFetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.needsPasswordSetup) setNeedsPasswordSetup(true);
+      })
+      .catch(() => {});
     apiFetch("/api/agency/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -133,18 +141,26 @@ export default function SettingsPage() {
       setPasswordError("Passwords do not match");
       return;
     }
-    if (newPassword.length < 8) {
-      setPasswordError("New password must be at least 8 characters");
+    const pwCheck = validatePassword(newPassword);
+    if (!pwCheck.valid) {
+      setPasswordError(pwCheck.message ?? "Invalid password");
+      return;
+    }
+    if (!needsPasswordSetup && !currentPassword.trim()) {
+      setPasswordError("Current password is required");
       return;
     }
     setPasswordSaving(true);
     setPasswordError("");
     setPasswordSuccess(false);
     try {
+      const body = needsPasswordSetup
+        ? { newPassword }
+        : { currentPassword, newPassword };
       const res = await apiFetch("/api/auth/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -152,6 +168,7 @@ export default function SettingsPage() {
         return;
       }
       setPasswordSuccess(true);
+      setNeedsPasswordSetup(false);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -235,7 +252,12 @@ export default function SettingsPage() {
 
   const handleDeleteApiConfig = async (id: string) => {
     if (!confirm("Remove this API config? AI will use platform default for your partner account.")) return;
-    await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
+    const res = await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setApiError(messageFromApi(res.status, data?.error));
+      return;
+    }
     setApiConfigs((prev) => prev.filter((c) => c.id !== id));
   };
 
@@ -248,6 +270,14 @@ export default function SettingsPage() {
       </div>
 
       <div className="space-y-6">
+        {needsPasswordSetup && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-950">
+            <p className="font-medium">Set a password for your account</p>
+            <p className="mt-1 text-amber-900/90">
+              You signed in with Google or GitHub. Adding a password lets you sign in with email if OAuth is unavailable.
+            </p>
+          </div>
+        )}
         <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Profile</h2>
           <p className="text-sm text-slate-600 mb-4">
@@ -272,17 +302,21 @@ export default function SettingsPage() {
         </section>
 
         <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
-          <h2 className="text-lg font-semibold text-slate-900 mb-3">Change password</h2>
+          <h2 className="text-lg font-semibold text-slate-900 mb-3">
+            {needsPasswordSetup ? "Set password" : "Change password"}
+          </h2>
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Current password</label>
-              <PasswordInput
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
+            {!needsPasswordSetup && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                <PasswordInput
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
+                  required
+                />
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">New password</label>
               <PasswordInput
@@ -306,7 +340,7 @@ export default function SettingsPage() {
             {passwordError && <p className="text-sm text-red-600">{passwordError}</p>}
             {passwordSuccess && <p className="text-sm text-green-600">Password updated.</p>}
             <button type="submit" disabled={passwordSaving} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm">
-              {passwordSaving ? "Updating..." : "Change password"}
+              {passwordSaving ? "Updating..." : needsPasswordSetup ? "Save password" : "Change password"}
             </button>
           </form>
         </section>

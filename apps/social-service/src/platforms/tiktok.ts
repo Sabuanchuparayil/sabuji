@@ -94,6 +94,24 @@ export const tiktokAdapter: PlatformAdapter = {
     };
   },
 
+  async revokeAccess(accessToken: string): Promise<void> {
+    const { clientKey, clientSecret } = getConfig();
+    const body = new URLSearchParams({
+      client_key: clientKey,
+      client_secret: clientSecret,
+      token: accessToken,
+    });
+    const res = await fetch(`${TIKTOK_API}/v2/oauth/revoke/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("TikTok revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
+
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     const mediaUrl = content.videoUrl ?? content.imageUrl;
     const isVideo = !!content.videoUrl;

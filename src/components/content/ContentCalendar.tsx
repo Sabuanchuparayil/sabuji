@@ -290,8 +290,9 @@ export function ContentCalendar({
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: SocialConnection[]) => {
-        setConnections(list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon'));
-        setSelectedConnectionId(list.length > 0 ? list[0].id : '');
+        const usable = list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon');
+        setConnections(usable);
+        setSelectedConnectionId(usable.length > 0 ? usable[0].id : '');
       })
       .catch(() => setConnections([]));
   }, [clientId, previewItem, apiFetch]);

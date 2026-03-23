@@ -37,7 +37,7 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
     const { internalFetch } = await import("../lib/internal-fetch");
     const { getServiceUrl } = await import("../lib/env");
     const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
-    await internalFetch(`${clientsUrl}/internal/approvals/create`, {
+    const apprRes = await internalFetch(`${clientsUrl}/internal/approvals/create`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -47,6 +47,18 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
         requestedBy: userId,
       }),
     });
+    if (!apprRes.ok) {
+      const errBody = await apprRes.json().catch(() => ({}));
+      await prisma.publishJob.update({
+        where: { id: job.id },
+        data: { status: "failed", error: `Approval request failed: ${(errBody as { error?: string }).error ?? apprRes.status}` },
+      });
+      return res.status(502).json({
+        error: "Could not create approval request. Try again or contact support.",
+        jobId: job.id,
+        details: (errBody as { error?: string }).error,
+      });
+    }
     return res.status(201).json({ jobId: job.id, status: "awaiting_approval", scheduledFor: job.scheduledFor });
   }
   const delay = scheduledFor ? Math.max(0, new Date(scheduledFor).getTime() - Date.now()) : 0;

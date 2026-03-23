@@ -94,6 +94,15 @@ export const threadsAdapter: PlatformAdapter = {
     };
   },
 
+  async revokeAccess(accessToken: string): Promise<void> {
+    const url = `${THREADS_GRAPH}/v1.0/me/permissions?access_token=${encodeURIComponent(accessToken)}`;
+    const res = await fetch(url, { method: "DELETE", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("Threads revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
+
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     const userId = connection.platformUserId;
     if (!userId) throw new Error("Threads user ID not found");

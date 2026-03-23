@@ -86,6 +86,10 @@ if (process.env.REDIS_URL) {
   startTokenRefreshScheduler();
   startContentScheduler();
   console.log("Publish, trend, insights, token-refresh workers, content scheduler started");
+} else {
+  console.warn(
+    "REDIS_URL is not set: background workers (publish, trends, insights, token refresh, schedulers) are not running. Set REDIS_URL for production token refresh and queues."
+  );
 }
 
 app.listen(Number(port), "0.0.0.0", () => {

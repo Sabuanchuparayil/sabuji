@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
-import { getPlanLimitsForAgency } from "../lib/plan-limits";
+import { getPlanLimitsForAgency, syncPlanFeatures } from "../lib/plan-limits";
 
 const router = Router();
 
@@ -209,6 +209,9 @@ router.post("/subscription/sync", async (req, res) => {
     where: { id: agencyId },
     data: data as any,
   });
+  if (plan) {
+    await syncPlanFeatures(agencyId, String(plan)).catch(() => {});
+  }
   return res.json({ ok: true });
 });
 
@@ -232,16 +235,32 @@ router.post("/credits/add", async (req, res) => {
 
 const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
 
+const PLAN_FEATURE_COL: Record<string, string> = {
+  own_api: "ownApiKeys",
+  trend_intelligence: "trendIntelligence",
+  ad_management: "adManagement",
+};
+
 /** GET /internal/agency/:agencyId/features - returns { own_api, trend_intelligence, ad_management } booleans */
 router.get("/agency/:agencyId/features", async (req, res) => {
   const { agencyId } = req.params;
-  const rows = await prisma.agencyFeature.findMany({
-    where: { agencyId },
-  });
+  const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
   const map = new Map(rows.map((r) => [r.feature, r.enabled]));
+
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
+  const planRow = agency?.plan
+    ? await prisma.planLimit.findUnique({
+        where: { plan: agency.plan.toLowerCase(), isActive: true },
+        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+      })
+    : null;
+
   const result: Record<string, boolean> = {};
   for (const f of KNOWN_FEATURES) {
-    result[f] = map.get(f) ?? false;
+    const fromDb = map.get(f) ?? false;
+    const planCol = PLAN_FEATURE_COL[f];
+    const fromPlan = planRow ? !!(planRow as Record<string, unknown>)[planCol] : false;
+    result[f] = fromDb || fromPlan;
   }
   return res.json(result);
 });
@@ -252,7 +271,20 @@ router.get("/agency/:agencyId/feature/:feature", async (req, res) => {
   const row = await prisma.agencyFeature.findUnique({
     where: { agencyId_feature: { agencyId, feature } },
   });
-  return res.json({ enabled: row?.enabled ?? false });
+  if (row?.enabled) return res.json({ enabled: true });
+
+  const col = PLAN_FEATURE_COL[feature];
+  if (col) {
+    const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
+    if (agency?.plan) {
+      const planRow = await prisma.planLimit.findUnique({
+        where: { plan: agency.plan.toLowerCase(), isActive: true },
+        select: { [col]: true },
+      });
+      if (planRow && (planRow as Record<string, unknown>)[col]) return res.json({ enabled: true });
+    }
+  }
+  return res.json({ enabled: false });
 });
 
 /** GET /internal/agency/:agencyId/ai-config - for AI key resolution. Query: ?action=strategy|content|discovery|trend_analysis */
@@ -263,8 +295,19 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
   const ownApi = await prisma.agencyFeature.findUnique({
     where: { agencyId_feature: { agencyId, feature: "own_api" } },
   });
-  console.log(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApi?.enabled ?? "not-set"}`);
-  if (!ownApi?.enabled) {
+  let ownApiEnabled = ownApi?.enabled ?? false;
+  if (!ownApiEnabled) {
+    const ag = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
+    if (ag?.plan) {
+      const pl = await prisma.planLimit.findUnique({
+        where: { plan: ag.plan.toLowerCase(), isActive: true },
+        select: { ownApiKeys: true },
+      });
+      if (pl?.ownApiKeys) ownApiEnabled = true;
+    }
+  }
+  console.log(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApiEnabled}`);
+  if (!ownApiEnabled) {
     const assignments = await prisma.aiActionAssignment.findMany({
       where: { action },
       orderBy: { priority: "asc" },

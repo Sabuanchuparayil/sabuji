@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { signIn } from 'next-auth/react';
 import { useFormValidation } from '@/lib/useFormValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import {
   performLogin,
   getSession,
   getPostLoginRedirect,
+  tryCredentialsSignInViaNextAuth,
 } from '@/lib/loginHelper';
 import { messageFromApi } from '@/lib/errors';
 
@@ -19,7 +19,35 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
   const router = useRouter();
+
+  const startOAuth = async (provider: 'google' | 'github') => {
+    setError('');
+    setOauthBusy(provider);
+    try {
+      const redirectUri = `${window.location.origin}/auth/callback/${provider}`;
+      const res = await fetch(`/api/auth/oauth/${provider}/authorize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ redirectUri }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === 'string' ? data.error : 'OAuth is not configured');
+        return;
+      }
+      if (data.authorizationUrl) {
+        window.location.href = data.authorizationUrl as string;
+        return;
+      }
+      setError('Invalid OAuth response');
+    } catch {
+      setError('Could not start sign-in');
+    } finally {
+      setOauthBusy(null);
+    }
+  };
   const { errors, validate } = useFormValidation({ email: true, password: true });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -32,23 +60,35 @@ export default function LoginPage() {
     const result = await performLogin(email, password);
 
     if (!result.ok) {
+      const authUnavailable =
+        result.status === 503 ||
+        result.code === 'SERVICE_UNREACHABLE';
+      if (authUnavailable) {
+        const fallback = await tryCredentialsSignInViaNextAuth(email, password);
+        if (fallback?.ok && fallback.session) {
+          const redirect = getPostLoginRedirect(fallback.session, 'agency');
+          if (redirect.denied && redirect.message) {
+            setError(redirect.message);
+            setLoading(false);
+            return;
+          }
+          router.push(redirect.path);
+          router.refresh();
+          setLoading(false);
+          return;
+        }
+      }
       if (result.status === 503 && result.code === 'SERVICE_UNREACHABLE') {
-        setError('Auth service is not running. Start it in a terminal: npm run dev:auth');
+        setError(
+          'Auth service is not running. Start it in a terminal: npm run dev:auth — or use local NextAuth DB if configured.'
+        );
         setLoading(false);
         return;
       }
       if (result.status === 503) {
-        const signInResult = await signIn('credentials', {
-          email,
-          password,
-          redirect: false,
-        });
-        if (signInResult?.error) {
-          setError('Invalid email or password');
-        } else {
-          router.push('/dashboard');
-          router.refresh();
-        }
+        setError(
+          'Sign-in service is temporarily unavailable. If you use a local database with NextAuth, ensure NEXTAUTH_SECRET is set; otherwise try again later.'
+        );
         setLoading(false);
         return;
       }
@@ -135,6 +175,29 @@ export default function LoginPage() {
             Sign up
           </Link>
         </p>
+
+        <div className="mt-8 pt-6 border-t border-slate-200">
+          <p className="text-center text-sm text-slate-500 mb-3">Or continue with</p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => startOAuth('google')}
+              disabled={!!oauthBusy || loading}
+              className="w-full py-2 px-4 border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 disabled:opacity-50 text-sm font-medium"
+            >
+              {oauthBusy === 'google' ? 'Redirecting…' : 'Google'}
+            </button>
+            <button
+              type="button"
+              onClick={() => startOAuth('github')}
+              disabled={!!oauthBusy || loading}
+              className="w-full py-2 px-4 border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 disabled:opacity-50 text-sm font-medium"
+            >
+              {oauthBusy === 'github' ? 'Redirecting…' : 'GitHub'}
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-slate-400 text-center">Uses OAuth 2.0 with PKCE.</p>
+        </div>
       </form>
     </div>
   );

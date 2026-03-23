@@ -34,6 +34,8 @@ export async function proxyToAuth(
       method: request.method,
       headers,
       body: body || undefined,
+      redirect: "manual",
+      signal: AbortSignal.timeout(60_000),
     });
   } catch (err) {
     return NextResponse.json(
@@ -41,11 +43,23 @@ export async function proxyToAuth(
       { status: 503 }
     );
   }
+
+  if (res.status >= 300 && res.status < 400) {
+    const location = res.headers.get("location");
+    const out = new NextResponse(null, { status: res.status, statusText: res.statusText });
+    if (location) out.headers.set("Location", location);
+    out.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    return out;
+  }
+
   const data = await res.text();
   const contentType = res.headers.get("content-type") ?? "application/json";
+  const outHeaders = new Headers();
+  outHeaders.set("Content-Type", contentType);
+  outHeaders.set("Cache-Control", "no-store");
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
-    headers: { "Content-Type": contentType },
+    headers: outHeaders,
   });
 }

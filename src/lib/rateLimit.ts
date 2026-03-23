@@ -26,6 +26,8 @@ const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
   signup: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   forgot: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   invite_accept: { windowMs: 60 * 60 * 1000, maxAttempts: 20 },
+  /** BFF → Social service proxy (per IP) */
+  social: { windowMs: 60 * 1000, maxAttempts: 120 },
 };
 
 // ─── Redis-backed limiter (Upstash) ───────────────────────────────────────────

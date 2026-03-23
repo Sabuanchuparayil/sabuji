@@ -104,3 +104,42 @@ export function checkContentLimit(current: number, limit: number | undefined): {
   }
   return { allowed: true };
 }
+
+const PLAN_FEATURE_MAP: Record<string, string> = {
+  ownApiKeys: "own_api",
+  trendIntelligence: "trend_intelligence",
+  adManagement: "ad_management",
+};
+
+/**
+ * Sync PlanLimit boolean feature flags to AgencyFeature rows.
+ * Called when a partner's plan changes so plan-granted features
+ * match the active plan (including disabling features on downgrade).
+ */
+export async function syncPlanFeatures(agencyId: string, plan: string): Promise<void> {
+  const planKey = (plan || "free").toLowerCase();
+  const planRow = await prisma.planLimit.findUnique({
+    where: { plan: planKey, isActive: true },
+    select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+  });
+
+  const syncOne = async (featureKey: string, enabled: boolean) => {
+    await prisma.agencyFeature.upsert({
+      where: { agencyId_feature: { agencyId, feature: featureKey } },
+      create: { agencyId, feature: featureKey, enabled },
+      update: { enabled },
+    });
+  };
+
+  if (!planRow) {
+    for (const featureKey of Object.values(PLAN_FEATURE_MAP)) {
+      await syncOne(featureKey, false);
+    }
+    return;
+  }
+
+  for (const [dbCol, featureKey] of Object.entries(PLAN_FEATURE_MAP)) {
+    const enabled = !!(planRow as Record<string, unknown>)[dbCol];
+    await syncOne(featureKey, enabled);
+  }
+}

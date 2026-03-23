@@ -128,6 +128,9 @@ export interface PlatformAdapter {
   createCampaign?(connection: ConnectionForAdapter, campaign: AdCampaignPayload): Promise<PlatformCampaign>;
   updateCampaign?(connection: ConnectionForAdapter, campaignId: string, updates: Partial<AdCampaignPayload>): Promise<PlatformCampaign>;
   getCampaignInsights?(connection: ConnectionForAdapter, campaignId: string): Promise<CampaignInsights>;
+
+  /** Best-effort OAuth revocation before disconnect (platform-specific). */
+  revokeAccess?(accessToken: string): Promise<void>;
 }
 
 export function notImplemented(platform: string, method: string): never {

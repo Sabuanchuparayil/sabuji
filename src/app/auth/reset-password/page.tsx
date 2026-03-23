@@ -1,25 +1,40 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, Suspense, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
+import { validatePassword } from '@/lib/passwordValidation';
+
+function parseTokenFromHash(): string {
+  if (typeof window === 'undefined') return '';
+  const h = window.location.hash.replace(/^#/, '');
+  const params = new URLSearchParams(h);
+  return params.get('token')?.trim() || '';
+}
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
-  const token = searchParams.get('token') || '';
+  const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    const fromQuery = searchParams.get('token')?.trim() || '';
+    const fromHash = parseTokenFromHash();
+    setToken(fromHash || fromQuery);
+  }, [searchParams]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
+    const pwCheck = validatePassword(password);
+    if (!pwCheck.valid) {
+      setError(pwCheck.message ?? 'Invalid password');
       return;
     }
     if (password !== confirm) {
@@ -44,6 +59,9 @@ function ResetPasswordForm() {
         return;
       }
       setSuccess(true);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     } catch {
       setError('Something went wrong');
     } finally {
@@ -70,7 +88,9 @@ function ResetPasswordForm() {
     return (
       <div className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-4">Invalid link</h1>
-        <p className="text-slate-600 mb-4">This reset link is missing or invalid. Request a new one from the forgot password page.</p>
+        <p className="text-slate-600 mb-4">
+          This reset link is missing or invalid. Request a new one from the forgot password page.
+        </p>
         <Link href="/auth/forgot-password" className="text-blue-600 hover:underline">Forgot password</Link>
       </div>
     );
@@ -79,7 +99,7 @@ function ResetPasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
       <h1 className="text-2xl font-bold text-slate-900 mb-2">Set new password</h1>
-      <p className="text-slate-600 mb-6">Enter your new password (at least 8 characters).</p>
+      <p className="text-slate-600 mb-6">Enter your new password (at least 8 characters, with a number or symbol).</p>
 
       {error && (
         <div className="mb-4 p-4 bg-red-100 text-red-700 rounded text-sm">{error}</div>

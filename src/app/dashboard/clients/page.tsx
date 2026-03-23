@@ -37,7 +37,10 @@ export default function ClientsPage() {
     try {
       const response = await apiFetch("/api/clients");
       if (!response.ok) {
-        if (response.status === 401) { router.push("/dashboard"); return; }
+        if (response.status === 401) {
+          router.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/clients"));
+          return;
+        }
         const data = await response.json().catch(() => ({}));
         throw new Error(messageFromApi(response.status, data?.error));
       }

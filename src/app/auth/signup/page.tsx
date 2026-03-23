@@ -50,8 +50,9 @@ export default function SignupPage() {
       router.push('/auth/login');
     } catch (err) {
       setError('An error occurred');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (

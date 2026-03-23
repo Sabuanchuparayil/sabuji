@@ -59,7 +59,20 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
   const { status, comments } = req.body ?? {};
   if (!["approved", "rejected"].includes(status)) return res.status(400).json({ error: "status must be approved or rejected" });
   const role = getStakeholderRole(req.user, clientId);
-  if (!canApproveContent(role) && !req.user?.isPlatformAdmin) return res.status(403).json({ error: "Only CLIENT_ADMIN can approve" });
+  const stakeholderOk = canApproveContent(role);
+  let agencyOk = false;
+  if (!stakeholderOk && req.user?.agencyId && canEditAsAgency(req.user)) {
+    const owns = await prisma.client.findFirst({
+      where: { id: clientId, agencyId: req.user.agencyId },
+      select: { id: true },
+    });
+    agencyOk = !!owns;
+  }
+  if (!stakeholderOk && !agencyOk && !req.user?.isPlatformAdmin) {
+    return res.status(403).json({
+      error: "Only a brand admin or an agency editor for this brand can approve or reject.",
+    });
+  }
   const existing = await prisma.approvalRequest.findFirst({
     where: { id, clientId },
   });

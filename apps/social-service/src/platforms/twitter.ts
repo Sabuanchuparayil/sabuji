@@ -208,4 +208,22 @@ export const twitterAdapter: PlatformAdapter = {
       fetchedAt: new Date(),
     };
   },
+
+  async revokeAccess(accessToken: string): Promise<void> {
+    const { clientId } = getConfig();
+    const body = new URLSearchParams({
+      client_id: clientId,
+      token: accessToken,
+      token_type_hint: "access_token",
+    });
+    const res = await fetch(`${TWITTER_API}/2/oauth2/revoke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("Twitter revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
 };

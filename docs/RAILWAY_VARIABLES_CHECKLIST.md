@@ -52,7 +52,7 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
 
-**Optional:** `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` (password reset emails), `ALLOW_SIGNUP` (default true)
+**Optional:** `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` (password reset emails). Self-serve signup only creates the first (platform) account; additional users must use invites.
 
 ---
 

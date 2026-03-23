@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { toast } from "sonner";
@@ -24,6 +25,7 @@ interface Plan {
 }
 
 export function PricingContent() {
+  const searchParams = useSearchParams();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [subscribing, setSubscribing] = useState<string | null>(null);
@@ -44,6 +46,12 @@ export function PricingContent() {
       .then(setHasSession)
       .catch(() => setHasSession(false));
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("cancelled") === "1") {
+      toast.message("Checkout was cancelled. You can subscribe anytime from this page.");
+    }
+  }, [searchParams]);
 
   const handleSubscribe = async (plan: string) => {
     if (!hasSession) {

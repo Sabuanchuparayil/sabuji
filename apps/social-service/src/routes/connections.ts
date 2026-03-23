@@ -21,6 +21,18 @@ function getBaseUrl(): string {
 }
 const STATE_EXPIRY = "10m";
 
+/** Best-effort OAuth revocation via platform adapter before disconnecting. */
+async function tryRevokeConnectionTokens(conn: { platform: string; accessToken: string | null }): Promise<void> {
+  if (!conn.accessToken) return;
+  const adapter = getAdapter(conn.platform);
+  if (!adapter?.revokeAccess) return;
+  try {
+    await adapter.revokeAccess(decrypt(conn.accessToken));
+  } catch (e) {
+    console.warn("revokeAccess failed (non-fatal):", conn.platform, e);
+  }
+}
+
 function callbackRedirect(clientId: string | undefined, params: string): string {
   if (clientId) return `${getBaseUrl()}/dashboard/${clientId}?tab=channels&${params}`;
   return `${getBaseUrl()}/dashboard/settings?${params}`;
@@ -554,6 +566,7 @@ router.delete("/:id", requireWriteAccess, async (req, res) => {
   if (!conn) return res.status(404).json({ error: "Connection not found" });
   const allowedDel = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowedDel) return res.status(403).json({ error: "Forbidden" });
+  await tryRevokeConnectionTokens(conn);
   await prisma.platformConnection.delete({ where: { id } });
   res.json({ ok: true });
 });

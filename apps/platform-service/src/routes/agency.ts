@@ -22,11 +22,27 @@ function isViewer(user: { isPlatformAdmin?: boolean; agencyRole?: string }): boo
   return !user.isPlatformAdmin && user.agencyRole === "AGENCY_VIEWER";
 }
 
+const PLAN_FEATURE_COL: Record<string, string> = {
+  own_api: "ownApiKeys",
+  trend_intelligence: "trendIntelligence",
+  ad_management: "adManagement",
+};
+
 async function isFeatureEnabled(agencyId: string, feature: string): Promise<boolean> {
   const row = await prisma.agencyFeature.findUnique({
     where: { agencyId_feature: { agencyId, feature } },
   });
-  return row?.enabled ?? false;
+  if (row?.enabled) return true;
+
+  const col = PLAN_FEATURE_COL[feature];
+  if (!col) return false;
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
+  if (!agency?.plan) return false;
+  const planRow = await prisma.planLimit.findUnique({
+    where: { plan: agency.plan.toLowerCase(), isActive: true },
+    select: { [col]: true },
+  });
+  return planRow ? !!(planRow as Record<string, unknown>)[col] : false;
 }
 
 const USAGE_TYPES = [
@@ -103,17 +119,39 @@ router.get("/me", async (req: any, res) => {
 router.get("/features", async (req: any, res) => {
   const agencyId = req.user.agencyId;
   if (!agencyId) return res.json({ own_api: false, trend_intelligence: false, ad_management: false });
+
   const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
   const map = new Map(rows.map((r) => [r.feature, r.enabled]));
+
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
+  const planRow = agency?.plan
+    ? await prisma.planLimit.findUnique({
+        where: { plan: agency.plan.toLowerCase(), isActive: true },
+        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+      })
+    : null;
+
+  const planFeatureMap: Record<string, string> = {
+    own_api: "ownApiKeys",
+    trend_intelligence: "trendIntelligence",
+    ad_management: "adManagement",
+  };
+
   const result: Record<string, boolean> = {};
   for (const f of KNOWN_FEATURES) {
-    result[f] = map.get(f) ?? false;
+    const fromDb = map.get(f) ?? false;
+    const planCol = planFeatureMap[f];
+    const fromPlan = planRow ? !!(planRow as Record<string, unknown>)[planCol] : false;
+    result[f] = fromDb || fromPlan;
   }
   return res.json(result);
 });
 
 /** GET /agency/api-settings - list agency API configs (requires own_api) */
 router.get("/api-settings", async (req: any, res) => {
+  if (isViewer(req.user)) {
+    return res.status(403).json({ error: "Viewers cannot view API key settings" });
+  }
   const agencyId = req.user.agencyId;
   if (!agencyId) return res.status(400).json({ error: "Agency context required" });
   const allowed = await isFeatureEnabled(agencyId, "own_api");
@@ -298,7 +336,12 @@ router.get("/invites", async (req: any, res) => {
 
 /** POST /agency/invites */
 router.post("/invites", async (req: any, res) => {
-  if (!canManageAgencyUsers(req.user.agencyRole)) {
+  const perms = (req.user?.permissions ?? []) as string[];
+  const canPost =
+    canManageAgencyUsers(req.user.agencyRole) ||
+    req.user?.isPlatformAdmin === true ||
+    perms.includes("team.invite");
+  if (!canPost) {
     return res.status(403).json({ error: "Forbidden" });
   }
   const { email, agencyRole, customRoleId, agencyId: bodyAgencyId } = req.body ?? {};

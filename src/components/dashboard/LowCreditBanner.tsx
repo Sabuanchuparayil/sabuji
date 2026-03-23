@@ -14,8 +14,16 @@ export function LowCreditBanner() {
 
   useEffect(() => {
     apiFetch('/api/agency/me')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) {
+          setCredits(null);
+          setCreditExempt(false);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
+        if (!data) return;
         if (data?.agency) {
           setCredits(data.agency.credits ?? 0);
           setCreditExempt(data.agency.creditExempt === true);
@@ -23,7 +31,10 @@ export function LowCreditBanner() {
           setCreditExempt(true); // no agency = platform admin, no banner
         }
       })
-      .catch(() => setCreditExempt(true));
+      .catch(() => {
+        setCredits(null);
+        setCreditExempt(false);
+      });
   }, [apiFetch]);
 
   if (creditExempt || credits === null || credits >= LOW_CREDIT_THRESHOLD || dismissed) {

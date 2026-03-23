@@ -101,9 +101,6 @@ export default function DashboardPage() {
         <div className="mb-8 rounded-3xl border border-indigo-100 bg-white/80 p-6 shadow-sm backdrop-blur">
           <h1 className="text-2xl font-bold text-slate-900">{greeting}{userName ? `, ${userName.split(' ')[0]}` : ''}.</h1>
           <p className="text-slate-500 mt-1">Your executive pulse cockpit is ready.</p>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-            Premium mode enabled
-          </div>
         </div>
 
         {/* Fetch Error */}

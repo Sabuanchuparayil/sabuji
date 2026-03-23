@@ -68,6 +68,18 @@ export const youtubeAdapter: PlatformAdapter = {
     };
   },
 
+  async revokeAccess(accessToken: string): Promise<void> {
+    const res = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: accessToken }),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("YouTube/Google revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
+
   async refreshAccessToken(refreshToken: string): Promise<OAuthTokens> {
     const { clientId, clientSecret } = getConfig();
     const body = new URLSearchParams({

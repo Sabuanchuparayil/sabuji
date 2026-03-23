@@ -75,6 +75,18 @@ export const gbpAdapter: PlatformAdapter = {
     };
   },
 
+  async revokeAccess(accessToken: string): Promise<void> {
+    const res = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: accessToken }),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.warn("GBP/Google revokeAccess:", res.status, t.slice(0, 200));
+    }
+  },
+
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     const meta = (connection.metadata ?? {}) as Record<string, unknown>;
     const accountId = meta.accountId as string;

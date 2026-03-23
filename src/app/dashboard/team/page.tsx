@@ -127,7 +127,9 @@ export default function TeamPage() {
   return (
     <div className="p-6 max-w-3xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Team Hub</h1>
-      <p className="text-gray-600 mb-6">Manage partner users and permissions. Only Admins and Super Admin can invite or change roles.</p>
+      <p className="text-gray-600 mb-6">
+        Manage partner workspace users. Admins and Super Admins can invite teammates. Role changes for existing users are handled by an admin via the platform team — contact support if you need a role updated.
+      </p>
 
       {canInvite && (
         <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">
