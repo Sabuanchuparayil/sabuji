@@ -36,7 +36,7 @@ export async function proxyToPlatform(
   // Pre-flight: verify token and decode payload
   const secret = process.env.JWT_SECRET;
   const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
-  type PayloadShape = { sub?: string; email?: string; name?: string; isPlatformAdmin?: boolean };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
   let payload: PayloadShape | null = null;
 
   if (secret) {
@@ -64,6 +64,8 @@ export async function proxyToPlatform(
     headers["x-user-email"] = payload.email ?? "";
     headers["x-user-name"] = payload.name ?? "";
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
   }
   let body: string | undefined;
   try {

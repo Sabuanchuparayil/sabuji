@@ -13,9 +13,11 @@ interface Props {
   permissions?: string[];
   signOutAction?: () => Promise<void>;
   signOutHref?: string;
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
-export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, signOutAction, signOutHref }: Props) {
+export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, signOutAction, signOutHref, userName, userEmail }: Props) {
   const role = agencyRole as AgencyRole | null;
   const { brandLabel, brandLogo } = useWhiteLabel();
 
@@ -40,7 +42,9 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     ...(canApiInterface
       ? [{ href: isPlatformAdmin ? '/admin/api-settings' : '/dashboard/api-settings', label: 'API Interface', iconPath: 'M17 8l4 4m0 0l-4 4m4-4H3' }]
       : []),
-    { href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4', },
+    ...(!isPlatformAdmin
+      ? [{ href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4' }]
+      : []),
     { href: '/dashboard/settings', label: 'Settings', iconPath: 'M11.49 3.17c.325-1.168 1.99-1.168 2.314 0a1.724 1.724 0 002.573 1.01c1.04-.6 2.217.58 1.616 1.619a1.724 1.724 0 001.007 2.574c1.168.325 1.168 1.99 0 2.314a1.724 1.724 0 00-1.01 2.573c.6 1.04-.58 2.217-1.619 1.616a1.724 1.724 0 00-2.574 1.007c-.325 1.168-1.99 1.168-2.314 0a1.724 1.724 0 00-2.573-1.01c-1.04.6-2.217-.58-1.616-1.619a1.724 1.724 0 00-1.007-2.574c-1.168-.325-1.168-1.99 0-2.314a1.724 1.724 0 001.01-2.573c-.6-1.04.58-2.217 1.619-1.616.996.575 2.269.061 2.573-1.01z', dataTour: 'nav-settings' },
   ];
 
@@ -62,6 +66,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
       brandLabel={brandLabel}
       brandLogo={brandLogo}
       headerRight={<NotificationBell />}
+      user={{ name: userName, email: userEmail }}
       bottomSlot={
         <>
           <DashboardTourTrigger />

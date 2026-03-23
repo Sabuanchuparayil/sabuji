@@ -38,6 +38,8 @@ export default async function DashboardLayout({
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
           permissions={permissions}
+          userName={session.user.name ?? null}
+          userEmail={session.user.email ?? null}
           signOutHref={useAuthService ? "/api/auth/signout" : undefined}
           signOutAction={useAuthService ? undefined : async () => {
             "use server";

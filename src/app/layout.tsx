@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "Sabuji — The Digital Pulse Glob",
   description: "Digital Presence Intelligence Platform — capture, monitor, and grow your entire digital presence in one place.",
   icons: {
-    icon: "/sabuji-logo.svg",
+    icon: "/sabuji-icon.svg",
   },
 };
 

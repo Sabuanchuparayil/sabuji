@@ -13,7 +13,8 @@ export default function PricingPage() {
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
       <header className="border-b border-slate-200/80 bg-white/70 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-3">
+            <img src="/sabuji-icon.svg" alt="" className="h-9 w-9 rounded-xl shadow-sm" />
             <Image
               src="/sabuji-logo.svg"
               alt="Sabuji"
@@ -21,7 +22,6 @@ export default function PricingPage() {
               height={32}
               className="h-8 w-auto"
             />
-            <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
           </Link>
           <nav className="flex items-center gap-6 text-sm text-slate-600 font-medium">
             <Link href="/#pulse-check" className="hover:text-slate-900 transition-colors">How It Works</Link>

@@ -44,10 +44,13 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
         } catch { /* fall through to standard path */ }
       }
 
+      const headerAgencyId = (req.headers["x-agency-id"] as string) || null;
       req.user = {
         sub: userId,
         email: ((req.headers["x-user-email"] ?? req.headers["x-admin-email"]) as string) || "",
         name: ((req.headers["x-user-name"] ?? req.headers["x-admin-name"]) as string) || undefined,
+        agencyId: headerAgencyId || null,
+        agencyRole: ((req.headers["x-agency-role"]) as string) || "AGENCY_VIEWER",
         isPlatformAdmin: false,
       } as JwtPayload;
       return next();

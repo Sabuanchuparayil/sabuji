@@ -96,16 +96,20 @@ export default async function Home() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-white/70 bg-white/75 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-3 group">
+            <img
+              src="/sabuji-icon.svg"
+              alt=""
+              className="h-10 w-10 rounded-xl shadow-md group-hover:shadow-lg transition-shadow"
+            />
             <Image
               src="/sabuji-logo.svg"
               alt="Sabuji"
-              width={140}
-              height={32}
-              className="h-8 w-auto"
+              width={160}
+              height={36}
+              className="h-9 w-auto"
               priority
             />
-            <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
           </Link>
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-600 font-medium">
             <a href="#pulse-check" className="hover:text-slate-900 transition-colors">{cms.nav.howItWorks}</a>
@@ -370,7 +374,12 @@ export default async function Home() {
       {/* Footer */}
       <footer className="border-t border-slate-200/80 bg-slate-50 py-8">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/sabuji-icon.svg"
+              alt=""
+              className="h-7 w-7 rounded-lg opacity-70"
+            />
             <Image
               src="/sabuji-logo.svg"
               alt="Sabuji"
@@ -378,8 +387,7 @@ export default async function Home() {
               height={24}
               className="h-5 w-auto opacity-60"
             />
-            <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
-            <span className="text-xs text-slate-300 ms-1">The Digital Pulse Glob</span>
+            <span className="text-xs text-slate-300 ms-1">The Digital Pulse Globe</span>
           </div>
           <FooterNav />
         </div>

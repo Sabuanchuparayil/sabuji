@@ -41,9 +41,9 @@ export default function ForgotPasswordPage() {
   if (sent) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-        <Link href="/" className="flex items-center gap-2 mb-8">
-          <Image src="/sabuji-logo.svg" alt="Sabuji" width={140} height={32} className="h-8 w-auto" />
-          <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
+        <Link href="/" className="flex items-center gap-3 mb-8">
+          <img src="/sabuji-icon.svg" alt="" className="h-10 w-10 rounded-xl shadow-md" />
+          <Image src="/sabuji-logo.svg" alt="Sabuji" width={160} height={36} className="h-9 w-auto" />
         </Link>
         <div className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
           <h1 className="text-2xl font-bold text-slate-900 mb-4">Check your email</h1>
@@ -63,9 +63,9 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-      <Link href="/" className="flex items-center gap-2 mb-8">
-        <Image src="/sabuji-logo.svg" alt="Sabuji" width={140} height={32} className="h-8 w-auto" />
-        <span className="text-xl font-bold text-slate-800 font-brand">Sabuji</span>
+      <Link href="/" className="flex items-center gap-3 mb-8">
+        <img src="/sabuji-icon.svg" alt="" className="h-10 w-10 rounded-xl shadow-md" />
+        <Image src="/sabuji-logo.svg" alt="Sabuji" width={160} height={36} className="h-9 w-auto" />
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Forgot password</h1>

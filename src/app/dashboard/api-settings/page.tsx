@@ -89,9 +89,7 @@ export default function ApiSettingsPage() {
       setError("");
     } else if (res.status === 400) {
       const errData = await res.json().catch(() => ({}));
-      setError(errData?.error === "Agency context required"
-        ? "This page is for partner agency accounts. Platform admins should use Admin → API Settings."
-        : messageFromApi(res.status, errData?.error) || "Unable to load API settings.");
+      setError(messageFromApi(res.status, errData?.error) || "Unable to load API settings.");
     } else {
       const errData = await res.json().catch(() => ({}));
       setError(messageFromApi(res.status, errData?.error) || "Failed to load API settings.");
@@ -228,9 +226,6 @@ export default function ApiSettingsPage() {
       {error && !showAdd && (
         <div className="mb-6 p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-sm">
           {error}
-          {error.includes("Platform admins") && (
-            <a href="/admin/api-settings" className="ml-2 underline font-medium">Go to Admin API Settings →</a>
-          )}
         </div>
       )}
       <div className="flex items-center justify-between mb-6">

@@ -15,6 +15,11 @@ interface NavItem {
   fullPage?: boolean;
 }
 
+interface UserInfo {
+  name?: string | null;
+  email?: string | null;
+}
+
 interface SidebarProps {
   items: NavItem[];
   topSlot?: React.ReactNode;
@@ -24,6 +29,7 @@ interface SidebarProps {
   brandLabel?: string;
   brandSub?: string;
   brandLogo?: string | null;
+  user?: UserInfo | null;
 }
 
 export function Sidebar({
@@ -35,6 +41,7 @@ export function Sidebar({
   brandLabel = 'Sabuji',
   brandSub,
   brandLogo,
+  user,
 }: SidebarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -61,19 +68,21 @@ export function Sidebar({
 
   const nav = (
     <>
-      <div className="p-4 border-b border-slate-200/80 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between gap-2">
-        <Link href={brandHref} prefetch={false} className="flex items-center gap-2 min-w-0">
-          {brandLogo ? (
-            <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[120px] object-contain" />
-          ) : (
-            <img src="/sabuji-logo.svg" alt="Sabuji" className="h-7 w-auto" />
-          )}
-          <div className="leading-tight min-w-0">
-            <span className="text-sm font-bold text-slate-800 block font-brand truncate">{brandLabel}</span>
-            {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
-          </div>
-        </Link>
-        {headerRight}
+      <div className="px-4 py-4 border-b border-slate-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40">
+        <div className="flex items-center justify-between gap-2">
+          <Link href={brandHref} prefetch={false} className="flex items-center gap-2.5 min-w-0">
+            {brandLogo ? (
+              <img src={brandLogo} alt={brandLabel} className="h-9 w-auto max-w-[120px] object-contain" />
+            ) : (
+              <img src="/sabuji-icon.svg" alt="Sabuji" className="h-9 w-9 rounded-xl shadow-sm" />
+            )}
+            <div className="leading-tight min-w-0">
+              <span className="text-base font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent block font-brand truncate">{brandLabel}</span>
+              {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
+            </div>
+          </Link>
+          {headerRight}
+        </div>
       </div>
 
       <nav className="flex-1 min-h-0 p-3 space-y-0.5 overflow-y-auto" role="navigation" aria-label="Main navigation">
@@ -129,6 +138,17 @@ export function Sidebar({
       </nav>
 
       <div className="p-3 border-t border-slate-200 space-y-1">
+        {user && (
+          <div className="flex items-center gap-2.5 px-3 py-2 mb-1">
+            <span className="flex items-center justify-center h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white text-xs font-bold shrink-0 uppercase shadow-sm">
+              {(user.name ?? user.email ?? '?').charAt(0)}
+            </span>
+            <div className="min-w-0">
+              {user.name && <p className="text-sm font-semibold text-slate-800 truncate">{user.name}</p>}
+              {user.email && <p className="text-[11px] text-slate-400 truncate">{user.email}</p>}
+            </div>
+          </div>
+        )}
         {bottomSlot}
       </div>
     </>
@@ -140,11 +160,11 @@ export function Sidebar({
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 flex items-center justify-between px-4 py-3">
         <Link href={brandHref} prefetch={false} className="flex items-center gap-2">
           {brandLogo ? (
-            <img src={brandLogo} alt={brandLabel} className="h-6 w-auto max-w-[100px] object-contain" />
+            <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[100px] object-contain" />
           ) : (
-            <img src="/sabuji-logo.svg" alt="Sabuji" className="h-6 w-auto" />
+            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-7 w-7 rounded-lg shadow-sm" />
           )}
-          <span className="text-sm font-bold text-slate-800 font-brand">{brandLabel}</span>
+          <span className="text-sm font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brandLabel}</span>
         </Link>
         <div className="flex items-center gap-2">
           {headerRight}

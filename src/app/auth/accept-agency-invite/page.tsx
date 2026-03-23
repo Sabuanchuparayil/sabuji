@@ -82,9 +82,9 @@ function AcceptAgencyInviteContent() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-      <Link href="/" className="flex items-center gap-2 mb-6">
-        <Image src="/sabuji-logo.svg" alt="Sabuji" width={120} height={28} className="h-7 w-auto" />
-        <span className="text-lg font-bold text-slate-800 font-brand">Sabuji</span>
+      <Link href="/" className="flex items-center gap-3 mb-6">
+        <img src="/sabuji-icon.svg" alt="" className="h-10 w-10 rounded-xl shadow-md" />
+        <Image src="/sabuji-logo.svg" alt="Sabuji" width={140} height={32} className="h-8 w-auto" />
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Join the partner team</h1>
