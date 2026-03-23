@@ -7,6 +7,7 @@ import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendAgencyInviteEmail } from "../lib/email";
 import { getPlanLimitsForAgency } from "../lib/plan-limits";
+import { testProviderConnection } from "../lib/test-provider";
 
 const router = Router();
 router.use(requireAuth);
@@ -226,6 +227,56 @@ router.delete("/api-settings/:id", async (req: any, res) => {
   if (!config) return res.status(404).json({ error: "API config not found" });
   await prisma.agencyApiConfig.delete({ where: { id } });
   return res.json({ ok: true });
+});
+
+/** POST /agency/api-settings/test - test agency API config connection. Body: { id?: string, provider?, apiKey?, model? } */
+router.post("/api-settings/test", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.status(400).json({ error: "Agency context required" });
+  const allowed = await isFeatureEnabled(agencyId, "own_api");
+  if (!allowed) return res.status(403).json({ error: "This feature is not enabled for your agency." });
+
+  const { id, provider, apiKey, model } = req.body ?? {};
+
+  if (id) {
+    const config = await prisma.agencyApiConfig.findFirst({ where: { id: String(id), agencyId } });
+    if (!config) return res.status(404).json({ error: "API config not found" });
+    let decryptedKey: string;
+    try {
+      decryptedKey = decrypt(config.apiKey);
+    } catch {
+      return res.json({ status: "error", message: "Could not decrypt API key" });
+    }
+    const result = await testProviderConnection(config.provider, decryptedKey, config.model);
+    return res.json(result);
+  }
+
+  if (provider && apiKey) {
+    const result = await testProviderConnection(String(provider), String(apiKey), String(model ?? ""));
+    return res.json(result);
+  }
+
+  return res.status(400).json({ error: "Provide id (to test saved config) or provider + apiKey (to test before saving)" });
+});
+
+/** GET /agency/api-usage - returns AI API usage stats for current agency */
+router.get("/api-usage", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.json({ byMonth: {}, total: 0, rows: [] });
+  const month = req.query.month as string | undefined;
+  const rows = await prisma.apiUsage.findMany({
+    where: { agencyId, ...(month ? { month } : {}) },
+    orderBy: [{ month: "desc" }, { action: "asc" }],
+    take: 100,
+  });
+  const byMonth: Record<string, Record<string, number>> = {};
+  let total = 0;
+  for (const r of rows) {
+    if (!byMonth[r.month]) byMonth[r.month] = {};
+    byMonth[r.month][r.action] = r.count;
+    total += r.count;
+  }
+  return res.json({ byMonth, total, rows });
 });
 
 /** GET /agency/invites — list pending invites (viewers may read; only admins create) */

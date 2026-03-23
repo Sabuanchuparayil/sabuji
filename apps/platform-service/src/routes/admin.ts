@@ -6,112 +6,13 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { ROLE_TEMPLATES, PERMISSIONS } from "@sabuji/types";
+import { testProviderConnection } from "../lib/test-provider";
 
 const router = Router();
 router.use(requireAuth);
 router.use(requirePlatformAdmin);
 
 const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
-
-/** Minimal API ping: returns { status: 'ok' } or { status: 'error', message: string }. */
-async function testProviderConnection(
-  provider: string,
-  apiKey: string,
-  model: string
-): Promise<{ status: "ok" } | { status: "error"; message: string }> {
-  const p = provider.toLowerCase();
-  try {
-    if (p === "google" || p === "gemini") {
-      const modelId = model && model.length > 0 ? model : "gemini-2.0-flash";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "Reply with exactly: OK" }] }],
-          generationConfig: { maxOutputTokens: 10 },
-        }),
-      });
-      if (!res.ok) {
-        const t = await res.text();
-        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
-        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
-      }
-      return { status: "ok" };
-    }
-    if (p === "groq") {
-      const modelId = model && model.length > 0 ? model : "llama-3.3-70b-versatile";
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: "user", content: "Reply with exactly: OK" }],
-          max_tokens: 5,
-        }),
-      });
-      if (!res.ok) {
-        const t = await res.text();
-        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
-        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
-      }
-      return { status: "ok" };
-    }
-    if (p === "anthropic") {
-      const modelId = model && model.length > 0 ? model : "claude-sonnet-4-20250514";
-      const res = await fetch(
-        `https://api.anthropic.com/v1/messages`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01",
-          },
-          body: JSON.stringify({
-            model: modelId,
-            max_tokens: 5,
-            messages: [{ role: "user", content: "Reply with exactly: OK" }],
-          }),
-        }
-      );
-      if (!res.ok) {
-        const t = await res.text();
-        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
-        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
-      }
-      return { status: "ok" };
-    }
-    if (p === "openai") {
-      const modelId = model && model.length > 0 ? model : "gpt-4o-mini";
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: "user", content: "Reply with exactly: OK" }],
-          max_tokens: 5,
-        }),
-      });
-      if (!res.ok) {
-        const t = await res.text();
-        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
-        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
-      }
-      return { status: "ok" };
-    }
-    return { status: "error", message: `Unknown provider: ${provider}` };
-  } catch (err: any) {
-    const message = err?.message ?? String(err);
-    return { status: "error", message: message.length > 200 ? message.slice(0, 200) + "…" : message };
-  }
-}
 
 async function logAdminAction(
   userId: string,
@@ -772,6 +673,15 @@ router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
   if (Object.keys(data).length === 0) return res.json(agency);
   const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
   await logAdminAction(req.user.sub, "update_partner", "agency", agencyId, data);
+
+  if (data.partnerType === "RESELLER") {
+    await prisma.agencyFeature.upsert({
+      where: { agencyId_feature: { agencyId, feature: "own_api" } },
+      create: { agencyId, feature: "own_api", enabled: true },
+      update: { enabled: true },
+    });
+  }
+
   return res.json(updated);
 });
 
