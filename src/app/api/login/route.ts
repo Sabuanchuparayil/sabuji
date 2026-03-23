@@ -10,8 +10,12 @@ import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
  */
 export async function POST(request: NextRequest) {
   const authUrl = process.env.AUTH_SERVICE_URL;
-  if (!authUrl) {
-    return NextResponse.json({ error: "Auth service not configured" }, { status: 503 });
+  if (!authUrl || (!authUrl.startsWith("http") && !authUrl.startsWith("/"))) {
+    console.error("[/api/login] AUTH_SERVICE_URL not configured:", authUrl ?? "(unset)");
+    return NextResponse.json(
+      { error: "Auth service not configured. Set AUTH_SERVICE_URL on this service." },
+      { status: 503 }
+    );
   }
   const ip = getClientIp(request);
   const { allowed, retryAfter } = await checkRateLimitAsync(ip, "login");
@@ -30,14 +34,14 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        // So auth-service login rate limit keys per browser user, not the BFF container IP
         ...(clientIp ? { "x-real-ip": clientIp } : {}),
         ...(fwd ? { "x-forwarded-for": fwd } : clientIp ? { "x-forwarded-for": clientIp } : {}),
       },
       body,
       signal: AbortSignal.timeout(15000),
     });
-  } catch {
+  } catch (err) {
+    console.error("[/api/login] Proxy to auth failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Auth service unavailable", code: "SERVICE_UNREACHABLE" },
       { status: 503 }
