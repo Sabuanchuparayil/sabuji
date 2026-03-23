@@ -30,10 +30,13 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
         setBrief(d.brief);
         toast.success('Intelligence brief generated');
       } else {
-        const data = await res.json().catch(() => ({}));
-        let msg = data?.error || 'Failed to generate intelligence brief';
+        const data = await res.json().catch(() => ({} as Record<string, unknown>));
+        let msg = (typeof data?.error === 'string' && data.error) || 'Failed to generate intelligence brief';
         if (data?.code === 'AI_NOT_CONFIGURED' || /API keys|API Interface|CLAUDE_API_KEY/i.test(msg)) {
           msg = `${msg} Configure keys in API Interface.`;
+        }
+        if (typeof data?.hint === 'string' && data.hint.trim()) {
+          msg = `${msg} (${data.hint.trim()})`;
         }
         setError(msg);
         toast.error(msg);

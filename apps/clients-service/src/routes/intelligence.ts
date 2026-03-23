@@ -6,6 +6,70 @@ import { aiRateLimit } from "../middleware/ai-rate-limit";
 
 const router = Router({ mergeParams: true });
 
+/** Map provider/SDK errors to safe JSON for the dashboard (no secrets). */
+function intelligenceBriefErrorPayload(e: unknown): { status: number; body: Record<string, string> } {
+  if (e instanceof AiConfigError) {
+    return {
+      status: 503,
+      body: {
+        error:
+          "AI not configured. Add API keys under Dashboard → API Interface (or set CLAUDE_API_KEY on the server).",
+        code: "AI_NOT_CONFIGURED",
+      },
+    };
+  }
+  const msg = e instanceof Error ? e.message : String(e);
+  const lower = msg.toLowerCase();
+  if (msg.includes("429") || lower.includes("rate limit") || lower.includes("too many requests")) {
+    return {
+      status: 503,
+      body: {
+        error: "AI provider rate limit reached. Try again in a few minutes.",
+        code: "AI_RATE_LIMIT",
+      },
+    };
+  }
+  if (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("unauthorized") ||
+    lower.includes("invalid api key") ||
+    lower.includes("incorrect api key") ||
+    lower.includes("authentication")
+  ) {
+    return {
+      status: 503,
+      body: {
+        error:
+          "The AI provider rejected the API key, or the provider type does not match the key (e.g. DeepSeek keys must use provider “DeepSeek”, not Anthropic). Update API Interface or Platform Admin API Settings.",
+        code: "AI_AUTH_FAILED",
+      },
+    };
+  }
+  if (
+    lower.includes("model") &&
+    (lower.includes("not found") || lower.includes("does not exist") || lower.includes("invalid") || lower.includes("unknown"))
+  ) {
+    return {
+      status: 503,
+      body: {
+        error:
+          "The configured AI model is not valid for this provider. Check the model name in API Interface / admin API Settings.",
+        code: "AI_MODEL_INVALID",
+      },
+    };
+  }
+  const body: Record<string, string> = {
+    error:
+      "Intelligence brief generation failed. Check your API keys and try again, or contact support if it persists.",
+    code: "INTELLIGENCE_FAILED",
+  };
+  if (process.env.NODE_ENV !== "production") {
+    body.hint = msg.slice(0, 280);
+  }
+  return { status: 503, body };
+}
+
 /** POST /clients/:clientId/intelligence — generate Brand Intelligence Brief */
 router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate intelligence brief" });
@@ -63,14 +127,47 @@ Return JSON with:
     );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
+    if (!jsonMatch) {
+      return res.status(502).json({
+        error:
+          "The AI response did not contain JSON. Try again, or switch model/provider in API Interface.",
+        code: "BRIEF_NON_JSON",
+      });
+    }
 
-    const brief = JSON.parse(jsonMatch[0]);
+    let brief: Record<string, unknown>;
+    try {
+      brief = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+    } catch {
+      return res.status(502).json({
+        error:
+          "The AI returned malformed JSON. Try again, or use another model in API Interface.",
+        code: "BRIEF_PARSE_FAILED",
+      });
+    }
 
     // Store as insights
+    const quickWins = Array.isArray(brief.quickWins) ? (brief.quickWins as unknown[]).filter((x): x is string => typeof x === "string") : [];
+    const channelOpportunities = Array.isArray(brief.channelOpportunities)
+      ? (brief.channelOpportunities as unknown[]).filter(
+          (x): x is { channel: string; reason: string; priority: string } =>
+            !!x &&
+            typeof x === "object" &&
+            typeof (x as { channel?: unknown }).channel === "string" &&
+            typeof (x as { reason?: unknown }).reason === "string" &&
+            typeof (x as { priority?: unknown }).priority === "string"
+        )
+      : [];
     const insightsToCreate = [
-      ...(brief.quickWins || []).map((qw: string) => ({ clientId, insightType: "quick_win" as const, title: "Quick win", description: qw, platform: "strategic", confidence: 0.8 })),
-      ...(brief.channelOpportunities || []).map((co: { channel: string; reason: string; priority: string }) => ({ clientId, insightType: "channel_opportunity" as const, title: `${co.channel} — ${co.priority} priority`, description: co.reason, platform: co.channel.toLowerCase(), confidence: co.priority === "high" ? 0.9 : co.priority === "medium" ? 0.7 : 0.5 })),
+      ...quickWins.map((qw) => ({ clientId, insightType: "quick_win" as const, title: "Quick win", description: qw, platform: "strategic", confidence: 0.8 })),
+      ...channelOpportunities.map((co) => ({
+        clientId,
+        insightType: "channel_opportunity" as const,
+        title: `${co.channel} — ${co.priority} priority`,
+        description: co.reason,
+        platform: co.channel.toLowerCase(),
+        confidence: co.priority === "high" ? 0.9 : co.priority === "medium" ? 0.7 : 0.5,
+      })),
     ];
 
     await prisma.clientInsight.deleteMany({ where: { clientId, insightType: { in: ["quick_win", "channel_opportunity"] } } });
@@ -81,20 +178,8 @@ Return JSON with:
     return res.json({ brief });
   } catch (e) {
     console.error("Intelligence brief error:", e);
-    if (e instanceof AiConfigError) {
-      return res.status(503).json({
-        error: "AI not configured. Add API keys under Dashboard → API Interface (or set CLAUDE_API_KEY on the server).",
-        code: "AI_NOT_CONFIGURED",
-      });
-    }
-    const msg = e instanceof Error ? e.message : "";
-    if (msg.includes("429") || msg.toLowerCase().includes("rate limit")) {
-      return res.status(503).json({ error: "AI provider rate limit reached. Try again in a few minutes.", code: "AI_RATE_LIMIT" });
-    }
-    return res.status(503).json({
-      error: "Intelligence brief generation failed. Check API keys and try again, or contact support if it persists.",
-      code: "INTELLIGENCE_FAILED",
-    });
+    const { status, body } = intelligenceBriefErrorPayload(e);
+    return res.status(status).json(body);
   }
 });
 

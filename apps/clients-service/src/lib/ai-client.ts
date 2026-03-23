@@ -49,6 +49,25 @@ function mapModelToOpenAI(anthropicModel: string): string {
   return OPENAI_MODEL_MAP[anthropicModel] || "gpt-4o";
 }
 
+/** OpenAI chat completions may return string or structured content parts. */
+function openAiMessageContentToString(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (content == null) return "";
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const p = part as { type?: string; text?: string };
+          if (typeof p.text === "string") return p.text;
+        }
+        return "";
+      })
+      .join("");
+  }
+  return "";
+}
+
 const GEMINI_MODEL_MAP: Record<string, string> = {
   "claude-sonnet-4-20250514": "gemini-2.0-flash",
   "claude-3-5-sonnet-20241022": "gemini-2.0-flash",
@@ -108,7 +127,7 @@ class OpenAICompatClient implements UnifiedAiClient {
       });
 
       const choice = response.choices[0];
-      const text = choice?.message?.content || "";
+      const text = openAiMessageContentToString(choice?.message?.content);
 
       return {
         content: [{ type: "text", text }],
@@ -157,7 +176,7 @@ class GeminiCompatClient implements UnifiedAiClient {
 
 /**
  * Creates a unified AI client for any supported provider.
- * Supports: "anthropic" (default), "openai", "google"/"gemini", "groq".
+ * Supports: "anthropic" (default), "openai", "google"/"gemini", "groq", "deepseek".
  */
 export function createAiClient(
   apiKey: string,
@@ -166,6 +185,12 @@ export function createAiClient(
   const p = provider?.toLowerCase();
   if (p === "openai") {
     return new OpenAICompatClient(apiKey);
+  }
+  if (p === "deepseek") {
+    return new OpenAICompatClient(apiKey, {
+      baseURL: "https://api.deepseek.com/v1",
+      mapModel: (model) => model,
+    });
   }
   if (p === "groq") {
     return new OpenAICompatClient(apiKey, {
