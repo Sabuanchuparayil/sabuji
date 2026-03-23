@@ -66,6 +66,7 @@ router.get("/", async (req: any, res) => {
       where,
       include: {
         marketingStrategy: { select: { id: true } },
+        brandAssets: { where: { type: "logo" }, take: 1, orderBy: { createdAt: "desc" } },
         _count: { select: { campaigns: true, contentCalendar: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -78,8 +79,11 @@ router.get("/", async (req: any, res) => {
     const contentCount = c._count?.contentCalendar ?? 0;
     const hasStrategy = !!c.marketingStrategy;
     const fallbackScore = Math.min(100, (hasStrategy ? 50 : 0) + Math.min(contentCount * 5, 50));
+    const logoAsset = (c as any).brandAssets?.[0];
     return {
       ...c,
+      brandAssets: undefined,
+      logoUrl: logoAsset?.url ?? null,
       agency: c.agencyId ? { id: c.agencyId, name: "", slug: "" } : undefined,
       healthScore: c.presenceScore ?? fallbackScore,
     };

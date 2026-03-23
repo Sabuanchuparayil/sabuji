@@ -531,7 +531,11 @@ export default function ClientDetailPage() {
         setClient((prev) => prev ? { ...prev, ...data } : prev);
       } else {
         const d = await res.json().catch(() => ({}));
-        setPulseError(d?.error || 'Pulse Check failed. Please try again.');
+        if (res.status === 429) {
+          setPulseError(`Daily limit reached (${d?.limit ?? 3} scans/day). Agencies with own API keys get unlimited scans.`);
+        } else {
+          setPulseError(d?.error || 'Pulse Check failed. Please try again.');
+        }
       }
     } catch {
       setPulseError('Network error. Please check your connection and try again.');

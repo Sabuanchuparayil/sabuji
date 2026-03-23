@@ -2,7 +2,6 @@
 
 import { useState, Suspense, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
@@ -143,8 +142,8 @@ export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-3 mb-8">
-        <img src="/sabuji-icon.svg" alt="" className="h-10 w-10 rounded-xl shadow-md" />
-        <Image src="/sabuji-logo.svg" alt="Sabuji" width={160} height={36} className="h-9 w-auto" />
+        <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
+        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
       </Link>
       <Suspense fallback={<div className="text-slate-600">Loading...</div>}>
         <ResetPasswordForm />

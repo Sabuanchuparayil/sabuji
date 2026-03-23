@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { PricingContent } from "./PricingContent";
 
 export const metadata = {
@@ -13,15 +12,9 @@ export default function PricingPage() {
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
       <header className="border-b border-slate-200/80 bg-white/70 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <img src="/sabuji-icon.svg" alt="" className="h-9 w-9 rounded-xl shadow-sm" />
-            <Image
-              src="/sabuji-logo.svg"
-              alt="Sabuji"
-              width={140}
-              height={32}
-              className="h-8 w-auto"
-            />
+          <Link href="/" className="flex items-center gap-2.5">
+            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-9 w-9 rounded-xl shadow-sm" />
+            <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
           </Link>
           <nav className="flex items-center gap-6 text-sm text-slate-600 font-medium">
             <Link href="/#pulse-check" className="hover:text-slate-900 transition-colors">How It Works</Link>
@@ -49,7 +42,7 @@ export default function PricingPage() {
       <footer className="border-t border-slate-200/80 bg-slate-50 py-6">
         <div className="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/sabuji-logo.svg" alt="Sabuji" width={100} height={24} className="h-5 w-auto opacity-60" />
+            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-6 w-6 rounded-lg opacity-70" />
             <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
           </Link>
           <div className="flex items-center gap-6 text-sm text-slate-400">

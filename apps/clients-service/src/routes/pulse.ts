@@ -384,6 +384,22 @@ Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prio
   }
 }
 
+/** Check if the agency uses own API keys (exempts from pulse rate limit) */
+async function hasOwnApiKeys(agencyId: string | null): Promise<boolean> {
+  if (!agencyId) return false;
+  const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
+  try {
+    const res = await fetch(`${platformUrl}/internal/agency/${agencyId}/features`, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const data = await res.json();
+      return data?.own_api === true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+const DAILY_PULSE_LIMIT = 3;
+
 /** POST /clients/:clientId/pulse — run a Pulse Check (crawl website, analyze social presence, compute presence score) */
 router.post("/", async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can run pulse checks" });
@@ -396,6 +412,22 @@ router.post("/", async (req: any, res) => {
     include: { socialHandles: true, brandAssets: true, siteAnalyses: true },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const ownApi = await hasOwnApiKeys(req.user.agencyId);
+  if (!ownApi) {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayCount = await prisma.client.count({
+      where: { agencyId: client.agencyId, pulseGeneratedAt: { gte: todayStart } },
+    });
+    if (todayCount >= DAILY_PULSE_LIMIT) {
+      return res.status(429).json({
+        error: `Daily pulse limit reached (${DAILY_PULSE_LIMIT}/day). Upgrade to own API keys for unlimited scans.`,
+        limit: DAILY_PULSE_LIMIT,
+        used: todayCount,
+      });
+    }
+  }
 
   await prisma.client.update({ where: { id: clientId }, data: { onboardingStatus: "scanning" } });
 

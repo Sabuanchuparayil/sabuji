@@ -7,11 +7,22 @@ import { canManageAgencyUsers, hasUiPermission } from "@/lib/agency-rbac";
 import { useDashboardFetch, useDashboardToken } from "../DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
-const ROLES = [
-  { value: "AGENCY_VIEWER", label: "Viewer" },
-  { value: "AGENCY_EDITOR", label: "Editor" },
-  { value: "AGENCY_ADMIN", label: "Admin" },
-  { value: "AGENCY_SUPER_ADMIN", label: "Super Admin" },
+const USER_TYPES = [
+  { value: "agency", label: "Agency Team Member", description: "Internal team — editors, admins, viewers" },
+  { value: "client", label: "Client / Stakeholder", description: "External brand contact with portal access" },
+];
+
+const AGENCY_ROLES = [
+  { value: "AGENCY_VIEWER", label: "Viewer", description: "Read-only access to dashboards" },
+  { value: "AGENCY_EDITOR", label: "Editor", description: "Create and edit content, run pulse" },
+  { value: "AGENCY_ADMIN", label: "Admin", description: "Manage team, billing, and settings" },
+  { value: "AGENCY_SUPER_ADMIN", label: "Super Admin", description: "Full workspace control" },
+];
+
+const CLIENT_ROLES = [
+  { value: "CLIENT_VIEWER", label: "Viewer", description: "View brand reports and content" },
+  { value: "CLIENT_EDITOR", label: "Editor", description: "Approve and comment on content" },
+  { value: "CLIENT_ADMIN", label: "Admin", description: "Full brand management access" },
 ];
 
 interface UserRow {
@@ -52,6 +63,7 @@ export default function TeamPage() {
   const [agencyRole, setAgencyRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
+  const [userType, setUserType] = useState<"agency" | "client">("agency");
   const [inviteRole, setInviteRole] = useState("AGENCY_VIEWER");
   const [inviting, setInviting] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -185,37 +197,61 @@ export default function TeamPage() {
       )}
 
       {canInvite && (
-        <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">
+        <form onSubmit={handleInvite} className="mb-8 p-5 bg-white rounded-xl border border-gray-200 space-y-4">
+          <h3 className="font-semibold text-gray-900">Invite a team member</h3>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
               required
               placeholder="teammate@company.com"
             />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">User type</label>
+            <div className="grid grid-cols-2 gap-2">
+              {USER_TYPES.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  onClick={() => {
+                    setUserType(t.value as "agency" | "client");
+                    setInviteRole(t.value === "agency" ? "AGENCY_VIEWER" : "CLIENT_VIEWER");
+                  }}
+                  className={`p-3 rounded-lg border text-left transition-all ${
+                    userType === t.value
+                      ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <p className={`text-sm font-medium ${userType === t.value ? "text-indigo-700" : "text-gray-900"}`}>{t.label}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{t.description}</p>
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
             >
-              {ROLES.map((r) => (
-                <option key={r.value} value={r.value}>{r.label}</option>
+              {(userType === "agency" ? AGENCY_ROLES : CLIENT_ROLES).map((r) => (
+                <option key={r.value} value={r.value}>{r.label} — {r.description}</option>
               ))}
             </select>
           </div>
-          <button type="submit" disabled={inviting} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+          <button type="submit" disabled={inviting} className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium text-sm transition-colors">
             {inviting ? "Creating invite…" : "Create invite link"}
           </button>
           {inviteLink && (
-            <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-              <p className="text-sm font-medium text-green-800 mb-1">Share this link:</p>
-              <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-green-300 rounded bg-white" />
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
+              <p className="text-sm font-medium text-emerald-800 mb-1">Share this link:</p>
+              <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-emerald-300 rounded bg-white" onClick={(e) => (e.target as HTMLInputElement).select()} />
             </div>
           )}
         </form>

@@ -96,20 +96,13 @@ export default async function Home() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-white/70 bg-white/75 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
+          <Link href="/" className="flex items-center gap-2.5 group">
             <img
               src="/sabuji-icon.svg"
-              alt=""
+              alt="Sabuji"
               className="h-10 w-10 rounded-xl shadow-md group-hover:shadow-lg transition-shadow"
             />
-            <Image
-              src="/sabuji-logo.svg"
-              alt="Sabuji"
-              width={160}
-              height={36}
-              className="h-9 w-auto"
-              priority
-            />
+            <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
           </Link>
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-600 font-medium">
             <a href="#pulse-check" className="hover:text-slate-900 transition-colors">{cms.nav.howItWorks}</a>
@@ -125,6 +118,12 @@ export default async function Home() {
 
       {/* Hero */}
       <section className="section-enterprise relative max-w-6xl mx-auto px-6">
+        <img
+          src="/sabuji-icon.svg"
+          alt=""
+          className="pointer-events-none absolute top-8 right-[45%] h-16 w-16 rounded-2xl opacity-[0.12] rotate-12 animate-float hidden lg:block"
+          style={{ animationDelay: "0.5s" }}
+        />
         <div className="grid lg:grid-cols-2 gap-12 items-center">
           <HeroText content={cms.heroText} />
           <HeroVisual score={cms.heroVisual.score} metrics={cms.heroVisual.metrics} />
@@ -374,19 +373,9 @@ export default async function Home() {
       {/* Footer */}
       <footer className="border-t border-slate-200/80 bg-slate-50 py-8">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/sabuji-icon.svg"
-              alt=""
-              className="h-7 w-7 rounded-lg opacity-70"
-            />
-            <Image
-              src="/sabuji-logo.svg"
-              alt="Sabuji"
-              width={100}
-              height={24}
-              className="h-5 w-auto opacity-60"
-            />
+          <div className="flex items-center gap-2">
+            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-6 w-6 rounded-lg opacity-70" />
+            <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
             <span className="text-xs text-slate-300 ms-1">The Digital Pulse Globe</span>
           </div>
           <FooterNav />
