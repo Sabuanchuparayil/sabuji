@@ -17,15 +17,30 @@ interface ClientSummary {
   marketingStrategy?: { id: string } | null;
 }
 
+interface SessionPayload {
+  user?: { name?: string | null };
+  permissions?: string[];
+  isPlatformAdmin?: boolean;
+}
+
 export default function DashboardPage() {
   const apiFetch = useDashboardFetch();
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState('');
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch('/api/auth/session').then((r) => r.json()).then((d: { name?: string }) => setUserName(d.name ?? '')).catch(() => {});
+    apiFetch('/api/auth/session')
+      .then((r) => r.json())
+      .then((d: SessionPayload) => {
+        setUserName(d.user?.name ?? '');
+        setPermissions(Array.isArray(d.permissions) ? d.permissions : []);
+        setIsPlatformAdmin(d.isPlatformAdmin === true);
+      })
+      .catch(() => {});
   }, [apiFetch]);
 
   useEffect(() => {
@@ -55,6 +70,7 @@ export default function DashboardPage() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const hasPermission = (permission: string) => isPlatformAdmin || permissions.includes(permission);
 
   if (loading) {
     return (
@@ -148,16 +164,57 @@ export default function DashboardPage() {
 
         {/* Quick Actions */}
         <div className="flex flex-wrap gap-3 mb-8">
-          <Link href="/dashboard/clients/new" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl text-sm font-medium hover:opacity-95 shadow-sm transition">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-            Add brand
-          </Link>
+          {hasPermission('clients.create') && (
+            <Link href="/dashboard/clients/new" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl text-sm font-medium hover:opacity-95 shadow-sm transition">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+              Add brand
+            </Link>
+          )}
           <Link href="/dashboard/clients" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
             View all brands
           </Link>
-          <Link href="/dashboard/usage" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
-            Credits &amp; usage
-          </Link>
+          {hasPermission('settings.billing') && (
+            <Link href="/dashboard/usage" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
+              Credits &amp; usage
+            </Link>
+          )}
+          {hasPermission('settings.api_keys') && (
+            <Link href="/dashboard/settings#api-config" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
+              API interface
+            </Link>
+          )}
+        </div>
+
+        {/* Management Center */}
+        <div className="mb-8 rounded-2xl border border-slate-200 bg-white/90 shadow-sm">
+          <div className="px-6 py-4 border-b border-slate-100">
+            <h2 className="text-lg font-semibold text-slate-900">Management Center</h2>
+            <p className="text-sm text-slate-500 mt-1">Quick access to partner-admin tools and controls.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-100">
+            {hasPermission('clients.view') && (
+              <Link href="/dashboard/clients" className="bg-white p-4 hover:bg-slate-50 transition-colors">
+                <p className="font-medium text-slate-900">Brand Management</p>
+                <p className="text-xs text-slate-500 mt-1">Create, edit, and track all brands.</p>
+              </Link>
+            )}
+            {hasPermission('creatives.view') && (
+              <Link href="/dashboard/library" className="bg-white p-4 hover:bg-slate-50 transition-colors">
+                <p className="font-medium text-slate-900">Media Library</p>
+                <p className="text-xs text-slate-500 mt-1">Manage creative files and assets.</p>
+              </Link>
+            )}
+            {(hasPermission('team.invite') || hasPermission('team.manage_roles') || hasPermission('team.remove')) && (
+              <Link href="/dashboard/team" className="bg-white p-4 hover:bg-slate-50 transition-colors">
+                <p className="font-medium text-slate-900">Team Hub</p>
+                <p className="text-xs text-slate-500 mt-1">Invite and manage partner users.</p>
+              </Link>
+            )}
+            <Link href="/dashboard/settings" className="bg-white p-4 hover:bg-slate-50 transition-colors">
+              <p className="font-medium text-slate-900">Settings & Security</p>
+              <p className="text-xs text-slate-500 mt-1">Profile, password, integrations, API keys.</p>
+            </Link>
+          </div>
         </div>
 
         {/* Brand Health Grid */}

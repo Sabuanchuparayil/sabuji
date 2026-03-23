@@ -421,11 +421,12 @@ router.post("/competitor-intelligence", async (req, res) => {
 router.get("/stats/client-counts-by-agency", async (_req, res) => {
   const rows = await prisma.client.groupBy({
     by: ["agencyId"],
-    _count: true,
+    where: { agencyId: { not: null } },
+    _count: { _all: true },
   });
   const map: Record<string, number> = {};
   for (const r of rows) {
-    map[r.agencyId] = r._count;
+    if (r.agencyId) map[r.agencyId] = r._count._all;
   }
   return res.json(map);
 });

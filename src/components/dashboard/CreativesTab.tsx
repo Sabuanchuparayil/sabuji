@@ -32,6 +32,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const [shares, setShares] = useState<ShareRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [shareLoadingId, setShareLoadingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -177,6 +178,27 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
       fetchList();
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleDelete = async (creativeId: string) => {
+    if (deletingId) return;
+    if (!confirm("Delete this creative? This cannot be undone.")) return;
+    setDeletingId(creativeId);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/creatives/${creativeId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, data?.error));
+        return;
+      }
+      setList((prev) => prev.filter((c) => c.id !== creativeId));
+      setShares((prev) => prev.filter((s) => !(s.resourceType === "creative" && s.resourceId === creativeId)));
+      toast.success("Creative deleted");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -328,6 +350,14 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
                     {shareLoadingId === c.id ? "…" : "Share with brand"}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(c.id)}
+                  disabled={deletingId === c.id}
+                  className="px-2 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50"
+                >
+                  {deletingId === c.id ? "Deleting..." : "Delete"}
+                </button>
               </div>
               )}
             </li>

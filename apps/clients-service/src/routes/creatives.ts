@@ -203,4 +203,26 @@ router.post("/", async (req: any, res) => {
   return res.status(201).json(creative);
 });
 
+/** DELETE /clients/:clientId/creatives/:creativeId — agency only */
+router.delete("/:creativeId", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can delete creatives" });
+  if (!req.user.isPlatformAdmin && !canUploadCreatives(req.user.agencyRole)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await canAccessClient(req.user, req.params.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const creative = await prisma.creative.findFirst({
+    where: { id: req.params.creativeId, clientId: req.params.clientId },
+    select: { id: true },
+  });
+  if (!creative) return res.status(404).json({ error: "Creative not found" });
+
+  await prisma.$transaction([
+    prisma.clientShare.deleteMany({
+      where: { clientId: req.params.clientId, resourceType: "creative", resourceId: creative.id },
+    }),
+    prisma.creative.delete({ where: { id: creative.id } }),
+  ]);
+  return res.json({ success: true });
+});
+
 export { router as creativesRoutes };

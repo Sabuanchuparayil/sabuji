@@ -12,10 +12,12 @@ interface AgencyMe {
   agency?: { id: string; name: string; slug: string; plan?: string; credits?: number | null; creditExempt?: boolean; partnerType?: string; partnerStatus?: string };
   agencyRole?: string;
   isPlatformAdmin?: boolean;
+  permissions?: string[];
 }
 
 interface AgencyFeatures {
   own_api: boolean;
+  api_access?: boolean;
   trend_intelligence: boolean;
   ad_management: boolean;
 }
@@ -76,6 +78,7 @@ export default function SettingsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const hasPermission = (permission: string) => (me?.isPlatformAdmin === true) || (me?.permissions?.includes(permission) ?? false);
 
   useEffect(() => {
     apiFetch("/api/auth/me")
@@ -93,12 +96,12 @@ export default function SettingsPage() {
       .catch(() => setMe(null));
     apiFetch("/api/agency/features")
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setFeatures(data ?? { own_api: false, trend_intelligence: false, ad_management: false }))
+      .then((data) => setFeatures(data ?? { own_api: false, api_access: false, trend_intelligence: false, ad_management: false }))
       .catch(() => setFeatures(null));
   }, [apiFetch]);
 
   useEffect(() => {
-    if (!features?.own_api) return;
+    if (!(features?.own_api || features?.api_access)) return;
     apiFetch("/api/agency/api-settings")
       .then((r) => (r.ok ? r.json() : []))
       .then((list: AgencyApiConfigItem[]) => setApiConfigs(Array.isArray(list) ? list : []))
@@ -110,7 +113,7 @@ export default function SettingsPage() {
         setUsageTotal(data.total ?? 0);
       })
       .catch(() => {});
-  }, [features?.own_api, apiFetch]);
+  }, [features?.own_api, features?.api_access, apiFetch]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -268,6 +271,32 @@ export default function SettingsPage() {
         <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
         <p className="text-sm text-slate-500 mt-1">Manage profile, security, API access, and workspace controls.</p>
       </div>
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
+        {hasPermission("clients.view") && (
+          <a href="/dashboard/clients" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Brand Management</p>
+            <p className="text-xs text-slate-500 mt-1">Manage all brands and operations.</p>
+          </a>
+        )}
+        {hasPermission("creatives.view") && (
+          <a href="/dashboard/library" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Media Library</p>
+            <p className="text-xs text-slate-500 mt-1">Manage creative files and assets.</p>
+          </a>
+        )}
+        {(hasPermission("team.invite") || hasPermission("team.manage_roles") || hasPermission("team.remove")) && (
+          <a href="/dashboard/team" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Team Hub</p>
+            <p className="text-xs text-slate-500 mt-1">Invite and manage partner users.</p>
+          </a>
+        )}
+        {hasPermission("settings.billing") && (
+          <a href="/dashboard/usage" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Credits & Plans</p>
+            <p className="text-xs text-slate-500 mt-1">Track usage and manage subscriptions.</p>
+          </a>
+        )}
+      </div>
 
       <div className="space-y-6">
         {needsPasswordSetup && (
@@ -358,7 +387,12 @@ export default function SettingsPage() {
             {features && (
               <p className="text-xs text-slate-600 mb-3">
                 Features enabled:{" "}
-                {[features.own_api && "Own API keys", features.trend_intelligence && "Trend Intelligence", features.ad_management && "Ad Management"]
+                [
+                  (features.own_api || features.api_access) && "API Access",
+                  features.own_api && "Own API keys",
+                  features.trend_intelligence && "Trend Intelligence",
+                  features.ad_management && "Ad Management"
+                ]
                   .filter(Boolean)
                   .join(", ") || "Standard plan features"}
               </p>
@@ -388,8 +422,8 @@ export default function SettingsPage() {
           </section>
         )}
 
-        {features?.own_api && (
-          <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+        {(features?.own_api || features?.api_access) && (
+          <section id="api-config" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-lg font-semibold text-slate-900">AI API Configuration</h2>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">BYOK Enabled</span>

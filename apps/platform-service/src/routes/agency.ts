@@ -40,9 +40,16 @@ async function isFeatureEnabled(agencyId: string, feature: string): Promise<bool
   if (!agency?.plan) return false;
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: agency.plan.toLowerCase(), isActive: true },
-    select: { [col]: true },
+    select: { [col]: true, apiAccess: true },
   });
-  return planRow ? !!(planRow as Record<string, unknown>)[col] : false;
+  if (!planRow) return false;
+
+  // Backward compatibility: some older enterprise plans had apiAccess enabled
+  // before ownApiKeys was consistently set.
+  if (feature === "own_api") {
+    return !!(planRow as Record<string, unknown>)[col] || !!planRow.apiAccess;
+  }
+  return !!(planRow as Record<string, unknown>)[col];
 }
 
 const USAGE_TYPES = [
@@ -112,7 +119,14 @@ router.get("/me", async (req: any, res) => {
       select: { id: true, name: true, slug: true, plan: true, credits: true, creditExempt: true, whiteLabelConfig: true, partnerType: true, partnerStatus: true },
     });
   }
-  return res.json({ agency });
+  return res.json({
+    email: req.user.email ?? null,
+    name: req.user.name ?? null,
+    agencyRole: req.user.agencyRole ?? null,
+    isPlatformAdmin: req.user.isPlatformAdmin === true,
+    permissions: Array.isArray(req.user.permissions) ? req.user.permissions : [],
+    agency,
+  });
 });
 
 /** GET /agency/features - list of features enabled for current agency */
@@ -127,7 +141,7 @@ router.get("/features", async (req: any, res) => {
   const planRow = agency?.plan
     ? await prisma.planLimit.findUnique({
         where: { plan: agency.plan.toLowerCase(), isActive: true },
-        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true, apiAccess: true },
       })
     : null;
 
@@ -142,7 +156,8 @@ router.get("/features", async (req: any, res) => {
     const fromDb = map.get(f) ?? false;
     const planCol = planFeatureMap[f];
     const fromPlan = planRow ? !!(planRow as Record<string, unknown>)[planCol] : false;
-    result[f] = fromDb || fromPlan;
+    const fromApiAccess = f === "own_api" ? !!planRow?.apiAccess : false;
+    result[f] = fromDb || fromPlan || fromApiAccess;
   }
   return res.json(result);
 });
@@ -320,7 +335,13 @@ router.get("/api-usage", async (req: any, res) => {
 /** GET /agency/invites — list pending invites (viewers may read; only admins create) */
 router.get("/invites", async (req: any, res) => {
   const role = req.user.agencyRole;
-  const canView = role === "AGENCY_SUPER_ADMIN" || role === "AGENCY_ADMIN" || role === "AGENCY_EDITOR" || role === "AGENCY_VIEWER";
+  const perms = (req.user?.permissions ?? []) as string[];
+  const canViewByRole = role === "AGENCY_SUPER_ADMIN" || role === "AGENCY_ADMIN" || role === "AGENCY_EDITOR" || role === "AGENCY_VIEWER";
+  const canViewByPermission =
+    perms.includes("team.invite") ||
+    perms.includes("team.manage_roles") ||
+    perms.includes("team.remove");
+  const canView = canViewByRole || canViewByPermission || req.user?.isPlatformAdmin === true;
   if (!canView) {
     return res.status(403).json({ error: "Forbidden" });
   }

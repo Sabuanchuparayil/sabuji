@@ -52,6 +52,20 @@ export default function UsagePage() {
   const [expandedTypes, setExpandedTypes] = useState(false);
   const [topupLoading, setTopupLoading] = useState(false);
   const [topupMessage, setTopupMessage] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+
+  const hasPermission = (permission: string) => isPlatformAdmin || permissions.includes(permission);
+
+  useEffect(() => {
+    apiFetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((d: { permissions?: string[]; isPlatformAdmin?: boolean }) => {
+        setPermissions(Array.isArray(d.permissions) ? d.permissions : []);
+        setIsPlatformAdmin(d.isPlatformAdmin === true);
+      })
+      .catch(() => {});
+  }, [apiFetch]);
 
   useEffect(() => {
     const topup = searchParams.get("topup");
@@ -150,6 +164,30 @@ export default function UsagePage() {
         <p className="text-slate-600 mb-8">
           Per-brand usage breakdown for assessing effort and cost. Use this view to see how each usage type contributes across brands.
         </p>
+        <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
+          {hasPermission("clients.view") && (
+            <a href="/dashboard/clients" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+              <p className="text-sm font-semibold text-slate-900">Brand Management</p>
+              <p className="text-xs text-slate-500 mt-1">Manage all brands and operations.</p>
+            </a>
+          )}
+          {hasPermission("creatives.view") && (
+            <a href="/dashboard/library" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+              <p className="text-sm font-semibold text-slate-900">Media Library</p>
+              <p className="text-xs text-slate-500 mt-1">Manage creative files and assets.</p>
+            </a>
+          )}
+          {(hasPermission("team.invite") || hasPermission("team.manage_roles") || hasPermission("team.remove")) && (
+            <a href="/dashboard/team" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+              <p className="text-sm font-semibold text-slate-900">Team Hub</p>
+              <p className="text-xs text-slate-500 mt-1">Invite and manage partner users.</p>
+            </a>
+          )}
+          <a href="/dashboard/settings" className="bg-white p-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Settings & Security</p>
+            <p className="text-xs text-slate-500 mt-1">Profile, API, integrations, privacy.</p>
+          </a>
+        </div>
 
         {topupMessage && (
           <div className="mb-6 p-4 rounded-lg bg-slate-100 border border-slate-200 text-slate-800">

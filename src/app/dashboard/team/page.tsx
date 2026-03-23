@@ -33,7 +33,9 @@ function parseJwtPermissions(token: string): string[] {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return [];
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
     return Array.isArray(payload.permissions) ? payload.permissions : [];
   } catch {
     return [];
@@ -54,13 +56,18 @@ export default function TeamPage() {
   const [inviting, setInviting] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [teamAccessError, setTeamAccessError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch("/api/agency/users")
       .then((r) => {
-        if (r.status === 403 || r.status === 401) {
+        if (r.status === 401) {
           setForbidden(true);
           return null;
+        }
+        if (r.status === 403) {
+          setTeamAccessError("You can open Team Hub, but your current role cannot view team members.");
+          return [];
         }
         return r.json();
       })
@@ -74,6 +81,7 @@ export default function TeamPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setInvites(Array.isArray(data) ? data : []))
       .catch((err) => {
+        setTeamAccessError((prev) => prev ?? "Some team actions are restricted by your current role.");
         console.error('[Team] invites fetch error:', err);
       });
 
@@ -85,7 +93,12 @@ export default function TeamPage() {
       });
   }, [router, apiFetch]);
 
-  const canInvite = (agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER")) || hasUiPermission(permissions, "team.invite");
+  const canInvite = Boolean(
+    (agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER")) ||
+    hasUiPermission(permissions, "team.invite")
+  );
+  const hasPermission = (permission: "clients.view" | "settings.billing" | "creatives.view") =>
+    hasUiPermission(permissions, permission);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,6 +143,35 @@ export default function TeamPage() {
       <p className="text-gray-600 mb-6">
         Manage partner workspace users. Admins and Super Admins can invite teammates. Role changes for existing users are handled by an admin via the platform team — contact support if you need a role updated.
       </p>
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-px rounded-xl border border-gray-200 bg-gray-200 overflow-hidden">
+        {hasPermission("clients.view") && (
+          <a href="/dashboard/clients" className="bg-white p-3 hover:bg-gray-50 transition-colors">
+            <p className="text-sm font-semibold text-gray-900">Brand Management</p>
+            <p className="text-xs text-gray-500 mt-1">Manage all brands and operations.</p>
+          </a>
+        )}
+        <a href="/dashboard/settings" className="bg-white p-3 hover:bg-gray-50 transition-colors">
+          <p className="text-sm font-semibold text-gray-900">Settings & Security</p>
+          <p className="text-xs text-gray-500 mt-1">Profile, password, and workspace controls.</p>
+        </a>
+        {hasPermission("settings.billing") && (
+          <a href="/dashboard/usage" className="bg-white p-3 hover:bg-gray-50 transition-colors">
+            <p className="text-sm font-semibold text-gray-900">Credits & Plans</p>
+            <p className="text-xs text-gray-500 mt-1">Track usage and manage subscriptions.</p>
+          </a>
+        )}
+        {hasPermission("creatives.view") && (
+          <a href="/dashboard/library" className="bg-white p-3 hover:bg-gray-50 transition-colors">
+            <p className="text-sm font-semibold text-gray-900">Media Library</p>
+            <p className="text-xs text-gray-500 mt-1">Manage creatives and file assets.</p>
+          </a>
+        )}
+      </div>
+      {teamAccessError && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {teamAccessError}
+        </div>
+      )}
 
       {canInvite && (
         <form onSubmit={handleInvite} className="mb-8 p-4 bg-white rounded-lg border border-gray-200 space-y-3">

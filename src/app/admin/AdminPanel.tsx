@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 
@@ -482,6 +483,25 @@ export default function AdminPanel({ token }: { token: string }) {
           <p className="text-sm text-slate-500 mt-1">
             Create, configure, and manage partners on the platform
           </p>
+        </div>
+
+        <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link href="/admin/plans" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Plan Controls</p>
+            <p className="text-xs text-slate-500 mt-1">Manage limits, pricing, and enterprise features.</p>
+          </Link>
+          <Link href="/admin/roles" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Roles & Permissions</p>
+            <p className="text-xs text-slate-500 mt-1">Configure platform and partner role templates.</p>
+          </Link>
+          <Link href="/admin/api-settings" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">API Management</p>
+            <p className="text-xs text-slate-500 mt-1">Provider keys, fallback chains, and health checks.</p>
+          </Link>
+          <Link href="/admin/audit-logs" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
+            <p className="text-sm font-semibold text-slate-900">Audit & Monitoring</p>
+            <p className="text-xs text-slate-500 mt-1">Review admin actions and governance history.</p>
+          </Link>
         </div>
 
         {/* Stats bar */}

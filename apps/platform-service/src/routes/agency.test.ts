@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../lib/db", () => ({
   prisma: {
     agency: { findUnique: vi.fn() },
+    planLimit: { findUnique: vi.fn() },
     agencyFeature: { findUnique: vi.fn(), findMany: vi.fn() },
     agencyApiConfig: {
       findMany: vi.fn(),
@@ -97,6 +98,8 @@ async function getRouteHandler(method: string, pathPattern: string) {
 describe("agency routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (prisma.agency.findUnique as any).mockResolvedValue({ id: "a1", plan: "free" });
+    (prisma.planLimit.findUnique as any).mockResolvedValue({ ownApiKeys: false, trendIntelligence: false, adManagement: false, apiAccess: false });
   });
 
   // --- GET /usage ---
@@ -178,7 +181,9 @@ describe("agency routes", () => {
       const req = mockReq({ user: { ...mockReq().user, agencyId: null } });
       const res = mockRes();
       await handler(req, res);
-      expect(res.json).toHaveBeenCalledWith({ agency: null });
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ agency: null, agencyRole: "AGENCY_ADMIN" }),
+      );
     });
 
     it("returns agency info when found", async () => {
@@ -393,10 +398,10 @@ describe("agency routes", () => {
   // --- GET /invites ---
 
   describe("GET /invites", () => {
-    it("returns 403 for non-admin users", async () => {
+    it("returns 403 when role and team permissions are missing", async () => {
       const handler = await getRouteHandler("GET", "/invites");
       const req = mockReq({
-        user: { ...mockReq().user, agencyRole: "AGENCY_VIEWER" },
+        user: { ...mockReq().user, agencyRole: "UNKNOWN_ROLE", permissions: [] },
       });
       const res = mockRes();
       await handler(req, res);

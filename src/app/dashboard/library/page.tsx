@@ -27,6 +27,7 @@ export default function LibraryPage() {
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [filter, setFilter] = useState<"all" | "image" | "video">("all");
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -97,6 +98,28 @@ export default function LibraryPage() {
       setUploadError("Upload failed");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleDelete = async (creativeId: string) => {
+    if (!selectedClient || deletingId) return;
+    const ok = window.confirm("Delete this media file? This cannot be undone.");
+    if (!ok) return;
+    setDeletingId(creativeId);
+    try {
+      const res = await apiFetch(`/api/clients/${selectedClient}/creatives/${creativeId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setUploadError(typeof data.error === "string" ? data.error : "Delete failed");
+        return;
+      }
+      setItems((prev) => prev.filter((item) => item.id !== creativeId));
+    } catch {
+      setUploadError("Delete failed");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -253,6 +276,15 @@ export default function LibraryPage() {
                   </svg>
                 </a>
               )}
+              <button
+                type="button"
+                onClick={() => handleDelete(c.id)}
+                disabled={deletingId === c.id}
+                className="absolute top-2 left-2 px-2 py-1 text-[10px] font-medium rounded-md bg-red-600/90 text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700 disabled:opacity-70"
+                title="Delete file"
+              >
+                {deletingId === c.id ? "Deleting..." : "Delete"}
+              </button>
             </div>
           ))}
         </div>

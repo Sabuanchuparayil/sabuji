@@ -9,6 +9,7 @@ interface JwtPayload {
   agencyId: string | null;
   agencyRole: string;
   isPlatformAdmin: boolean;
+  permissions?: string[];
   stakeholderClients?: { clientId: string; role: string }[];
   emailVerified?: boolean;
 }
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest) {
       agencyId: payload.agencyId,
       agencyRole: payload.agencyRole,
       isPlatformAdmin: payload.isPlatformAdmin,
+      permissions: Array.isArray(payload.permissions) ? payload.permissions : [],
       stakeholderClients: payload.stakeholderClients,
     });
   } catch {
