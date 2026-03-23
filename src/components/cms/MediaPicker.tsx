@@ -44,7 +44,11 @@ export function MediaPicker({
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
-      .then((data) => setItems(Array.isArray(data) ? data : []))
+      .then((data) => {
+        if (Array.isArray(data)) setItems(data);
+        else if (data && Array.isArray(data.items)) setItems(data.items);
+        else setItems([]);
+      })
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
@@ -69,7 +73,11 @@ export function MediaPicker({
   const refreshLibrary = () => {
     apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
-      .then((data) => setItems(Array.isArray(data) ? data : []))
+      .then((data) => {
+        if (Array.isArray(data)) setItems(data);
+        else if (data && Array.isArray(data.items)) setItems(data.items);
+        else setItems([]);
+      })
       .catch(() => {});
   };
 

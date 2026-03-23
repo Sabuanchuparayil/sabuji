@@ -47,7 +47,11 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const fetchList = () => {
     apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
-      .then((data) => setList(Array.isArray(data) ? data : []))
+      .then((data) => {
+        if (Array.isArray(data)) setList(data);
+        else if (data && Array.isArray(data.items)) setList(data.items);
+        else setList([]);
+      })
       .catch(() => setList([]))
       .finally(() => setLoading(false));
   };
