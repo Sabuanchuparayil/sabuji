@@ -93,10 +93,12 @@ export async function runWithAiFallback<T>(
       return await run({ client, model: cfg.model, provider: cfg.provider, attempt: i + 1, total: chain.length });
     } catch (err) {
       lastErr = err;
+      const errMsg = err instanceof Error ? err.message : String(err);
       if (i < chain.length - 1) {
-        console.warn(`[ai-fallback] action=${action} provider=${cfg.provider ?? "default"} failed, trying next`);
+        console.warn(`[ai-fallback] action=${action} provider=${cfg.provider ?? "default"} failed (${errMsg.slice(0, 120)}), trying next`);
         continue;
       }
+      console.error(`[ai-fallback] action=${action} all ${chain.length} providers exhausted. Last error:`, errMsg.slice(0, 200));
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error("All AI providers failed");

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 
@@ -21,6 +22,16 @@ export async function proxyToAuth(
     }
   });
   if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const secret = process.env.JWT_SECRET;
+  let tokenValid = false;
+  if (token && secret) {
+    try {
+      jwt.verify(token, secret, { algorithms: ["HS256"] });
+      tokenValid = true;
+    } catch { /* token invalid locally */ }
+  }
+
   let body: string | undefined;
   try {
     body = await request.text();
@@ -50,6 +61,14 @@ export async function proxyToAuth(
     if (location) out.headers.set("Location", location);
     out.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
     return out;
+  }
+
+  if (res.status === 401 && tokenValid) {
+    console.warn("[proxy-to-auth] upstream 401 despite valid BFF token — treating as 502. Path:", path);
+    return NextResponse.json(
+      { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { status: 502 }
+    );
   }
 
   const data = await res.text();

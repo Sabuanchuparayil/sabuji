@@ -29,6 +29,15 @@ function intelligenceBriefErrorPayload(e: unknown): { status: number; body: Reco
       },
     };
   }
+  if (lower.includes("credit balance") || lower.includes("billing") || lower.includes("insufficient") || msg.includes("402")) {
+    return {
+      status: 503,
+      body: {
+        error: "AI provider billing issue — credit balance may be depleted. Add credits or switch to another provider in API Interface.",
+        code: "AI_BILLING",
+      },
+    };
+  }
   if (
     lower.includes("401") ||
     lower.includes("403") ||

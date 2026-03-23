@@ -169,7 +169,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         lastErr = chainErr;
         const msg = String(chainErr?.message ?? "").toLowerCase();
         const is429 = chainErr?.message?.includes("429") || chainErr?.status === 429;
-        const isQuota = msg.includes("quota");
+        const isQuota = msg.includes("quota") || msg.includes("credit balance") || msg.includes("billing") || msg.includes("insufficient") || chainErr?.status === 402;
         const isAuth = chainErr?.status === 401 || msg.includes("authentication_error") || msg.includes("invalid x-api-key") || msg.includes("invalid api key");
         const isModel = chainErr?.status === 404 || msg.includes("model") || msg.includes("not found");
         if (i < configsToTry.length - 1) {
