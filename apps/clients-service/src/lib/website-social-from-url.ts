@@ -3,6 +3,8 @@
  * Used for onboarding preview before a client exists.
  */
 
+import { fetchFollowerCounts } from "./follower-fetcher";
+
 export function normalizeUrl(url: string): string {
   let u = url.trim();
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
@@ -61,12 +63,13 @@ export function handleFromUrl(url: string): string | null {
   return match ? match[1] : null;
 }
 
-export type PreviewSocialHandle = { platform: string; handle: string; profileUrl: string };
+export type PreviewSocialHandle = { platform: string; handle: string; profileUrl: string; followers?: number | null };
 
 /** Returns handles keyed by platform id (instagram, facebook, …) for form prefilling. */
 export async function fetchSocialHandlesFromWebsiteUrl(rawUrl: string): Promise<{
   handles: PreviewSocialHandle[];
   byPlatform: Record<string, string>;
+  followerCounts: Record<string, number | null>;
 }> {
   const url = normalizeUrl(rawUrl);
   const response = await fetch(url, {
@@ -91,5 +94,21 @@ export async function fetchSocialHandlesFromWebsiteUrl(rawUrl: string): Promise<
       if (!byPlatform[platform]) byPlatform[platform] = clean;
     }
   }
-  return { handles, byPlatform };
+
+  // Best-effort follower count fetching
+  const followerCounts: Record<string, number | null> = {};
+  if (handles.length > 0) {
+    try {
+      const results = await fetchFollowerCounts(handles);
+      for (const r of results) {
+        followerCounts[r.platform] = r.followers;
+        const h = handles.find((x) => x.platform === r.platform);
+        if (h) h.followers = r.followers;
+      }
+    } catch {
+      // Fail silently — follower counts are a bonus
+    }
+  }
+
+  return { handles, byPlatform, followerCounts };
 }

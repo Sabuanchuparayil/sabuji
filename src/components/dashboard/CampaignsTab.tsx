@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { messageFromApi } from "@/lib/errors";
+import { messageFromApi, toastApiError } from "@/lib/errors";
 
 interface Campaign {
   id: string;
@@ -61,12 +61,12 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
 
   const refetch = () => {
     apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
+      })
       .then(setCampaigns)
-      .catch((err) => {
-        console.error('[CampaignsTab] refetch error:', err);
-        setCampaigns([]);
-      });
+      .catch(() => { toast.error('Network error loading campaigns'); setCampaigns([]); });
   };
 
   useEffect(() => {
@@ -76,16 +76,19 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
       if (done >= 2) setLoading(false);
     };
     apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => {
-        if (!r.ok && r.status !== 401) toast.error(`Failed to load campaigns (${r.status})`);
-        return r.ok ? r.json() : [];
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
       })
       .then((data) => { setCampaigns(data); check(); })
-      .catch((err) => { toast.error('Network error loading campaigns'); console.error('[CampaignsTab] campaigns fetch:', err); setCampaigns([]); check(); });
+      .catch(() => { toast.error('Network error loading campaigns'); setCampaigns([]); check(); });
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then(async (r) => {
+        if (!r.ok) return [];
+        return r.json();
+      })
       .then((data) => { setConnections(data); check(); })
-      .catch((err) => { console.error('[CampaignsTab] connections fetch:', err); setConnections([]); check(); });
+      .catch(() => { setConnections([]); check(); });
   }, [clientId, apiFetch]);
 
   const handleLaunch = async (id: string) => {

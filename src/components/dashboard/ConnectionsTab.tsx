@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
-import { messageFromApi } from '@/lib/errors';
+import { toastApiError } from '@/lib/errors';
 
 interface Connection {
   id: string;
@@ -27,13 +27,21 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   const apiFetch = useDashboardFetch();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoadError(null);
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
-      .then((r) => {
+      .then(async (r) => {
         if (!r.ok) {
-          if (r.status !== 401) toast.error(`Failed to load connections (${r.status})`);
+          const data = await r.json().catch(() => ({}));
+          const msg = typeof data?.error === 'string' ? data.error : `Failed to load connections (${r.status})`;
+          if (r.status === 401 || r.status === 403) {
+            setLoadError(msg);
+          } else {
+            toast.error(msg);
+          }
           return [];
         }
         return r.json();
@@ -48,14 +56,18 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   }, [clientId, apiFetch]);
 
   const handleConnect = async (platform: string) => {
-    const res = await apiFetch(`/api/social/connections/auth-url?platform=${platform}&clientId=${encodeURIComponent(clientId)}`);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, data?.error));
-      return;
+    try {
+      const res = await apiFetch(`/api/social/connections/auth-url?platform=${platform}&clientId=${encodeURIComponent(clientId)}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toastApiError(res.status, data?.error, { retryAfter: data?.retryAfter });
+        return;
+      }
+      const { url } = await res.json();
+      window.location.href = url;
+    } catch {
+      toast.error('Network error starting connection');
     }
-    const { url } = await res.json();
-    window.location.href = url;
   };
 
   const handleDisconnect = async (id: string) => {
@@ -65,10 +77,13 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       const res = await apiFetch(`/api/social/connections/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setConnections((prev) => prev.filter((c) => c.id !== id));
+        toast.success('Account disconnected');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        toastApiError(res.status, data?.error);
       }
+    } catch {
+      toast.error('Network error disconnecting account');
     } finally {
       setDisconnecting(null);
     }
@@ -78,6 +93,28 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     return (
       <div className="bg-white rounded-lg shadow p-6">
         <p className="text-gray-500">Loading connections...</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="bg-white rounded-lg shadow p-6">
+        <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+          <svg className="w-5 h-5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+          </svg>
+          <div>
+            <p className="text-sm font-medium text-amber-800">Unable to load platform connections</p>
+            <p className="text-xs text-amber-700 mt-0.5">{loadError}</p>
+            <button
+              onClick={() => { setLoading(true); setLoadError(null); apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); setLoadError(typeof d?.error === 'string' ? d.error : `Error ${r.status}`); return []; } return r.json(); }).then(setConnections).catch(() => setConnections([])).finally(() => setLoading(false)); }}
+              className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900 underline"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

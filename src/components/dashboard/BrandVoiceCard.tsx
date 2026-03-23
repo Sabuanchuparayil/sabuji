@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { messageFromApi } from '@/lib/errors';
 
 interface VoiceDna {
   voiceArchetype: string;
@@ -44,15 +45,10 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
         toast.success('Brand Voice DNA extracted');
       } else {
         const data = await res.json().catch(() => ({}));
-        const msg = data?.error || 'Failed to generate Brand Voice DNA';
-        setError(msg);
-        toast.error(msg);
+        setError(messageFromApi(res.status, data?.error));
       }
-    } catch (err) {
-      const msg = 'Network error generating Brand Voice DNA';
-      setError(msg);
-      toast.error(msg);
-      console.error('[BrandVoiceCard] generate error:', err);
+    } catch {
+      setError('Network error generating Brand Voice DNA');
     } finally { setGenerating(false); }
   };
 

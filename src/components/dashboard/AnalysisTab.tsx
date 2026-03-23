@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { messageFromApi } from "@/lib/errors";
+import { messageFromApi, toastApiError } from "@/lib/errors";
 
 interface SiteAnalysis {
   id: string;
@@ -35,9 +36,12 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
 
   const fetchList = () => {
     apiFetch(`/api/clients/${clientId}/analysis`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
+      })
       .then((data) => setList(Array.isArray(data) ? data : []))
-      .catch(() => setList([]))
+      .catch(() => { toast.error('Network error loading analyses'); setList([]); })
       .finally(() => setLoading(false));
   };
 

@@ -40,7 +40,16 @@ export default function RootLayout({
               </main>
             </CsrfProvider>
           </LocaleProvider>
-          <Toaster position="top-right" />
+          <Toaster
+            position="top-right"
+            closeButton
+            richColors
+            duration={4000}
+            toastOptions={{
+              className: 'text-sm',
+              style: { maxWidth: '420px' },
+            }}
+          />
         </SessionProvider>
       </body>
     </html>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense, useEffect, useCallback } from 'react';
+import { useState, Suspense, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
@@ -16,13 +16,20 @@ interface SocialHandle {
 }
 
 const SOCIAL_PLATFORMS = [
-  { id: 'instagram', label: 'Instagram', placeholder: '@yourhandle', prefix: 'https://instagram.com/' },
-  { id: 'facebook', label: 'Facebook', placeholder: 'facebook.com/yourpage', prefix: 'https://facebook.com/' },
-  { id: 'linkedin', label: 'LinkedIn', placeholder: 'linkedin.com/company/you', prefix: 'https://linkedin.com/company/' },
-  { id: 'twitter', label: 'Twitter / X', placeholder: '@yourhandle', prefix: 'https://x.com/' },
-  { id: 'tiktok', label: 'TikTok', placeholder: '@yourhandle', prefix: 'https://tiktok.com/@' },
-  { id: 'youtube', label: 'YouTube', placeholder: '@yourchannel', prefix: 'https://youtube.com/@' },
+  { id: 'instagram', label: 'Instagram', placeholder: '@yourhandle', prefix: 'https://instagram.com/', icon: 'M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z' },
+  { id: 'facebook', label: 'Facebook', placeholder: 'facebook.com/yourpage', prefix: 'https://facebook.com/', icon: 'M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z' },
+  { id: 'linkedin', label: 'LinkedIn', placeholder: 'linkedin.com/company/you', prefix: 'https://linkedin.com/company/', icon: 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z' },
+  { id: 'twitter', label: 'Twitter / X', placeholder: '@yourhandle', prefix: 'https://x.com/', icon: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z' },
+  { id: 'tiktok', label: 'TikTok', placeholder: '@yourhandle', prefix: 'https://tiktok.com/@', icon: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z' },
+  { id: 'youtube', label: 'YouTube', placeholder: '@yourchannel', prefix: 'https://youtube.com/@', icon: 'M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z' },
 ];
+
+function formatFollowers(count: number | null | undefined): string {
+  if (count == null || count <= 0) return '';
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+  return count.toLocaleString();
+}
 
 function OnboardingWizardContent() {
   const router = useRouter();
@@ -47,6 +54,8 @@ function OnboardingWizardContent() {
 
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [handles, setHandles] = useState<Record<string, string>>({});
+  const [autoDetectedPlatforms, setAutoDetectedPlatforms] = useState<Set<string>>(new Set());
+  const [followerCounts, setFollowerCounts] = useState<Record<string, number | null>>({});
 
   const [pulseData, setPulseData] = useState<any>(null);
   const [scanProgress, setScanProgress] = useState(0);
@@ -54,6 +63,8 @@ function OnboardingWizardContent() {
   const [emailVerified, setEmailVerified] = useState(true);
   const [fetchingSocial, setFetchingSocial] = useState(false);
   const [socialFetchNote, setSocialFetchNote] = useState<string | null>(null);
+  const [discoveryComplete, setDiscoveryComplete] = useState(false);
+  const discoveryTriggered = useRef(false);
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -68,14 +79,28 @@ function OnboardingWizardContent() {
 
   const updateHandle = (platform: string, value: string) => {
     setHandles((prev) => ({ ...prev, [platform]: value }));
+    if (autoDetectedPlatforms.has(platform) && value !== handles[platform]) {
+      setAutoDetectedPlatforms((prev) => {
+        const next = new Set(prev);
+        next.delete(platform);
+        return next;
+      });
+    }
   };
 
+  // Auto-discovery: trigger from step 1 as soon as website URL is entered
   useEffect(() => {
     const url = websiteUrl.trim();
-    if (step !== 'presence' || url.length < 8) return;
+    if (url.length < 8) {
+      discoveryTriggered.current = false;
+      return;
+    }
     const t = setTimeout(async () => {
+      if (discoveryTriggered.current) return;
+      discoveryTriggered.current = true;
       setFetchingSocial(true);
       setSocialFetchNote(null);
+      setDiscoveryComplete(false);
       try {
         const res = await apiFetch('/api/clients/preview-website', {
           method: 'POST',
@@ -88,7 +113,10 @@ function OnboardingWizardContent() {
           return;
         }
         const byPlatform = data.byPlatform as Record<string, string> | undefined;
+        const fc = data.followerCounts as Record<string, number | null> | undefined;
+        if (fc) setFollowerCounts(fc);
         if (byPlatform && typeof byPlatform === 'object') {
+          const detected = new Set<string>();
           setHandles((prev) => {
             const next = { ...prev };
             let n = 0;
@@ -96,20 +124,24 @@ function OnboardingWizardContent() {
               if (handle && !next[plat]?.trim()) {
                 next[plat] = handle.startsWith('@') ? handle : handle;
                 n += 1;
+                detected.add(plat);
               }
             }
-            if (n > 0) setSocialFetchNote(`Prefilled ${n} social handle(s) from your website.`);
+            if (n > 0) setSocialFetchNote(`Found ${n} social profile(s) from your website.`);
             return next;
           });
+          setAutoDetectedPlatforms(detected);
+          setDiscoveryComplete(true);
         }
       } catch {
         setSocialFetchNote('Could not auto-fetch social handles.');
       } finally {
         setFetchingSocial(false);
       }
-    }, 900);
+    }, 1200);
     return () => clearTimeout(t);
-  }, [websiteUrl, step, apiFetch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [websiteUrl, apiFetch]);
 
   const handleCreateClient = async () => {
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }
@@ -206,7 +238,6 @@ function OnboardingWizardContent() {
     }
   }, [existingClientId, step, pulseData, runPulseCheck]);
 
-  // When coming from pulse dashboard with step=discovery, show DiscoveryChat immediately (before scanning)
   const discoveryClientId = searchParams.get('step') === 'discovery' ? (clientId || existingClientId) : null;
   if (discoveryClientId) {
     return (
@@ -274,7 +305,6 @@ function OnboardingWizardContent() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
         <div className="max-w-3xl mx-auto space-y-6">
-          {/* Presence Score Card */}
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
             <div className="text-center mb-8">
               <h1 className="text-2xl font-bold text-slate-900 mb-1">Pulse Report</h1>
@@ -316,7 +346,6 @@ function OnboardingWizardContent() {
             </div>
           </div>
 
-          {/* Gaps & Opportunities */}
           {gaps.length > 0 && (
             <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
               <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
@@ -338,7 +367,6 @@ function OnboardingWizardContent() {
             </div>
           )}
 
-          {/* Wins */}
           {wins.length > 0 && (
             <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
               <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
@@ -358,7 +386,6 @@ function OnboardingWizardContent() {
             </div>
           )}
 
-          {/* Actions */}
           <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-900 mb-4">What&apos;s next?</h2>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -395,6 +422,8 @@ function OnboardingWizardContent() {
     );
   }
 
+  const detectedCount = autoDetectedPlatforms.size;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
       <div className="max-w-2xl mx-auto">
@@ -402,7 +431,7 @@ function OnboardingWizardContent() {
         <div className="flex items-center justify-center gap-3 mb-8">
           {[
             { key: 'profile', label: 'Business Profile' },
-            { key: 'presence', label: 'Digital Presence' },
+            { key: 'presence', label: 'Confirm & Scan' },
           ].map((s, idx) => (
             <div key={s.key} className="flex items-center gap-2">
               {idx > 0 && <div className="w-8 h-px bg-slate-300" />}
@@ -438,7 +467,7 @@ function OnboardingWizardContent() {
               )}
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900">Add a new brand</h1>
-                <p className="text-slate-500 mt-1 text-sm">Tell us about the business. We&apos;ll investigate their online presence next.</p>
+                <p className="text-slate-500 mt-1 text-sm">Tell us about the business and add their website. We&apos;ll automatically discover social profiles before you even get to the next step.</p>
               </div>
               <div className="space-y-4">
                 <div>
@@ -450,6 +479,43 @@ function OnboardingWizardContent() {
                   <label className="block text-sm font-medium text-slate-700 mb-1">Industry *</label>
                   <IndustryMultiSelect value={profile.industry} onChange={(v) => setProfile((p) => ({ ...p, industry: v }))} placeholder="Select industries..." required />
                 </div>
+
+                {/* Website URL — moved to step 1 for early social discovery */}
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Website URL</label>
+                  <div className="relative">
+                    <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent pr-10" placeholder="https://example.com" />
+                    {fetchingSocial && (
+                      <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                        <div className="w-5 h-5 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+                  {fetchingSocial && <p className="text-xs text-indigo-600 mt-1 flex items-center gap-1">Scanning website for social profiles...</p>}
+                  {discoveryComplete && detectedCount > 0 && !fetchingSocial && (
+                    <div className="mt-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl">
+                      <p className="text-xs font-medium text-emerald-800 flex items-center gap-1.5">
+                        <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                        Found {detectedCount} social profile{detectedCount !== 1 ? 's' : ''} from your website
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {Array.from(autoDetectedPlatforms).map((plat) => {
+                          const p = SOCIAL_PLATFORMS.find((sp) => sp.id === plat);
+                          const fc = followerCounts[plat];
+                          return (
+                            <span key={plat} className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-emerald-200 rounded-full text-xs text-slate-700">
+                              <span className="font-medium">{p?.label ?? plat}</span>
+                              {fc != null && fc > 0 && <span className="text-emerald-600 font-semibold">{formatFollowers(fc)}</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {socialFetchNote && !fetchingSocial && !discoveryComplete && <p className="text-xs text-slate-500 mt-1">{socialFetchNote}</p>}
+                </div>
+
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
                   <textarea value={profile.businessDescription} onChange={(e) => setProfile((p) => ({ ...p, businessDescription: e.target.value }))} rows={3}
@@ -477,7 +543,7 @@ function OnboardingWizardContent() {
                     <label className="block text-sm font-medium text-slate-700 mb-1">Business contact email *</label>
                     <input type="email" value={profile.contactEmail} onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
                       className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@example.com" required />
-                    <p className="text-xs text-slate-500 mt-1">Required to continue to website &amp; social setup. Use a monitored inbox for this brand.</p>
+                    <p className="text-xs text-slate-500 mt-1">Required to continue. Use a monitored inbox for this brand.</p>
                   </div>
                 </div>
               </div>
@@ -485,14 +551,14 @@ function OnboardingWizardContent() {
                 <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700">Cancel</button>
                 <button type="button" onClick={() => {
                   if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; }
-                  if (!profile.contactEmail?.trim()) { setError('Business contact email is required before Digital Presence.'); return; }
+                  if (!profile.contactEmail?.trim()) { setError('Business contact email is required.'); return; }
                   if (!emailRegex.test(profile.contactEmail.trim())) { setError('Enter a valid business contact email.'); return; }
                   if (!emailVerified) { setError('Your account email must be verified before adding website and social links.'); return; }
                   setError('');
                   setStep('presence');
                 }}
                   className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-sm">
-                  Next: Digital Presence
+                  Next: Confirm Social Profiles
                 </button>
               </div>
             </>
@@ -501,27 +567,69 @@ function OnboardingWizardContent() {
           {step === 'presence' && (
             <>
               <div className="mb-6">
-                <h1 className="text-2xl font-bold text-slate-900">Digital presence</h1>
-                <p className="text-slate-500 mt-1 text-sm">Add a website URL and social handles. We crawl the site and prefill handles when we find public profile links — you can edit before scanning.</p>
+                <h1 className="text-2xl font-bold text-slate-900">Confirm social profiles</h1>
+                <p className="text-slate-500 mt-1 text-sm">Review auto-detected handles and add any missing ones. Edit as needed before scanning.</p>
               </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Website URL</label>
-                  <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="https://example.com" />
-                  {fetchingSocial && <p className="text-xs text-indigo-600 mt-1">Looking for social links on your site…</p>}
-                  {socialFetchNote && !fetchingSocial && <p className="text-xs text-slate-600 mt-1">{socialFetchNote}</p>}
+
+              {/* Discovery summary card */}
+              {detectedCount > 0 && (
+                <div className="mb-6 p-4 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl border border-emerald-200">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 bg-emerald-100 rounded-xl flex items-center justify-center shrink-0">
+                      <svg className="w-5 h-5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-emerald-900">We found your social presence!</p>
+                      <p className="text-xs text-emerald-700 mt-0.5">{detectedCount} social profile{detectedCount !== 1 ? 's' : ''} auto-detected from <span className="font-medium">{websiteUrl}</span>. Review below and adjust if needed.</p>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {Array.from(autoDetectedPlatforms).map((plat) => {
+                          const p = SOCIAL_PLATFORMS.find((sp) => sp.id === plat);
+                          const fc = followerCounts[plat];
+                          return (
+                            <div key={plat} className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-emerald-200 rounded-lg shadow-sm">
+                              <svg className="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="currentColor"><path d={p?.icon ?? ''} /></svg>
+                              <span className="text-xs font-medium text-slate-700">{p?.label}</span>
+                              <span className="text-xs text-slate-500">@{handles[plat]}</span>
+                              {fc != null && fc > 0 && (
+                                <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{formatFollowers(fc)}</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 </div>
+              )}
+
+              <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-3">Social handles</label>
                   <div className="space-y-3">
-                    {SOCIAL_PLATFORMS.map((p) => (
-                      <div key={p.id} className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-600 w-24 shrink-0">{p.label}</span>
-                        <input type="text" value={handles[p.id] || ''} onChange={(e) => updateHandle(p.id, e.target.value)}
-                          className="flex-1 px-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder={p.placeholder} />
-                      </div>
-                    ))}
+                    {SOCIAL_PLATFORMS.map((p) => {
+                      const isDetected = autoDetectedPlatforms.has(p.id);
+                      const fc = followerCounts[p.id];
+                      return (
+                        <div key={p.id} className={`flex items-center gap-3 p-2.5 rounded-xl transition-colors ${isDetected ? 'bg-emerald-50 border border-emerald-100' : ''}`}>
+                          <div className="flex items-center gap-2 w-28 shrink-0">
+                            <svg className="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="currentColor"><path d={p.icon} /></svg>
+                            <span className="text-sm font-medium text-slate-600">{p.label}</span>
+                          </div>
+                          <div className="flex-1 relative">
+                            <input type="text" value={handles[p.id] || ''} onChange={(e) => updateHandle(p.id, e.target.value)}
+                              className={`w-full px-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${isDetected ? 'border-emerald-200 bg-white' : 'border-slate-300'}`} placeholder={p.placeholder} />
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 min-w-[80px] justify-end">
+                            {isDetected && (
+                              <span className="text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full whitespace-nowrap">Auto-detected</span>
+                            )}
+                            {fc != null && fc > 0 && (
+                              <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-full whitespace-nowrap">{formatFollowers(fc)} followers</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { messageFromApi } from "@/lib/errors";
+import { messageFromApi, toastApiError } from "@/lib/errors";
 
 const ASSET_TYPES = ["brand_guidelines", "logo", "imagery", "other"];
 
@@ -27,9 +27,12 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
 
   const fetchList = () => {
     apiFetch(`/api/clients/${clientId}/brand-assets`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
+      })
       .then((data) => setList(Array.isArray(data) ? data : []))
-      .catch(() => setList([]))
+      .catch(() => { toast.error('Network error loading brand assets'); setList([]); })
       .finally(() => setLoading(false));
   };
 
@@ -76,11 +79,10 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         fetchList();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || "Failed to delete asset");
+        toastApiError(res.status, data?.error);
       }
-    } catch (err) {
+    } catch {
       toast.error("Network error while deleting asset");
-      console.error("[BrandAssetsTab] delete error:", err);
     }
   };
 

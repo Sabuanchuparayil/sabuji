@@ -43,7 +43,7 @@ interface Client {
   languages?: string[];
   insights?: Array<{ id: string; insightType: string; title: string; description: string; platform: string; confidence: number }>;
   siteAnalyses?: Array<{ id: string; url: string; type: string; seoScore: number | null; title: string | null; crawledAt: string }>;
-  socialHandles?: Array<{ id: string; platform: string; handle: string | null; profileUrl: string | null }>;
+  socialHandles?: Array<{ id: string; platform: string; handle: string | null; profileUrl: string | null; followers?: number | null; followersUpdatedAt?: string | null }>;
   marketingStrategy?: {
     id: string;
     strategyTitle: string;
@@ -99,6 +99,11 @@ interface Client {
       brand?: Array<{ title: string; description: string }>;
     };
     assetsCrawled?: Array<{ type: string; name: string; url: string; stored: boolean }>;
+    narrative?: string;
+    contentFlaws?: Array<{ area: string; issue: string; fix: string; severity: string }>;
+    areasToStrengthen?: Array<{ area: string; description: string; example: string; before?: string; after?: string; impact: string }>;
+    socialProfiles?: Array<{ platform: string; handle?: string | null; profileUrl?: string | null; followers?: number | null; followersUpdatedAt?: string | null }>;
+    totalFollowers?: number;
   };
 }
 
@@ -143,6 +148,46 @@ function buildPulseReportPrintHtml(
     `;
   };
 
+  const narrativeHtml = r.narrative ? `<div style="background:#eff6ff;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #bfdbfe;border-left:3px solid #3b82f6"><p style="margin:0;font-size:0.9rem;color:#1e40af;font-weight:600">Executive Summary</p><p style="margin:0.5rem 0 0;font-size:0.9rem;color:#1e3a5f;line-height:1.6">${r.narrative}</p></div>` : '';
+
+  const contentFlawsHtml = (r.contentFlaws && r.contentFlaws.length > 0) ? `
+    <h2 style="font-size:1.1rem;color:#be123c;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Content Flaws</h2>
+    ${r.contentFlaws.map((f: { area: string; issue: string; fix: string; severity: string }) => `
+      <div style="background:#fff1f2;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${f.severity === 'high' ? '#e11d48' : f.severity === 'medium' ? '#f59e0b' : '#6b7280'}">
+        <p style="margin:0;font-weight:600">${f.area} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${f.severity === 'high' ? '#fecdd3' : f.severity === 'medium' ? '#fde68a' : '#e5e7eb'};color:${f.severity === 'high' ? '#9f1239' : f.severity === 'medium' ? '#92400e' : '#374151'}">${f.severity}</span></p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${f.issue}</p>
+        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Fix:</strong> ${f.fix}</p>
+      </div>
+    `).join('')}
+  ` : '';
+
+  const areasHtml = (r.areasToStrengthen && r.areasToStrengthen.length > 0) ? `
+    <h2 style="font-size:1.1rem;color:#7c3aed;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Areas to Strengthen</h2>
+    ${r.areasToStrengthen.map((a: { area: string; description: string; example: string; before?: string; after?: string; impact: string }) => `
+      <div style="background:#f5f3ff;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #7c3aed">
+        <p style="margin:0;font-weight:600">${a.area} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${a.impact === 'high' ? '#ddd6fe' : a.impact === 'medium' ? '#e9d5ff' : '#f3e8ff'};color:#5b21b6">${a.impact} impact</span></p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${a.description}</p>
+        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Example:</strong> ${a.example}</p>
+        ${a.before ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#dc2626">Before:</span> ${a.before}</p>` : ''}
+        ${a.after ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#16a34a">After:</span> ${a.after}</p>` : ''}
+      </div>
+    `).join('')}
+  ` : '';
+
+  const socialReachHtml = (r.socialProfiles && r.socialProfiles.some((p: { followers?: number | null }) => p.followers && p.followers > 0)) ? `
+    <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Social Reach</h2>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+      ${r.socialProfiles.filter((p: { followers?: number | null }) => p.followers && p.followers > 0).map((p: { platform: string; handle?: string | null; followers?: number | null }) => `
+        <div style="background:#f8fafc;padding:0.5rem 1rem;border-radius:0.5rem;border:1px solid #e2e8f0;text-align:center">
+          <p style="margin:0;font-size:0.8rem;color:#64748b;text-transform:capitalize">${p.platform}</p>
+          <p style="margin:0;font-size:1.1rem;font-weight:700;color:#0f172a">${(p.followers ?? 0).toLocaleString()}</p>
+          <p style="margin:0;font-size:0.75rem;color:#94a3b8">@${p.handle ?? ''}</p>
+        </div>
+      `).join('')}
+    </div>
+    ${r.totalFollowers ? `<p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Total reach:</strong> ${r.totalFollowers.toLocaleString()} followers</p>` : ''}
+  ` : '';
+
   return `
     <h1 style="font-size:1.5rem;color:#0f172a;margin-bottom:0.25rem">Pulse Report</h1>
     <p class="meta" style="font-size:0.8rem;color:#94a3b8;margin-bottom:1rem">${r.generatedAt ? `Generated ${new Date(r.generatedAt).toLocaleString()}` : ''}</p>
@@ -151,6 +196,8 @@ function buildPulseReportPrintHtml(
       <p style="margin:0;font-size:0.9rem"><strong>${r.clientName ?? client.businessName}</strong>${r.websiteUrl ? ` · ${r.websiteUrl}` : ''}</p>
       <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof (r.breakdown?.website ?? breakdown?.website) === 'number' ? (r.breakdown?.website ?? breakdown?.website) : 0}, Social: ${typeof (r.breakdown?.social ?? breakdown?.social) === 'number' ? (r.breakdown?.social ?? breakdown?.social) : 0}, Brand: ${typeof (r.breakdown?.brand ?? breakdown?.brand) === 'number' ? (r.breakdown?.brand ?? breakdown?.brand) : 0}</p>
     </div>
+
+    ${narrativeHtml}
 
     <h2 style="font-size:1.1rem;color:#059669;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Strengths</h2>
     ${strengthsWeb.length || strengthsSocial.length || strengthsBrand.length ? `
@@ -171,6 +218,10 @@ function buildPulseReportPrintHtml(
     ${impBlock(socialItems as Array<{ area: string; detail: string; recommendation: string; platform?: string; priority?: string }>, 'Social media')}
     ${impBlock(brandItems as Array<{ area: string; detail: string; recommendation: string; platform?: string; priority?: string }>, 'Brand')}
     ${webItems.length === 0 && socialItems.length === 0 && brandItems.length === 0 ? '<p style="color:#64748b;font-size:0.9rem">No improvement areas identified.</p>' : ''}
+
+    ${contentFlawsHtml}
+    ${areasHtml}
+    ${socialReachHtml}
 
     ${r.assetsCrawled && r.assetsCrawled.length > 0 ? `
       <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Brand assets crawled</h2>
@@ -328,6 +379,13 @@ const SECTIONS: { id: Section; label: string; icon: string }[] = [
   { id: 'team', label: 'Team', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
 ];
 
+function fmtFollowers(count: number | null | undefined): string {
+  if (count == null || count <= 0) return '';
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+  return count.toLocaleString();
+}
+
 function ScoreRing({ score, size = 80 }: { score: number; size?: number }) {
   const r = (size - 12) / 2;
   const circ = 2 * Math.PI * r;
@@ -356,7 +414,14 @@ export default function ClientDetailPage() {
   const clientId = params.clientId as string;
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeSection, setActiveSection] = useState<Section>(() => (searchParams.get('section') === 'strategy' ? 'strategy' : 'pulse'));
+  const [activeSection, setActiveSection] = useState<Section>(() => {
+    const tab = searchParams.get('tab') ?? searchParams.get('section');
+    if (tab === 'channels') return 'channels';
+    if (tab === 'strategy') return 'strategy';
+    if (tab === 'studio') return 'studio';
+    if (tab === 'team') return 'team';
+    return 'pulse';
+  });
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
@@ -370,6 +435,13 @@ export default function ClientDetailPage() {
       setCanEdit(data.isPlatformAdmin === true || (data.agencyRole != null && data.agencyRole !== "AGENCY_VIEWER"));
     }).catch(() => setCanEdit(false));
   }, [apiFetch]);
+
+  useEffect(() => {
+    const connected = searchParams.get('connected');
+    if (connected) {
+      toast.success(`${connected.charAt(0).toUpperCase() + connected.slice(1)} connected successfully!`);
+    }
+  }, [searchParams]);
 
   const refetchClient = () => {
     if (!clientId) return;
@@ -645,6 +717,107 @@ export default function ClientDetailPage() {
                     )}
                   </p>
                 </div>
+
+                {/* Narrative Executive Summary */}
+                {client.pulseReport.narrative && (
+                  <div className="mb-6 p-5 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
+                        <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-blue-900 mb-1">Executive Summary</p>
+                        <p className="text-sm text-blue-800 leading-relaxed">{client.pulseReport.narrative}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Social Reach Summary */}
+                {client.pulseReport.socialProfiles && client.pulseReport.socialProfiles.some((p) => p.followers && p.followers > 0) && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                      Social Reach
+                      {client.pulseReport.totalFollowers != null && client.pulseReport.totalFollowers > 0 && (
+                        <span className="text-xs font-medium text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">{fmtFollowers(client.pulseReport.totalFollowers)} total</span>
+                      )}
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {client.pulseReport.socialProfiles.filter((p) => p.followers && p.followers > 0).map((p, i) => (
+                        <div key={i} className="bg-slate-50 rounded-xl p-3 text-center border border-slate-100">
+                          <p className="text-xs text-slate-500 capitalize mb-1">{p.platform}</p>
+                          <p className="text-lg font-bold text-slate-900">{fmtFollowers(p.followers)}</p>
+                          {p.handle && <p className="text-xs text-slate-400">@{p.handle}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Content Flaws Checklist */}
+                {client.pulseReport.contentFlaws && client.pulseReport.contentFlaws.length > 0 && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-rose-700 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+                      Content Flaws ({client.pulseReport.contentFlaws.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {client.pulseReport.contentFlaws.map((flaw, i) => (
+                        <div key={i} className="p-3 bg-rose-50 rounded-xl border border-rose-100">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
+                                {flaw.area}
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                                  flaw.severity === 'high' ? 'bg-rose-200 text-rose-800' :
+                                  flaw.severity === 'medium' ? 'bg-amber-200 text-amber-800' :
+                                  'bg-slate-200 text-slate-700'
+                                }`}>{flaw.severity}</span>
+                              </p>
+                              <p className="text-xs text-slate-600 mt-0.5">{flaw.issue}</p>
+                              <p className="text-xs text-rose-700 mt-1.5 pt-1.5 border-t border-rose-100"><strong>Fix:</strong> {flaw.fix}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Areas to Strengthen */}
+                {client.pulseReport.areasToStrengthen && client.pulseReport.areasToStrengthen.length > 0 && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-violet-700 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                      Areas to Strengthen ({client.pulseReport.areasToStrengthen.length})
+                    </h4>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {client.pulseReport.areasToStrengthen.map((area, i) => (
+                        <div key={i} className="p-4 bg-violet-50 rounded-xl border border-violet-100">
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <p className="text-sm font-semibold text-slate-800">{area.area}</p>
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                              area.impact === 'high' ? 'bg-violet-200 text-violet-800' :
+                              area.impact === 'medium' ? 'bg-purple-100 text-purple-700' :
+                              'bg-slate-200 text-slate-600'
+                            }`}>{area.impact} impact</span>
+                          </div>
+                          <p className="text-xs text-slate-600 mb-2">{area.description}</p>
+                          <div className="bg-white rounded-lg p-2.5 border border-violet-100">
+                            <p className="text-xs text-violet-700"><strong>Example:</strong> {area.example}</p>
+                            {area.before && (
+                              <p className="text-xs mt-1"><span className="text-rose-600 font-medium">Before:</span> <span className="text-slate-600">{area.before}</span></p>
+                            )}
+                            {area.after && (
+                              <p className="text-xs mt-0.5"><span className="text-emerald-600 font-medium">After:</span> <span className="text-slate-600">{area.after}</span></p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid lg:grid-cols-3 gap-6">
                   {/* Strengths */}

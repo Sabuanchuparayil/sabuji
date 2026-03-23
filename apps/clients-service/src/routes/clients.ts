@@ -160,8 +160,8 @@ router.post("/preview-website", async (req: any, res) => {
     return res.status(400).json({ error: "url is required" });
   }
   try {
-    const { handles, byPlatform } = await fetchSocialHandlesFromWebsiteUrl(raw);
-    return res.json({ handles, byPlatform });
+    const { handles, byPlatform, followerCounts } = await fetchSocialHandlesFromWebsiteUrl(raw);
+    return res.json({ handles, byPlatform, followerCounts });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not fetch website";
     return res.status(422).json({ error: msg });

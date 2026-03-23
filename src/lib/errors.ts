@@ -1,15 +1,22 @@
 /**
- * Map API status codes and common error messages to user-facing text.
+ * Unified API error handling for the frontend.
+ *
+ * Single source of truth for mapping HTTP responses → user-facing messages.
+ * Supersedes the previous split between messageFromApi() and parseApiError().
  */
+import { toast } from 'sonner';
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: 'Invalid request. Please check your input.',
-  401: 'Please sign in again.',
-  402: 'Insufficient credits. Contact your Glob admin or check Credits & Plans.',
-  403: 'You don’t have permission to do this.',
+  401: 'Session expired. Please sign in again.',
+  402: 'Insufficient credits. Contact your admin or check Credits & Plans.',
+  403: 'You don\u2019t have permission to do this.',
   404: 'The requested item was not found.',
-  429: 'Too many attempts. Please try again later.',
-  500: 'Something went wrong. Please try again.',
+  409: 'Conflict \u2014 this item may have already been modified.',
+  422: 'The data provided could not be processed.',
+  429: 'Too many requests. Please wait a moment and try again.',
+  500: 'Something went wrong on our end. Please try again.',
+  502: 'Service temporarily unreachable. Please try again in a moment.',
   503: 'Service temporarily unavailable. Please try again.',
 };
 
@@ -17,12 +24,91 @@ export function messageForStatus(status: number): string {
   return STATUS_MESSAGES[status] ?? 'Something went wrong. Please try again.';
 }
 
-export function messageFromApi(status: number, bodyError?: string | null): string {
-  if (bodyError && typeof bodyError === 'string' && bodyError.trim()) {
-    const msg = bodyError.trim();
-    if (status === 402 && !msg.toLowerCase().includes('credit')) return 'Insufficient credits. Contact your Glob admin or check Credits & Plans.';
-    if (status === 429) return 'Too many attempts. Please try again later.';
-    return msg;
+/**
+ * Derive a user-facing error message from an HTTP status and optional response body.
+ *
+ * Handles special cases:
+ *   402 → always show credits copy unless the server already mentions "credit"
+ *   429 → fixed copy + optional retry-after countdown
+ *   503 → prefer server message when meaningful, else fixed copy
+ */
+export function messageFromApi(
+  status: number,
+  bodyError?: string | null,
+  opts?: { retryAfter?: number },
+): string {
+  if (status === 429) {
+    const secs = opts?.retryAfter;
+    return secs
+      ? `Too many requests. Please try again in ${secs} seconds.`
+      : 'Too many requests. Please wait a moment and try again.';
   }
+
+  if (status === 402) {
+    if (bodyError && bodyError.toLowerCase().includes('credit')) return bodyError.trim();
+    return 'Insufficient credits. Contact your admin or check Credits & Plans.';
+  }
+
+  if (bodyError && typeof bodyError === 'string' && bodyError.trim()) {
+    return bodyError.trim();
+  }
+
   return messageForStatus(status);
+}
+
+/**
+ * Convenience wrapper: parse an already-received Response + parsed body
+ * into a user-facing error string. Identical to messageFromApi but accepts
+ * the (Response, data) shape that many call-sites already use.
+ */
+export function parseApiError(
+  res: Response,
+  data?: { error?: string; code?: string; retryAfter?: number } | null,
+): string {
+  return messageFromApi(res.status, data?.error, { retryAfter: data?.retryAfter });
+}
+
+/**
+ * Show a toast appropriate for the HTTP error status.
+ * 401 → warning style with sign-in hint
+ * 429 → warning style with retry info
+ * 5xx → error style
+ * everything else → error style
+ */
+export function toastApiError(
+  status: number,
+  bodyError?: string | null,
+  opts?: { retryAfter?: number; description?: string },
+): void {
+  const msg = messageFromApi(status, bodyError, opts);
+
+  if (status === 401) {
+    toast.warning(msg, { description: opts?.description, duration: 6000 });
+  } else if (status === 429) {
+    toast.warning(msg, { description: opts?.description, duration: 8000 });
+  } else if (status >= 500) {
+    toast.error(msg, { description: opts?.description, duration: 5000 });
+  } else {
+    toast.error(msg, { description: opts?.description });
+  }
+}
+
+/**
+ * One-liner for the common pattern:
+ *   const data = await res.json().catch(() => ({}));
+ *   if (!res.ok) { toastApiError(...); return; }
+ *
+ * Returns the parsed JSON on success, or null on failure (after showing toast).
+ */
+export async function handleApiResponse<T = unknown>(
+  res: Response,
+  opts?: { silent?: boolean },
+): Promise<T | null> {
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data as T;
+
+  if (!opts?.silent) {
+    toastApiError(res.status, data?.error, { retryAfter: data?.retryAfter });
+  }
+  return null;
 }

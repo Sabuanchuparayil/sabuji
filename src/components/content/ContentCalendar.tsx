@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { toast } from 'sonner';
 import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
@@ -325,7 +326,13 @@ export function ContentCalendar({
       if (res.ok) {
         setPreviewItem(null);
         onContentUpdated?.();
+        toast.success('Content saved');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(parseApiError(res, data));
       }
+    } catch {
+      toast.error('Network error saving content');
     } finally {
       setSaving(false);
     }
@@ -346,7 +353,13 @@ export function ContentCalendar({
       if (res.ok) {
         setPreviewItem(null);
         onContentUpdated?.();
+        toast.success('Marked as posted');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(parseApiError(res, data));
       }
+    } catch {
+      toast.error('Network error updating content');
     } finally {
       setSaving(false);
     }
@@ -435,8 +448,15 @@ export function ContentCalendar({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scheduledFor: targetDateKey }),
       });
-      if (res.ok) onContentUpdated?.();
-    } catch {}
+      if (res.ok) {
+        onContentUpdated?.();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(parseApiError(res, data));
+      }
+    } catch {
+      toast.error('Failed to reschedule content');
+    }
   };
 
   const renderDayCell = (d: Date, items: ContentItem[], isMonthView: boolean) => {

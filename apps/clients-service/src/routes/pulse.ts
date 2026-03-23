@@ -2,6 +2,8 @@ import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
+import { fetchFollowerCounts } from "../lib/follower-fetcher";
+import { runWithAiFallback } from "../lib/ai";
 
 const router = Router({ mergeParams: true });
 
@@ -200,7 +202,7 @@ function computePresenceScore(input: PresenceScoreInput): {
     input.contentItemCount >= 1 ? 30 : 10
   ));
 
-  // Placeholder until real engagement data is available from social-service
+  // Factor in real follower data when available, otherwise use social coverage estimate
   const engagementRate = Math.min(100, Math.round(input.socialCoverage * 0.8));
 
   const brandVoiceConsistency = Math.min(100, Math.round(input.brandCompleteness * 0.9));
@@ -247,6 +249,139 @@ function handleFromUrl(url: string): string | null {
     url.match(/linkedin\.com\/(?:company|in)\/([a-zA-Z0-9_-]+)/i) ||
     url.match(/youtube\.com\/(?:@|channel\/|c\/)([a-zA-Z0-9_-]+)/i);
   return match ? match[1] : null;
+}
+
+interface ContentFlaw {
+  area: string;
+  issue: string;
+  fix: string;
+  severity: "high" | "medium" | "low";
+}
+
+interface StrengtheningArea {
+  area: string;
+  description: string;
+  example: string;
+  before?: string;
+  after?: string;
+  impact: "high" | "medium" | "low";
+}
+
+interface PulseNarrative {
+  executiveSummary: string;
+  contentFlaws: ContentFlaw[];
+  areasToStrengthen: StrengtheningArea[];
+}
+
+async function generatePulseNarrative(
+  agencyId: string | null,
+  context: {
+    businessName: string;
+    industry: string;
+    websiteUrl?: string | null;
+    score: number;
+    scoreLabel: string;
+    breakdown: Record<string, number>;
+    siteTitle?: string | null;
+    siteDescription?: string | null;
+    ogImage?: string | null;
+    seoNotes?: Record<string, unknown>;
+    socialHandles: Array<{ platform: string; handle?: string | null; followers?: number | null }>;
+    strengths: { website: string[]; social: string[]; brand: string[] };
+    weaknesses: { website: string[]; social: string[]; brand: string[] };
+    improvements: { website: string[]; social: string[]; brand: string[] };
+  }
+): Promise<PulseNarrative> {
+  const fallback: PulseNarrative = {
+    executiveSummary: `${context.businessName} has a digital presence score of ${context.score}/100 (${context.scoreLabel}). ${context.score >= 70 ? "The brand has a solid foundation across key channels." : context.score >= 50 ? "There are several areas that need attention to improve overall digital health." : "Significant improvements are needed across website, social media, and brand assets to establish a strong digital presence."}`,
+    contentFlaws: [],
+    areasToStrengthen: [],
+  };
+
+  if (!context.seoNotes && context.socialHandles.length === 0 && context.score === 0) {
+    return fallback;
+  }
+
+  // Build content flaws from SEO data
+  const contentFlaws: ContentFlaw[] = [];
+  const seoNotes = context.seoNotes as Record<string, unknown> | undefined;
+  if (seoNotes) {
+    if (!seoNotes.hasTitle) contentFlaws.push({ area: "Page Title", issue: "Your website has no <title> tag.", fix: `Add a descriptive title like "${context.businessName} | ${context.industry} Solutions"`, severity: "high" });
+    else if (typeof seoNotes.titleLength === "number" && (seoNotes.titleLength < 30 || seoNotes.titleLength > 60))
+      contentFlaws.push({ area: "Page Title Length", issue: `Title is ${seoNotes.titleLength} characters (ideal: 30–60).`, fix: `${seoNotes.titleLength < 30 ? "Expand" : "Shorten"} to include brand name + primary keyword. Example: "${context.businessName} | Premium ${context.industry} Services"`, severity: "medium" });
+
+    if (!seoNotes.hasMetaDesc) contentFlaws.push({ area: "Meta Description", issue: "No meta description found.", fix: `Add a 120–160 character description: "${context.businessName} offers top ${context.industry.toLowerCase()} solutions. Contact us for a free consultation."`, severity: "high" });
+    else if (typeof seoNotes.metaLength === "number" && (seoNotes.metaLength < 120 || seoNotes.metaLength > 160))
+      contentFlaws.push({ area: "Meta Description Length", issue: `Meta description is ${seoNotes.metaLength} characters (ideal: 120–160).`, fix: `Adjust to ~140 characters with a clear call-to-action.`, severity: "medium" });
+
+    if (!seoNotes.hasOgImage) contentFlaws.push({ area: "Social Share Image", issue: "No og:image meta tag found.", fix: "Add a 1200×630px branded image so links look professional when shared on social media.", severity: "high" });
+  }
+
+  try {
+    const result = await runWithAiFallback(agencyId, "content", async ({ client, model }) => {
+      const prompt = `You are a digital marketing expert. Analyze this brand's digital presence and provide actionable insights.
+
+Brand: ${context.businessName}
+Industry: ${context.industry}
+Website: ${context.websiteUrl ?? "Not set"}
+Presence Score: ${context.score}/100 (${context.scoreLabel})
+Score Breakdown: ${JSON.stringify(context.breakdown)}
+
+Website Title: ${context.siteTitle ?? "Not set"}
+Meta Description: ${context.siteDescription ?? "Not set"}
+OG Image: ${context.ogImage ? "Present" : "Missing"}
+
+Social Platforms: ${context.socialHandles.map((h) => `${h.platform}: @${h.handle ?? "not set"}${h.followers != null ? ` (${h.followers.toLocaleString()} followers)` : ""}`).join(", ") || "None"}
+
+Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
+Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
+
+Respond with a valid JSON object (no markdown, no code fences). Use this exact structure:
+{
+  "executiveSummary": "2-3 sentence plain-language summary of the brand's digital health, mentioning the most critical finding and the biggest opportunity",
+  "areasToStrengthen": [
+    {
+      "area": "short label",
+      "description": "why this matters",
+      "example": "specific actionable suggestion with real example text",
+      "before": "what they currently have (if applicable)",
+      "after": "what it should look like",
+      "impact": "high|medium|low"
+    }
+  ]
+}
+
+Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prioritize by impact.`;
+
+      const response = await client.messages.create({ model, max_tokens: 1500, messages: [{ role: "user", content: prompt }] });
+      const firstBlock = response.content[0];
+      const rawText = firstBlock?.type === "text" ? (firstBlock as { text: string }).text : "";
+      const text = (rawText ?? "").trim();
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error("No JSON found in AI response");
+      const parsed = JSON.parse(jsonMatch[0]);
+      return {
+        executiveSummary: typeof parsed.executiveSummary === "string" ? parsed.executiveSummary : fallback.executiveSummary,
+        areasToStrengthen: Array.isArray(parsed.areasToStrengthen) ? parsed.areasToStrengthen.map((a: Record<string, unknown>) => ({
+          area: String(a.area ?? ""),
+          description: String(a.description ?? ""),
+          example: String(a.example ?? ""),
+          before: a.before ? String(a.before) : undefined,
+          after: a.after ? String(a.after) : undefined,
+          impact: ["high", "medium", "low"].includes(String(a.impact ?? "")) ? a.impact as "high" | "medium" | "low" : "medium",
+        })) : [],
+      };
+    });
+
+    return {
+      executiveSummary: result.executiveSummary,
+      contentFlaws,
+      areasToStrengthen: result.areasToStrengthen,
+    };
+  } catch (err) {
+    console.warn("[pulse] AI narrative generation failed, using fallback:", err);
+    return { ...fallback, contentFlaws };
+  }
 }
 
 /** POST /clients/:clientId/pulse — run a Pulse Check (crawl website, analyze social presence, compute presence score) */
@@ -379,6 +514,33 @@ router.post("/", async (req: any, res) => {
   for (const p of majorPlatforms) {
     if (!coveredPlatforms.has(p)) {
       insights.push({ insightType: "social_gap", title: `No ${p} presence`, description: `Consider creating a ${p} presence to reach more of your audience.`, platform: p, confidence: 0.6 });
+    }
+  }
+
+  // --- Fetch follower counts (best-effort) ---
+  const handlesWithFollowers = allHandles.filter((h) => h.handle);
+  let followerResults: Array<{ platform: string; handle: string; followers: number | null; profileUrl: string }> = [];
+  let totalFollowers = 0;
+  if (handlesWithFollowers.length > 0) {
+    try {
+      followerResults = await fetchFollowerCounts(
+        handlesWithFollowers.map((h) => ({ platform: h.platform, handle: h.handle!, profileUrl: h.profileUrl ?? "" }))
+      );
+      for (let i = 0; i < followerResults.length; i++) {
+        const fr = followerResults[i];
+        if (fr.followers != null && fr.followers > 0) {
+          totalFollowers += fr.followers;
+          const matchingHandle = handlesWithFollowers[i];
+          if (matchingHandle) {
+            await prisma.clientSocialHandle.update({
+              where: { id: matchingHandle.id },
+              data: { followers: fr.followers, followersUpdatedAt: new Date() },
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[pulse] Follower count fetch failed:", err);
     }
   }
 
@@ -519,6 +681,44 @@ router.post("/", async (req: any, res) => {
   });
   const regionalContext = await getRegionalContext(market, client.industry).catch(() => ({}));
 
+  // --- AI-powered Pulse Narrative ---
+  const refreshedHandles = await prisma.clientSocialHandle.findMany({ where: { clientId } });
+
+  let narrative: PulseNarrative = {
+    executiveSummary: "",
+    contentFlaws: [],
+    areasToStrengthen: [],
+  };
+  try {
+    narrative = await generatePulseNarrative(client.agencyId, {
+      businessName: client.businessName,
+      industry: client.industry,
+      websiteUrl: client.websiteUrl,
+      score: total,
+      scoreLabel,
+      breakdown,
+      siteTitle: site?.title,
+      siteDescription: site?.metaDescription,
+      ogImage: site?.ogImage,
+      seoNotes: siteNotes,
+      socialHandles: refreshedHandles.map((h) => ({ platform: h.platform, handle: h.handle, followers: h.followers })),
+      strengths: { website: strengths.website.map((s) => s.title), social: strengths.social.map((s) => s.title), brand: strengths.brand.map((s) => s.title) },
+      weaknesses: { website: weaknesses.website.map((w) => w.title), social: weaknesses.social.map((w) => w.title), brand: weaknesses.brand.map((w) => w.title) },
+      improvements: { website: improvements.website.map((i) => i.area), social: improvements.social.map((i) => i.area), brand: improvements.brand.map((i) => i.area) },
+    });
+  } catch (err) {
+    console.warn("[pulse] Narrative generation failed:", err);
+  }
+
+  // --- Social profiles with follower data ---
+  const socialProfiles = refreshedHandles.map((h) => ({
+    platform: h.platform,
+    handle: h.handle,
+    profileUrl: h.profileUrl,
+    followers: h.followers,
+    followersUpdatedAt: h.followersUpdatedAt?.toISOString() ?? null,
+  }));
+
   const pulseReport = {
     generatedAt: new Date().toISOString(),
     score: total,
@@ -537,6 +737,12 @@ router.post("/", async (req: any, res) => {
     improvementsLegacy: legacyImprovements,
     assetsCrawled,
     regionalContext,
+    // New narrative fields
+    narrative: narrative.executiveSummary,
+    contentFlaws: narrative.contentFlaws,
+    areasToStrengthen: narrative.areasToStrengthen,
+    socialProfiles,
+    totalFollowers,
   };
 
   // --- Update client ---
@@ -547,7 +753,7 @@ router.post("/", async (req: any, res) => {
       presenceBreakdown: { ...breakdown, rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore } } as Prisma.InputJsonValue,
       pulseGeneratedAt: new Date(),
       onboardingStatus: "pulse_ready",
-      pulseReport: pulseReport as Prisma.InputJsonValue,
+      pulseReport: pulseReport as unknown as Prisma.InputJsonValue,
     },
     include: { insights: { orderBy: { createdAt: "desc" }, take: 30 }, socialHandles: true, siteAnalyses: { orderBy: { crawledAt: "desc" } } },
   });

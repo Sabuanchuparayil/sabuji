@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { toastApiError } from '@/lib/errors';
 
 interface ApprovalRequest {
   id: string;
@@ -28,9 +29,12 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
 
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/approvals`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
+      })
       .then((data) => setList(Array.isArray(data) ? data.filter((a: ApprovalRequest) => a.status === 'pending') : []))
-      .catch(() => setList([]))
+      .catch(() => { toast.error('Network error loading approvals'); setList([]); })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
 
@@ -48,11 +52,10 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
         onUpdated?.();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || `Failed to ${status === 'approved' ? 'approve' : 'reject'}`);
+        toastApiError(res.status, data?.error);
       }
-    } catch (err) {
+    } catch {
       toast.error('Network error processing approval');
-      console.error('[PendingApprovals] review error:', err);
     } finally {
       setActionId(null);
     }

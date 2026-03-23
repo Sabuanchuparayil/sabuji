@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
-import { messageFromApi } from '@/lib/errors';
+import { messageFromApi, toastApiError } from '@/lib/errors';
 
 const ROLES = [
   { value: 'CLIENT_VIEWER', label: 'Viewer' },
@@ -38,11 +38,18 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
   const fetchData = () => {
     apiFetch(`/api/clients/${clientId}/stakeholders`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) {
+          toastApiError(r.status, (await r.json().catch(() => ({}))).error);
+          return { stakeholders: [], invites: [] };
+        }
+        return r.json();
+      })
       .then((data) => {
         setStakeholders(data.stakeholders || []);
         setInvites(data.invites || []);
       })
+      .catch(() => { toast.error('Network error loading team data'); })
       .finally(() => setLoading(false));
   };
 
@@ -76,8 +83,17 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
   const handleRemove = async (id: string) => {
     if (!confirm('Remove this stakeholder?')) return;
-    await apiFetch(`/api/clients/${clientId}/stakeholders/${id}`, { method: 'DELETE' });
-    fetchData();
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/stakeholders/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toastApiError(res.status, data?.error);
+        return;
+      }
+      fetchData();
+    } catch {
+      toast.error('Network error removing stakeholder');
+    }
   };
 
   if (loading) {

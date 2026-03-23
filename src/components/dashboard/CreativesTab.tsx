@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { messageFromApi } from "@/lib/errors";
+import { messageFromApi, toastApiError } from "@/lib/errors";
 
 interface Creative {
   id: string;
@@ -46,13 +46,16 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
 
   const fetchList = () => {
     apiFetch(`/api/clients/${clientId}/creatives`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
+        return r.json();
+      })
       .then((data) => {
         if (Array.isArray(data)) setList(data);
         else if (data && Array.isArray(data.items)) setList(data.items);
         else setList([]);
       })
-      .catch(() => setList([]))
+      .catch(() => { toast.error('Network error loading creatives'); setList([]); })
       .finally(() => setLoading(false));
   };
 
@@ -70,7 +73,10 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
 
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/creatives/templates`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) return [];
+        return r.json();
+      })
       .then((data) => setTemplates(Array.isArray(data) ? data : []))
       .catch(() => setTemplates([]));
   }, [clientId, apiFetch]);

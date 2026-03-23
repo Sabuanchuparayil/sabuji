@@ -21,31 +21,36 @@ function getBaseUrl(): string {
 }
 const STATE_EXPIRY = "10m";
 
+function callbackRedirect(clientId: string | undefined, params: string): string {
+  if (clientId) return `${getBaseUrl()}/dashboard/${clientId}?tab=channels&${params}`;
+  return `${getBaseUrl()}/dashboard/settings?${params}`;
+}
+
 /** GET /connections/callback — OAuth callback (public; redirect from provider) */
 router.get("/callback", async (req, res) => {
   const platform = (req.query.platform as string)?.toLowerCase();
   const code = req.query.code as string;
   const state = req.query.state as string;
   if (!platform || !code || !state) {
-    return res.redirect(`${getBaseUrl()}/dashboard/settings?error=missing_params`);
+    return res.redirect(callbackRedirect(undefined, "error=missing_params"));
   }
   const jwtState = state.includes("::") ? state.split("::")[0] : state;
   let payload: { clientId: string; userId: string; agencyId: string; platform: string };
   try {
     payload = jwt.verify(jwtState, getJwtSecret(), { algorithms: ["HS256"] }) as typeof payload;
   } catch {
-    return res.redirect(`${getBaseUrl()}/dashboard/settings?error=invalid_state`);
+    return res.redirect(callbackRedirect(undefined, "error=invalid_state"));
   }
-  if (payload.platform !== platform) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=platform_mismatch`);
+  if (payload.platform !== platform) return res.redirect(callbackRedirect(payload.clientId, "error=platform_mismatch"));
   const adapter = getAdapter(platform);
-  if (!adapter) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=unsupported_platform`);
+  if (!adapter) return res.redirect(callbackRedirect(payload.clientId, "error=unsupported_platform"));
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
   let tokens: Awaited<ReturnType<typeof adapter.exchangeCode>>;
   try {
     tokens = await adapter.exchangeCode(code, redirectUri, state);
   } catch (e) {
     console.error("OAuth exchange error:", e);
-    return res.redirect(`${getBaseUrl()}/dashboard/settings?error=exchange_failed`);
+    return res.redirect(callbackRedirect(payload.clientId, "error=exchange_failed"));
   }
   const accessEnc = encrypt(tokens.accessToken);
   const refreshEnc = tokens.refreshToken ? encrypt(tokens.refreshToken) : null;
@@ -54,12 +59,12 @@ router.get("/callback", async (req, res) => {
     const graph = "https://graph.facebook.com/v21.0";
     const meRes = await fetch(`${graph}/me?access_token=${encodeURIComponent(tokens.accessToken)}`);
     if (!meRes.ok) {
-      return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+      return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     }
     const me = (await meRes.json()) as { id: string; name: string };
     const accountsRes = await fetch(`${graph}/me/accounts?fields=id,name,access_token,instagram_business_account&access_token=${encodeURIComponent(tokens.accessToken)}`);
     if (!accountsRes.ok) {
-      return res.redirect(`${getBaseUrl()}/dashboard/settings?error=accounts_failed`);
+      return res.redirect(callbackRedirect(payload.clientId, "error=accounts_failed"));
     }
     const accountsData = (await accountsRes.json()) as { data?: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string } }> };
     const accounts = accountsData.data ?? [];
@@ -166,7 +171,7 @@ router.get("/callback", async (req, res) => {
     const meRes = await fetch("https://api.twitter.com/2/users/me?user.fields=username,name", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     });
-    if (!meRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    if (!meRes.ok) return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     const me = (await meRes.json()) as { data?: { id: string; username?: string; name?: string } };
     const userId = me.data?.id ?? "unknown";
     const conn = await prisma.platformConnection.upsert({
@@ -204,7 +209,7 @@ router.get("/callback", async (req, res) => {
     const meRes = await fetch("https://api.linkedin.com/v2/me", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     });
-    if (!meRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    if (!meRes.ok) return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     const me = (await meRes.json()) as { id?: string; localizedFirstName?: string; localizedLastName?: string };
     const userId = me.id ?? "unknown";
     const name = [me.localizedFirstName, me.localizedLastName].filter(Boolean).join(" ") || "LinkedIn";
@@ -245,7 +250,7 @@ router.get("/callback", async (req, res) => {
         "Content-Type": "application/json",
       },
     });
-    if (!userRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    if (!userRes.ok) return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     const userData = (await userRes.json()) as { data?: { user?: { open_id?: string; display_name?: string } } };
     const userId = userData.data?.user?.open_id ?? "unknown";
     const displayName = userData.data?.user?.display_name ?? "TikTok";
@@ -402,7 +407,7 @@ router.get("/callback", async (req, res) => {
     const channelRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     });
-    if (!channelRes.ok) return res.redirect(`${getBaseUrl()}/dashboard/settings?error=me_failed`);
+    if (!channelRes.ok) return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     const channelData = (await channelRes.json()) as { items?: Array<{ id: string; snippet?: { title?: string; customUrl?: string } }> };
     const channel = channelData.items?.[0];
     const userId = channel?.id ?? "unknown";
@@ -470,7 +475,10 @@ router.get("/callback", async (req, res) => {
     });
   }
 
-  return res.redirect(`${getBaseUrl()}/dashboard/settings?connected=${platform}`);
+  const redirectTarget = payload.clientId
+    ? `${getBaseUrl()}/dashboard/${payload.clientId}?tab=channels&connected=${platform}`
+    : `${getBaseUrl()}/dashboard/settings?connected=${platform}`;
+  return res.redirect(redirectTarget);
 });
 
 router.use(requireAuth);

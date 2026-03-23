@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
-import { parseApiError } from '@/lib/api-error';
+import { parseApiError, toastApiError } from '@/lib/errors';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -77,11 +77,10 @@ export function StrategyDisplay({
         toast.success('Strategy shared with brand');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || 'Failed to share strategy');
+        toastApiError(res.status, data?.error);
       }
-    } catch (err) {
+    } catch {
       toast.error('Network error while sharing strategy');
-      console.error('[StrategyDisplay] share error:', err);
     } finally {
       setShareLoading(false);
     }
@@ -97,11 +96,10 @@ export function StrategyDisplay({
         toast.success('Strategy unshared');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || 'Failed to unshare strategy');
+        toastApiError(res.status, data?.error);
       }
-    } catch (err) {
+    } catch {
       toast.error('Network error while unsharing strategy');
-      console.error('[StrategyDisplay] unshare error:', err);
     } finally {
       setShareLoading(false);
     }
@@ -118,12 +116,16 @@ export function StrategyDisplay({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(parseApiError(res, data));
+        const msg = parseApiError(res, data);
+        setError(msg);
+        toast.error(msg);
         return;
       }
       onRegenerate?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to regenerate strategy');
+      const msg = e instanceof Error ? e.message : 'Failed to regenerate strategy';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setRegenerating(false);
     }
