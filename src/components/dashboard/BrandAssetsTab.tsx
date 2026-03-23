@@ -7,6 +7,12 @@ import { messageFromApi, toastApiError } from "@/lib/errors";
 
 const ASSET_TYPES = ["brand_guidelines", "logo", "imagery", "other"];
 
+function isLikelyImageUrl(url: string | null | undefined): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  const u = url.split("?")[0].toLowerCase();
+  return /\.(png|jpe?g|gif|webp|svg|ico|bmp)(\s|$)/i.test(u) || u.includes("/img/") || u.includes("/image/");
+}
+
 interface Asset {
   id: string;
   type: string;
@@ -149,22 +155,38 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
       <h3 className="font-medium text-gray-900 mb-2">Assets</h3>
       <ul className="space-y-3">
         {list.filter((item): item is NonNullable<typeof item> => item != null).map((item) => (
-          <li key={item.id} className="p-4 bg-white rounded-lg border border-gray-200 flex justify-between items-start">
-            <div>
-              <p className="font-medium text-gray-900">{item?.type?.replace("_", " ") ?? ''}</p>
-              {item?.name && <p className="text-sm text-gray-600">{item.name}</p>}
-              {item.url && (
-                <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
-                  {item.url}
+          <li key={item.id} className="p-4 bg-white rounded-lg border border-gray-200 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
+            <div className="flex gap-4 min-w-0 flex-1">
+              {item.url && isLikelyImageUrl(item.url) ? (
+                <a href={item.url} target="_blank" rel="noopener noreferrer" className="shrink-0 block">
+                  <img
+                    src={item.url}
+                    alt={item.name || item.type || "Asset preview"}
+                    className="h-20 w-20 rounded-lg border border-gray-200 object-contain bg-gray-50"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
                 </a>
-              )}
-              {item.notes && <p className="text-sm text-gray-500 mt-1">{item.notes}</p>}
+              ) : null}
+              <div className="min-w-0">
+                <p className="font-medium text-gray-900">{item?.type?.replace("_", " ") ?? ""}</p>
+                {item?.name && <p className="text-sm text-gray-600">{item.name}</p>}
+                {item.url && (
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline break-all">
+                    {item.url}
+                  </a>
+                )}
+                {item.notes && <p className="text-sm text-gray-500 mt-1">{item.notes}</p>}
+              </div>
             </div>
             {canEdit && (
             <button
               type="button"
               onClick={() => handleDelete(item.id)}
-              className="text-sm text-red-600 hover:underline"
+              className="text-sm text-red-600 hover:underline shrink-0 self-start"
             >
               Remove
             </button>

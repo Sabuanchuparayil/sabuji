@@ -9,6 +9,27 @@ import { SocialPostPreview } from '@/components/content/SocialPostPreview';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
 
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  pt: 'Portuguese',
+  nl: 'Dutch',
+  ja: 'Japanese',
+  ko: 'Korean',
+  hi: 'Hindi',
+  bn: 'Bengali',
+  ar: 'Arabic',
+  malayalam: 'Malayalam',
+  ml: 'Malayalam',
+  ta: 'Tamil',
+  te: 'Telugu',
+  ur: 'Urdu',
+  zh: 'Chinese',
+};
+
 function GenerateContentButton({
   clientId,
   onCreated,
@@ -26,11 +47,10 @@ function GenerateContentButton({
   const [error, setError] = useState('');
   const [platform, setPlatform] = useState<string>('instagram');
 
+  /** Only languages saved on the brand (discovery / profile). Fallback to English if none set. */
   const langOptions = useMemo(() => {
-    const base = languages?.length ? [...languages] : ['en'];
-    const extra = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'hi', 'bn'];
-    const set = new Set<string>([...base, ...extra]);
-    return Array.from(set);
+    if (languages?.length) return [...languages];
+    return ['en'];
   }, [languages]);
 
   const [language, setLanguage] = useState(() => defaultLanguage ?? langOptions[0] ?? 'en');
@@ -101,32 +121,42 @@ function GenerateContentButton({
     }
   };
   return (
-    <div className="flex flex-col gap-2 w-full">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs text-gray-500">Platform</label>
-        <select
-          value={platform}
-          onChange={(e) => setPlatform(e.target.value)}
-          className="text-sm border border-gray-300 rounded px-2 py-1"
-        >
-          {GEN_PLATFORMS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <label className="text-xs text-gray-500 ml-1">Language</label>
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          className="text-sm border border-gray-300 rounded px-2 py-1"
-        >
-          {langOptions.map((code) => (
-            <option key={code} value={code}>
-              {code}
-            </option>
-          ))}
-        </select>
+    <div className="flex flex-col gap-3 w-full rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+      <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">AI content generation</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">Platform</label>
+          <select
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value)}
+            className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+          >
+            {GEN_PLATFORMS.map((p) => (
+              <option key={p} value={p}>
+                {p.charAt(0).toUpperCase() + p.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+          >
+            {langOptions.map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
+              </option>
+            ))}
+          </select>
+          {languages?.length ? (
+            <p className="text-[11px] text-slate-500 mt-1">Languages from brand profile / discovery only.</p>
+          ) : (
+            <p className="text-[11px] text-amber-700 mt-1">No languages set on this brand — defaulting to English. Edit brand profile to add more.</p>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button

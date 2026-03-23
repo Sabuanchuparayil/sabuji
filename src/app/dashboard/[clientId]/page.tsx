@@ -532,7 +532,7 @@ export default function ClientDetailPage() {
       } else {
         const d = await res.json().catch(() => ({}));
         if (res.status === 429) {
-          setPulseError(`Daily limit reached (${d?.limit ?? 3} scans/day). Agencies with own API keys get unlimited scans.`);
+          setPulseError(`Daily limit reached (${d?.limit ?? 3} Pulse runs per brand per day). Own API keys remove this limit.`);
         } else {
           setPulseError(d?.error || 'Pulse Check failed. Please try again.');
         }

@@ -82,9 +82,19 @@ Return JSON with:
   } catch (e) {
     console.error("Intelligence brief error:", e);
     if (e instanceof AiConfigError) {
-      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+      return res.status(503).json({
+        error: "AI not configured. Add API keys under Dashboard → API Interface (or set CLAUDE_API_KEY on the server).",
+        code: "AI_NOT_CONFIGURED",
+      });
     }
-    return res.status(503).json({ error: "Intelligence brief generation failed." });
+    const msg = e instanceof Error ? e.message : "";
+    if (msg.includes("429") || msg.toLowerCase().includes("rate limit")) {
+      return res.status(503).json({ error: "AI provider rate limit reached. Try again in a few minutes.", code: "AI_RATE_LIMIT" });
+    }
+    return res.status(503).json({
+      error: "Intelligence brief generation failed. Check API keys and try again, or contact support if it persists.",
+      code: "INTELLIGENCE_FAILED",
+    });
   }
 });
 

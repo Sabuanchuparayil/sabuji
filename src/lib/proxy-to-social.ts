@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 
@@ -23,6 +24,31 @@ export async function proxyToSocial(
     console.error("[proxy-to-social] No sabuji_token cookie found. Path:", path, "Method:", request.method);
     return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
   }
+
+  const secret = process.env.JWT_SECRET;
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  type PayloadShape = {
+    sub?: string;
+    email?: string;
+    name?: string;
+    agencyId?: string | null;
+    agencyRole?: string;
+    isPlatformAdmin?: boolean;
+    permissions?: string[];
+    stakeholderClients?: unknown[];
+  };
+  let payload: PayloadShape | null = null;
+  if (secret && token) {
+    try {
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
+    } catch {
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
+        { status: 401 }
+      );
+    }
+  }
+
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
@@ -30,6 +56,21 @@ export async function proxyToSocial(
     }
   });
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (internalToken && payload?.sub) {
+    headers["x-internal-token"] = internalToken;
+    headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+    if (payload.permissions && Array.isArray(payload.permissions)) {
+      headers["x-user-permissions"] = JSON.stringify(payload.permissions);
+    }
+    if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
+      headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+  }
   let body: string | undefined;
   try {
     body = await request.text();

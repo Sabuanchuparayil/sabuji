@@ -400,6 +400,14 @@ async function hasOwnApiKeys(agencyId: string | null): Promise<boolean> {
 
 const DAILY_PULSE_LIMIT = 3;
 
+function pulseRunsTodayFromExtras(extras: unknown): { dayKey: string; count: number } {
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const obj = extras && typeof extras === "object" && !Array.isArray(extras) ? (extras as Record<string, unknown>) : {};
+  const lim = obj.pulseDailyLimit as { date?: string; count?: number } | undefined;
+  if (lim?.date === dayKey && typeof lim.count === "number") return { dayKey, count: lim.count };
+  return { dayKey, count: 0 };
+}
+
 /** POST /clients/:clientId/pulse — run a Pulse Check (crawl website, analyze social presence, compute presence score) */
 router.post("/", async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can run pulse checks" });
@@ -414,19 +422,13 @@ router.post("/", async (req: any, res) => {
   if (!client) return res.status(404).json({ error: "Client not found" });
 
   const ownApi = await hasOwnApiKeys(req.user.agencyId);
-  if (!ownApi) {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayCount = await prisma.client.count({
-      where: { agencyId: client.agencyId, pulseGeneratedAt: { gte: todayStart } },
+  const { dayKey, count: runsToday } = pulseRunsTodayFromExtras(client.discoveryExtras);
+  if (!ownApi && runsToday >= DAILY_PULSE_LIMIT) {
+    return res.status(429).json({
+      error: `Daily pulse limit reached for this brand (${DAILY_PULSE_LIMIT}/day). Agencies with own API keys get unlimited scans.`,
+      limit: DAILY_PULSE_LIMIT,
+      used: runsToday,
     });
-    if (todayCount >= DAILY_PULSE_LIMIT) {
-      return res.status(429).json({
-        error: `Daily pulse limit reached (${DAILY_PULSE_LIMIT}/day). Upgrade to own API keys for unlimited scans.`,
-        limit: DAILY_PULSE_LIMIT,
-        used: todayCount,
-      });
-    }
   }
 
   await prisma.client.update({ where: { id: clientId }, data: { onboardingStatus: "scanning" } });
@@ -777,6 +779,12 @@ router.post("/", async (req: any, res) => {
     totalFollowers,
   };
 
+  const mergedExtras =
+    client.discoveryExtras && typeof client.discoveryExtras === "object" && !Array.isArray(client.discoveryExtras)
+      ? { ...(client.discoveryExtras as Record<string, unknown>) }
+      : {};
+  mergedExtras.pulseDailyLimit = { date: dayKey, count: runsToday + 1 };
+
   // --- Update client ---
   const updated = await prisma.client.update({
     where: { id: clientId },
@@ -786,6 +794,7 @@ router.post("/", async (req: any, res) => {
       pulseGeneratedAt: new Date(),
       onboardingStatus: "pulse_ready",
       pulseReport: pulseReport as unknown as Prisma.InputJsonValue,
+      discoveryExtras: mergedExtras as Prisma.InputJsonValue,
     },
     include: { insights: { orderBy: { createdAt: "desc" }, take: 30 }, socialHandles: true, siteAnalyses: { orderBy: { crawledAt: "desc" } } },
   });

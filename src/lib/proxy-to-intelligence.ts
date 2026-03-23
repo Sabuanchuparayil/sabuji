@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 
@@ -33,6 +34,21 @@ export async function proxyToIntelligence(
     }, { status: 401 });
   }
 
+  const secret = process.env.JWT_SECRET;
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  let tokenSub: string | undefined;
+  if (secret) {
+    try {
+      const p = jwt.verify(token, secret, { algorithms: ["HS256"] }) as { sub?: string };
+      tokenSub = p?.sub;
+    } catch {
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
+        { status: 401 }
+      );
+    }
+  }
+
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
@@ -40,6 +56,7 @@ export async function proxyToIntelligence(
     }
   });
   headers["Authorization"] = `Bearer ${token}`;
+  if (internalToken && tokenSub) headers["x-internal-token"] = internalToken;
 
   let body: string | undefined;
   try {

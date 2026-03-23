@@ -31,7 +31,10 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
         toast.success('Intelligence brief generated');
       } else {
         const data = await res.json().catch(() => ({}));
-        const msg = data?.error || 'Failed to generate intelligence brief';
+        let msg = data?.error || 'Failed to generate intelligence brief';
+        if (data?.code === 'AI_NOT_CONFIGURED' || /API keys|API Interface|CLAUDE_API_KEY/i.test(msg)) {
+          msg = `${msg} Configure keys in API Interface.`;
+        }
         setError(msg);
         toast.error(msg);
       }
@@ -51,7 +54,16 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
         </div>
         <h3 className="text-lg font-semibold text-slate-900 mb-2">Brand Intelligence Brief</h3>
         <p className="text-sm text-slate-500 mb-4">AI-generated competitive analysis with market positioning, audience insights, and quick wins.</p>
-        {error && <p className="text-sm text-rose-600 mb-4">{error}</p>}
+        {error && (
+          <div className="text-sm text-rose-600 mb-4 space-y-2">
+            <p>{error}</p>
+            {canEdit && (
+              <a href="/dashboard/api-settings" className="inline-block text-indigo-600 font-medium hover:underline">
+                Open API Interface →
+              </a>
+            )}
+          </div>
+        )}
         {canEdit && (
           <button onClick={generate} disabled={generating} className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-sm">
             {generating ? 'Generating...' : 'Generate Intelligence Brief'}

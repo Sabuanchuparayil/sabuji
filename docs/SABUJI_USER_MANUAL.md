@@ -264,7 +264,14 @@ Check:
 - Update requirements/handles/assets
 - Collaborate with agency on execution
 
-## 14) Operational Note
+## 14) Browser console & common errors
+
+- **401 on `/api/auth/me` or `/api/agency/users`:** Usually a missing or expired session. Sign out and sign in again. If it persists, clear site cookies for Sabuji.
+- **401 on social connections (`/api/social/...`):** The app forwards your session to the Social service; ensure `INTERNAL_SERVICE_TOKEN` and `JWT_SECRET` match across BFF and Social on Railway.
+- **503 / “Service unavailable”:** The target microservice may be down or its URL env var is wrong. Check Railway logs for `social-service`, `clients-service`, or `intelligence-service`.
+- **QuillBot / other extension errors (`chrome-extension://invalid`):** These come from browser extensions, not Sabuji. Ignore them or disable extensions while debugging.
+
+## 15) Operational Note
 
 This manual reflects the current production behavior and architecture of Sabuji.  
 When features, permissions, or navigation change, update this document in the same release cycle.
