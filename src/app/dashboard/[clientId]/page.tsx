@@ -104,6 +104,30 @@ interface Client {
     areasToStrengthen?: Array<{ area: string; description: string; example: string; before?: string; after?: string; impact: string }>;
     socialProfiles?: Array<{ platform: string; handle?: string | null; profileUrl?: string | null; followers?: number | null; followersUpdatedAt?: string | null }>;
     totalFollowers?: number;
+    discoverySummary?: string;
+    scanCoverage?: Array<{ id: string; label: string; completed: boolean; detail?: string }>;
+    competitorAnalysis?: Array<{
+      url: string;
+      host: string;
+      seoScore: number | null;
+      title: string | null;
+      techStack: string[];
+      crawlOk: boolean;
+      error?: string;
+      socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
+      vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
+    }>;
+    onlineFootprint?: {
+      generatedAt?: string;
+      channels?: Array<{
+        id: string;
+        label: string;
+        status: string;
+        count?: number;
+        note?: string;
+        topLinks?: Array<{ title: string; url: string }>;
+      }>;
+    };
   };
 }
 
@@ -174,6 +198,38 @@ function buildPulseReportPrintHtml(
     `).join('')}
   ` : '';
 
+  const scanCov = (r.scanCoverage && r.scanCoverage.length > 0) ? `
+    <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Scan coverage</h2>
+    <ul style="margin:0;padding-left:1.25rem;font-size:0.9rem;color:#475569">
+      ${r.scanCoverage.map((s: { label: string; completed: boolean; detail?: string }) => `<li style="margin:0.35rem 0">${s.completed ? '✓' : '○'} <strong>${s.label}</strong>${s.detail ? ` — ${s.detail}` : ''}</li>`).join('')}
+    </ul>
+  ` : '';
+
+  const footprintHtml = (r.onlineFootprint?.channels && r.onlineFootprint.channels.length > 0) ? `
+    <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>
+    ${r.onlineFootprint.channels.map((ch: { label: string; status: string; count?: number; note?: string; topLinks?: Array<{ title: string; url: string }> }) => `
+      <div style="background:#f1f5f9;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #6366f1">
+        <p style="margin:0;font-weight:600">${ch.label}</p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : `[${ch.status}]`}${ch.note ? ` — ${ch.note}` : ''}</p>
+        ${ch.topLinks && ch.topLinks.length > 0 ? `<ul style="margin:0.5rem 0 0;padding-left:1.1rem;font-size:0.8rem">${ch.topLinks.map((l: { title: string; url: string }) => `<li><a href="${l.url}">${(l.title || l.url).slice(0, 80)}</a></li>`).join('')}</ul>` : ''}
+      </div>
+    `).join('')}
+  ` : '';
+
+  const compHtml = (r.competitorAnalysis && r.competitorAnalysis.length > 0) ? `
+    <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Competitive landscape</h2>
+    ${r.competitorAnalysis.map((c: { host: string; url: string; crawlOk: boolean; error?: string; seoScore: number | null; title: string | null; techStack: string[]; vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number }; socialProfiles: Array<{ platform: string; handle: string; followers: number | null }> }) => `
+      <div style="background:#fffbeb;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border:1px solid #fde68a">
+        <p style="margin:0;font-weight:600">${c.host}</p>
+        <p style="margin:0.25rem 0 0;font-size:0.8rem;color:#64748b"><a href="${c.url}">${c.url}</a></p>
+        <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : `Could not crawl${c.error ? `: ${c.error}` : ''}`}${c.title ? ` · ${c.title.slice(0, 100)}` : ''}</p>
+        ${c.techStack && c.techStack.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Tech: ${c.techStack.join(', ')}</p>` : ''}
+        ${c.vsYourWebsite ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">vs your site: you ${c.vsYourWebsite.yourSeoScore}, them ${c.vsYourWebsite.competitorSeoScore} (Δ ${c.vsYourWebsite.delta >= 0 ? '+' : ''}${c.vsYourWebsite.delta})</p>` : ''}
+        ${c.socialProfiles && c.socialProfiles.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Their social (from site): ${c.socialProfiles.map((s: { platform: string; handle: string; followers: number | null }) => `${s.platform} @${s.handle}${s.followers != null ? ` (~${s.followers})` : ''}`).join('; ')}</p>` : ''}
+      </div>
+    `).join('')}
+  ` : '';
+
   const socialReachHtml = (r.socialProfiles && r.socialProfiles.some((p: { followers?: number | null }) => p.followers && p.followers > 0)) ? `
     <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Social Reach</h2>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
@@ -198,6 +254,9 @@ function buildPulseReportPrintHtml(
     </div>
 
     ${narrativeHtml}
+    ${scanCov}
+    ${footprintHtml}
+    ${compHtml}
 
     <h2 style="font-size:1.1rem;color:#059669;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Strengths</h2>
     ${strengthsWeb.length || strengthsSocial.length || strengthsBrand.length ? `
@@ -774,6 +833,114 @@ export default function ClientDetailPage() {
                         <p className="text-sm font-semibold text-blue-900 mb-1">Executive Summary</p>
                         <p className="text-sm text-blue-800 leading-relaxed">{client.pulseReport.narrative}</p>
                       </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Scan coverage — what Sabuji checked during this pulse */}
+                {client.pulseReport.scanCoverage && client.pulseReport.scanCoverage.length > 0 && (
+                  <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <h4 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                      Scan coverage
+                    </h4>
+                    <ul className="space-y-2 text-sm text-slate-600">
+                      {client.pulseReport.scanCoverage.map((step) => (
+                        <li key={step.id} className="flex gap-2">
+                          <span className={step.completed ? 'text-emerald-600 shrink-0' : 'text-slate-400 shrink-0'}>{step.completed ? '✓' : '○'}</span>
+                          <span>
+                            <span className="font-medium text-slate-800">{step.label}</span>
+                            {step.detail && <span className="text-slate-500"> — {step.detail}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Online footprint / mention index */}
+                {client.pulseReport.onlineFootprint?.channels && client.pulseReport.onlineFootprint.channels.length > 0 && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-indigo-800 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                      Online footprint & mentions
+                    </h4>
+                    <div className="space-y-3">
+                      {client.pulseReport.onlineFootprint.channels.map((ch) => (
+                        <div key={ch.id} className="p-4 bg-indigo-50/80 rounded-xl border border-indigo-100">
+                          <p className="text-sm font-medium text-slate-900">{ch.label}</p>
+                          <p className="text-xs text-slate-600 mt-1">
+                            {ch.status === 'ok' && ch.count != null ? (
+                              <>~{ch.count.toLocaleString()} indexed-style results</>
+                            ) : (
+                              <span className="uppercase tracking-wide text-slate-500">{ch.status.replace(/_/g, ' ')}</span>
+                            )}
+                            {ch.note ? ` — ${ch.note}` : ''}
+                          </p>
+                          {ch.topLinks && ch.topLinks.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-xs">
+                              {ch.topLinks.map((l, i) => (
+                                <li key={i}>
+                                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline break-all">
+                                    {(l.title || l.url).slice(0, 90)}{(l.title || l.url).length > 90 ? '…' : ''}
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Competitive landscape */}
+                {client.pulseReport.competitorAnalysis && client.pulseReport.competitorAnalysis.length > 0 && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-amber-900 mb-3 flex items-center gap-2">
+                      <svg className="w-4 h-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                      Competitive landscape
+                    </h4>
+                    <p className="text-xs text-slate-500 mb-3">From competitor URLs saved in discovery. We crawl their public site, read on-page SEO signals, extract linked social profiles, and estimate audience where possible.</p>
+                    <div className="space-y-3">
+                      {client.pulseReport.competitorAnalysis.map((c, idx) => (
+                        <div key={`${c.url}-${idx}`} className="p-4 bg-amber-50/90 rounded-xl border border-amber-100">
+                          <p className="text-sm font-semibold text-slate-900">{c.host}</p>
+                          <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-600 hover:underline break-all">{c.url}</a>
+                          <p className="text-sm text-slate-700 mt-2">
+                            {c.crawlOk ? (
+                              <>On-page SEO checklist (vs your homepage signals): <strong>{c.seoScore ?? '—'}/100</strong></>
+                            ) : (
+                              <span className="text-rose-700">Could not crawl this URL{c.error ? `: ${c.error}` : ''}</span>
+                            )}
+                          </p>
+                          {c.title && <p className="text-xs text-slate-500 mt-1 line-clamp-2">Their title: {c.title}</p>}
+                          {c.techStack && c.techStack.length > 0 && (
+                            <p className="text-xs text-slate-600 mt-2">Tech / analytics hints: {c.techStack.join(', ')}</p>
+                          )}
+                          {c.vsYourWebsite && (
+                            <p className="text-xs text-slate-700 mt-2">
+                              vs your site checklist: you <strong>{c.vsYourWebsite.yourSeoScore}</strong>, them <strong>{c.vsYourWebsite.competitorSeoScore}</strong>
+                              {' '}(Δ {c.vsYourWebsite.delta >= 0 ? '+' : ''}{c.vsYourWebsite.delta})
+                            </p>
+                          )}
+                          {c.socialProfiles && c.socialProfiles.length > 0 && (
+                            <div className="mt-2 pt-2 border-t border-amber-200/80">
+                              <p className="text-xs font-medium text-slate-700 mb-1">Social discovered on their site</p>
+                              <ul className="text-xs text-slate-600 space-y-0.5">
+                                {c.socialProfiles.map((s, si) => (
+                                  <li key={si}>
+                                    <span className="capitalize">{s.platform}</span> @{s.handle}
+                                    {s.followers != null && s.followers > 0 && (
+                                      <span className="text-slate-500"> — ~{fmtFollowers(s.followers)}</span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}

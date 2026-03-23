@@ -264,14 +264,23 @@ Check:
 - Update requirements/handles/assets
 - Collaborate with agency on execution
 
-## 14) Browser console & common errors
+## 14) Pulse report: competitors & online footprint
+
+- **Competitors:** Add competitor website URLs in **Discovery**. Each Pulse run crawls up to five of those URLs (public HTML), scores basic on-page SEO signals, notes tech/analytics hints from the page, pulls social profile links embedded on their site, and (when possible) estimates follower counts—then compares their checklist score to your brand’s homepage crawl.
+- **Scan coverage:** The Pulse report lists every major check Sabuji ran (website, your socials, competitor sites, discovery Q&A context, benchmarks, optional search index).
+- **Optional mention counts (news / web / YouTube-style):** To show approximate “how many results mention this brand” style metrics, deploy **clients-service** with Google **Programmable Search** (Custom Search JSON API):
+  - `GOOGLE_CSE_API_KEY` — API key from Google Cloud Console (Custom Search API enabled).
+  - `GOOGLE_CSE_CX` — Search engine ID from [Programmable Search Engine](https://programmablesearchengine.google.com/) (configure the engine to search the entire web, or the slices you want).
+  - Without these variables, the report still explains that this layer was skipped—no fabricated numbers.
+
+## 15) Browser console & common errors
 
 - **401 on `/api/auth/me` or `/api/agency/users`:** Usually a missing or expired session. Sign out and sign in again. If it persists, clear site cookies for Sabuji.
 - **401 on social connections (`/api/social/...`):** The app forwards your session to the Social service; ensure `INTERNAL_SERVICE_TOKEN` and `JWT_SECRET` match across BFF and Social on Railway.
 - **503 / “Service unavailable”:** The target microservice may be down or its URL env var is wrong. Check Railway logs for `social-service`, `clients-service`, or `intelligence-service`.
 - **QuillBot / other extension errors (`chrome-extension://invalid`):** These come from browser extensions, not Sabuji. Ignore them or disable extensions while debugging.
 
-## 15) Operational Note
+## 16) Operational Note
 
 This manual reflects the current production behavior and architecture of Sabuji.  
 When features, permissions, or navigation change, update this document in the same release cycle.

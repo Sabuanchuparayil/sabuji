@@ -4,6 +4,9 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { fetchFollowerCounts } from "../lib/follower-fetcher";
 import { runWithAiFallback } from "../lib/ai";
+import { scanCompetitorWebsite, type PageSnapshot } from "../lib/competitor-scanner";
+import { validateExternalUrl } from "../lib/url-validator";
+import { fetchOnlineFootprint } from "../lib/online-footprint";
 
 const router = Router({ mergeParams: true });
 
@@ -156,6 +159,34 @@ function computeSeoScore(meta: { title?: string; metaDescription?: string; ogIma
   return Math.min(100, score);
 }
 
+function computeSeoScoreFromSnapshot(s: PageSnapshot): number {
+  return computeSeoScore({
+    title: s.title ?? undefined,
+    metaDescription: s.metaDescription ?? undefined,
+    ogImage: s.ogImage ?? undefined,
+  });
+}
+
+function summarizeDiscoveryExtras(extras: unknown): string | null {
+  if (!extras || typeof extras !== "object") return null;
+  const o = extras as Record<string, unknown>;
+  const qa = o.followUpQa;
+  if (!Array.isArray(qa) || qa.length === 0) return null;
+  const lines = qa
+    .slice(0, 6)
+    .map((item) => {
+      if (item && typeof item === "object" && "q" in item) {
+        const q = String((item as { q?: unknown }).q ?? "");
+        const a = String((item as { a?: unknown }).a ?? "");
+        if (!q && !a) return "";
+        return a ? `${q}: ${a}` : q;
+      }
+      return "";
+    })
+    .filter(Boolean);
+  return lines.length ? lines.join(" | ") : null;
+}
+
 /**
  * PRD-aligned 6-dimension Presence Score (deterministic, auditable).
  * Each dimension: 0-100, weighted average.
@@ -290,6 +321,9 @@ async function generatePulseNarrative(
     strengths: { website: string[]; social: string[]; brand: string[] };
     weaknesses: { website: string[]; social: string[]; brand: string[] };
     improvements: { website: string[]; social: string[]; brand: string[] };
+    discoverySummary?: string | null;
+    competitorDigest?: string;
+    onlineFootprintDigest?: string;
   }
 ): Promise<PulseNarrative> {
   const fallback: PulseNarrative = {
@@ -333,8 +367,17 @@ OG Image: ${context.ogImage ? "Present" : "Missing"}
 
 Social Platforms: ${context.socialHandles.map((h) => `${h.platform}: @${h.handle ?? "not set"}${h.followers != null ? ` (${h.followers.toLocaleString()} followers)` : ""}`).join(", ") || "None"}
 
+Discovery session notes (from onboarding Q&A, if any): ${context.discoverySummary ?? "None captured"}
+
+Competitive scan summary (crawled competitor sites from discovery — SEO signals & discovered social URLs; follower counts when available): ${context.competitorDigest ?? "No competitor URLs configured or scans unavailable."}
+
+Broader online footprint (indexed-style mention estimates when search API configured; otherwise note may say not configured): ${context.onlineFootprintDigest ?? "Not run."}
+
 Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
 Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
+Improvement themes: ${[...context.improvements.website, ...context.improvements.social, ...context.improvements.brand].join("; ") || "None listed"}
+
+In your executiveSummary, briefly acknowledge competitive positioning and online visibility (news/web/video signals) when data is provided — without inventing numbers. If competitor or footprint data is missing, say what was not configured.
 
 Respond with a valid JSON object (no markdown, no code fences). Use this exact structure:
 {
@@ -578,6 +621,231 @@ router.post("/", async (req: any, res) => {
     }
   }
 
+  const MAX_COMPETITORS_IN_PULSE = 5;
+  const MAX_COMPETITOR_SOCIAL_FETCHES = 8;
+  const discoverySummary = summarizeDiscoveryExtras(client.discoveryExtras);
+
+  const ownSiteNorm = client.websiteUrl
+    ? normalizeUrl(client.websiteUrl).toLowerCase().replace(/\/+$/, "")
+    : null;
+  const competitorUrls = (client.competitorWebsites ?? [])
+    .map((u) => u.trim().toLowerCase().replace(/\/+$/, ""))
+    .filter((u) => /^https?:\/\/.+/i.test(u))
+    .filter((u) => !ownSiteNorm || u !== ownSiteNorm)
+    .slice(0, MAX_COMPETITORS_IN_PULSE);
+
+  type CompetitorPulseRow = {
+    url: string;
+    host: string;
+    seoScore: number | null;
+    title: string | null;
+    techStack: string[];
+    crawlOk: boolean;
+    error?: string;
+    socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
+    vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
+  };
+
+  type ScanOut = { base: Omit<CompetitorPulseRow, "socialProfiles">; links: string[] };
+
+  const scanTasks = competitorUrls.map(async (rawUrl): Promise<ScanOut> => {
+    const validation = validateExternalUrl(rawUrl);
+    let host = rawUrl;
+    try {
+      host = new URL(rawUrl).hostname;
+    } catch {
+      /* keep */
+    }
+    if (!validation.valid) {
+      return {
+        base: {
+          url: rawUrl,
+          host,
+          seoScore: null,
+          title: null,
+          techStack: [],
+          crawlOk: false,
+          error: validation.error ?? "Invalid URL",
+        },
+        links: [],
+      };
+    }
+    try {
+      const previousAnalysis = await prisma.clientSiteAnalysis.findFirst({
+        where: { clientId, url: rawUrl, type: "competitor" },
+        orderBy: { crawledAt: "desc" },
+        select: { seoNotes: true },
+      });
+      const previousSnapshot = (previousAnalysis?.seoNotes as PageSnapshot | null) ?? null;
+      const result = await scanCompetitorWebsite(rawUrl, previousSnapshot);
+      const compScore = computeSeoScoreFromSnapshot(result.snapshot);
+
+      await prisma.clientSiteAnalysis.upsert({
+        where: { clientId_url: { clientId, url: rawUrl } },
+        create: {
+          clientId,
+          url: rawUrl,
+          type: "competitor",
+          title: result.snapshot.title,
+          metaDescription: result.snapshot.metaDescription,
+          ogImage: result.snapshot.ogImage,
+          statusCode: 200,
+          seoScore: compScore,
+          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+        },
+        update: {
+          title: result.snapshot.title,
+          metaDescription: result.snapshot.metaDescription,
+          ogImage: result.snapshot.ogImage,
+          statusCode: 200,
+          seoScore: compScore,
+          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+          crawledAt: new Date(),
+        },
+      });
+
+      const crawlOk =
+        !!result.snapshot.title ||
+        !!result.snapshot.metaDescription ||
+        result.snapshot.headings.length > 0;
+
+      const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
+        url: rawUrl,
+        host,
+        seoScore: compScore,
+        title: result.snapshot.title,
+        techStack: result.snapshot.techIndicators,
+        crawlOk,
+        vsYourWebsite:
+          client.websiteUrl != null && websiteScore >= 0
+            ? { yourSeoScore: websiteScore, competitorSeoScore: compScore, delta: websiteScore - compScore }
+            : undefined,
+      };
+      return { base, links: result.socialLinks };
+    } catch (e) {
+      return {
+        base: {
+          url: rawUrl,
+          host,
+          seoScore: null,
+          title: null,
+          techStack: [],
+          crawlOk: false,
+          error: e instanceof Error ? e.message : "Crawl failed",
+        },
+        links: [],
+      };
+    }
+  });
+
+  const [onlineFootprint, scanOutputs] = await Promise.all([
+    fetchOnlineFootprint({ businessName: client.businessName, industry: client.industry }),
+    Promise.all(scanTasks),
+  ]);
+
+  const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];
+  for (const out of scanOutputs) {
+    for (const socialUrl of out.links) {
+      const platform = platformFromUrl(socialUrl);
+      const handle = handleFromUrl(socialUrl);
+      if (!platform || !handle) continue;
+      const dupe = socialDiscoveries.some(
+        (s) => s.platform === platform && s.handle.toLowerCase() === handle.toLowerCase()
+      );
+      if (!dupe) socialDiscoveries.push({ platform, handle, profileUrl: socialUrl });
+    }
+  }
+
+  let compFollowerResults: Array<{ platform: string; handle: string; followers: number | null; profileUrl: string }> = [];
+  const toFetchComp = socialDiscoveries.slice(0, MAX_COMPETITOR_SOCIAL_FETCHES);
+  if (toFetchComp.length > 0) {
+    try {
+      compFollowerResults = await fetchFollowerCounts(toFetchComp);
+    } catch (e) {
+      console.warn("[pulse] Competitor follower fetch failed:", e);
+    }
+  }
+
+  const competitorAnalysis: CompetitorPulseRow[] = scanOutputs.map((out) => {
+    const socialProfiles = out.links
+      .map((socialUrl) => {
+        const platform = platformFromUrl(socialUrl);
+        const handle = handleFromUrl(socialUrl);
+        if (!platform || !handle) return null;
+        const fr = compFollowerResults.find(
+          (f) => f.platform === platform && f.handle.toLowerCase() === handle.toLowerCase()
+        );
+        return {
+          platform,
+          handle,
+          profileUrl: socialUrl,
+          followers: fr?.followers ?? null,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null)
+      .slice(0, 6);
+    return { ...out.base, socialProfiles };
+  });
+
+  for (const c of competitorAnalysis) {
+    if (!c.vsYourWebsite || !c.crawlOk || c.seoScore == null) continue;
+    const { delta, competitorSeoScore, yourSeoScore } = c.vsYourWebsite;
+    if (delta <= -20) {
+      insights.push({
+        insightType: "competitor_gap",
+        title: `Competitor ${c.host} shows stronger on-page SEO signals`,
+        description: `Their public page checklist score is ~${competitorSeoScore}/100 vs your ~${yourSeoScore}/100. Compare titles, meta descriptions, and structured content.`,
+        platform: "competitive",
+        confidence: 0.75,
+      });
+    } else if (delta >= 20) {
+      insights.push({
+        insightType: "competitor_gap",
+        title: `Ahead of ${c.host} on baseline SEO signals`,
+        description: `Your on-page checklist score is higher (~${yourSeoScore} vs ~${competitorSeoScore}). Keep publishing and backlinks to defend the edge.`,
+        platform: "competitive",
+        confidence: 0.7,
+      });
+    }
+  }
+
+  const competitorDigest =
+    competitorAnalysis.length === 0
+      ? "No competitor websites listed in discovery."
+      : competitorAnalysis
+          .map((c) => {
+            const parts: string[] = [
+              `Competitor ${c.host} (${c.url})`,
+              c.crawlOk ? "crawl ok" : `crawl failed${c.error ? `: ${c.error}` : ""}`,
+            ];
+            if (c.seoScore != null) parts.push(`on-page SEO checklist ~${c.seoScore}/100`);
+            if (c.title) parts.push(`title: ${c.title.slice(0, 140)}`);
+            if (c.techStack.length) parts.push(`tech/analytics hints: ${c.techStack.join(", ")}`);
+            if (c.socialProfiles.length) {
+              parts.push(
+                `social discovered on their site: ${c.socialProfiles
+                  .map((s) => `${s.platform} @${s.handle}${s.followers != null ? ` (~${s.followers} followers)` : ""}`)
+                  .join("; ")}`
+              );
+            }
+            if (c.vsYourWebsite) {
+              parts.push(
+                `vs your site checklist: you ${c.vsYourWebsite.yourSeoScore}, them ${c.vsYourWebsite.competitorSeoScore} (delta ${c.vsYourWebsite.delta >= 0 ? "+" : ""}${c.vsYourWebsite.delta})`
+              );
+            }
+            return parts.join(". ");
+          })
+          .join("\n");
+
+  const onlineFootprintDigest = onlineFootprint.channels
+    .map((ch) => {
+      if (ch.status === "ok" && ch.count != null) {
+        return `${ch.label}: ~${ch.count.toLocaleString()} indexed-style results. ${ch.note ?? ""}`;
+      }
+      return `${ch.label}: [${ch.status}]${ch.note ? ` ${ch.note}` : ""}`;
+    })
+    .join("\n");
+
   // --- Brand completeness score ---
   const brandAssetCount = await prisma.clientBrandAsset.count({ where: { clientId } });
   const hasBrandKit = client.brandKit && typeof client.brandKit === "object" && Object.keys(client.brandKit as object).length > 0;
@@ -621,7 +889,22 @@ router.post("/", async (req: any, res) => {
   insights.unshift({ insightType: "presence_score", title: `Presence Score: ${total}/100`, description: `Overall digital presence is "${scoreLabel}". Content Quality: ${breakdown.contentQuality}, Posting Consistency: ${breakdown.postingConsistency}, Engagement: ${breakdown.engagementRate}, SEO: ${breakdown.seoHealth}, Brand Voice: ${breakdown.brandVoiceConsistency}, Competitor Gap: ${breakdown.competitorGap}. Benchmark median: ${benchmarkMedian}.`, platform: "overall", confidence: 1.0 });
 
   // --- Persist insights ---
-  await prisma.clientInsight.deleteMany({ where: { clientId, insightType: { in: ["presence_score", "seo_gap", "social_gap", "social_discovered", "brand_gap", "brand_asset_found"] } } });
+  await prisma.clientInsight.deleteMany({
+    where: {
+      clientId,
+      insightType: {
+        in: [
+          "presence_score",
+          "seo_gap",
+          "social_gap",
+          "social_discovered",
+          "brand_gap",
+          "brand_asset_found",
+          "competitor_gap",
+        ],
+      },
+    },
+  });
   if (insights.length > 0) {
     await prisma.clientInsight.createMany({ data: insights.map((i) => ({ clientId, ...i })) });
   }
@@ -739,6 +1022,9 @@ router.post("/", async (req: any, res) => {
       strengths: { website: strengths.website.map((s) => s.title), social: strengths.social.map((s) => s.title), brand: strengths.brand.map((s) => s.title) },
       weaknesses: { website: weaknesses.website.map((w) => w.title), social: weaknesses.social.map((w) => w.title), brand: weaknesses.brand.map((w) => w.title) },
       improvements: { website: improvements.website.map((i) => i.area), social: improvements.social.map((i) => i.area), brand: improvements.brand.map((i) => i.area) },
+      discoverySummary,
+      competitorDigest,
+      onlineFootprintDigest,
     });
   } catch (err) {
     console.warn("[pulse] Narrative generation failed:", err);
@@ -752,6 +1038,65 @@ router.post("/", async (req: any, res) => {
     followers: h.followers,
     followersUpdatedAt: h.followersUpdatedAt?.toISOString() ?? null,
   }));
+
+  const scanCoverage = [
+    {
+      id: "website",
+      label: "Primary website HTML & SEO meta crawl",
+      completed: Boolean(client.websiteUrl),
+      detail: client.websiteUrl ? normalizeUrl(client.websiteUrl) : undefined,
+    },
+    {
+      id: "social_registry",
+      label: "Social profiles linked to this brand",
+      completed: allHandles.length > 0,
+      detail: `${allHandles.length} profile(s)`,
+    },
+    {
+      id: "social_reach_estimates",
+      label: "Public follower / subscriber estimates",
+      completed: followerResults.some((f) => f.followers != null),
+      detail: `${followerResults.filter((f) => f.followers != null).length} platform(s) with data`,
+    },
+    {
+      id: "competitor_sites",
+      label: "Competitor sites (from discovery) — page crawl & SEO signals",
+      completed: competitorUrls.length > 0,
+      detail: `${competitorAnalysis.filter((c) => c.crawlOk).length}/${Math.max(competitorUrls.length, 1)} crawled successfully`,
+    },
+    {
+      id: "competitor_social",
+      label: "Competitor social URLs found on their websites",
+      completed: socialDiscoveries.length > 0,
+      detail: `${toFetchComp.length} sampled for audience estimates`,
+    },
+    {
+      id: "discovery_qa",
+      label: "Discovery session Q&A context",
+      completed: Boolean(discoverySummary),
+      detail: discoverySummary
+        ? discoverySummary.length > 180
+          ? `${discoverySummary.slice(0, 180)}…`
+          : discoverySummary
+        : undefined,
+    },
+    {
+      id: "market_benchmarks",
+      label: "Regional / industry benchmarks (intelligence service)",
+      completed: true,
+      detail: `Reference median presence score: ${benchmarkMedian}`,
+    },
+    {
+      id: "programmable_search",
+      label: "Open web, editorial-style, and YouTube index (Google Programmable Search)",
+      completed: onlineFootprint.channels.some((c) => c.status === "ok"),
+      detail:
+        onlineFootprint.channels
+          .filter((c) => c.status === "ok" && c.count != null)
+          .map((c) => `${c.label}: ~${c.count}`)
+          .join(" · ") || (onlineFootprint.channels[0]?.status === "not_configured" ? "API keys not set — counts skipped" : undefined),
+    },
+  ];
 
   const pulseReport = {
     generatedAt: new Date().toISOString(),
@@ -777,6 +1122,13 @@ router.post("/", async (req: any, res) => {
     areasToStrengthen: narrative.areasToStrengthen,
     socialProfiles,
     totalFollowers,
+    discoverySummary: discoverySummary ?? undefined,
+    competitorAnalysis,
+    onlineFootprint: {
+      generatedAt: new Date().toISOString(),
+      channels: onlineFootprint.channels,
+    },
+    scanCoverage,
   };
 
   const mergedExtras =

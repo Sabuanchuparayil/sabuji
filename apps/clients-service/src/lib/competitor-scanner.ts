@@ -17,6 +17,8 @@ export interface CompetitorScanResult {
   url: string;
   changes: CompetitorChange[];
   snapshot: PageSnapshot;
+  /** Social profile URLs discovered in competitor page HTML (same pass as snapshot). */
+  socialLinks: string[];
 }
 
 export interface PageSnapshot {
@@ -29,6 +31,31 @@ export interface PageSnapshot {
 }
 
 const FETCH_TIMEOUT_MS = 10_000;
+
+/** Extract social profile URLs from raw HTML (mirrors pulse website crawl patterns). */
+export function extractSocialLinksFromHtml(html: string): string[] {
+  const socialPatterns = [
+    /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?linkedin\.com\/(?:company|in)\/[a-zA-Z0-9_-]+/gi,
+    /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[a-zA-Z0-9_]+/gi,
+    /https?:\/\/(?:www\.)?tiktok\.com\/@[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[a-zA-Z0-9_-]+/gi,
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const pat of socialPatterns) {
+    const matches = html.match(pat) || [];
+    for (const m of matches) {
+      const lower = m.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        out.push(m);
+      }
+    }
+  }
+  return out;
+}
 
 function extractTag(html: string, regex: RegExp): string | null {
   const match = html.match(regex);
@@ -142,7 +169,12 @@ export async function scanCompetitorWebsite(
 ): Promise<CompetitorScanResult> {
   const validation = validateExternalUrl(url);
   if (!validation.valid) {
-    return { url, changes: [], snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] } };
+    return {
+      url,
+      changes: [],
+      snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] },
+      socialLinks: [],
+    };
   }
 
   const controller = new AbortController();
@@ -163,15 +195,21 @@ export async function scanCompetitorWebsite(
     html = (await res.text()).slice(0, 5_000_000);
   } catch (err) {
     clearTimeout(timer);
-    return { url, changes: [], snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] } };
+    return {
+      url,
+      changes: [],
+      snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] },
+      socialLinks: [],
+    };
   } finally {
     clearTimeout(timer);
   }
 
   const snapshot = parsePageSnapshot(html);
   const changes = previousSnapshot ? diffSnapshots(snapshot, previousSnapshot) : [];
+  const socialLinks = extractSocialLinksFromHtml(html);
 
-  return { url, changes, snapshot };
+  return { url, changes, snapshot, socialLinks };
 }
 
 export async function scanCompetitorSocial(
