@@ -387,7 +387,7 @@ export default function SettingsPage() {
             {features && (
               <p className="text-xs text-slate-600 mb-3">
                 Features enabled:{" "}
-                [
+                {[
                   (features.own_api || features.api_access) && "API Access",
                   features.own_api && "Own API keys",
                   features.trend_intelligence && "Trend Intelligence",
