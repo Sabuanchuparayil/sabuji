@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
@@ -22,7 +22,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   Default: "An authentication error occurred. Please try again.",
 };
 
-export default function LoginPage() {
+function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -114,7 +114,6 @@ export default function LoginPage() {
       return;
     }
 
-    // Use session from login response (avoids race condition with cookie storage)
     const session = result.session ?? await getSession();
     const redirect = getPostLoginRedirect(session, 'agency');
 
@@ -233,5 +232,13 @@ export default function LoginPage() {
       </form>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -40,7 +40,7 @@ async function handleSession(request: NextRequest): Promise<NextResponse> {
 
 const SKIP_PROXY = new Set<string>();
 // Delegate to NextAuth (single catch-all avoids conflict with [...nextauth])
-const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers", "error"]);
+const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers"]);
 
 function useNextAuth(path: string[] | undefined): boolean {
   return !path?.length || (path[0] ? NEXTAUTH_PATHS.has(path[0]) : false);
