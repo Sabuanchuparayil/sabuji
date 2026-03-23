@@ -60,7 +60,7 @@ The product combines planning, content workflows, approvals, media handling, and
 - `/admin` - Admin home and agency controls
 - `/admin/plans` - Plan and feature control
 - `/admin/roles` - Roles and permissions management
-- `/admin/api-settings` - API provider and integration settings
+- `/admin/api-settings` - Platform LLM providers, tests, and AI action routing. Pulse “online footprint” keys (Google CSE, NewsAPI, YouTube Data) are set on **Railway → clients-service**, not in this UI — see `docs/RAILWAY_VARIABLES_CHECKLIST.md` and `scripts/railway-set-api-keys.sh`.
 - `/admin/audit-logs` - Compliance and governance trail
 
 ## 3.3 Partner Dashboard
@@ -71,7 +71,7 @@ The product combines planning, content workflows, approvals, media handling, and
 - `/dashboard/library` - Media library
 - `/dashboard/team` - Team hub and invites
 - `/dashboard/usage` - Credits and plan usage
-- `/dashboard/settings` - Profile, security, API interface, workspace settings
+- `/dashboard/settings` - Profile, security, workspace settings (API keys also under **API Interface** → `/dashboard/api-settings`)
 
 ## 3.4 Client Portal
 

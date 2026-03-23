@@ -65,7 +65,7 @@ export default function ReferralsPage() {
         const data = await codeRes.json();
         const code = data.referralCode ?? data.code ?? "";
         mergedSummary = mergedSummary
-          ? { ...mergedSummary, code: mergedSummary.code || code }
+          ? { ...mergedSummary, code: code || mergedSummary.code }
           : {
               code,
               totalReferrals: 0,

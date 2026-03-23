@@ -35,6 +35,8 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same across BFF + all backends (for billing webhook) |
 | `NODE_ENV` | ✅ Yes | `production` |
 
+**Set when those services are deployed (BFF proxies to them):** `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL` — use each service’s **public** Railway URL (same pattern as other backends). If unset, intelligence/marketplace API routes return 503. `railway-set-variables.sh` sets them when `INTELLIGENCE_URL` / `MARKETPLACE_URL` are available.
+
 **Optional:** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (rate limiting)
 
 ---
@@ -89,7 +91,24 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 | `NODE_ENV` | ✅ Yes | `production` |
 
 **Required for AI:** `CLAUDE_API_KEY` (Anthropic)  
-**Optional:** `RESEND_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`
+**Optional:** `RESEND_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`, `GOOGLE_AI_KEY` / `GEMINI_API_KEY` (if using Google as AI provider), `INTELLIGENCE_SERVICE_URL` (Pulse / ROI features that call intelligence; also set on BFF)
+
+**Pulse “online footprint” (optional — any subset improves report coverage; set via Railway, not Platform Admin UI):**
+
+| Variable | Service | Notes |
+|----------|---------|--------|
+| `GOOGLE_CSE_API_KEY` | clients-service | Google Programmable Search JSON API |
+| `GOOGLE_CSE_CX` | clients-service | Search engine ID (cx) |
+| `NEWS_API_KEY` | clients-service | newsapi.org |
+| `YOUTUBE_DATA_API_KEY` | clients-service | YouTube Data API v3 (not the same as `YOUTUBE_CLIENT_ID` / OAuth on social-service) |
+
+Set with: `export GOOGLE_CSE_API_KEY=... GOOGLE_CSE_CX=... NEWS_API_KEY=... YOUTUBE_DATA_API_KEY=... && ./scripts/railway-set-api-keys.sh`
+
+**Verify Google CSE locally** (same code path as Pulse): add `GOOGLE_CSE_API_KEY` and `GOOGLE_CSE_CX` to repo root `.env` or `apps/clients-service/.env`, then:
+
+`pnpm --filter clients-service test:google-cse`
+
+The live test is skipped if those vars are missing; when set, it calls `fetchOnlineFootprint` and fails with a clear message if the API returns errors.
 
 ---
 
@@ -146,6 +165,8 @@ AUTH_URL=https://auth-service-xxx.up.railway.app \
 PLATFORM_URL=https://platform-xxx.up.railway.app \
 CLIENTS_URL=https://clients-xxx.up.railway.app \
 SOCIAL_URL=https://social-xxx.up.railway.app \
+INTELLIGENCE_URL=https://intelligence-xxx.up.railway.app \
+MARKETPLACE_URL=https://marketplace-xxx.up.railway.app \
 ./scripts/railway-set-variables.sh
 ```
 
@@ -189,10 +210,16 @@ export EMAIL_FROM="Sabuji <noreply@yourdomain.com>"
 # Optional: OpenAI for creatives
 export OPENAI_API_KEY="sk-..."
 
+# Optional: Pulse online footprint (clients-service)
+export GOOGLE_CSE_API_KEY="..."
+export GOOGLE_CSE_CX="..."
+export NEWS_API_KEY="..."
+export YOUTUBE_DATA_API_KEY="..."
+
 ./scripts/railway-set-api-keys.sh
 ```
 
-See `scripts/railway-set-api-keys.sh` for all optional vars (Meta, Twitter, LinkedIn, TikTok, YouTube).
+See `scripts/railway-set-api-keys.sh` for all optional vars (Meta, Twitter, LinkedIn, TikTok, YouTube OAuth, footprint keys above).
 
 ## Curl tests (verify endpoints)
 

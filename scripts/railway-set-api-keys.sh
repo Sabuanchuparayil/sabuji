@@ -20,6 +20,11 @@
 #   TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET
 #   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET (or GOOGLE_*)
 #   OPENAI_API_KEY (clients-service, for creatives)
+#   GOOGLE_AI_KEY or GEMINI_API_KEY (clients-service, if using Google AI provider)
+#   Pulse “online footprint” on clients-service (optional; configure any subset):
+#     GOOGLE_CSE_API_KEY, GOOGLE_CSE_CX (Programmable Search JSON API)
+#     NEWS_API_KEY (newsapi.org)
+#     YOUTUBE_DATA_API_KEY (YouTube Data API v3 — not the same as OAuth client secrets)
 #
 # Database and service URLs (AUTH_DATABASE_URL, etc.) must be set in Railway
 # dashboard or via railway-set-variables.sh with BFF_URL, AUTH_URL, etc.
@@ -79,6 +84,28 @@ fi
 # --- OpenAI (optional: creatives in clients-service) ---
 if [[ -n "$OPENAI_API_KEY" ]]; then
   set_var "clients-service" "OPENAI_API_KEY" "$OPENAI_API_KEY"
+fi
+
+# --- Google AI (optional: clients-service when AI_PROVIDER=google) ---
+if [[ -n "$GOOGLE_AI_KEY" ]]; then
+  set_var "clients-service" "GOOGLE_AI_KEY" "$GOOGLE_AI_KEY"
+fi
+if [[ -n "$GEMINI_API_KEY" ]]; then
+  set_var "clients-service" "GEMINI_API_KEY" "$GEMINI_API_KEY"
+fi
+
+# --- Pulse online footprint (optional: clients-service only; not stored in Admin UI) ---
+if [[ -n "$GOOGLE_CSE_API_KEY" ]]; then
+  set_var "clients-service" "GOOGLE_CSE_API_KEY" "$GOOGLE_CSE_API_KEY"
+fi
+if [[ -n "$GOOGLE_CSE_CX" ]]; then
+  set_var "clients-service" "GOOGLE_CSE_CX" "$GOOGLE_CSE_CX"
+fi
+if [[ -n "$NEWS_API_KEY" ]]; then
+  set_var "clients-service" "NEWS_API_KEY" "$NEWS_API_KEY"
+fi
+if [[ -n "$YOUTUBE_DATA_API_KEY" ]]; then
+  set_var "clients-service" "YOUTUBE_DATA_API_KEY" "$YOUTUBE_DATA_API_KEY"
 fi
 
 # --- Base URL (for emails and OAuth callbacks) ---
@@ -144,4 +171,4 @@ fi
 echo ""
 echo "Done. Verify with: railway variable list -s <service>"
 echo "Required for AI: CLAUDE_API_KEY on clients-service (and optionally social-service)."
-echo "Optional: RESEND_API_KEY, OPENAI_API_KEY, and platform OAuth keys as above."
+echo "Optional: RESEND_API_KEY, OPENAI_API_KEY, footprint keys (GOOGLE_CSE_*, NEWS_API_KEY, YOUTUBE_DATA_API_KEY), and social OAuth keys as above."

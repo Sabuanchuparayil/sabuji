@@ -234,6 +234,9 @@ export default function ApiSettingsPage() {
           <p className="text-sm text-slate-500 mt-1">
             Configure AI providers for your agency. Active providers are used in order of priority.
           </p>
+          <p className="text-xs text-slate-400 mt-2">
+            Pulse search/news/YouTube footprint keys are configured on the server (Railway → clients-service), not on this page.
+          </p>
         </div>
         <button
           onClick={() => { resetForm(); setShowAdd(true); }}

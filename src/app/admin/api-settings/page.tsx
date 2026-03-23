@@ -447,6 +447,32 @@ export default function ApiSettingsPage() {
         </button>
       </div>
 
+      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-slate-800">
+        <p className="font-semibold text-slate-900 mb-2">Where API keys and URLs belong</p>
+        <ul className="list-disc pl-5 space-y-2 text-slate-700">
+          <li>
+            <strong>This page</strong> — Platform LLM providers (Anthropic, OpenAI, Gemini, etc.), tests, and{" "}
+            <strong>AI action assignments</strong> below. Agency partners manage their own keys under{" "}
+            <strong>Dashboard → API Interface</strong> (<code className="text-xs bg-white/90 px-1 rounded border border-amber-100">/dashboard/api-settings</code>).
+          </li>
+          <li>
+            <strong>Railway → clients-service</strong> — Pulse <em>online footprint</em> (not stored here):{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">GOOGLE_CSE_API_KEY</code>,{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">GOOGLE_CSE_CX</code>,{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">NEWS_API_KEY</code>,{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">YOUTUBE_DATA_API_KEY</code>.
+            From repo root: export those variables, then run{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">./scripts/railway-set-api-keys.sh</code>.
+          </li>
+          <li>
+            <strong>BFF + backends</strong> — <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">NEXTAUTH_URL</code>,{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">*_SERVICE_URL</code>, secrets:{" "}
+            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">./scripts/railway-set-variables.sh</code>.
+            Full checklist: <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">docs/RAILWAY_VARIABLES_CHECKLIST.md</code>.
+          </li>
+        </ul>
+      </div>
+
       {/* API status test */}
       <div className="mb-6 bg-white rounded-xl border border-slate-200 p-4">
         <h2 className="text-lg font-semibold text-slate-900 mb-2">API status</h2>

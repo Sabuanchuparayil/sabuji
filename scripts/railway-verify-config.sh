@@ -91,3 +91,7 @@ done
 echo "=== Done ==="
 echo "Full list for one service: railway variable list -s <service>"
 echo "Set a variable:            railway variable set -s <service> KEY=value"
+echo ""
+echo "Optional (not in required check):"
+echo "  clients-service Pulse footprint: GOOGLE_CSE_API_KEY GOOGLE_CSE_CX NEWS_API_KEY YOUTUBE_DATA_API_KEY"
+echo "  bff when intelligence/marketplace deployed: INTELLIGENCE_SERVICE_URL MARKETPLACE_SERVICE_URL"
