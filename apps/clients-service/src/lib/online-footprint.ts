@@ -28,6 +28,16 @@ export type FootprintChannel = {
 const CSE_BASE = "https://www.googleapis.com/customsearch/v1";
 const UA = "SabujiBot/2.0 (Pulse; +https://sabuji.com)";
 
+/** Avoid stale responses from any intermediary; Google APIs are still subject to their own index/cache. */
+const NO_STORE_FETCH: RequestInit = {
+  cache: "no-store",
+  headers: {
+    Accept: "application/json",
+    "Cache-Control": "no-cache",
+    Pragma: "no-cache",
+  },
+};
+
 function safeBrandName(raw: string): string {
   return raw.trim().slice(0, 120);
 }
@@ -56,7 +66,14 @@ async function runCseQuery(
     url.searchParams.set("cx", cx);
     url.searchParams.set("q", q);
     url.searchParams.set("num", "5");
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(12_000) });
+    const filterRaw = process.env.GOOGLE_CSE_FILTER?.trim().toLowerCase();
+    if (filterRaw === "0" || filterRaw === "off" || filterRaw === "false") {
+      url.searchParams.set("filter", "0");
+    }
+    const res = await fetch(url.toString(), {
+      ...NO_STORE_FETCH,
+      signal: AbortSignal.timeout(12_000),
+    });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       return {
@@ -161,7 +178,13 @@ async function fetchWikipediaChannel(safeName: string): Promise<FootprintChannel
     url.searchParams.set("namespace", "0");
     url.searchParams.set("format", "json");
     const res = await fetch(url.toString(), {
-      headers: { "User-Agent": UA, Accept: "application/json" },
+      cache: "no-store",
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/json",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
@@ -246,9 +269,29 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
     url.searchParams.set("sortBy", "relevancy");
     url.searchParams.set("pageSize", "5");
     url.searchParams.set("language", "en");
+    const rawDays = process.env.NEWS_API_FROM_DAYS?.trim();
+    let newsFromDays: number | null;
+    if (rawDays === undefined || rawDays === "") {
+      newsFromDays = 14;
+    } else {
+      const parsed = parseInt(rawDays, 10);
+      if (!Number.isFinite(parsed)) {
+        newsFromDays = 14;
+      } else if (parsed === 0) {
+        newsFromDays = null;
+      } else {
+        newsFromDays = Math.min(30, Math.max(1, parsed));
+      }
+    }
+    if (newsFromDays != null) {
+      const fromDate = new Date();
+      fromDate.setUTCDate(fromDate.getUTCDate() - newsFromDays);
+      url.searchParams.set("from", fromDate.toISOString().slice(0, 10));
+    }
     url.searchParams.set("apiKey", key);
     const res = await fetch(url.toString(), {
-      headers: { "User-Agent": UA },
+      ...NO_STORE_FETCH,
+      headers: { ...NO_STORE_FETCH.headers, "User-Agent": UA },
       signal: AbortSignal.timeout(12_000),
     });
     const data = (await res.json()) as {
@@ -325,7 +368,10 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
     url.searchParams.set("maxResults", "5");
     url.searchParams.set("q", safeName.slice(0, 200));
     url.searchParams.set("key", key);
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(12_000) });
+    const res = await fetch(url.toString(), {
+      ...NO_STORE_FETCH,
+      signal: AbortSignal.timeout(12_000),
+    });
     const data = (await res.json()) as {
       error?: { message?: string };
       pageInfo?: { totalResults?: number };
