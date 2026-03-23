@@ -1,12 +1,17 @@
-# Investigation: 401 and 502 Errors on Dashboard API Calls
+# Investigation: 401, 400, 403, and 502 Errors on Dashboard API Calls
 
 ## Observed Errors
 
 | Endpoint | Status | When |
 |----------|--------|------|
 | `/api/agency/me` | 401 Unauthorized | Dashboard load, Team Hub, etc. |
-| `/api/notifications/unread-count` | 401 Unauthorized | Same |
+| `/api/auth/me` | 401 Unauthorized | Settings page, user profile |
+| `/api/agency/users` | 401 Unauthorized | Team Hub |
+| `/api/agency/invites` | 403 Forbidden | Team Hub |
+| `/api/agency/api-settings` | 400 Bad Request | API Settings page (platform admin) |
+| `/api/referrals/summary`, `/api/referrals/code`, `/api/referrals` | 403 Forbidden | Referrals page (platform admin) |
 | `/api/clients` | 502 Bad Gateway | Brands list, dashboard |
+| `/api/clients/:clientId` | 502 Bad Gateway | Single client / brand detail |
 
 ---
 
@@ -81,3 +86,33 @@
 - Platform 401: `{ "error": "Unauthorized" }` (no `code`)
 
 If the client receives `code: "NO_TOKEN"` or `"TOKEN_INVALID"`, the failure is at the BFF (token missing or invalid). If it’s plain `"Unauthorized"`, the platform-service rejected the request.
+
+---
+
+## 400 on GET /api/agency/api-settings
+
+**Cause:** Platform returns 400 with `"Agency context required"` when `req.user.agencyId` is null. Platform admins have `agencyId = null` in their JWT.
+
+**Fixes implemented:**
+- **DashboardSidebar:** Platform admins now see API Interface → `/admin/api-settings` (not `/dashboard/api-settings`).
+- **Dashboard API Settings page:** Handles 400 gracefully and shows: "This page is for partner agency accounts. Platform admins should use Admin → API Settings" with a link to `/admin/api-settings`.
+
+---
+
+## 403 on /api/referrals/* and /api/agency/invites
+
+**Cause:** These endpoints require an agency context (`agencyId`). Platform admins don't have an agency, so they get 403.
+
+**Fixes implemented:**
+- **Referrals page:** Detects 403 and shows a friendly message: "Referrals are for partner agency accounts. Platform admins don't have an agency referral program."
+- **Referrals API mapping:** Page now maps `referralCode`, `converted`, `paid`, etc. from the API to the UI fields.
+
+---
+
+## 502 on /api/clients/:clientId
+
+**Cause:** Same as `/api/clients` — the BFF proxies to the clients-service. 502 typically means:
+- Clients-service is down, unreachable, or returning an error that can't be parsed.
+- `CLIENTS_SERVICE_URL` is wrong or the service isn't running on Railway.
+
+**Remediation:** Verify `CLIENTS_SERVICE_URL` on the BFF and ensure the clients-service is healthy. Check Railway logs for the clients-service for startup errors or missing DB migrations.

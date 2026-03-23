@@ -64,6 +64,6 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-app.listen(Number(port), "0.0.0.0", () => {
+app.listen(Number(port), "::", () => {
   console.log(`Platform service listening on port ${port}`);
 });

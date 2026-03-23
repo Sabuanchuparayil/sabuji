@@ -92,6 +92,6 @@ if (process.env.REDIS_URL) {
   );
 }
 
-app.listen(Number(port), "0.0.0.0", () => {
+app.listen(Number(port), "::", () => {
   console.log(`Social service listening on port ${port}`);
 });

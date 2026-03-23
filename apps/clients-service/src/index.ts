@@ -69,6 +69,6 @@ if (!aiConfigured) {
   console.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
 }
 
-app.listen(Number(port), "0.0.0.0", () => {
+app.listen(Number(port), "::", () => {
   console.log(`Clients service listening on port ${port}${aiConfigured ? " (AI ready)" : ""}`);
 });

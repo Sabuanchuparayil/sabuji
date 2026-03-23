@@ -27,32 +27,46 @@ export default function ReferralsPage() {
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
+      setAccessDenied(false);
       try {
         const [summaryRes, codeRes, listRes] = await Promise.all([
           authFetch("/api/referrals/summary"),
           authFetch("/api/referrals/code"),
           authFetch("/api/referrals"),
         ]);
+        if (summaryRes.status === 403 || codeRes.status === 403 || listRes.status === 403) {
+          setAccessDenied(true);
+          setLoading(false);
+          return;
+        }
+        let mergedSummary: ReferralSummary | null = null;
         if (summaryRes.ok) {
           const data = await summaryRes.json();
-          setSummary(data);
+          mergedSummary = {
+            code: data.referralCode ?? data.code ?? "",
+            totalReferrals: data.totalReferrals ?? 0,
+            pendingReferrals: data.pending ?? data.pendingReferrals ?? 0,
+            completedReferrals: (data.converted ?? 0) + (data.paid ?? 0),
+            totalEarnings: (data.paidCommission ?? 0) + (data.pendingCommission ?? 0),
+          };
         }
-        if (codeRes.ok) {
+        if (codeRes.ok && !mergedSummary?.code) {
           const data = await codeRes.json();
-          if (data.code && summary === null) {
-            setSummary((prev) => prev ? { ...prev, code: data.code } : {
-              code: data.code,
-              totalReferrals: 0,
-              pendingReferrals: 0,
-              completedReferrals: 0,
-              totalEarnings: 0,
-            });
-          }
+          const code = data.referralCode ?? data.code ?? "";
+          mergedSummary = mergedSummary ? { ...mergedSummary, code } : {
+            code,
+            totalReferrals: 0,
+            pendingReferrals: 0,
+            completedReferrals: 0,
+            totalEarnings: 0,
+          };
         }
+        if (mergedSummary) setSummary(mergedSummary);
         if (listRes.ok) {
           const data = await listRes.json();
           setReferrals(Array.isArray(data) ? data : data.referrals ?? []);
@@ -88,6 +102,23 @@ export default function ReferralsPage() {
           <div className="grid grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => <div key={i} className="h-20 bg-slate-100 rounded-xl" />)}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="p-6 md:p-8 max-w-4xl mx-auto">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-slate-900">Referral Program</h1>
+          <p className="text-sm text-slate-500 mt-1">Invite other agencies and earn rewards when they join</p>
+        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-amber-800">
+          <p className="font-medium">Referrals are for partner agency accounts</p>
+          <p className="text-sm mt-1">
+            This page shows your agency&apos;s referral link and performance. Platform admins don&apos;t have an agency referral program. If you&apos;re a partner, ensure you&apos;re signed in with an agency account.
+          </p>
         </div>
       </div>
     );
