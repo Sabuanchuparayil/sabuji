@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useDashboardFetch } from "../DashboardTokenProvider";
@@ -30,6 +30,25 @@ export interface UsageResponse {
   totals: Record<UsageType, number> & { content_items_this_month?: number };
 }
 
+interface AvailablePlan {
+  plan: string;
+  displayName: string;
+  description: string | null;
+  maxClients: number | null;
+  maxContentPerMonth: number | null;
+  maxCampaigns: number | null;
+  maxTeamMembers: number | null;
+  priceMonthlyCents: number | null;
+  priceAnnualCents: number | null;
+  stripePriceIdMonthly: string | null;
+  stripePriceIdAnnual: string | null;
+  adManagement: boolean;
+  trendIntelligence: boolean;
+  apiAccess: boolean;
+  whiteLabel: boolean;
+  prioritySupport: boolean;
+}
+
 const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
   { key: "strategy", label: "AI strategy" },
   { key: "content_items", label: "Content items" },
@@ -54,6 +73,11 @@ export default function UsagePage() {
   const [topupMessage, setTopupMessage] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+
+  const [availablePlans, setAvailablePlans] = useState<AvailablePlan[]>([]);
+  const [showPlanPicker, setShowPlanPicker] = useState(false);
+  const [changingPlan, setChangingPlan] = useState(false);
+  const [planInterval, setPlanInterval] = useState<"monthly" | "annual">("monthly");
 
   const hasPermission = (permission: string) => isPlatformAdmin || permissions.includes(permission);
 
@@ -90,7 +114,7 @@ export default function UsagePage() {
     }
   }, [searchParams, apiFetch]);
 
-  useEffect(() => {
+  const loadUsage = useCallback(() => {
     setErrorStatus(null);
     apiFetch("/api/agency/usage")
       .then((res) => {
@@ -98,7 +122,6 @@ export default function UsagePage() {
           router.push("/auth/login");
           return { _status: 401 };
         }
-        // 502/503 = backend unreachable — show friendly message, don't redirect (not auth failure)
         if (res.status === 502 || res.status === 503) {
           setErrorStatus(res.status);
           return null;
@@ -112,6 +135,10 @@ export default function UsagePage() {
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [router, apiFetch]);
+
+  useEffect(() => {
+    loadUsage();
+  }, [loadUsage]);
 
   const handleTopUp = async () => {
     setTopupMessage(null);
@@ -131,10 +158,70 @@ export default function UsagePage() {
     }
   };
 
+  const loadPlans = async () => {
+    try {
+      const res = await fetch("/api/plans");
+      if (res.ok) {
+        const plans = await res.json();
+        setAvailablePlans(Array.isArray(plans) ? plans : []);
+      }
+    } catch {
+      setAvailablePlans([]);
+    }
+  };
+
+  const openPlanPicker = () => {
+    loadPlans();
+    setShowPlanPicker(true);
+  };
+
+  const handleAdminPlanChange = async (planSlug: string) => {
+    if (!data?.agency?.id) return;
+    setChangingPlan(true);
+    try {
+      const res = await apiFetch(`/api/admin/agencies/${data.agency.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planSlug }),
+      });
+      if (res.ok) {
+        setTopupMessage(`Plan changed to ${planSlug}. Limits have been updated.`);
+        setShowPlanPicker(false);
+        loadUsage();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        setTopupMessage(messageFromApi(res.status, json?.error));
+      }
+    } catch {
+      setTopupMessage("Failed to change plan. Please try again.");
+    } finally {
+      setChangingPlan(false);
+    }
+  };
+
+  const handleSubscriptionCheckout = async (planSlug: string) => {
+    setChangingPlan(true);
+    try {
+      const res = await apiFetch("/api/billing/subscription-checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planSlug, interval: planInterval }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.url) {
+        window.location.href = json.url;
+      } else {
+        setTopupMessage(messageFromApi(res.status, json?.error));
+      }
+    } finally {
+      setChangingPlan(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <p className="text-slate-500 font-medium">Loading usage…</p>
+        <p className="text-slate-500 font-medium">Loading usage...</p>
       </div>
     );
   }
@@ -146,8 +233,32 @@ export default function UsagePage() {
         <div className="max-w-4xl mx-auto">
           {isBackendUnreachable ? (
             <p className="text-slate-600">Usage service is temporarily unavailable. Please try again in a few moments.</p>
+          ) : isPlatformAdmin ? (
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900 mb-4">Credits &amp; Plans</h1>
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-6">
+                <p className="font-medium text-indigo-900 mb-2">Platform Administrator</p>
+                <p className="text-sm text-indigo-800 mb-4">
+                  As a platform admin, you can manage plans and credits for all partner agencies from the Admin Panel.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href="/admin"
+                    className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+                  >
+                    Open Admin Panel
+                  </Link>
+                  <Link
+                    href="/admin/plans"
+                    className="px-4 py-2 bg-white border border-indigo-200 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-50 transition-colors"
+                  >
+                    Manage Plan Templates
+                  </Link>
+                </div>
+              </div>
+            </div>
           ) : (
-            <p className="text-slate-600">You don't have access to usage data. This view is available for partner accounts with an active plan.</p>
+            <p className="text-slate-600">You don&apos;t have access to usage data. This view is available for partner accounts with an active plan.</p>
           )}
           <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Brands</Link>
         </div>
@@ -156,6 +267,7 @@ export default function UsagePage() {
   }
 
   const { agency, usageTypes, byClient, totals } = data;
+  const currentPlan = agency?.plan ?? "free";
 
   return (
     <div className="min-h-screen bg-slate-50 p-8">
@@ -200,7 +312,7 @@ export default function UsagePage() {
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
               <p className="font-semibold text-slate-900">{agency?.name ?? ''}</p>
-              <p className="text-sm text-slate-500">Plan: <span className="capitalize">{agency?.plan ?? "—"}</span> · Credits: {agency?.credits ?? "—"}</p>
+              <p className="text-sm text-slate-500">Plan: <span className="capitalize font-medium text-slate-700">{currentPlan}</span> · Credits: {agency?.credits ?? "—"}</p>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                 <button
                   type="button"
@@ -208,11 +320,15 @@ export default function UsagePage() {
                   disabled={topupLoading}
                   className="text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
                 >
-                  {topupLoading ? "Redirecting…" : "Top up credits"}
+                  {topupLoading ? "Redirecting..." : "Top up credits"}
                 </button>
-                <Link href="/pricing" className="text-sm font-medium text-slate-600 hover:text-indigo-700">
+                <button
+                  type="button"
+                  onClick={openPlanPicker}
+                  className="text-sm font-medium text-slate-600 hover:text-indigo-700"
+                >
                   Change plan
-                </Link>
+                </button>
               </div>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
@@ -233,6 +349,26 @@ export default function UsagePage() {
               </div>
             )}
           </div>
+
+          {/* Plan picker modal */}
+          {showPlanPicker && (
+            <PlanPickerModal
+              plans={availablePlans}
+              currentPlan={currentPlan}
+              isPlatformAdmin={isPlatformAdmin}
+              interval={planInterval}
+              onIntervalChange={setPlanInterval}
+              changing={changingPlan}
+              onSelectPlan={(slug) => {
+                if (isPlatformAdmin) {
+                  handleAdminPlanChange(slug);
+                } else {
+                  handleSubscriptionCheckout(slug);
+                }
+              }}
+              onClose={() => setShowPlanPicker(false)}
+            />
+          )}
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <button
@@ -305,6 +441,168 @@ export default function UsagePage() {
             </div>
           )}
         </section>
+
+        {isPlatformAdmin && (
+          <div className="mt-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl">
+            <p className="text-sm text-indigo-800">
+              <span className="font-medium">Admin tools:</span>{" "}
+              <Link href="/admin" className="text-indigo-700 font-medium hover:underline">Admin Panel</Link>
+              {" · "}
+              <Link href="/admin/plans" className="text-indigo-700 font-medium hover:underline">Plan Templates</Link>
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+function PlanPickerModal({
+  plans,
+  currentPlan,
+  isPlatformAdmin,
+  interval,
+  onIntervalChange,
+  changing,
+  onSelectPlan,
+  onClose,
+}: {
+  plans: AvailablePlan[];
+  currentPlan: string;
+  isPlatformAdmin: boolean;
+  interval: "monthly" | "annual";
+  onIntervalChange: (v: "monthly" | "annual") => void;
+  changing: boolean;
+  onSelectPlan: (slug: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="mb-6 bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
+      <div className="px-6 py-4 bg-gradient-to-r from-indigo-600 to-violet-600 flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-white">Change Plan</h3>
+          <p className="text-indigo-100 text-xs mt-0.5">
+            {isPlatformAdmin
+              ? "As a platform admin, plan changes take effect immediately — no billing required."
+              : "Select a plan to proceed to checkout."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-white/70 hover:text-white p-1"
+          aria-label="Close"
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      {!isPlatformAdmin && (
+        <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => onIntervalChange("monthly")}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              interval === "monthly" ? "bg-indigo-600 text-white" : "bg-white text-slate-600 border border-slate-200"
+            }`}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            onClick={() => onIntervalChange("annual")}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              interval === "annual" ? "bg-indigo-600 text-white" : "bg-white text-slate-600 border border-slate-200"
+            }`}
+          >
+            Annual (save ~20%)
+          </button>
+        </div>
+      )}
+
+      <div className="p-6">
+        {plans.length === 0 ? (
+          <p className="text-slate-500 text-sm text-center py-4">Loading plans...</p>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {plans.map((p) => {
+              const isCurrent = p.plan === currentPlan;
+              const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
+              const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
+              const canSelect = isPlatformAdmin || hasStripe || (price === 0 && p.plan === "free");
+              return (
+                <div
+                  key={p.plan}
+                  className={`rounded-xl border-2 p-4 transition-all ${
+                    isCurrent
+                      ? "border-indigo-400 bg-indigo-50/50 ring-1 ring-indigo-200"
+                      : "border-slate-200 hover:border-indigo-200 hover:shadow-sm"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="font-semibold text-slate-900">{p.displayName}</h4>
+                    {isCurrent && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  {p.description && (
+                    <p className="text-xs text-slate-500 mb-3">{p.description}</p>
+                  )}
+                  <div className="mb-3">
+                    {price != null && price > 0 ? (
+                      <span className="text-xl font-bold text-slate-900">
+                        ${(price / 100).toFixed(0)}
+                        <span className="text-xs font-normal text-slate-500">/{interval === "annual" ? "yr" : "mo"}</span>
+                      </span>
+                    ) : price === 0 ? (
+                      <span className="text-xl font-bold text-emerald-600">Free</span>
+                    ) : (
+                      <span className="text-xl font-bold text-slate-900">Custom</span>
+                    )}
+                  </div>
+                  <ul className="text-xs text-slate-600 space-y-1 mb-4">
+                    <li>{p.maxClients != null ? `${p.maxClients || "Unlimited"} brands` : "Unlimited brands"}</li>
+                    <li>{p.maxContentPerMonth != null ? `${p.maxContentPerMonth} content/mo` : "Unlimited content"}</li>
+                    <li>{p.maxTeamMembers != null ? `${p.maxTeamMembers} team members` : "Unlimited team"}</li>
+                    {p.adManagement && <li className="text-indigo-600">Ad management</li>}
+                    {p.trendIntelligence && <li className="text-indigo-600">Trend intelligence</li>}
+                    {p.apiAccess && <li className="text-indigo-600">API access</li>}
+                    {p.whiteLabel && <li className="text-indigo-600">White-label</li>}
+                    {p.prioritySupport && <li className="text-indigo-600">Priority support</li>}
+                  </ul>
+                  {isCurrent ? (
+                    <div className="text-center py-2 text-xs text-indigo-600 font-medium">Active plan</div>
+                  ) : canSelect ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlan(p.plan)}
+                      disabled={changing}
+                      className="w-full py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                    >
+                      {changing
+                        ? "Switching..."
+                        : isPlatformAdmin
+                          ? "Switch to this plan"
+                          : `Subscribe — $${((price ?? 0) / 100).toFixed(0)}/${interval === "annual" ? "yr" : "mo"}`}
+                    </button>
+                  ) : (
+                    <a
+                      href="mailto:sales@sabuji.com?subject=Enterprise%20plan%20inquiry"
+                      className="block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      Contact sales
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

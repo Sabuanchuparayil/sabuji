@@ -47,6 +47,7 @@ export default function ReferralsPage() {
 
       const issues: string[] = [];
       let mergedSummary: ReferralSummary | null = null;
+      const isServiceDown = (status: number) => status === 502 || status === 503;
 
       if (summaryRes.ok) {
         const data = await summaryRes.json();
@@ -58,7 +59,7 @@ export default function ReferralsPage() {
           totalEarnings: (data.paidCommission ?? 0) + (data.pendingCommission ?? 0),
         };
       } else {
-        issues.push(`Summary ${summaryRes.status === 502 || summaryRes.status === 503 ? "(service unreachable)" : `(${summaryRes.status})`}`);
+        issues.push(isServiceDown(summaryRes.status) ? "Summary service unavailable" : `Summary (${summaryRes.status})`);
       }
 
       if (codeRes.ok) {
@@ -74,7 +75,7 @@ export default function ReferralsPage() {
               totalEarnings: 0,
             };
       } else {
-        issues.push(`Referral code ${codeRes.status === 502 || codeRes.status === 503 ? "unreachable" : `(${codeRes.status})`}`);
+        issues.push(isServiceDown(codeRes.status) ? "Referral code unavailable" : `Referral code (${codeRes.status})`);
       }
 
       setSummary(mergedSummary);
@@ -83,13 +84,13 @@ export default function ReferralsPage() {
         const data = await listRes.json();
         setReferrals(Array.isArray(data) ? data : data.referrals ?? []);
       } else {
-        issues.push(`History ${listRes.status === 502 || listRes.status === 503 ? "unreachable" : `(${listRes.status})`}`);
+        issues.push(isServiceDown(listRes.status) ? "History unavailable" : `History (${listRes.status})`);
         setReferrals([]);
       }
 
       if (issues.length > 0) {
         setFetchError(
-          `${issues.join(" · ")}. This is often a 502 from the platform service on Railway—verify PLATFORM_SERVICE_URL and check logs.`
+          `${issues.join(" · ")}. The server may still be starting up — try refreshing in a moment.`
         );
       }
     } catch {
@@ -236,10 +237,9 @@ export default function ReferralsPage() {
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-4 text-sm text-slate-600">
-            <p className="font-medium text-slate-800 mb-1">Referral link not loaded yet</p>
+            <p className="font-medium text-slate-800 mb-1">Referral link loading...</p>
             <p className="text-xs leading-relaxed">
-              We couldn&apos;t fetch your code from the server (common when the platform service returns 502). Use <strong>Refresh link</strong> above after deployment is healthy. Your invite URL will look like:{" "}
-              <span className="text-indigo-700 font-mono text-[11px]">/auth/signup?ref=YOUR_CODE</span>
+              We couldn&apos;t fetch your referral code right now. This usually resolves in a few moments. Click <strong>Refresh link</strong> above to try again.
             </p>
           </div>
         )}

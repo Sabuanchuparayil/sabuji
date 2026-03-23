@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
@@ -21,16 +21,28 @@ export function NotificationBell() {
   const [list, setList] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const consecutiveFailsRef = useRef(0);
+  const backoffRef = useRef(60_000);
+
   const fetchCount = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (consecutiveFailsRef.current >= 5) return;
     try {
       const res = await apiFetch("/api/notifications/unread-count");
       if (res.ok) {
+        consecutiveFailsRef.current = 0;
+        backoffRef.current = 60_000;
         const data = await res.json();
         setCount(data.count ?? 0);
+      } else if (res.status === 401) {
+        consecutiveFailsRef.current = 5;
+      } else {
+        consecutiveFailsRef.current++;
+        backoffRef.current = Math.min(backoffRef.current * 2, 300_000);
       }
     } catch {
-      // ignore (e.g. ERR_INTERNET_DISCONNECTED)
+      consecutiveFailsRef.current++;
+      backoffRef.current = Math.min(backoffRef.current * 2, 300_000);
     }
   }, [apiFetch]);
 
@@ -56,11 +68,17 @@ export function NotificationBell() {
 
   useEffect(() => {
     fetchCount();
-    const interval = setInterval(fetchCount, 60000);
-    const onOnline = () => fetchCount();
+    let timer: ReturnType<typeof setTimeout>;
+    const schedulePoll = () => {
+      timer = setTimeout(() => {
+        fetchCount().finally(schedulePoll);
+      }, backoffRef.current);
+    };
+    schedulePoll();
+    const onOnline = () => { consecutiveFailsRef.current = 0; backoffRef.current = 60_000; fetchCount(); };
     window.addEventListener("online", onOnline);
     return () => {
-      clearInterval(interval);
+      clearTimeout(timer);
       window.removeEventListener("online", onOnline);
     };
   }, [fetchCount]);

@@ -107,6 +107,15 @@ export async function proxyToSocial(
   const outHeaders = new Headers();
   outHeaders.set("Content-Type", contentType);
   outHeaders.set("Cache-Control", "no-store");
+
+  if (res.status === 401 && payload) {
+    console.warn("[proxy-to-social] upstream 401 despite valid BFF token — treating as 502.");
+    return NextResponse.json(
+      { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { status: 502 }
+    );
+  }
+
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,

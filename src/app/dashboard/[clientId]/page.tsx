@@ -165,8 +165,16 @@ function FootprintChannelCards({
   if (channels.length === 0) return null;
   return (
     <div className="space-y-3">
-      {channels.map((ch) => (
-        <div key={ch.id} className={`p-4 rounded-xl border ${accentClass}`}>
+      {channels.map((ch) => {
+        const isError = ch.status === 'error';
+        const isNotConfigured = ch.status === 'not_configured';
+        const cardClass = isError
+          ? 'p-4 rounded-xl border bg-rose-50/60 border-rose-200'
+          : isNotConfigured
+            ? 'p-4 rounded-xl border bg-amber-50/60 border-amber-200'
+            : `p-4 rounded-xl border ${accentClass}`;
+        return (
+        <div key={ch.id} className={cardClass}>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             {ch.providerLabel && (
               <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 bg-white/80 px-1.5 py-0.5 rounded border border-slate-200/80">
@@ -174,15 +182,23 @@ function FootprintChannelCards({
               </span>
             )}
             <p className="text-sm font-medium text-slate-900">{ch.label}</p>
-          </div>
-          <p className="text-xs text-slate-600">
-            {ch.status === 'ok' && ch.count != null ? (
-              <>~{ch.count.toLocaleString()} results (estimate)</>
-            ) : (
-              <span className="uppercase tracking-wide text-slate-500">{ch.status.replace(/_/g, ' ')}</span>
+            {isError && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">Issue detected</span>
             )}
-            {ch.note ? ` — ${ch.note}` : ''}
-          </p>
+            {isNotConfigured && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Not configured</span>
+            )}
+          </div>
+          {ch.status === 'ok' && ch.count != null ? (
+            <p className="text-xs text-slate-600">
+              ~{ch.count.toLocaleString()} results (estimate)
+              {ch.note ? ` — ${ch.note}` : ''}
+            </p>
+          ) : (
+            <p className={`text-xs ${isError ? 'text-rose-700' : isNotConfigured ? 'text-amber-700' : 'text-slate-600'}`}>
+              {ch.note || ch.status.replace(/_/g, ' ')}
+            </p>
+          )}
           {ch.topLinks && ch.topLinks.length > 0 && (
             <ul className="mt-2 space-y-1 text-xs">
               {ch.topLinks.map((l, i) => (
@@ -196,7 +212,8 @@ function FootprintChannelCards({
             </ul>
           )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -276,13 +293,18 @@ function buildPulseReportPrintHtml(
   ` : '';
 
   const fpCh = r.onlineFootprint?.channels ?? [];
-  const fpRow = (ch: { label: string; status: string; count?: number; note?: string; providerLabel?: string; topLinks?: Array<{ title: string; url: string }> }) => `
-      <div style="background:#f8fafc;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #6366f1">
+  const fpRow = (ch: { label: string; status: string; count?: number; note?: string; providerLabel?: string; topLinks?: Array<{ title: string; url: string }> }) => {
+    const isErr = ch.status === 'error';
+    const borderColor = isErr ? '#f43f5e' : ch.status === 'not_configured' ? '#f59e0b' : '#6366f1';
+    const bgColor = isErr ? '#fff1f2' : ch.status === 'not_configured' ? '#fffbeb' : '#f8fafc';
+    return `
+      <div style="background:${bgColor};padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${borderColor}">
         ${ch.providerLabel ? `<p style="margin:0;font-size:0.65rem;color:#64748b;text-transform:uppercase;letter-spacing:0.04em">${ch.providerLabel}</p>` : ''}
         <p style="margin:0;font-weight:600">${ch.label}</p>
-        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : `[${ch.status}]`}${ch.note ? ` — ${ch.note}` : ''}</p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:${isErr ? '#be123c' : '#64748b'}">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : (ch.note || ch.status.replace(/_/g, ' '))}${ch.status === 'ok' && ch.note ? ` — ${ch.note}` : ''}</p>
         ${ch.topLinks && ch.topLinks.length > 0 ? `<ul style="margin:0.5rem 0 0;padding-left:1.1rem;font-size:0.8rem">${ch.topLinks.map((l: { title: string; url: string }) => `<li><a href="${l.url}">${(l.title || l.url).slice(0, 80)}</a></li>`).join('')}</ul>` : ''}
       </div>`;
+  };
   const byProv = (p: string) => fpCh.filter((c: { provider?: string }) => c.provider === p);
   const footprintHtml = fpCh.length > 0 ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>

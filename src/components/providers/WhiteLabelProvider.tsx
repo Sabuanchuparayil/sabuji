@@ -1,14 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { createContext, useContext } from "react";
+import { useAgencyMe } from "@/hooks/useAgencyMe";
 
 interface WhiteLabelConfig {
   domain?: string;
   logoUrl?: string;
   brandName?: string;
   primaryColor?: string;
-  /** Discovery chat assistant display name (falls back to "{brandName} Advisor") */
   discoveryBotName?: string;
 }
 
@@ -16,7 +15,6 @@ interface WhiteLabelContextValue {
   brandLabel: string;
   brandLogo: string | null;
   primaryColor: string | null;
-  /** Name shown in 90-day discovery chat instead of "AI marketing strategist" */
   discoveryBotName: string;
   config: WhiteLabelConfig | null;
   loading: boolean;
@@ -34,35 +32,27 @@ const defaultConfig: WhiteLabelContextValue = {
 const Ctx = createContext<WhiteLabelContextValue>(defaultConfig);
 
 export function WhiteLabelProvider({ children }: { children: React.ReactNode }) {
-  const apiFetch = useDashboardFetch();
-  const [value, setValue] = useState<WhiteLabelContextValue>(defaultConfig);
+  const { data, loading } = useAgencyMe();
 
-  const load = useCallback(() => {
-    apiFetch("/api/agency/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        const cfg = data?.agency?.whiteLabelConfig as WhiteLabelConfig | undefined;
-        if (cfg && typeof cfg === "object" && (cfg.brandName || cfg.logoUrl)) {
-          const c = cfg as WhiteLabelConfig;
-          const label = c.brandName ?? "Sabuji";
-          setValue({
-            brandLabel: label,
-            brandLogo: c.logoUrl ?? null,
-            primaryColor: c.primaryColor ?? null,
-            discoveryBotName: (c.discoveryBotName && String(c.discoveryBotName).trim()) || `${label} Advisor`,
-            config: c,
-            loading: false,
-          });
-        } else {
-          setValue({ ...defaultConfig, loading: false });
-        }
-      })
-      .catch(() => setValue({ ...defaultConfig, loading: false }));
-  }, [apiFetch]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  let value: WhiteLabelContextValue;
+  if (loading) {
+    value = defaultConfig;
+  } else {
+    const cfg = data?.agency?.whiteLabelConfig as WhiteLabelConfig | undefined;
+    if (cfg && typeof cfg === "object" && (cfg.brandName || cfg.logoUrl)) {
+      const label = cfg.brandName ?? "Sabuji";
+      value = {
+        brandLabel: label,
+        brandLogo: cfg.logoUrl ?? null,
+        primaryColor: cfg.primaryColor ?? null,
+        discoveryBotName: (cfg.discoveryBotName && String(cfg.discoveryBotName).trim()) || `${label} Advisor`,
+        config: cfg,
+        loading: false,
+      };
+    } else {
+      value = { ...defaultConfig, loading: false };
+    }
+  }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

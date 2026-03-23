@@ -91,6 +91,15 @@ export async function proxyToMarketplace(
   }
 
   const contentType = res.headers.get("content-type") ?? "application/json";
+
+  if (res.status === 401 && payload) {
+    console.warn("[proxy-to-marketplace] upstream 401 despite valid BFF token — treating as 502. Path:", path);
+    return NextResponse.json(
+      { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { status: 502 }
+    );
+  }
+
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,

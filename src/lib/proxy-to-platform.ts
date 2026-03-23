@@ -101,8 +101,18 @@ export async function proxyToPlatform(
   }
   const contentType = res.headers.get("content-type") ?? "application/json";
 
+  let status = res.status;
+  if (status === 401 && payload) {
+    console.warn("[proxy-to-platform] upstream 401 despite valid BFF token — treating as 502 (service auth mismatch). Path:", path);
+    status = 502;
+    return NextResponse.json(
+      { error: "Service authentication mismatch. Check that JWT_SECRET and INTERNAL_SERVICE_TOKEN match across all services.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { status: 502 }
+    );
+  }
+
   return new NextResponse(data, {
-    status: res.status,
+    status,
     statusText: res.statusText,
     headers: { "Content-Type": contentType },
   });

@@ -1,45 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { useAgencyMe } from '@/hooks/useAgencyMe';
 
 const LOW_CREDIT_THRESHOLD = 10;
 
 export function LowCreditBanner() {
-  const apiFetch = useDashboardFetch();
-  const [credits, setCredits] = useState<number | null>(null);
-  const [creditExempt, setCreditExempt] = useState(false);
+  const { data, loading } = useAgencyMe();
   const [dismissed, setDismissed] = useState(false);
 
-  useEffect(() => {
-    apiFetch('/api/agency/me')
-      .then((r) => {
-        if (!r.ok) {
-          setCredits(null);
-          setCreditExempt(false);
-          return null;
-        }
-        return r.json();
-      })
-      .then((data) => {
-        if (!data) return;
-        if (data?.agency) {
-          setCredits(data.agency.credits ?? 0);
-          setCreditExempt(data.agency.creditExempt === true);
-        } else {
-          setCreditExempt(true); // no agency = platform admin, no banner
-        }
-      })
-      .catch(() => {
-        setCredits(null);
-        setCreditExempt(false);
-      });
-  }, [apiFetch]);
+  if (loading || dismissed) return null;
 
-  if (creditExempt || credits === null || credits >= LOW_CREDIT_THRESHOLD || dismissed) {
-    return null;
-  }
+  const agency = data?.agency;
+  if (!agency) return null;
+  if (agency.creditExempt === true) return null;
+
+  const credits: number = agency.credits ?? 0;
+  if (credits >= LOW_CREDIT_THRESHOLD) return null;
 
   return (
     <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-4">

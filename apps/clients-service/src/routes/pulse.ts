@@ -1067,15 +1067,15 @@ router.post("/", async (req: any, res) => {
     },
     {
       id: "competitor_sites",
-      label: "Competitor sites (from discovery) — page crawl & SEO signals",
+      label: "Competitor website analysis",
       completed: competitorUrls.length > 0,
-      detail: `${competitorAnalysis.filter((c) => c.crawlOk).length}/${Math.max(competitorUrls.length, 1)} crawled successfully`,
+      detail: `${competitorAnalysis.filter((c) => c.crawlOk).length} of ${Math.max(competitorUrls.length, 1)} competitor site${competitorUrls.length !== 1 ? "s" : ""} crawled`,
     },
     {
       id: "competitor_social",
-      label: "Competitor social URLs found on their websites",
+      label: "Competitor social media profiles",
       completed: socialDiscoveries.length > 0,
-      detail: `${toFetchComp.length} sampled for audience estimates`,
+      detail: `${toFetchComp.length} profile${toFetchComp.length !== 1 ? "s" : ""} sampled for audience comparison`,
     },
     {
       id: "discovery_qa",
@@ -1089,40 +1089,59 @@ router.post("/", async (req: any, res) => {
     },
     {
       id: "market_benchmarks",
-      label: "Regional / industry benchmarks (intelligence service)",
+      label: "Regional & industry benchmarks",
       completed: true,
-      detail: `Reference median presence score: ${benchmarkMedian}`,
+      detail: `Median presence score in your category: ${benchmarkMedian}`,
     },
     {
       id: "footprint_wikipedia",
-      label: "Wikipedia title index (free public API)",
+      label: "Wikipedia presence check",
       completed: footprintChannels.some((c) => c.id === "wikipedia" && c.status === "ok"),
       detail: (() => {
         const w = footprintChannels.find((c) => c.id === "wikipedia");
-        if (w?.status === "ok" && w.count != null) return `${w.count} title match(es)`;
-        if (w?.status === "error") return w.note;
-        return "English Wikipedia OpenSearch";
+        if (w?.status === "ok" && w.count != null) return `${w.count} article title match${w.count !== 1 ? "es" : ""}`;
+        if (w?.status === "error") return "Lookup failed — will retry next scan";
+        return "Checks English Wikipedia for brand mentions";
       })(),
     },
     {
       id: "footprint_google_cse",
-      label: "Google Programmable Search (web, news-style, YouTube, site: domain)",
+      label: "Google web search mentions",
       completed: footprintIntegrations.googleCse && footprintChannels.some((c) => c.provider === "google_cse" && c.status === "ok"),
       detail: footprintIntegrations.googleCse
-        ? `${footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "ok").length} query group(s) with data`
-        : "Set GOOGLE_CSE_API_KEY + GOOGLE_CSE_CX",
+        ? (() => {
+            const okCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "ok").length;
+            const errCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "error").length;
+            if (errCount > 0 && okCount === 0) return "Search queries failed — check API key configuration";
+            return `${okCount} search quer${okCount !== 1 ? "ies" : "y"} returned results`;
+          })()
+        : "Not enabled — configure in server settings to expand coverage",
     },
     {
       id: "footprint_newsapi",
-      label: "NewsAPI article index",
+      label: "News article coverage",
       completed: footprintIntegrations.newsApi && footprintChannels.some((c) => c.id === "newsapi_everything" && c.status === "ok"),
-      detail: footprintIntegrations.newsApi ? "NEWS_API_KEY configured" : "Set NEWS_API_KEY (newsapi.org)",
+      detail: footprintIntegrations.newsApi
+        ? (() => {
+            const nch = footprintChannels.find((c) => c.id === "newsapi_everything");
+            if (nch?.status === "ok" && nch.count != null) return `${nch.count} article${nch.count !== 1 ? "s" : ""} found in recent news`;
+            if (nch?.status === "error") return "News lookup failed — check API key";
+            return "News article search active";
+          })()
+        : "Not enabled — configure in server settings for news monitoring",
     },
     {
       id: "footprint_youtube_data",
-      label: "YouTube Data API (video search)",
+      label: "YouTube video mentions",
       completed: footprintIntegrations.youtubeDataApi && footprintChannels.some((c) => c.id === "youtube_data_api" && c.status === "ok"),
-      detail: footprintIntegrations.youtubeDataApi ? "YOUTUBE_DATA_API_KEY configured" : "Set YOUTUBE_DATA_API_KEY",
+      detail: footprintIntegrations.youtubeDataApi
+        ? (() => {
+            const ych = footprintChannels.find((c) => c.id === "youtube_data_api");
+            if (ych?.status === "ok" && ych.count != null) return `~${ych.count.toLocaleString()} video${ych.count !== 1 ? "s" : ""} found`;
+            if (ych?.status === "error") return "Video search failed — check API key";
+            return "YouTube video search active";
+          })()
+        : "Not enabled — configure in server settings for video monitoring",
     },
   ];
 
