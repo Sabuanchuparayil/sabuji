@@ -116,8 +116,17 @@ function HeroVisual({ score, metrics }: { score: number; metrics: HeroVisualMetr
         {/* Ambient glow */}
         <div className="absolute inset-0 bg-gradient-to-br from-indigo-200/40 to-violet-200/40 rounded-full blur-3xl scale-110" />
 
+        {/* Brand mark — motion + glow (replaces faint static hero icon) */}
+        <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 lg:left-auto lg:right-4 lg:translate-x-0 lg:top-6 z-0 flex justify-center">
+          <img
+            src="/sabuji-icon.svg"
+            alt=""
+            className="h-24 w-24 sm:h-28 sm:w-28 rounded-3xl border-2 border-white/90 shadow-2xl ring-4 ring-indigo-200/50 animate-sabuji-hero-mark"
+          />
+        </div>
+
         {/* Score ring */}
-        <div className="relative flex items-center justify-center h-full">
+        <div className="relative z-10 flex items-center justify-center h-full">
           <PulseScoreRing score={score} size={200} strokeWidth={10} />
         </div>
 

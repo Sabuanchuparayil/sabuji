@@ -96,13 +96,20 @@ export default async function Home() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-white/70 bg-white/75 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 group">
+          <Link href="/" className="flex items-center gap-3 group">
             <img
               src="/sabuji-icon.svg"
-              alt="Sabuji"
-              className="h-10 w-10 rounded-xl shadow-md group-hover:shadow-lg transition-shadow"
+              alt=""
+              className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl shadow-lg ring-2 ring-white/80 group-hover:scale-[1.02] transition-transform"
             />
-            <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+            <div className="flex flex-col leading-tight">
+              <span className="text-2xl sm:text-[1.65rem] font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">
+                Sabuji
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 mt-0.5">
+                Digital pulse for modern brands
+              </span>
+            </div>
           </Link>
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-600 font-medium">
             <a href="#pulse-check" className="hover:text-slate-900 transition-colors">{cms.nav.howItWorks}</a>
@@ -118,12 +125,6 @@ export default async function Home() {
 
       {/* Hero */}
       <section className="section-enterprise relative max-w-6xl mx-auto px-6">
-        <img
-          src="/sabuji-icon.svg"
-          alt=""
-          className="pointer-events-none absolute top-8 right-[45%] h-16 w-16 rounded-2xl opacity-[0.12] rotate-12 animate-float hidden lg:block"
-          style={{ animationDelay: "0.5s" }}
-        />
         <div className="grid lg:grid-cols-2 gap-12 items-center">
           <HeroText content={cms.heroText} />
           <HeroVisual score={cms.heroVisual.score} metrics={cms.heroVisual.metrics} />

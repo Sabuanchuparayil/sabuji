@@ -279,6 +279,7 @@ Check:
 
 - **401 on `/api/auth/me` or `/api/agency/users`:** Usually a missing or expired session. Sign out and sign in again. If it persists, clear site cookies for Sabuji.
 - **401 on social connections (`/api/social/...`):** The app forwards your session to the Social service; ensure `INTERNAL_SERVICE_TOKEN` and `JWT_SECRET` match across BFF and Social on Railway.
+- **502 Bad Gateway on `/api/social/...` or `/api/referrals/...`:** The BFF reached your app but the upstream service crashed, timed out, or the URL is wrong. In Railway, open logs for **social-service** (channels) or **platform-service** (referrals) and confirm `SOCIAL_SERVICE_URL` / `PLATFORM_SERVICE_URL` on the Next.js service point to the live public URLs.
 - **503 / “Service unavailable”:** The target microservice may be down or its URL env var is wrong. Check Railway logs for `social-service`, `clients-service`, or `intelligence-service`.
 - **QuillBot / other extension errors (`chrome-extension://invalid`):** These come from browser extensions, not Sabuji. Ignore them or disable extensions while debugging.
 

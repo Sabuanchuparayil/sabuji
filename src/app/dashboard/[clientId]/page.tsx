@@ -17,6 +17,11 @@ import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
 import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
 import { IntelligenceBrief } from '@/components/dashboard/IntelligenceBrief';
+import {
+  pulseBreakdownEntries,
+  labelForPulseDimension,
+  guidanceForPulseDimension,
+} from '@/lib/presence-dimension-copy';
 
 type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'team';
 type SubTab = string;
@@ -702,6 +707,7 @@ export default function ClientDetailPage() {
 
   const score = client.presenceScore ?? 0;
   const breakdown = client.presenceBreakdown ?? {};
+  const breakdownEntries = pulseBreakdownEntries((breakdown ?? {}) as Record<string, unknown>);
   const insights = client.insights ?? [];
   const gaps = insights.filter((i) => ['seo_gap', 'social_gap', 'brand_gap'].includes(i.insightType));
   const wins = insights.filter((i) => ['brand_asset_found', 'social_discovered'].includes(i.insightType));
@@ -794,18 +800,41 @@ export default function ClientDetailPage() {
                 <div className="flex flex-col md:flex-row items-center gap-8">
                   <ScoreRing score={score} size={120} />
                   <div className="flex-1 w-full space-y-3">
-                    {Object.entries(breakdown).map(([key, raw]) => {
-                      const val = typeof raw === 'number' ? raw : (typeof raw === 'object' && raw !== null && 'score' in raw ? Number((raw as Record<string, unknown>).score) : Number(raw) || 0);
+                    {breakdownEntries.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center md:text-left py-2">
+                        Run <strong>Refresh Pulse</strong> to refresh dimension scores and guidance. If this persists, the stored breakdown may need a new scan.
+                      </p>
+                    ) : null}
+                    {breakdownEntries.map(({ key, val }) => {
+                      const { finding, recommendation } = guidanceForPulseDimension(key, val);
                       return (
-                      <div key={key}>
-                        <div className="flex justify-between text-sm mb-1">
-                          <span className="text-slate-600 capitalize">{key}</span>
-                          <span className="font-medium text-slate-900">{val}</span>
+                        <div
+                          key={key}
+                          className="grid md:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-100 bg-slate-50/60"
+                        >
+                          <div>
+                            <div className="flex justify-between items-baseline gap-2 mb-2">
+                              <span className="text-sm font-semibold text-slate-800">{labelForPulseDimension(key)}</span>
+                              <span className="text-sm font-bold text-slate-900 tabular-nums">{val}</span>
+                            </div>
+                            <div className="w-full bg-slate-200/90 rounded-full h-2">
+                              <div
+                                className={`h-2 rounded-full transition-all ${val >= 70 ? 'bg-emerald-500' : val >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                                style={{ width: `${val}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="text-xs text-slate-600 space-y-2 border-t border-slate-200/80 pt-3 md:border-t-0 md:border-s md:pt-0 md:ps-4 leading-relaxed">
+                            <p>
+                              <span className="font-semibold text-slate-700">Finding: </span>
+                              {finding}
+                            </p>
+                            <p>
+                              <span className="font-semibold text-slate-700">Recommendation: </span>
+                              {recommendation}
+                            </p>
+                          </div>
                         </div>
-                        <div className="w-full bg-slate-100 rounded-full h-2">
-                          <div className={`h-2 rounded-full transition-all ${val >= 70 ? 'bg-emerald-500' : val >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${val}%` }} />
-                        </div>
-                      </div>
                       );
                     })}
                   </div>

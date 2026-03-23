@@ -113,11 +113,26 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
-      <Link href="/" className="flex items-center gap-3 mb-8">
-        <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
-        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+      <Link href="/" className="flex items-center gap-3 mb-8 group">
+        <img src="/sabuji-icon.svg" alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white group-hover:scale-[1.02] transition-transform" />
+        <div className="flex flex-col leading-tight">
+          <span className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Partner sign-in</span>
+        </div>
       </Link>
-      <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
+      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.07]"
+          style={{
+            backgroundImage: "url(/sabuji-icon.svg)",
+            backgroundRepeat: "repeat",
+            backgroundSize: "80px 80px",
+            backgroundPosition: "12px 8px",
+          }}
+          aria-hidden
+        />
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-indigo-50/40 via-transparent to-violet-50/30" aria-hidden />
+        <form onSubmit={handleSubmit} className="relative z-10 w-full p-8 bg-white/95 backdrop-blur-sm">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Partner sign in</h1>
         <p className="text-slate-600 text-sm mb-6">
           Sign in to your partner or team account. Not a partner?{' '}
@@ -198,6 +213,7 @@ export default function LoginPage() {
           <p className="mt-3 text-xs text-slate-400 text-center">Uses OAuth 2.0 with PKCE.</p>
         </div>
       </form>
+      </div>
     </div>
   );
 }

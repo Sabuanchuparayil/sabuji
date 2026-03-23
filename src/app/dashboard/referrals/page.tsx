@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 
 interface ReferralSummary {
@@ -28,55 +28,81 @@ export default function ReferralsPage() {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setAccessDenied(false);
+    setFetchError(null);
+    try {
+      const [summaryRes, codeRes, listRes] = await Promise.all([
+        authFetch("/api/referrals/summary"),
+        authFetch("/api/referrals/code"),
+        authFetch("/api/referrals"),
+      ]);
+      if (summaryRes.status === 403 || codeRes.status === 403 || listRes.status === 403) {
+        setAccessDenied(true);
+        return;
+      }
+
+      const issues: string[] = [];
+      let mergedSummary: ReferralSummary | null = null;
+
+      if (summaryRes.ok) {
+        const data = await summaryRes.json();
+        mergedSummary = {
+          code: data.referralCode ?? data.code ?? "",
+          totalReferrals: data.totalReferrals ?? 0,
+          pendingReferrals: data.pending ?? data.pendingReferrals ?? 0,
+          completedReferrals: (data.converted ?? 0) + (data.paid ?? 0),
+          totalEarnings: (data.paidCommission ?? 0) + (data.pendingCommission ?? 0),
+        };
+      } else {
+        issues.push(`Summary ${summaryRes.status === 502 || summaryRes.status === 503 ? "(service unreachable)" : `(${summaryRes.status})`}`);
+      }
+
+      if (codeRes.ok) {
+        const data = await codeRes.json();
+        const code = data.referralCode ?? data.code ?? "";
+        mergedSummary = mergedSummary
+          ? { ...mergedSummary, code: mergedSummary.code || code }
+          : {
+              code,
+              totalReferrals: 0,
+              pendingReferrals: 0,
+              completedReferrals: 0,
+              totalEarnings: 0,
+            };
+      } else {
+        issues.push(`Referral code ${codeRes.status === 502 || codeRes.status === 503 ? "unreachable" : `(${codeRes.status})`}`);
+      }
+
+      setSummary(mergedSummary);
+
+      if (listRes.ok) {
+        const data = await listRes.json();
+        setReferrals(Array.isArray(data) ? data : data.referrals ?? []);
+      } else {
+        issues.push(`History ${listRes.status === 502 || listRes.status === 503 ? "unreachable" : `(${listRes.status})`}`);
+        setReferrals([]);
+      }
+
+      if (issues.length > 0) {
+        setFetchError(
+          `${issues.join(" · ")}. This is often a 502 from the platform service on Railway—verify PLATFORM_SERVICE_URL and check logs.`
+        );
+      }
+    } catch {
+      setFetchError("Network error while loading referrals. Check your connection and try again.");
+      setReferrals([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [authFetch]);
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      setAccessDenied(false);
-      try {
-        const [summaryRes, codeRes, listRes] = await Promise.all([
-          authFetch("/api/referrals/summary"),
-          authFetch("/api/referrals/code"),
-          authFetch("/api/referrals"),
-        ]);
-        if (summaryRes.status === 403 || codeRes.status === 403 || listRes.status === 403) {
-          setAccessDenied(true);
-          setLoading(false);
-          return;
-        }
-        let mergedSummary: ReferralSummary | null = null;
-        if (summaryRes.ok) {
-          const data = await summaryRes.json();
-          mergedSummary = {
-            code: data.referralCode ?? data.code ?? "",
-            totalReferrals: data.totalReferrals ?? 0,
-            pendingReferrals: data.pending ?? data.pendingReferrals ?? 0,
-            completedReferrals: (data.converted ?? 0) + (data.paid ?? 0),
-            totalEarnings: (data.paidCommission ?? 0) + (data.pendingCommission ?? 0),
-          };
-        }
-        if (codeRes.ok && !mergedSummary?.code) {
-          const data = await codeRes.json();
-          const code = data.referralCode ?? data.code ?? "";
-          mergedSummary = mergedSummary ? { ...mergedSummary, code } : {
-            code,
-            totalReferrals: 0,
-            pendingReferrals: 0,
-            completedReferrals: 0,
-            totalEarnings: 0,
-          };
-        }
-        if (mergedSummary) setSummary(mergedSummary);
-        if (listRes.ok) {
-          const data = await listRes.json();
-          setReferrals(Array.isArray(data) ? data : data.referrals ?? []);
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   const copyCode = () => {
     if (summary?.code) {
@@ -133,48 +159,91 @@ export default function ReferralsPage() {
         </p>
       </div>
 
-      {summary?.code && (
-        <div className="bg-gradient-to-r from-indigo-50 to-violet-50 rounded-xl border border-indigo-200 p-5 mb-6">
-          <div className="flex items-center gap-2 mb-3">
-            <svg className="w-5 h-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-            </svg>
-            <p className="text-sm font-semibold text-indigo-900">Your Referral Link</p>
-          </div>
+      {/* Always show invite area so partners always see how to refer—even when APIs return 502 */}
+      <div className="rounded-2xl border-2 border-dashed border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-white to-violet-50/80 p-5 sm:p-6 mb-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <code className="flex-1 bg-white px-3 py-2 rounded-lg border border-indigo-200 text-sm text-indigo-800 truncate">
-              {typeof window !== "undefined"
-                ? `${window.location.origin}/auth/signup?ref=${summary.code}`
-                : `/auth/signup?ref=${summary.code}`}
-            </code>
-            <button
-              onClick={copyCode}
-              title="Copy link"
-              className="p-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors shrink-0"
-            >
-              {copied ? (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-              )}
-            </button>
-            <button
-              onClick={() => {
-                const url = `${window.location.origin}/auth/signup?ref=${summary.code}`;
-                if (navigator.share) {
-                  navigator.share({ title: "Join Sabuji", text: "Sign up for Sabuji with my referral link!", url });
-                } else {
-                  window.open(`mailto:?subject=Join%20Sabuji&body=Sign%20up%20with%20my%20referral%20link%3A%20${encodeURIComponent(url)}`, "_blank");
-                }
-              }}
-              title="Share via email or app"
-              className="p-2.5 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors shrink-0"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
-            </button>
+            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Invite an agency</h2>
+              <p className="text-xs text-slate-600 mt-0.5">Share your link—when they sign up, it counts toward your referrals below.</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 px-3 py-2 rounded-lg hover:bg-indigo-50 transition-colors shrink-0 self-start"
+          >
+            Refresh link
+          </button>
         </div>
-      )}
+
+        {fetchError && (
+          <div className="mb-4 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            {fetchError}
+          </div>
+        )}
+
+        {summary?.code ? (
+          <div>
+            <p className="text-xs font-semibold text-indigo-800 uppercase tracking-wide mb-2">Your referral link</p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <code className="flex-1 bg-white px-3 py-2.5 rounded-xl border border-indigo-200 text-sm text-indigo-900 break-all">
+                {typeof window !== "undefined"
+                  ? `${window.location.origin}/auth/signup?ref=${summary.code}`
+                  : `/auth/signup?ref=${summary.code}`}
+              </code>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={copyCode}
+                  title="Copy link"
+                  className="flex-1 sm:flex-none p-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 text-sm font-medium"
+                >
+                  {copied ? (
+                    <>
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                      Copy
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/auth/signup?ref=${summary.code}`;
+                    if (navigator.share) {
+                      void navigator.share({ title: "Join Sabuji", text: "Sign up for Sabuji with my referral link!", url });
+                    } else {
+                      window.open(`mailto:?subject=Join%20Sabuji&body=Sign%20up%20with%20my%20referral%20link%3A%20${encodeURIComponent(url)}`, "_blank");
+                    }
+                  }}
+                  title="Share"
+                  className="p-2.5 bg-violet-600 text-white rounded-xl hover:bg-violet-700 transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-4 text-sm text-slate-600">
+            <p className="font-medium text-slate-800 mb-1">Referral link not loaded yet</p>
+            <p className="text-xs leading-relaxed">
+              We couldn&apos;t fetch your code from the server (common when the platform service returns 502). Use <strong>Refresh link</strong> above after deployment is healthy. Your invite URL will look like:{" "}
+              <span className="text-indigo-700 font-mono text-[11px]">/auth/signup?ref=YOUR_CODE</span>
+            </p>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">

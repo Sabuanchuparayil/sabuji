@@ -19,7 +19,7 @@ const PLATFORMS = [
   { id: 'instagram', label: 'Instagram', supported: true },
   { id: 'twitter', label: 'Twitter/X', supported: false },
   { id: 'linkedin', label: 'LinkedIn', supported: false },
-  { id: 'tiktok', label: 'TikTok', supported: true },
+  { id: 'tiktok', label: 'TikTok', supported: false },
   { id: 'youtube', label: 'YouTube', supported: true },
 ];
 
@@ -37,11 +37,19 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       .then(async (r) => {
         if (!r.ok) {
           const data = await r.json().catch(() => ({}));
-          const msg = typeof data?.error === 'string' ? data.error : `Failed to load connections (${r.status})`;
+          const base = typeof data?.error === 'string' ? data.error : `Failed to load connections (${r.status})`;
+          const hint502 =
+            r.status === 502 || r.status === 503
+              ? " Usually means the Social microservice is down or SOCIAL_SERVICE_URL is wrong—check Railway logs for social-service."
+              : "";
+          const msg = base + hint502;
           if (r.status === 401 || r.status === 403) {
             setLoadError(msg);
+          } else if (r.status >= 500 || r.status === 502) {
+            setLoadError(msg);
+            toast.error(base);
           } else {
-            toast.error(msg);
+            toast.error(base);
           }
           return [];
         }
@@ -51,6 +59,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       .catch((err) => {
         toast.error('Network error loading connections');
         console.error('[ConnectionsTab] fetch error:', err);
+        setLoadError('Could not reach the app. Check your network, then use Try again below.');
         setConnections([]);
       })
       .finally(() => setLoading(false));
@@ -126,7 +135,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
           </svg>
           <div>
             <p className="text-sm font-medium text-amber-800">Unable to load platform connections</p>
-            <p className="text-xs text-amber-700 mt-0.5">{loadError}</p>
+            <p className="text-xs text-amber-800 mt-0.5 whitespace-pre-wrap">{loadError}</p>
             <button
               onClick={() => { setLoading(true); setLoadError(null); apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); setLoadError(typeof d?.error === 'string' ? d.error : `Error ${r.status}`); return []; } return r.json(); }).then(setConnections).catch(() => setConnections([])).finally(() => setLoading(false)); }}
               className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900 underline"
