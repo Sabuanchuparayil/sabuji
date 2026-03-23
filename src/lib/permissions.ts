@@ -28,7 +28,7 @@ export const PERMISSIONS: Record<string, string> = {
   "team.remove": "Remove team members",
 
   "settings.api_keys": "Manage API keys",
-  "settings.billing": "Manage billing and subscription",
+  "settings.billing": "Manage credits and plans",
   "settings.white_label": "Configure white-label branding",
 
   "analytics.view": "View analytics and reports",

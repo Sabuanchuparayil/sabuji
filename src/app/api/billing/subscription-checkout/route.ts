@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
   if (!agencyId) {
     return NextResponse.json(
-      { error: "Agency account required to subscribe" },
+      { error: "Partner account required to subscribe" },
       { status: 403 }
     );
   }

@@ -158,7 +158,7 @@ export function StrategyDisplay({
         {error && (
           <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
             <span>{error}</span>
-            <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
+            <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Credits &amp; Plans</Link>
           </div>
         )}
         {canEdit && !regenerating && (
@@ -201,7 +201,7 @@ export function StrategyDisplay({
       {error && (
         <div className="p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
           <span>{error}</span>
-          <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</Link>
+          <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Credits &amp; Plans</Link>
         </div>
       )}
       <div className="bg-white rounded-lg shadow p-6">

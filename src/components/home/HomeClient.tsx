@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatedSection } from "@/components/ui/AnimatedSection";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
@@ -260,6 +261,103 @@ function FeatureGrid({
   );
 }
 
+// ─── Plans Preview ───────────────────────────────────────────────────────
+
+interface PlanPreview {
+  plan: string;
+  displayName: string;
+  priceMonthlyCents: number | null;
+  maxClients: number | null;
+  maxContentPerMonth: number | null;
+  adManagement: boolean;
+  trendIntelligence: boolean;
+  apiAccess: boolean;
+  whiteLabel: boolean;
+}
+
+function PlansPreview() {
+  const [plans, setPlans] = useState<PlanPreview[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/plans")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: PlanPreview[]) => setPlans(Array.isArray(data) ? data : []))
+      .catch(() => setPlans([]))
+      .finally(() => setLoaded(true));
+  }, []);
+
+  if (!loaded || plans.length === 0) return null;
+
+  return (
+    <AnimatedSection className="space-y-8">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {plans.map((p) => {
+          const price = p.priceMonthlyCents;
+          return (
+            <div key={p.plan} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-lg transition-all text-center">
+              <h3 className="text-base font-semibold text-slate-900 mb-1">{p.displayName}</h3>
+              <div className="mb-3">
+                {price != null && price > 0 ? (
+                  <span className="text-2xl font-bold text-slate-900">
+                    ${(price / 100).toFixed(0)}
+                    <span className="text-sm font-normal text-slate-500">/mo</span>
+                  </span>
+                ) : price === 0 || p.plan === "free" ? (
+                  <span className="text-2xl font-bold text-emerald-600">Free</span>
+                ) : (
+                  <span className="text-lg font-bold text-slate-900">Custom</span>
+                )}
+              </div>
+              <ul className="text-xs text-slate-600 space-y-1.5 text-left">
+                {p.maxClients != null && (
+                  <li className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    {p.maxClients === 0 ? "Unlimited" : p.maxClients} brands
+                  </li>
+                )}
+                {p.maxContentPerMonth != null && (
+                  <li className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    {p.maxContentPerMonth} content/mo
+                  </li>
+                )}
+                {p.adManagement && (
+                  <li className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    Ad management
+                  </li>
+                )}
+                {p.trendIntelligence && (
+                  <li className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    Trend intelligence
+                  </li>
+                )}
+                {p.whiteLabel && (
+                  <li className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    White-label
+                  </li>
+                )}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <div className="text-center">
+        <Link
+          href="/pricing"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-medium shadow-lg shadow-indigo-300/30 hover:opacity-95 transition-all"
+        >
+          View all plans &amp; pricing
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+        </Link>
+      </div>
+    </AnimatedSection>
+  );
+}
+
 // ─── CTA Section ─────────────────────────────────────────────────────────
 
 function CtaSection() {
@@ -322,6 +420,7 @@ function CtaSection() {
 function FooterNav() {
   return (
     <div className="flex items-center gap-6 text-sm text-slate-400">
+      <Link href="/pricing" className="hover:text-slate-600 transition-colors">Plans &amp; Pricing</Link>
       <Link href="/portal/login" className="hover:text-slate-600 transition-colors">Brand Portal</Link>
       <Link href="/auth/admin-login" className="hover:text-slate-600 transition-colors">Admin</Link>
       <span>&copy; {new Date().getFullYear()} Futureglob</span>
@@ -339,6 +438,7 @@ export {
   SectionHeader,
   PulseSteps,
   FeatureGrid,
+  PlansPreview,
   CtaSection,
   FooterNav,
 };

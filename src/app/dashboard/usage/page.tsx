@@ -55,7 +55,15 @@ export default function UsagePage() {
 
   useEffect(() => {
     const topup = searchParams.get("topup");
-    if (topup === "success") {
+    const subscription = searchParams.get("subscription");
+    if (subscription === "success") {
+      setTopupMessage("Subscription activated! Your plan has been updated.");
+      window.history.replaceState({}, "", "/dashboard/usage");
+      apiFetch("/api/agency/usage")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => d && setData(d))
+        .catch(() => {});
+    } else if (topup === "success") {
       setTopupMessage("Credits added successfully. Your balance has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
       apiFetch("/api/agency/usage")
@@ -125,7 +133,7 @@ export default function UsagePage() {
           {isBackendUnreachable ? (
             <p className="text-slate-600">Usage service is temporarily unavailable. Please try again in a few moments.</p>
           ) : (
-            <p className="text-slate-600">You don’t have access to usage data, or it’s only available for partner accounts.</p>
+            <p className="text-slate-600">You don't have access to usage data. This view is available for partner accounts with an active plan.</p>
           )}
           <Link href="/dashboard/clients" className="mt-4 inline-block text-indigo-600 hover:underline">Back to Brands</Link>
         </div>
@@ -154,7 +162,7 @@ export default function UsagePage() {
             <div className="bg-white rounded-xl border border-slate-200 p-4 min-w-[140px]">
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Partner</p>
               <p className="font-semibold text-slate-900">{agency?.name ?? ''}</p>
-              <p className="text-sm text-slate-500">Plan: {agency?.plan ?? "—"} · Credits: {agency?.credits ?? "—"}</p>
+              <p className="text-sm text-slate-500">Plan: <span className="capitalize">{agency?.plan ?? "—"}</span> · Credits: {agency?.credits ?? "—"}</p>
               <button
                 type="button"
                 onClick={handleTopUp}

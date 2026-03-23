@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   }
   if (!agencyId) {
     return NextResponse.json(
-      { error: "Agency account required to purchase credits" },
+      { error: "Partner account required to purchase credits" },
       { status: 403 }
     );
   }

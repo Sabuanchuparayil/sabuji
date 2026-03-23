@@ -313,21 +313,26 @@ export default function SettingsPage() {
 
         {me?.agency && (
           <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
-            <h2 className="text-lg font-semibold text-slate-900 mb-3">Partner</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-semibold text-slate-900">Workspace</h2>
+              {me.agency?.partnerType && me.agency.partnerType !== 'AGENCY' && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-medium capitalize">{me.agency.partnerType.toLowerCase()}</span>
+              )}
+            </div>
             <p className="text-sm font-medium text-slate-700">{me.agency?.name ?? ''}</p>
             <p className="text-sm text-slate-500 mb-4">{me.agency?.slug ?? ''}</p>
             {features && (
               <p className="text-xs text-slate-600 mb-3">
-                Your partner account has access to:{" "}
+                Features enabled:{" "}
                 {[features.own_api && "Own API keys", features.trend_intelligence && "Trend Intelligence", features.ad_management && "Ad Management"]
                   .filter(Boolean)
-                  .join(", ") || "—"}
+                  .join(", ") || "Standard plan features"}
               </p>
             )}
             <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100">
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900">{me.agency?.plan ?? "free"}</p>
+                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "free"}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Credits</span>
@@ -336,6 +341,15 @@ export default function SettingsPage() {
               {me.agency?.creditExempt && (
                 <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded self-center">No credit limit</span>
               )}
+              {me.agency?.partnerStatus && me.agency.partnerStatus !== 'active' && (
+                <div>
+                  <span className="text-xs text-slate-500 uppercase tracking-wide">Status</span>
+                  <p className={`font-medium capitalize ${me.agency.partnerStatus === 'suspended' ? 'text-red-600' : me.agency.partnerStatus === 'pending' ? 'text-amber-600' : 'text-slate-900'}`}>{me.agency.partnerStatus}</p>
+                </div>
+              )}
+            </div>
+            <div className="mt-3">
+              <a href="/dashboard/usage" className="text-xs text-indigo-600 hover:underline font-medium">Manage Credits &amp; Plans →</a>
             </div>
           </section>
         )}

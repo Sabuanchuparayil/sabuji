@@ -18,7 +18,7 @@ export async function checkClientLimit(agencyId: string, currentCount: number): 
   const max = limits.maxClients;
   if (max == null || max <= 0) return { allowed: true };
   if (currentCount >= max) {
-    return { allowed: false, reason: `Client limit reached (${max} per plan). Upgrade your plan to add more clients.` };
+    return { allowed: false, reason: `Brand limit reached (${max} per plan). Upgrade your plan to add more brands.` };
   }
   return { allowed: true };
 }
@@ -28,7 +28,7 @@ export async function checkContentLimit(agencyId: string, currentCount: number):
   const max = limits.maxContentPerMonth;
   if (max == null || max <= 0) return { allowed: true };
   if (currentCount >= max) {
-    return { allowed: false, reason: `Content limit reached (${max} per month). Upgrade your plan for more content.` };
+    return { allowed: false, reason: `Monthly content limit reached (${max} per month). Upgrade your plan to create more content.` };
   }
   return { allowed: true };
 }

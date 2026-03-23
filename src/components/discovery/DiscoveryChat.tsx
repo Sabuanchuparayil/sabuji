@@ -367,7 +367,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       setCompletionStatus('done');
       const successMessage: Message = {
         role: 'assistant',
-        content: '🎉 All done! Your discovery data has been saved. Go to your client dashboard and click "Generate strategy" on the Strategy tab to create your 90-day plan (uses 1 credit, takes 1–2 min).'
+        content: '🎉 All done! Your discovery data has been saved. Go to your brand dashboard and click "Generate strategy" on the Strategy tab to create your 90-day marketing strategy (uses 1 credit, takes 1–2 min).'
       };
       setMessages(prev => [...prev, successMessage]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -382,11 +382,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       console.error('Error saving discovery:', error);
       const isAbort = error instanceof Error && error.name === 'AbortError';
       const msg = isAbort
-        ? 'Request timed out. Please try again or go to the client and use the Strategy tab.'
+        ? 'Request timed out. Please try again or go to the brand dashboard and use the Strategy tab.'
         : (error instanceof Error ? error.message : 'Oops! There was an error saving. Please try again.');
       const errorMessage: Message = {
         role: 'assistant',
-        content: msg.includes('credit') ? `${msg} Check Usage & billing.` : msg
+        content: msg.includes('credit') ? `${msg} Check Credits & Plans.` : msg
       };
       setMessages(prev => [...prev, errorMessage]);
     } finally {

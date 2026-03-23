@@ -33,7 +33,7 @@ export function LowCreditBanner() {
   return (
     <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-4">
       <p className="text-sm text-amber-800">
-        Low credits ({credits} left). Top up in <Link href="/dashboard/usage" className="font-medium underline hover:no-underline">Usage & billing</Link> or contact your admin.
+        Low credits ({credits} left). Top up in <Link href="/dashboard/usage" className="font-medium underline hover:no-underline">Credits &amp; Plans</Link> or contact your admin.
       </p>
       <button
         type="button"

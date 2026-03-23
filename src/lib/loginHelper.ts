@@ -118,7 +118,7 @@ export function getPostLoginRedirect(
         return {
           path: '/portal/login',
           denied: true,
-          message: 'No client access. Contact your agency for an invite.',
+          message: 'No brand access. Contact your account manager for an invite.',
         };
       }
       return { path: '/portal', denied: false };

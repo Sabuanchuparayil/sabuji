@@ -160,7 +160,7 @@ function GenerateContentButton({
         <p className="w-full mt-1 text-sm text-amber-700">
           {error}{' '}
           <a href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">
-            Usage & billing
+            Credits &amp; Plans
           </a>
         </p>
       )}

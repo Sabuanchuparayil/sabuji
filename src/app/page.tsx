@@ -9,6 +9,7 @@ import {
   SectionHeader,
   PulseSteps,
   FeatureGrid,
+  PlansPreview,
   CtaSection,
   FooterNav,
 } from "@/components/home/HomeClient";
@@ -343,6 +344,19 @@ export default async function Home() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Plans Preview */}
+      <section id="plans" className="section-enterprise border-t border-slate-200/80 bg-gradient-to-b from-white to-indigo-50/30">
+        <div className="max-w-5xl mx-auto px-6">
+          <SectionHeader
+            badge="Plans"
+            badgeColor="indigo"
+            title="Simple, transparent pricing"
+            subtitle="Start free, upgrade as you grow. No long-term contracts."
+          />
+          <PlansPreview />
         </div>
       </section>
 
