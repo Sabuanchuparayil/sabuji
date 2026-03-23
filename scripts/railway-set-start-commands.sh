@@ -31,7 +31,7 @@ if [[ -z "$ENV_ID" ]]; then
 fi
 
 API="https://backboard.railway.com/graphql/v2"
-START_CMD="node dist/index.js"
+START_CMD="/app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || echo '[migrate] warning'; exec node dist/index.js"
 
 echo "Setting start command to: $START_CMD"
 

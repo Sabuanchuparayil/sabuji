@@ -23,4 +23,4 @@ COPY --from=builder /app/apps/platform-service ./apps/platform-service
 ENV NODE_ENV=production
 WORKDIR /app/apps/platform-service
 EXPOSE 4002
-CMD ["node", "dist/index.js"]
+CMD ["sh", "-c", "/app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || echo '[migrate] warning: migration failed, continuing startup'; exec node dist/index.js"]
