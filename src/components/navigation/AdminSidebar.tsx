@@ -11,6 +11,7 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
   const items = [
     { href: '/dashboard', label: 'Pulse Dashboard', icon: '\uD83D\uDCCA', matchPrefix: false, fullPage: true },
     { href: '/admin', label: 'Partners', icon: '\uD83C\uDFE2' },
+    { href: '/admin/partner-types', label: 'Partner Types', icon: '\uD83C\uDFF7\uFE0F' },
     { href: '/admin/plans', label: 'Plans', icon: '\uD83D\uDCC8' },
     { href: '/admin/onboarding', label: 'Onboarding Links', icon: '\uD83D\uDD17' },
     { href: '/admin/api-settings', label: 'API Settings', icon: '\uD83D\uDD11' },
@@ -31,7 +32,7 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
       items={items}
       brandHref="/admin"
       brandLabel="Sabuji"
-      brandSub="Glob Admin"
+      brandSub="Platform Admin"
       bottomSlot={
         signOutHref ? (
           <a href={signOutHref} className="block w-full">

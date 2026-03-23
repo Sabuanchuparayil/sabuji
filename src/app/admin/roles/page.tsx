@@ -74,6 +74,21 @@ export default function RolesPage() {
     setError("");
   };
 
+  const handleEditTemplate = (templateKey: string, template: RoleTemplate) => {
+    const existing = roles.find((r) => r.name === template.label);
+    setForm({
+      name: template.label,
+      description: template.description ?? "",
+      tier: template.tier,
+      baseTemplate: templateKey,
+      permissions: [...template.permissions],
+    });
+    setEditId(existing?.id ?? null);
+    setActiveTab("custom");
+    setShowCreate(true);
+    setError("");
+  };
+
   const handleEdit = (role: CustomRole) => {
     setForm({
       name: role.name,
@@ -179,9 +194,14 @@ export default function RolesPage() {
                     ))}
                   </div>
                 </div>
-                <button onClick={() => handleCloneTemplate(key, template)} className="text-xs text-indigo-600 hover:underline whitespace-nowrap ml-4">
-                  Clone as custom
-                </button>
+                <div className="flex flex-col items-end gap-1 ml-4">
+                  <button onClick={() => handleEditTemplate(key, template)} className="text-xs text-indigo-600 hover:underline whitespace-nowrap">
+                    Edit as custom
+                  </button>
+                  <button onClick={() => handleCloneTemplate(key, template)} className="text-xs text-slate-500 hover:underline whitespace-nowrap">
+                    Clone as custom
+                  </button>
+                </div>
               </div>
             </div>
           ))}

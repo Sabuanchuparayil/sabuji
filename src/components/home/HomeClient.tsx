@@ -423,7 +423,7 @@ function FooterNav() {
       <Link href="/pricing" className="hover:text-slate-600 transition-colors">Plans &amp; Pricing</Link>
       <Link href="/portal/login" className="hover:text-slate-600 transition-colors">Brand Portal</Link>
       <Link href="/auth/admin-login" className="hover:text-slate-600 transition-colors">Admin</Link>
-      <span>&copy; {new Date().getFullYear()} Futureglob</span>
+      <span>&copy; {new Date().getFullYear()} Sabuji</span>
     </div>
   );
 }

@@ -15,8 +15,8 @@ export default function PricingPage() {
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             <Image
-              src="/futureglob-logo.png"
-              alt="Futureglob"
+              src="/sabuji-logo.svg"
+              alt="Sabuji"
               width={140}
               height={32}
               className="h-8 w-auto"
@@ -49,13 +49,13 @@ export default function PricingPage() {
       <footer className="border-t border-slate-200/80 bg-slate-50 py-6">
         <div className="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/futureglob-logo.png" alt="Futureglob" width={100} height={24} className="h-5 w-auto opacity-60" />
+            <Image src="/sabuji-logo.svg" alt="Sabuji" width={100} height={24} className="h-5 w-auto opacity-60" />
             <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
           </Link>
           <div className="flex items-center gap-6 text-sm text-slate-400">
             <Link href="/#features" className="hover:text-slate-600 transition-colors">Features</Link>
             <Link href="/portal/login" className="hover:text-slate-600 transition-colors">Brand Portal</Link>
-            <span>&copy; {new Date().getFullYear()} Futureglob</span>
+            <span>&copy; {new Date().getFullYear()} Sabuji</span>
           </div>
         </div>
       </footer>

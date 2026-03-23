@@ -98,8 +98,8 @@ export default async function Home() {
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
             <Image
-              src="/futureglob-logo.png"
-              alt="Futureglob"
+              src="/sabuji-logo.svg"
+              alt="Sabuji"
               width={140}
               height={32}
               className="h-8 w-auto"
@@ -372,8 +372,8 @@ export default async function Home() {
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Image
-              src="/futureglob-logo.png"
-              alt="Futureglob"
+              src="/sabuji-logo.svg"
+              alt="Sabuji"
               width={100}
               height={24}
               className="h-5 w-auto opacity-60"

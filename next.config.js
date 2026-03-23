@@ -2,7 +2,7 @@
 const nextConfig = {
   transpilePackages: ["@sabuji/types"],
   async redirects() {
-    return [{ source: "/favicon.ico", destination: "/futureglob-logo.png", permanent: false }];
+    return [{ source: "/favicon.ico", destination: "/sabuji-logo.svg", permanent: false }];
   },
   images: {
     dangerouslyAllowSVG: true,

@@ -87,7 +87,7 @@ function AcceptInviteContent() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-2 mb-6">
-        <Image src="/futureglob-logo.png" alt="Futureglob" width={120} height={28} className="h-7 w-auto" />
+        <Image src="/sabuji-logo.svg" alt="Sabuji" width={120} height={28} className="h-7 w-auto" />
         <span className="text-lg font-bold text-slate-800 font-brand">Sabuji</span>
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">

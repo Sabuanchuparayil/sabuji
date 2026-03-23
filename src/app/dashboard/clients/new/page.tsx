@@ -473,7 +473,7 @@ function OnboardingWizardContent() {
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Business name *</label>
                   <input type="text" value={profile.businessName} onChange={(e) => setProfile((p) => ({ ...p, businessName: e.target.value }))}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. FutureGlob" />
+                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Sabuji" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Industry *</label>
@@ -530,7 +530,7 @@ function OnboardingWizardContent() {
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Legal entity name</label>
                     <input type="text" value={profile.legalName} onChange={(e) => setProfile((p) => ({ ...p, legalName: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="FutureGlob Pvt Ltd" />
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="Sabuji" />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

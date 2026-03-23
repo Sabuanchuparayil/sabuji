@@ -66,7 +66,7 @@ export function Sidebar({
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[120px] object-contain" />
           ) : (
-            <img src="/futureglob-logo.png" alt="Futureglob" className="h-7 w-auto" />
+            <img src="/sabuji-logo.svg" alt="Sabuji" className="h-7 w-auto" />
           )}
           <div className="leading-tight min-w-0">
             <span className="text-sm font-bold text-slate-800 block font-brand truncate">{brandLabel}</span>
@@ -142,7 +142,7 @@ export function Sidebar({
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-6 w-auto max-w-[100px] object-contain" />
           ) : (
-            <img src="/futureglob-logo.png" alt="Futureglob" className="h-6 w-auto" />
+            <img src="/sabuji-logo.svg" alt="Sabuji" className="h-6 w-auto" />
           )}
           <span className="text-sm font-bold text-slate-800 font-brand">{brandLabel}</span>
         </Link>

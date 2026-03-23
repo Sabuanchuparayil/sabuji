@@ -59,23 +59,41 @@ export default function TeamPage() {
   const [teamAccessError, setTeamAccessError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch("/api/agency/users")
+    const mePromise = apiFetch("/api/agency/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const role = data?.agencyRole ?? null;
+        setAgencyRole(role);
+        return role;
+      })
+      .catch((err) => {
+        console.error('[Team] me fetch error:', err);
+        return null;
+      });
+
+    const usersPromise = apiFetch("/api/agency/users")
       .then((r) => {
-        if (r.status === 401) {
-          setForbidden(true);
-          return null;
-        }
-        if (r.status === 403) {
-          setTeamAccessError("You can open Team Hub, but your current role cannot view team members.");
-          return [];
+        if (r.status === 401 || r.status === 403) {
+          return { failed: r.status };
         }
         return r.json();
       })
-      .then((data) => {
-        if (data) setUsers(Array.isArray(data) ? data : []);
-      })
-      .catch(() => setForbidden(true))
-      .finally(() => setLoading(false));
+      .catch(() => ({ failed: true }));
+
+    Promise.all([mePromise, usersPromise]).then(([role, usersResult]) => {
+      if (usersResult && typeof usersResult === "object" && "failed" in usersResult) {
+        if (!role) {
+          setForbidden(true);
+        } else if (usersResult.failed === 403) {
+          setTeamAccessError("You can open Team Hub, but your current role cannot view team members.");
+        } else {
+          setTeamAccessError("Could not load team members. You may have limited access with your current role.");
+        }
+      } else {
+        setUsers(Array.isArray(usersResult) ? usersResult : []);
+      }
+      setLoading(false);
+    });
 
     apiFetch("/api/agency/invites")
       .then((r) => (r.ok ? r.json() : []))
@@ -83,13 +101,6 @@ export default function TeamPage() {
       .catch((err) => {
         setTeamAccessError((prev) => prev ?? "Some team actions are restricted by your current role.");
         console.error('[Team] invites fetch error:', err);
-      });
-
-    apiFetch("/api/agency/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setAgencyRole(data.agencyRole))
-      .catch((err) => {
-        console.error('[Team] me fetch error:', err);
       });
   }, [router, apiFetch]);
 
