@@ -40,6 +40,7 @@ interface Client {
   serviceArea?: string | null;
   currency?: string | null;
   timezone?: string | null;
+  languages?: string[];
   insights?: Array<{ id: string; insightType: string; title: string; description: string; platform: string; confidence: number }>;
   siteAnalyses?: Array<{ id: string; url: string; type: string; seoScore: number | null; title: string | null; crawledAt: string }>;
   socialHandles?: Array<{ id: string; platform: string; handle: string | null; profileUrl: string | null }>;
@@ -59,7 +60,18 @@ interface Client {
     startedAt?: string | null;
     predictions: Array<{ predictionType: string; timeframe: string; predictedValue: number; confidence: number }>;
   };
-  contentCalendar?: Array<{ id: string; platform: string; contentType: string; title: string; caption: string; scheduledFor: string | null; posted: boolean }>;
+  contentCalendar?: Array<{
+    id: string;
+    platform: string;
+    contentType: string;
+    title: string;
+    caption: string;
+    scheduledFor: string | null;
+    posted: boolean;
+    hashtags?: string[];
+    imageUrl?: string | null;
+    videoUrl?: string | null;
+  }>;
   performanceMetrics?: Array<{ date: string; platform: string; impressions: number; engagements: number; conversions: number; spend: number }>;
   _count?: { contentCalendar?: number; campaigns?: number; creatives?: number; stakeholders?: number; brandAssets?: number };
   pulseReport?: {
@@ -1048,7 +1060,14 @@ export default function ClientDetailPage() {
             {(subTab === 'overview' || subTab === 'content') && (
               <>
                 <PendingApprovals clientId={clientId} canEdit={canEdit} onUpdated={refetchClient} />
-                <ContentCalendar clientId={clientId} contentItems={client.contentCalendar || []} onContentUpdated={refetchClient} canEdit={canEdit} />
+                <ContentCalendar
+                  clientId={clientId}
+                  contentItems={client.contentCalendar || []}
+                  onContentUpdated={refetchClient}
+                  canEdit={canEdit}
+                  languages={client.languages}
+                  defaultLanguage={client.languages?.[0]}
+                />
               </>
             )}
             {subTab === 'creatives' && <CreativesTab clientId={clientId} canEdit={canEdit} />}

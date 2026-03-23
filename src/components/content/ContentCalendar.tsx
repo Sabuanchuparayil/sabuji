@@ -4,18 +4,44 @@ import { useState, useMemo, useEffect } from 'react';
 import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
+import { SocialPostPreview } from '@/components/content/SocialPostPreview';
+
+const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
 
 function GenerateContentButton({
   clientId,
   onCreated,
+  languages,
+  defaultLanguage,
 }: {
   clientId: string;
   onCreated: () => void;
+  languages?: string[];
+  defaultLanguage?: string;
 }) {
   const apiFetch = useDashboardFetch();
   const [loading, setLoading] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [error, setError] = useState('');
+  const [platform, setPlatform] = useState<string>('instagram');
+
+  const langOptions = useMemo(() => {
+    const base = languages?.length ? [...languages] : ['en'];
+    const extra = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ja', 'ko', 'hi', 'bn'];
+    const set = new Set<string>([...base, ...extra]);
+    return Array.from(set);
+  }, [languages]);
+
+  const [language, setLanguage] = useState(() => defaultLanguage ?? langOptions[0] ?? 'en');
+  useEffect(() => {
+    setLanguage(defaultLanguage ?? languages?.[0] ?? langOptions[0] ?? 'en');
+  }, [defaultLanguage, languages, langOptions]);
+
+  const payloadBase = useMemo(
+    () => ({ platform, contentType: 'post' as const, language }),
+    [platform, language]
+  );
+
   const handleGenerate = async () => {
     setLoading(true);
     setError('');
@@ -23,7 +49,7 @@ function GenerateContentButton({
       const res = await apiFetch(`/api/clients/${clientId}/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platform: 'instagram', contentType: 'post' }),
+        body: JSON.stringify(payloadBase),
       });
       if (res.ok) {
         onCreated();
@@ -42,7 +68,26 @@ function GenerateContentButton({
       const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count: 7, spreadDays: 7, platform: 'instagram' }),
+        body: JSON.stringify({ count: 7, spreadDays: 7, platform, language }),
+      });
+      if (res.ok) {
+        onCreated();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      setError(parseApiError(res, data));
+    } finally {
+      setBatchLoading(false);
+    }
+  };
+  const handleGenerate30 = async () => {
+    setBatchLoading(true);
+    setError('');
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 30, spreadDays: 30, platform, language }),
       });
       if (res.ok) {
         onCreated();
@@ -55,25 +100,67 @@ function GenerateContentButton({
     }
   };
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <button
-        onClick={handleGenerate}
-        disabled={loading || batchLoading}
-        className="text-sm text-blue-600 hover:underline disabled:opacity-50"
-      >
-        {loading ? 'Generating...' : 'Generate 1 post'}
-      </button>
-      <span className="text-gray-300">|</span>
-      <button
-        onClick={handleGenerateWeek}
-        disabled={loading || batchLoading}
-        className="text-sm text-indigo-600 hover:underline disabled:opacity-50 font-medium"
-      >
-        {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
-      </button>
+    <div className="flex flex-col gap-2 w-full">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs text-gray-500">Platform</label>
+        <select
+          value={platform}
+          onChange={(e) => setPlatform(e.target.value)}
+          className="text-sm border border-gray-300 rounded px-2 py-1"
+        >
+          {GEN_PLATFORMS.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+        <label className="text-xs text-gray-500 ml-1">Language</label>
+        <select
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          className="text-sm border border-gray-300 rounded px-2 py-1"
+        >
+          {langOptions.map((code) => (
+            <option key={code} value={code}>
+              {code}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleGenerate}
+          disabled={loading || batchLoading}
+          className="text-sm text-blue-600 hover:underline disabled:opacity-50"
+        >
+          {loading ? 'Generating...' : 'Generate 1 post'}
+        </button>
+        <span className="text-gray-300">|</span>
+        <button
+          type="button"
+          onClick={handleGenerateWeek}
+          disabled={loading || batchLoading}
+          className="text-sm text-indigo-600 hover:underline disabled:opacity-50 font-medium"
+        >
+          {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
+        </button>
+        <span className="text-gray-300">|</span>
+        <button
+          type="button"
+          onClick={handleGenerate30}
+          disabled={loading || batchLoading}
+          className="text-sm text-violet-700 hover:underline disabled:opacity-50 font-medium"
+        >
+          {batchLoading ? 'Generating 30 days...' : 'Generate 30 days'}
+        </button>
+      </div>
       {error && (
-        <p className="w-full mt-2 text-sm text-amber-700">
-          {error} <a href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Usage & billing</a>
+        <p className="w-full mt-1 text-sm text-amber-700">
+          {error}{' '}
+          <a href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">
+            Usage & billing
+          </a>
         </p>
       )}
     </div>
@@ -88,6 +175,9 @@ export interface ContentItem {
   caption: string;
   scheduledFor: string | null;
   posted: boolean;
+  hashtags?: string[];
+  imageUrl?: string | null;
+  videoUrl?: string | null;
 }
 
 interface ContentCalendarProps {
@@ -95,6 +185,8 @@ interface ContentCalendarProps {
   contentItems: ContentItem[];
   onContentUpdated?: () => void;
   canEdit?: boolean;
+  languages?: string[];
+  defaultLanguage?: string;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -151,7 +243,20 @@ interface SocialConnection {
 }
 
 type ViewMode = 'week' | 'month';
-export function ContentCalendar({ clientId, contentItems, onContentUpdated, canEdit = true }: ContentCalendarProps) {
+function firstLinePreview(item: ContentItem): string {
+  const fromCaption = (item.caption || '').split('\n').map((l) => l.trim()).find(Boolean);
+  const raw = fromCaption || item.title || item.contentType || '';
+  return raw.length > 40 ? `${raw.slice(0, 40)}…` : raw;
+}
+
+export function ContentCalendar({
+  clientId,
+  contentItems,
+  onContentUpdated,
+  canEdit = true,
+  languages,
+  defaultLanguage,
+}: ContentCalendarProps) {
   const apiFetch = useDashboardFetch();
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
@@ -194,8 +299,8 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
     setPreviewItem(item);
     setEditCaption(item.caption);
     setEditTitle(item.title);
-    setEditImageUrl((item as { imageUrl?: string | null }).imageUrl || '');
-    setEditVideoUrl((item as { videoUrl?: string | null }).videoUrl || '');
+    setEditImageUrl(item.imageUrl || '');
+    setEditVideoUrl(item.videoUrl || '');
     setScheduleDate(item.scheduledFor ? item.scheduledFor.slice(0, 10) : '');
   };
 
@@ -364,7 +469,8 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
               } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
               title={item.title || item.caption}
             >
-              {item.platform}: {item.title || item.contentType}
+              <span className="block font-medium">{item.platform}</span>
+              <span className="block text-[10px] opacity-90 truncate">{firstLinePreview(item)}</span>
               {item.posted && ' ✓'}
             </button>
           ))}
@@ -414,22 +520,55 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
           <p className="text-slate-600 mb-2">
             {canEdit ? 'No content yet. Generate your first post or a week of content to get started.' : 'No content yet.'}
           </p>
-          {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
+          {canEdit && (
+            <GenerateContentButton
+              clientId={clientId}
+              onCreated={() => onContentUpdated?.()}
+              languages={languages}
+              defaultLanguage={defaultLanguage}
+            />
+          )}
         </div>
       ) : (
         <div className="mt-4 flex items-center gap-4">
           <p className="text-sm text-gray-500">
             {contentItems.length} item(s). {canEdit ? 'Generate more content from the strategy.' : 'View only.'}
           </p>
-          {canEdit && <GenerateContentButton clientId={clientId} onCreated={() => onContentUpdated?.()} />}
+          {canEdit && (
+            <GenerateContentButton
+              clientId={clientId}
+              onCreated={() => onContentUpdated?.()}
+              languages={languages}
+              defaultLanguage={defaultLanguage}
+            />
+          )}
         </div>
       )}
 
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPreviewItem(null)}>
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full mx-4 max-h-[90vh] overflow-auto p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" onClick={() => setPreviewItem(null)}>
+          <div
+            className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-2 max-h-[92vh] overflow-y-auto p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Preview &amp; edit</h3>
-            <p className="text-xs text-gray-500 mb-2">{previewItem.platform} · {previewItem.contentType}</p>
+            <p className="text-xs text-gray-500 mb-4">{previewItem.platform} · {previewItem.contentType}</p>
+
+            <div className="flex flex-col lg:flex-row gap-6 mb-4">
+              <div className="flex-1 min-w-0 flex justify-center lg:justify-start">
+                <SocialPostPreview
+                  platform={previewItem.platform}
+                  title={editTitle}
+                  caption={editCaption}
+                  hashtags={previewItem.hashtags}
+                  imageUrl={editImageUrl || undefined}
+                  accountName={
+                    connections.find((c) => c.id === selectedConnectionId)?.accountName ||
+                    connections.find((c) => c.platform.toLowerCase() === previewItem.platform.toLowerCase())?.accountName
+                  }
+                />
+              </div>
+              <div className="flex-1 min-w-0 space-y-3">
             <label className="block text-sm font-medium text-gray-700 mt-2">Title</label>
             <input
               value={editTitle}
@@ -545,6 +684,8 @@ export function ContentCalendar({ clientId, contentItems, onContentUpdated, canE
               )}
               </>
               )}
+            </div>
+              </div>
             </div>
           </div>
         </div>

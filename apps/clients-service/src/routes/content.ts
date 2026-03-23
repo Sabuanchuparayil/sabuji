@@ -22,7 +22,7 @@ async function generateContent(params: {
   keyMessages?: string[];
   language?: string;
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
-}): Promise<{ caption: string; hashtags: string[]; cta: string; language: string }> {
+}): Promise<{ caption: string; hashtags: string[]; cta: string; language: string; title?: string }> {
   const langCode = params.language || "en";
 
   let langPrefix = "";
@@ -31,7 +31,7 @@ async function generateContent(params: {
     langPrefix = buildContentPromptPrefix(langCode, params.brandVoiceDna);
   } catch { /* regional-data not available — proceed without lang prefix */ }
 
-  const prompt = `${langPrefix}Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""} Return ONLY JSON: { "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}" }`;
+  const prompt = `${langPrefix}Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""} The "title" must be a short headline (max ~80 chars) and "caption" the main post text — both MUST be in language "${langCode}". Return ONLY JSON: { "title": "...", "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}" }`;
   return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
     const response = await client.messages.create({
       model,
@@ -41,8 +41,19 @@ async function generateContent(params: {
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) throw new Error("No JSON in response");
-    const parsed = JSON.parse(m[0]);
-    return { ...parsed, language: parsed.language || langCode };
+    const parsed = JSON.parse(m[0]) as Record<string, unknown>;
+    const titleRaw = parsed.title;
+    const title =
+      typeof titleRaw === "string" && titleRaw.trim()
+        ? titleRaw.trim().slice(0, 200)
+        : undefined;
+    return {
+      caption: typeof parsed.caption === "string" ? parsed.caption : "",
+      hashtags: Array.isArray(parsed.hashtags) ? (parsed.hashtags as string[]) : [],
+      cta: typeof parsed.cta === "string" ? parsed.cta : "",
+      language: (typeof parsed.language === "string" ? parsed.language : langCode) || langCode,
+      ...(title ? { title } : {}),
+    };
   });
 }
 
@@ -233,7 +244,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
           clientId,
           contentType,
           platform,
-          title: body.contentTheme || theme,
+          title: body.title ?? generated.title ?? theme,
           caption: generated.caption,
           contentTheme: theme,
           cta: generated.cta,
@@ -297,7 +308,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     if (!client) return res.status(404).json({ error: "Client not found" });
 
     const body = req.body ?? {};
-    const count = Math.min(Math.max(Number(body.count) || 5, 1), 14);
+    const count = Math.min(Math.max(Number(body.count) || 5, 1), 30);
     const platform = body.platform ?? "instagram";
     const spreadDays = body.spreadDays ?? 7;
 
@@ -342,8 +353,18 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     for (let i = 0; i < count; i++) {
       try {
         const theme = themes[i % themes.length];
+        let dayOffset = 0;
+        if (spreadDays > 0 && count > 0) {
+          if (spreadDays >= count) {
+            dayOffset = i;
+          } else if (count === 1) {
+            dayOffset = 0;
+          } else {
+            dayOffset = Math.round((i / (count - 1)) * (spreadDays - 1));
+          }
+        }
         const scheduledFor = new Date(startDate);
-        scheduledFor.setDate(startDate.getDate() + Math.floor((i / Math.max(1, count - 1)) * Math.min(spreadDays, count)));
+        scheduledFor.setDate(startDate.getDate() + dayOffset);
         const generated = await generateContent({
           agencyId: req.user.agencyId ?? null,
           platform,
@@ -363,7 +384,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
             clientId,
             contentType: "post",
             platform,
-            title: theme,
+            title: generated.title ?? theme,
             caption: generated.caption,
             contentTheme: theme,
             cta: generated.cta,
