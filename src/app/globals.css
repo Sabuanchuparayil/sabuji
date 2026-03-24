@@ -261,7 +261,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Hero brand mark — visible motion without distracting the score ring */
-@keyframes sabuji-hero-mark {
+@keyframes brand-hero-mark {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
     opacity: 0.92;
@@ -279,8 +279,8 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
-.animate-sabuji-hero-mark {
-  animation: sabuji-hero-mark 6s ease-in-out infinite;
+.animate-brand-hero-mark {
+  animation: brand-hero-mark 6s ease-in-out infinite;
   will-change: transform, filter;
 }
 
@@ -311,7 +311,7 @@ h1, h2, h3, h4, h5, h6 {
   .animate-float,
   .animate-pulse-line,
   .animate-pulse,
-  .animate-sabuji-hero-mark,
+  .animate-brand-hero-mark,
   .video-grid-overlay,
   .video-orb {
     animation: none !important;

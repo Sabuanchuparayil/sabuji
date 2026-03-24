@@ -4,17 +4,82 @@ import path from "path";
 import { randomUUID } from "crypto";
 import { postToClientsService } from "@/lib/proxy-to-clients";
 import { validateUploadedFile } from "@/lib/fileValidation";
-import { getBaseUrl } from "@/lib/env";
+import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 
 export const runtime = "nodejs";
 
-const UPLOAD_DIR = process.env.UPLOAD_DIR ?? path.join(process.cwd(), "public", "uploads");
-const USE_S3 = !!(process.env.AWS_S3_BUCKET && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY);
+const DEFAULT_UPLOAD_DIR = process.env.UPLOAD_DIR ?? path.join(process.cwd(), "public", "uploads");
 
-async function saveToLocal(file: File, sanitizedName: string): Promise<{ url: string; fileKey: string }> {
+type ResolvedStorage = {
+  useS3: boolean;
+  uploadDir: string;
+  bucket?: string;
+  accessKey?: string;
+  secretKey?: string;
+  region: string;
+  cdnUrl?: string;
+};
+
+async function resolveStorage(): Promise<ResolvedStorage> {
+  const envBucket = process.env.AWS_S3_BUCKET?.trim();
+  const envKey = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const envSecret = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  if (envBucket && envKey && envSecret) {
+    return {
+      useS3: true,
+      uploadDir: DEFAULT_UPLOAD_DIR,
+      bucket: envBucket,
+      accessKey: envKey,
+      secretKey: envSecret,
+      region: process.env.AWS_REGION?.trim() || "us-east-1",
+      cdnUrl: process.env.AWS_S3_PUBLIC_URL?.trim(),
+    };
+  }
+  const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  if (!token) {
+    return { useS3: false, uploadDir: DEFAULT_UPLOAD_DIR, region: "us-east-1" };
+  }
+  try {
+    const base = getServiceBaseUrl("platform").replace(/\/$/, "");
+    const keys =
+      "AWS_S3_BUCKET,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_REGION,AWS_S3_PUBLIC_URL,UPLOAD_DIR";
+    const r = await fetch(`${base}/internal/settings/${keys}`, {
+      headers: { "x-internal-token": token },
+      cache: "no-store",
+    });
+    if (!r.ok) return { useS3: false, uploadDir: DEFAULT_UPLOAD_DIR, region: "us-east-1" };
+    const d = (await r.json()) as Record<string, string | null>;
+    const bucket = d.AWS_S3_BUCKET?.trim() || undefined;
+    const accessKey = d.AWS_ACCESS_KEY_ID?.trim() || undefined;
+    const secretKey = d.AWS_SECRET_ACCESS_KEY?.trim() || undefined;
+    const useS3 = !!(bucket && accessKey && secretKey);
+    const uploadDir = d.UPLOAD_DIR?.trim()
+      ? path.isAbsolute(d.UPLOAD_DIR.trim())
+        ? d.UPLOAD_DIR.trim()
+        : path.join(process.cwd(), d.UPLOAD_DIR.trim())
+      : DEFAULT_UPLOAD_DIR;
+    return {
+      useS3,
+      uploadDir,
+      bucket,
+      accessKey,
+      secretKey,
+      region: d.AWS_REGION?.trim() || "us-east-1",
+      cdnUrl: d.AWS_S3_PUBLIC_URL?.trim() || undefined,
+    };
+  } catch {
+    return { useS3: false, uploadDir: DEFAULT_UPLOAD_DIR, region: "us-east-1" };
+  }
+}
+
+async function saveToLocal(
+  file: File,
+  sanitizedName: string,
+  uploadDir: string
+): Promise<{ url: string; fileKey: string }> {
   const ext = path.extname(sanitizedName) || ".bin";
   const fileKey = `${randomUUID()}${ext}`;
-  const dir = UPLOAD_DIR;
+  const dir = uploadDir;
   await mkdir(dir, { recursive: true });
   const filePath = path.join(dir, fileKey);
   const buf = Buffer.from(await file.arrayBuffer());
@@ -24,13 +89,20 @@ async function saveToLocal(file: File, sanitizedName: string): Promise<{ url: st
   return { url, fileKey };
 }
 
-async function saveToS3(file: File, sanitizedName: string): Promise<{ url: string; fileKey: string }> {
+async function saveToS3(
+  file: File,
+  sanitizedName: string,
+  cfg: NonNullable<Pick<ResolvedStorage, "bucket" | "accessKey" | "secretKey" | "region" | "cdnUrl">>
+): Promise<{ url: string; fileKey: string }> {
   const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
   const ext = path.extname(sanitizedName) || ".bin";
   const fileKey = `creatives/${randomUUID()}${ext}`;
-  const bucket = process.env.AWS_S3_BUCKET!;
-  const region = process.env.AWS_REGION ?? "us-east-1";
-  const client = new S3Client({ region });
+  const bucket = cfg.bucket!;
+  const region = cfg.region;
+  const client = new S3Client({
+    region,
+    credentials: { accessKeyId: cfg.accessKey!, secretAccessKey: cfg.secretKey! },
+  });
   const buf = Buffer.from(await file.arrayBuffer());
   await client.send(
     new PutObjectCommand({
@@ -40,7 +112,7 @@ async function saveToS3(file: File, sanitizedName: string): Promise<{ url: strin
       ContentType: file.type || "application/octet-stream",
     })
   );
-  const cdnUrl = process.env.AWS_S3_PUBLIC_URL;
+  const cdnUrl = cfg.cdnUrl;
   const url = cdnUrl
     ? `${cdnUrl.replace(/\/$/, "")}/${fileKey}`
     : `https://${bucket}.s3.${region}.amazonaws.com/${fileKey}`;
@@ -73,14 +145,21 @@ export async function POST(
     }
     const sanitizedName = validation.sanitizedName ?? file.name;
 
+    const storage = await resolveStorage();
     let url: string;
     let fileKey: string;
-    if (USE_S3) {
-      const result = await saveToS3(file, sanitizedName);
+    if (storage.useS3 && storage.bucket && storage.accessKey && storage.secretKey) {
+      const result = await saveToS3(file, sanitizedName, {
+        bucket: storage.bucket,
+        accessKey: storage.accessKey,
+        secretKey: storage.secretKey,
+        region: storage.region,
+        cdnUrl: storage.cdnUrl,
+      });
       url = result.url;
       fileKey = result.fileKey;
     } else {
-      const result = await saveToLocal(file, sanitizedName);
+      const result = await saveToLocal(file, sanitizedName, storage.uploadDir);
       url = result.url;
       fileKey = result.fileKey;
     }

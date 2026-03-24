@@ -6,7 +6,9 @@ export interface AiConfig {
   provider?: string;
 }
 
-const DEFAULT_MODEL = "claude-sonnet-4-20250514";
+/** Default Anthropic model when AI_MODEL is unset (platform settings or env). */
+export const DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-20250514";
+const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 const DEFAULT_OPENAI_MODEL = "gpt-4o";
 const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
 

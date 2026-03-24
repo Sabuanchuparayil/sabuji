@@ -128,6 +128,8 @@ export interface PlatformAdapter {
   createCampaign?(connection: ConnectionForAdapter, campaign: AdCampaignPayload): Promise<PlatformCampaign>;
   updateCampaign?(connection: ConnectionForAdapter, campaignId: string, updates: Partial<AdCampaignPayload>): Promise<PlatformCampaign>;
   getCampaignInsights?(connection: ConnectionForAdapter, campaignId: string): Promise<CampaignInsights>;
+  /** Best-effort remote snapshot (status + metrics) for the ad-sync worker. */
+  syncAdCampaignSnapshot?(connection: ConnectionForAdapter, platformCampaignId: string): Promise<Record<string, unknown> | null>;
 
   /** Best-effort OAuth revocation before disconnect (platform-specific). */
   revokeAccess?(accessToken: string): Promise<void>;

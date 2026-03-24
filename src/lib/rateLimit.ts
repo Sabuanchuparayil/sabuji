@@ -30,6 +30,19 @@ const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
   social: { windowMs: 60 * 1000, maxAttempts: 120 },
 };
 
+function getEndpointConfig(suffix: string): RateLimitConfig {
+  const base = ENDPOINT_CONFIGS[suffix] || DEFAULT_CONFIG;
+  if (suffix === "login" && process.env.BFF_RATE_LIMIT_LOGIN_MAX?.trim()) {
+    const m = parseInt(process.env.BFF_RATE_LIMIT_LOGIN_MAX, 10);
+    if (Number.isFinite(m) && m > 0) return { ...base, maxAttempts: m };
+  }
+  if (suffix === "social" && process.env.BFF_RATE_LIMIT_SOCIAL_MAX?.trim()) {
+    const m = parseInt(process.env.BFF_RATE_LIMIT_SOCIAL_MAX, 10);
+    if (Number.isFinite(m) && m > 0) return { ...base, maxAttempts: m };
+  }
+  return base;
+}
+
 // ─── Redis-backed limiter (Upstash) ───────────────────────────────────────────
 
 let redisLimiters: Map<string, Ratelimit> | null = null;
@@ -44,7 +57,7 @@ function getRedisLimiter(suffix: string): Ratelimit | null {
   const cached = redisLimiters.get(suffix);
   if (cached) return cached;
 
-  const config = ENDPOINT_CONFIGS[suffix] || DEFAULT_CONFIG;
+  const config = getEndpointConfig(suffix || "");
   const windowSec = Math.ceil(config.windowMs / 1000);
 
   const limiter = new Ratelimit({
@@ -76,7 +89,7 @@ function memoryCleanup(): void {
 function memoryCheck(ip: string, suffix?: string): { allowed: boolean; retryAfter?: number } {
   memoryCleanup();
   const key = memoryGetKey(ip, suffix);
-  const config = ENDPOINT_CONFIGS[suffix || ''] || DEFAULT_CONFIG;
+  const config = getEndpointConfig(suffix || "");
   const entry = memoryStore.get(key);
   const now = Date.now();
 
@@ -93,7 +106,7 @@ function memoryCheck(ip: string, suffix?: string): { allowed: boolean; retryAfte
 
 function memoryRecord(ip: string, suffix?: string): void {
   const key = memoryGetKey(ip, suffix);
-  const config = ENDPOINT_CONFIGS[suffix || ''] || DEFAULT_CONFIG;
+  const config = getEndpointConfig(suffix || "");
   const now = Date.now();
   const entry = memoryStore.get(key);
   if (!entry || entry.resetAt < now) {

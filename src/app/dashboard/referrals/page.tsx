@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "../DashboardTokenProvider";
+import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 
 interface ReferralSummary {
   code: string;
@@ -22,6 +23,7 @@ interface Referral {
 }
 
 export default function ReferralsPage() {
+  const { brandLabel } = useWhiteLabel();
   const authFetch = useDashboardFetch();
   const [summary, setSummary] = useState<ReferralSummary | null>(null);
   const [referrals, setReferrals] = useState<Referral[]>([]);
@@ -231,9 +233,16 @@ export default function ReferralsPage() {
                   onClick={() => {
                     const url = `${window.location.origin}/auth/signup?ref=${summary.code}`;
                     if (navigator.share) {
-                      void navigator.share({ title: "Join Sabuji", text: "Sign up for Sabuji with my referral link!", url });
+                      void navigator.share({
+                        title: `Join ${brandLabel}`,
+                        text: `Sign up for ${brandLabel} with my referral link!`,
+                        url,
+                      });
                     } else {
-                      window.open(`mailto:?subject=Join%20Sabuji&body=Sign%20up%20with%20my%20referral%20link%3A%20${encodeURIComponent(url)}`, "_blank");
+                      window.open(
+                        `mailto:?subject=${encodeURIComponent(`Join ${brandLabel}`)}&body=${encodeURIComponent(`Sign up with my referral link: ${url}`)}`,
+                        "_blank"
+                      );
                     }
                   }}
                   title="Share"

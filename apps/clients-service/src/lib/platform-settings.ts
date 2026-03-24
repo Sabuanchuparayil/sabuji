@@ -12,6 +12,7 @@ const KEYS = [
   "RESEND_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",
+  "APP_URL",
 ] as const;
 
 async function fetchAll(): Promise<Record<string, string | null>> {

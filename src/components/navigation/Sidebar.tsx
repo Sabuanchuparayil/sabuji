@@ -38,7 +38,7 @@ export function Sidebar({
   bottomSlot,
   headerRight,
   brandHref = '/dashboard/clients',
-  brandLabel = 'Sabuji',
+  brandLabel = 'Your workspace',
   brandSub,
   brandLogo,
   user,
@@ -74,7 +74,7 @@ export function Sidebar({
             {brandLogo ? (
               <img src={brandLogo} alt={brandLabel} className="h-9 w-auto max-w-[120px] object-contain" />
             ) : (
-              <img src="/sabuji-icon.svg" alt="Sabuji" className="h-9 w-9 rounded-xl shadow-sm" />
+              <img src="/sabuji-icon.svg" alt={brandLabel} className="h-9 w-9 rounded-xl shadow-sm" />
             )}
             <div className="leading-tight min-w-0">
               <span className="text-base font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent block font-brand truncate">{brandLabel}</span>
@@ -162,7 +162,7 @@ export function Sidebar({
           {brandLogo ? (
             <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[100px] object-contain" />
           ) : (
-            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-7 w-7 rounded-lg shadow-sm" />
+            <img src="/sabuji-icon.svg" alt={brandLabel} className="h-7 w-7 rounded-lg shadow-sm" />
           )}
           <span className="text-sm font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brandLabel}</span>
         </Link>

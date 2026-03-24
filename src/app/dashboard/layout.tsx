@@ -6,6 +6,7 @@ import { DashboardSidebar } from "@/components/navigation/DashboardSidebar";
 import { DashboardTokenProvider } from "./DashboardTokenProvider";
 import { WhiteLabelProvider } from "@/components/providers/WhiteLabelProvider";
 import { SessionGuard } from "@/components/auth/SessionGuard";
+import { getServerBranding } from "@/lib/server-branding";
 
 export const dynamic = "force-dynamic";
 
@@ -26,12 +27,13 @@ export default async function DashboardLayout({
   const permissions = (session as { permissions?: string[] })?.permissions;
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
   const token = (await getToken()) ?? "";
+  const platformBranding = await getServerBranding();
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
-        <WhiteLabelProvider>
+        <WhiteLabelProvider platformDefaults={platformBranding}>
         <LowCreditBanner />
         <div className="flex flex-1 overflow-hidden">
         <DashboardSidebar

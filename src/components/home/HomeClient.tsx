@@ -109,7 +109,7 @@ function HeroText({ content }: { content: HeroTextData }) {
 
 // ─── Hero Visual (animated score ring + floating cards) ──────────────────
 
-function HeroVisual({ score, metrics }: { score: number; metrics: HeroVisualMetric[] }) {
+function HeroVisual({ score, metrics, logoSrc }: { score: number; metrics: HeroVisualMetric[]; logoSrc: string }) {
   return (
     <AnimatedSection direction="right" delay={200} className="relative flex items-center justify-center">
       <div className="relative w-full max-w-md mx-auto aspect-square">
@@ -119,9 +119,9 @@ function HeroVisual({ score, metrics }: { score: number; metrics: HeroVisualMetr
         {/* Brand mark — motion + glow (replaces faint static hero icon) */}
         <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 lg:left-auto lg:right-4 lg:translate-x-0 lg:top-6 z-0 flex justify-center">
           <img
-            src="/sabuji-icon.svg"
+            src={logoSrc}
             alt=""
-            className="h-24 w-24 sm:h-28 sm:w-28 rounded-3xl border-2 border-white/90 shadow-2xl ring-4 ring-indigo-200/50 animate-sabuji-hero-mark"
+            className="h-24 w-24 sm:h-28 sm:w-28 rounded-3xl border-2 border-white/90 shadow-2xl ring-4 ring-indigo-200/50 animate-brand-hero-mark object-contain"
           />
         </div>
 
@@ -369,7 +369,7 @@ function PlansPreview() {
 
 // ─── CTA Section ─────────────────────────────────────────────────────────
 
-function CtaSection() {
+function CtaSection({ brandName }: { brandName: string }) {
   return (
     <>
       <AnimatedSection className="text-center mb-12">
@@ -377,7 +377,7 @@ function CtaSection() {
           Ready to see your digital pulse?
         </h2>
         <p className="text-slate-500 text-lg">
-          Whether you manage your own brand or many — Sabuji adapts to you.
+          Whether you manage your own brand or many — {brandName} adapts to you.
         </p>
       </AnimatedSection>
       <div className="grid md:grid-cols-2 gap-6">
@@ -426,13 +426,13 @@ function CtaSection() {
 
 // ─── Footer Nav ──────────────────────────────────────────────────────────
 
-function FooterNav() {
+function FooterNav({ brandName }: { brandName: string }) {
   return (
     <div className="flex items-center gap-6 text-sm text-slate-400">
       <Link href="/pricing" className="hover:text-slate-600 transition-colors">Plans &amp; Pricing</Link>
       <Link href="/portal/login" className="hover:text-slate-600 transition-colors">Brand Portal</Link>
       <Link href="/auth/admin-login" className="hover:text-slate-600 transition-colors">Admin</Link>
-      <span>&copy; {new Date().getFullYear()} Sabuji</span>
+      <span>&copy; {new Date().getFullYear()} {brandName}</span>
     </div>
   );
 }

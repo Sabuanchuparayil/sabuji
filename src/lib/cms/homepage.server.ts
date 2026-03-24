@@ -96,7 +96,7 @@ export const DEFAULT_HOME_CMS_CONTENT: HomeCmsContent = {
     titleLead: "From digital chaos to",
     titleAccent: "measurable momentum.",
     description:
-      "Sabuji unifies web, social, SEO, ads, and AI execution into one command center. Diagnose faster, ship smarter campaigns, and scale with clarity.",
+      "One command center for web, social, SEO, ads, and AI execution. Diagnose faster, ship smarter campaigns, and scale with clarity.",
     trustLine:
       "Trusted by agencies and enterprise teams across GCC and India for premium, multilingual growth execution.",
     proofLine: "Free Pulse Check · No credit card required · GTM-ready insights in 30 seconds",
@@ -144,7 +144,7 @@ export const DEFAULT_HOME_CMS_CONTENT: HomeCmsContent = {
     { title: "Client Portal", desc: "Branded stakeholder portals with approval workflows, brand asset libraries, project briefs, and real-time status updates.", color: "sky", iconKey: "portal" },
     { title: "Market Intelligence", desc: "Regional benchmarks and calendars where enabled; broader market packs for GCC/India/global are on the roadmap.", color: "emerald", iconKey: "market" },
     { title: "Team & Task Management", desc: "Team Hub for roster; brand-level tasks and milestones — expand from the Strategy and Studio tabs.", color: "amber", iconKey: "task" },
-    { title: "Webhook & API Integrations", desc: "Connect Sabuji to your existing tools via webhooks and APIs. Automate workflows across your marketing stack seamlessly.", color: "rose", iconKey: "integration" },
+    { title: "Webhook & API Integrations", desc: "Connect your workspace to existing tools via webhooks and APIs. Automate workflows across your marketing stack seamlessly.", color: "rose", iconKey: "integration" },
   ],
   signaturePillars: [
     "Presence Graph: website, social, SEO, and paid channels in one live system.",

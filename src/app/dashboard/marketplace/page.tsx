@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { toast } from "sonner";
+import { messageFromApi } from "@/lib/errors";
 
 interface Client {
   id: string;
@@ -16,8 +18,11 @@ interface ProductRow {
   category: string;
   basePrice: number;
   currency: string;
+  status?: string;
   listings?: { id: string; marketplace: string; status: string }[];
 }
+
+const LIMIT = 20;
 
 export default function MarketplaceProductsPage() {
   const apiFetch = useDashboardFetch();
@@ -25,7 +30,16 @@ export default function MarketplaceProductsPage() {
   const [clientId, setClientId] = useState("");
   const [items, setItems] = useState<ProductRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [cName, setCName] = useState("");
+  const [cDesc, setCDesc] = useState("");
+  const [cCat, setCCat] = useState("");
+  const [cPrice, setCPrice] = useState("");
+  const [cCurr, setCCurr] = useState("AED");
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/clients")
@@ -41,7 +55,8 @@ export default function MarketplaceProductsPage() {
 
   const loadProducts = useCallback(async () => {
     if (!clientId) return;
-    const q = new URLSearchParams({ clientId });
+    const q = new URLSearchParams({ clientId, limit: String(LIMIT), offset: String((page - 1) * LIMIT) });
+    if (status) q.set("status", status);
     const res = await apiFetch(`/api/marketplace/products?${q}`);
     if (!res.ok) {
       setItems([]);
@@ -51,12 +66,59 @@ export default function MarketplaceProductsPage() {
     const data = await res.json();
     setItems(Array.isArray(data.items) ? data.items : []);
     setTotal(typeof data.total === "number" ? data.total : 0);
-  }, [apiFetch, clientId]);
+  }, [apiFetch, clientId, page, status]);
 
   useEffect(() => {
     if (!clientId) return;
     loadProducts();
   }, [clientId, loadProducts]);
+
+  const createProduct = async () => {
+    if (!cName.trim() || !cDesc.trim() || !cCat.trim() || cPrice === "") return;
+    setCreating(true);
+    try {
+      const res = await apiFetch("/api/marketplace/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          name: cName.trim(),
+          description: cDesc.trim(),
+          category: cCat.trim(),
+          basePrice: Number(cPrice),
+          currency: cCurr.trim() || "AED",
+        }),
+      });
+      if (res.ok) {
+        toast.success("Product created");
+        setShowCreate(false);
+        setCName("");
+        setCDesc("");
+        setCCat("");
+        setCPrice("");
+        loadProducts();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const deleteProduct = async (id: string) => {
+    if (!confirm("Delete this product?")) return;
+    const res = await apiFetch(`/api/marketplace/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      toast.success("Deleted");
+      loadProducts();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / LIMIT));
 
   if (loading) {
     return <div className="p-8 text-slate-500">Loading…</div>;
@@ -69,13 +131,42 @@ export default function MarketplaceProductsPage() {
           <h1 className="text-2xl font-semibold text-slate-900">Marketplace products</h1>
           <p className="text-sm text-slate-500 mt-1">Catalog synced with the marketplace service.</p>
         </div>
-        <Link
-          href="/dashboard/marketplace/connectors"
-          className="text-sm font-medium text-indigo-600 hover:underline"
-        >
-          Connector setup →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="text-sm font-medium px-4 py-2 bg-indigo-600 text-white rounded-lg"
+          >
+            New product
+          </button>
+          <Link href="/dashboard/marketplace/connectors" className="text-sm font-medium text-indigo-600 hover:underline self-center">
+            Connectors →
+          </Link>
+        </div>
       </div>
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-5 space-y-3 shadow-xl">
+            <h2 className="font-semibold text-slate-900">Create product</h2>
+            <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Name" className="w-full border rounded-lg px-3 py-2 text-sm" />
+            <textarea value={cDesc} onChange={(e) => setCDesc(e.target.value)} placeholder="Description" rows={3} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input value={cCat} onChange={(e) => setCCat(e.target.value)} placeholder="Category" className="w-full border rounded-lg px-3 py-2 text-sm" />
+            <div className="flex gap-2">
+              <input value={cPrice} onChange={(e) => setCPrice(e.target.value)} placeholder="Base price" type="number" className="flex-1 border rounded-lg px-3 py-2 text-sm" />
+              <input value={cCurr} onChange={(e) => setCCurr(e.target.value)} placeholder="AED" className="w-24 border rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-sm border rounded-lg">
+                Cancel
+              </button>
+              <button type="button" disabled={creating} onClick={createProduct} className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg">
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {clients.length > 0 ? (
         <div className="flex flex-wrap gap-3 items-center">
@@ -86,10 +177,27 @@ export default function MarketplaceProductsPage() {
             className="border border-slate-200 rounded-lg px-3 py-2 text-sm min-w-[200px]"
           >
             {clients.map((c) => (
-              <option key={c.id} value={c.id}>{c.businessName}</option>
+              <option key={c.id} value={c.id}>
+                {c.businessName}
+              </option>
             ))}
           </select>
-          <span className="text-xs text-slate-400">{total} product{total === 1 ? "" : "s"}</span>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
+          >
+            <option value="">All statuses</option>
+            <option value="draft">draft</option>
+            <option value="active">active</option>
+            <option value="archived">archived</option>
+          </select>
+          <span className="text-xs text-slate-400">
+            {total} product{total === 1 ? "" : "s"}
+          </span>
         </div>
       ) : (
         <p className="text-sm text-amber-700">Add a brand first to manage marketplace products.</p>
@@ -100,27 +208,56 @@ export default function MarketplaceProductsPage() {
           <div className="p-8 text-center text-slate-500 text-sm">No products for this brand yet.</div>
         ) : (
           items.map((p) => (
-            <Link
-              key={p.id}
-              href={`/dashboard/marketplace/${p.id}`}
-              className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50 transition"
-            >
-              <div className="min-w-0">
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50">
+              <Link href={`/dashboard/marketplace/${p.id}`} className="min-w-0 flex-1">
                 <p className="font-medium text-slate-900 truncate">{p.name}</p>
-                <p className="text-xs text-slate-500">{p.category}{p.sku ? ` · ${p.sku}` : ""}</p>
-              </div>
-              <div className="text-right shrink-0">
-                <p className="text-sm font-medium text-slate-800">
-                  {p.basePrice} {p.currency}
+                <p className="text-xs text-slate-500">
+                  {p.category}
+                  {p.sku ? ` · ${p.sku}` : ""}
+                  {p.status ? ` · ${p.status}` : ""}
                 </p>
-                {p.listings && p.listings.length > 0 && (
-                  <p className="text-[10px] text-slate-400">{p.listings.length} listing(s)</p>
-                )}
+              </Link>
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right">
+                  <p className="text-sm font-medium text-slate-800">
+                    {p.basePrice} {p.currency}
+                  </p>
+                  {p.listings && p.listings.length > 0 && (
+                    <p className="text-[10px] text-slate-400">{p.listings.length} listing(s)</p>
+                  )}
+                </div>
+                <button type="button" onClick={() => deleteProduct(p.id)} className="text-xs text-red-600 hover:underline">
+                  Delete
+                </button>
               </div>
-            </Link>
+            </div>
           ))
         )}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex justify-center gap-2 text-sm">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="px-3 py-1 border rounded-lg disabled:opacity-50"
+          >
+            Prev
+          </button>
+          <span className="self-center text-slate-600">
+            Page {page} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1 border rounded-lg disabled:opacity-50"
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }

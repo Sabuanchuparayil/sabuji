@@ -5,6 +5,7 @@ import { messageFromApi } from "@/lib/errors";
 import { validatePassword } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useDashboardFetch } from "../DashboardTokenProvider";
+import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 
 interface AgencyMe {
   email: string;
@@ -47,6 +48,9 @@ const PROVIDERS: Record<string, { displayName: string; defaultModel: string; mod
 
 export default function SettingsPage() {
   const apiFetch = useDashboardFetch();
+  const { brandLabel } = useWhiteLabel();
+  const exportSlug =
+    brandLabel.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "workspace";
   const [me, setMe] = useState<AgencyMe | null>(null);
   const [needsPasswordSetup, setNeedsPasswordSetup] = useState(false);
   const [features, setFeatures] = useState<AgencyFeatures | null>(null);
@@ -603,7 +607,7 @@ export default function SettingsPage() {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `sabuji-data-export-${Date.now()}.json`;
+                a.download = `${exportSlug}-data-export-${Date.now()}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
               } catch {

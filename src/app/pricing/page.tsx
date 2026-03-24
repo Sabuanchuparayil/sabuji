@@ -1,20 +1,30 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { PricingContent } from "./PricingContent";
+import { getServerBranding } from "@/lib/server-branding";
 
-export const metadata = {
-  title: "Plans & Pricing — Sabuji",
-  description: "Plans and pricing for the Sabuji platform. Self-service subscriptions, no long-term contracts.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const b = await getServerBranding();
+  return {
+    title: `Plans & Pricing — ${b.name}`,
+    description: `Plans and pricing for ${b.name}. Self-service subscriptions, no long-term contracts.`,
+  };
+}
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const brand = await getServerBranding();
+  const logoSrc = brand.logoUrl?.trim() || "/sabuji-icon.svg";
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50">
       <header className="border-b border-slate-200/80 bg-white/70 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-9 w-9 rounded-xl shadow-sm" />
-            <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+            <img src={logoSrc} alt={brand.name} className="h-9 w-9 rounded-xl shadow-sm object-contain" />
+            <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">
+              {brand.name}
+            </span>
           </Link>
           <nav className="flex items-center gap-6 text-sm text-slate-600 font-medium">
             <Link href="/#pulse-check" className="hover:text-slate-900 transition-colors">How It Works</Link>
@@ -42,13 +52,13 @@ export default function PricingPage() {
       <footer className="border-t border-slate-200/80 bg-slate-50 py-6">
         <div className="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2">
-            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-6 w-6 rounded-lg opacity-70" />
-            <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
+            <img src={logoSrc} alt={brand.name} className="h-6 w-6 rounded-lg opacity-70 object-contain" />
+            <span className="text-sm font-bold text-slate-400 font-brand">{brand.name}</span>
           </Link>
           <div className="flex items-center gap-6 text-sm text-slate-400">
             <Link href="/#features" className="hover:text-slate-600 transition-colors">Features</Link>
             <Link href="/portal/login" className="hover:text-slate-600 transition-colors">Brand Portal</Link>
-            <span>&copy; {new Date().getFullYear()} Sabuji</span>
+            <span>&copy; {new Date().getFullYear()} {brand.name}</span>
           </div>
         </div>
       </footer>

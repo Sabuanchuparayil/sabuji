@@ -7,12 +7,33 @@ import type { Request, Response, NextFunction } from "express";
 const memoryStore = new Map<string, { count: number; resetAt: number }>();
 
 const AI_LIMITS: Record<string, { max: number; windowMs: number }> = {
-  strategy: { max: 5, windowMs: 15 * 60 * 1000, },
+  strategy: { max: 5, windowMs: 15 * 60 * 1000 },
   content: { max: 20, windowMs: 15 * 60 * 1000 },
   content_batch: { max: 5, windowMs: 15 * 60 * 1000 },
   discovery_followups: { max: 30, windowMs: 15 * 60 * 1000 },
   creatives_generate: { max: 10, windowMs: 15 * 60 * 1000 },
 };
+
+function envOverrideMax(): number | null {
+  const raw = process.env.AI_RATE_LIMIT_MAX?.trim();
+  if (!raw) return null;
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function envOverrideWindowMs(): number | null {
+  const raw = process.env.AI_RATE_LIMIT_WINDOW_MIN?.trim();
+  if (!raw) return null;
+  const min = parseInt(raw, 10);
+  return Number.isFinite(min) && min > 0 ? min * 60 * 1000 : null;
+}
+
+function resolvedConfig(endpoint: string): { max: number; windowMs: number } {
+  const preset = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
+  const max = envOverrideMax() ?? preset.max;
+  const windowMs = envOverrideWindowMs() ?? preset.windowMs;
+  return { max, windowMs };
+}
 
 function cleanup(): void {
   const now = Date.now();
@@ -23,7 +44,7 @@ function cleanup(): void {
 
 function check(identifier: string, endpoint: string): { allowed: boolean; retryAfter?: number } {
   cleanup();
-  const config = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
+  const config = resolvedConfig(endpoint);
   const key = `${identifier}:${endpoint}`;
   const entry = memoryStore.get(key);
   const now = Date.now();
@@ -41,7 +62,7 @@ function check(identifier: string, endpoint: string): { allowed: boolean; retryA
 
 function record(identifier: string, endpoint: string): void {
   cleanup();
-  const config = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
+  const config = resolvedConfig(endpoint);
   const key = `${identifier}:${endpoint}`;
   const now = Date.now();
   const entry = memoryStore.get(key);

@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { messageFromApi } from '@/lib/errors';
+import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 
 export default function ForgotPasswordPage() {
+  const brand = useAuthBranding();
+  const logoSrc = brand.logoUrl || '/sabuji-icon.svg';
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -41,8 +44,8 @@ export default function ForgotPasswordPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
         <Link href="/" className="flex items-center gap-3 mb-8">
-          <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
-          <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+          <img src={logoSrc} alt={brand.name} className="h-10 w-10 rounded-xl shadow-md object-contain" />
+          <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
         </Link>
         <div className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
           <h1 className="text-2xl font-bold text-slate-900 mb-4">Check your email</h1>
@@ -63,8 +66,8 @@ export default function ForgotPasswordPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-3 mb-8">
-        <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
-        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+        <img src={logoSrc} alt={brand.name} className="h-10 w-10 rounded-xl shadow-md object-contain" />
+        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Forgot password</h1>

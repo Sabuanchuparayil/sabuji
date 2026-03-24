@@ -4,6 +4,7 @@ export {
   getAiConfig,
   getSystemAiConfig,
   parseAiConfigResponse,
+  DEFAULT_CLAUDE_MODEL,
   type AiAction,
   type AiConfig,
 } from "./ai-config";

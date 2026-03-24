@@ -320,4 +320,41 @@ export const metaAdapter: PlatformAdapter = {
       fetchedAt: new Date(),
     };
   },
+
+  async syncAdCampaignSnapshot(connection: ConnectionForAdapter, platformCampaignId: string): Promise<Record<string, unknown> | null> {
+    try {
+      const res = await fetch(
+        `${META_GRAPH}/${META_GRAPH_VER}/${platformCampaignId}?fields=id,name,status,effective_status,updated_time&access_token=${encodeURIComponent(connection.accessToken)}`,
+        { signal: AbortSignal.timeout(30_000) }
+      );
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        name?: string;
+        status?: string;
+        effective_status?: string;
+        updated_time?: string;
+      };
+      const patch: Record<string, unknown> = {
+        lastSyncedAt: new Date().toISOString(),
+        metaName: data.name,
+        metaConfiguredStatus: data.status,
+        metaEffectiveStatus: data.effective_status,
+        metaUpdatedTime: data.updated_time,
+      };
+      try {
+        const ci = await metaAdapter.getCampaignInsights!(connection, platformCampaignId);
+        patch.insightsImpressions = ci.impressions;
+        patch.insightsReach = ci.reach;
+        patch.insightsSpend = ci.spend;
+        patch.insightsClicks = ci.clicks;
+        patch.insightsConversions = ci.conversions ?? 0;
+        patch.insightsFetchedAt = ci.fetchedAt instanceof Date ? ci.fetchedAt.toISOString() : String(ci.fetchedAt);
+      } catch {
+        patch.insightsNote = "Insights fetch failed";
+      }
+      return patch;
+    } catch {
+      return null;
+    }
+  },
 };

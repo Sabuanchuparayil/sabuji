@@ -3,6 +3,13 @@
  */
 import { resolveSetting } from "./platform-settings";
 
+const NEUTRAL_DEFAULT_FROM =
+  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
+  process.env.DEFAULT_EMAIL_FROM?.trim() ||
+  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_BRAND =
+  process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
+
 export async function notifyPublishFailed(params: {
   clientId: string;
   contentItemId: string;
@@ -16,8 +23,12 @@ export async function notifyPublishFailed(params: {
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const from = process.env.NOTIFY_EMAIL_FROM?.trim() || emailFrom || process.env.EMAIL_FROM?.trim();
-  const brand = platformName || "Sabuji";
+  const from =
+    process.env.NOTIFY_EMAIL_FROM?.trim() ||
+    emailFrom ||
+    process.env.EMAIL_FROM?.trim() ||
+    NEUTRAL_DEFAULT_FROM;
+  const brand = platformName || NEUTRAL_DEFAULT_BRAND;
   if (key && from && params.recipientEmails?.length) {
     try {
       const res = await fetch("https://api.resend.com/emails", {
@@ -52,8 +63,12 @@ export async function notifyApprovalRequest(params: {
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const from = process.env.NOTIFY_EMAIL_FROM?.trim() || emailFrom || process.env.EMAIL_FROM?.trim();
-  const brand = platformName || "Sabuji";
+  const from =
+    process.env.NOTIFY_EMAIL_FROM?.trim() ||
+    emailFrom ||
+    process.env.EMAIL_FROM?.trim() ||
+    NEUTRAL_DEFAULT_FROM;
+  const brand = platformName || NEUTRAL_DEFAULT_BRAND;
   if (key && from && params.recipientEmails?.length) {
     try {
       await fetch("https://api.resend.com/emails", {

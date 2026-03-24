@@ -5,8 +5,17 @@
 import type { Request, Response, NextFunction } from "express";
 
 const store = new Map<string, { count: number; resetAt: number }>();
-const MAX_ATTEMPTS = 20;
-const WINDOW_MS = 15 * 60 * 1000; // 15 min
+
+function maxAttempts(): number {
+  const n = parseInt(process.env.LOGIN_RATE_LIMIT_MAX || "20", 10);
+  return Number.isFinite(n) && n > 0 ? n : 20;
+}
+
+function windowMs(): number {
+  const min = parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MIN || "15", 10);
+  const m = Number.isFinite(min) && min > 0 ? min : 15;
+  return m * 60 * 1000;
+}
 
 function getIp(req: Request): string {
   const forwarded = req.headers["x-forwarded-for"];
@@ -28,11 +37,13 @@ export function loginRateLimit(req: Request, res: Response, next: NextFunction):
   const entry = store.get(ip);
   const now = Date.now();
 
+  const win = windowMs();
+  const max = maxAttempts();
   if (!entry || entry.resetAt < now) {
-    store.set(ip, { count: 1, resetAt: now + WINDOW_MS });
+    store.set(ip, { count: 1, resetAt: now + win });
     return next();
   }
-  if (entry.count >= MAX_ATTEMPTS) {
+  if (entry.count >= max) {
     res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
     res.status(429).json({
       error: "Too many login attempts. Please try again later.",

@@ -31,5 +31,6 @@ export function startTokenRefreshScheduler() {
   };
 
   run();
-  setInterval(run, INTERVAL_MS);
+  const interval = setInterval(run, INTERVAL_MS);
+  interval.unref?.();
 }

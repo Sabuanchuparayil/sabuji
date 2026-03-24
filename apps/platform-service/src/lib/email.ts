@@ -1,7 +1,12 @@
 import { Resend } from "resend";
 import { resolveSetting } from "./resolve-setting";
 
-const DEFAULT_FROM = "Sabuji <noreply@sabuji.com>";
+const NEUTRAL_DEFAULT_FROM =
+  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
+  process.env.DEFAULT_EMAIL_FROM?.trim() ||
+  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_BRAND =
+  process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
 export async function sendAgencyInviteEmail(to: string, inviteLink: string, agencyName: string): Promise<boolean> {
   const [key, fromEmail, platformName] = await Promise.all([
@@ -9,8 +14,8 @@ export async function sendAgencyInviteEmail(to: string, inviteLink: string, agen
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const from = fromEmail || process.env.EMAIL_FROM || DEFAULT_FROM;
-  const brand = platformName || "Sabuji";
+  const from = fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM;
+  const brand = platformName || NEUTRAL_DEFAULT_BRAND;
 
   if (!key) {
     if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping agency invite email");

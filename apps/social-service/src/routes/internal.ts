@@ -3,8 +3,11 @@ import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
 import { addTrendJob } from "../lib/queue";
 import { addAdSyncJob } from "../lib/queue";
+import { monitoringRoutes } from "./monitoring";
 
 const router = Router();
+
+router.use(monitoringRoutes);
 
 /** GET /internal/trends/:clientId — internal: get latest trends for strategy */
 router.get("/trends/:clientId", async (req, res) => {

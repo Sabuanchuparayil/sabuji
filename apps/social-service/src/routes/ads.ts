@@ -3,6 +3,10 @@ import { Prisma } from "../generated/social-client/client";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
+import { connectionForAdapter } from "../lib/adapter-connection";
+import { getAdapter } from "../platforms";
+import { adSetsRoutes } from "./ad-sets";
+import { adCreativesRoutes } from "./ad-creatives";
 
 const router = Router();
 router.use(requireAuth);
@@ -65,6 +69,44 @@ router.get("/campaigns", async (req, res) => {
     prisma.adCampaign.count({ where: { clientId } }),
   ]);
   res.json({ items: list, total, page, limit });
+});
+
+/** GET /ads/campaigns/workspace — all campaigns for JWT agency (or all for platform admin) */
+router.get("/campaigns/workspace", async (req, res) => {
+  const user = req.user!;
+  if (!user.agencyId && !user.isPlatformAdmin) {
+    return res.status(403).json({ error: "Agency membership required" });
+  }
+  const where = user.isPlatformAdmin ? {} : { connection: { agencyId: user.agencyId! } };
+  const list = await prisma.adCampaign.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    take: 500,
+    include: {
+      connection: { select: { clientId: true, platform: true, accountName: true, accountHandle: true } },
+      adSets: { include: { _count: { select: { ads: true } } } },
+    },
+  });
+  res.json({ items: list });
+});
+
+/** GET /ads/campaigns/:id — single campaign with ad sets and ads */
+router.get("/campaigns/:id", async (req, res) => {
+  const id = req.params.id;
+  const campaign = await prisma.adCampaign.findUnique({
+    where: { id },
+    include: {
+      connection: { select: { id: true, platform: true, accountName: true, accountHandle: true } },
+      adSets: {
+        orderBy: { createdAt: "asc" },
+        include: { ads: { orderBy: { createdAt: "asc" } } },
+      },
+    },
+  });
+  if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+  const allowed = await verifyClientAccess(req.user!, campaign.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+  res.json(campaign);
 });
 
 /** PATCH /ads/campaigns/:id — update campaign (editors only) */
@@ -140,17 +182,61 @@ router.post("/campaigns/:id/pause", requireWriteAccess, async (req, res) => {
   res.json({ ok: true });
 });
 
-/** GET /ads/campaigns/:id/insights — campaign metrics */
+/** GET /ads/campaigns/:id/insights — campaign metrics (Meta adapter when available; else cached platformData) */
 router.get("/campaigns/:id/insights", async (req, res) => {
   const id = req.params.id;
-  const campaign = await prisma.adCampaign.findUnique({ where: { id } });
+  const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
   const allowedInsights = await verifyClientAccess(req.user!, campaign.clientId);
   if (!allowedInsights) return res.status(403).json({ error: "Forbidden" });
+  const pd =
+    campaign.platformData && typeof campaign.platformData === "object"
+      ? (campaign.platformData as Record<string, unknown>)
+      : {};
+  const fromCache = {
+    impressions: Number(pd.insightsImpressions ?? 0) || 0,
+    reach: Number(pd.insightsReach ?? 0) || 0,
+    spend: Number(pd.insightsSpend ?? 0) || 0,
+    clicks: Number(pd.insightsClicks ?? 0) || 0,
+    conversions: Number(pd.insightsConversions ?? 0) || 0,
+    lastSyncedAt: pd.lastSyncedAt ?? null,
+    source: "cache" as const,
+  };
   if (!campaign.platformCampaignId) {
-    return res.json({ impressions: 0, reach: 0, spend: 0, clicks: 0, conversions: 0 });
+    return res.json({ ...fromCache, message: "Campaign not linked to platform yet" });
   }
-  res.json({ impressions: 0, reach: 0, spend: 0, clicks: 0, conversions: 0, message: "Fetch from platform API when implemented" });
+  const adapter = getAdapter(campaign.platform);
+  if (adapter?.getCampaignInsights) {
+    try {
+      const conn = connectionForAdapter(campaign.connection);
+      const ci = await adapter.getCampaignInsights(conn, campaign.platformCampaignId);
+      return res.json({
+        impressions: ci.impressions,
+        reach: ci.reach,
+        spend: ci.spend,
+        clicks: ci.clicks,
+        conversions: ci.conversions ?? 0,
+        platformCampaignId: ci.platformCampaignId,
+        fetchedAt: ci.fetchedAt instanceof Date ? ci.fetchedAt.toISOString() : String(ci.fetchedAt),
+        source: "live",
+      });
+    } catch (e) {
+      console.warn("[ads/insights] live fetch failed:", e instanceof Error ? e.message : e);
+      return res.json({
+        ...fromCache,
+        source: "cache",
+        message: "Live insights unavailable; showing last synced values if any",
+      });
+    }
+  }
+  return res.json({
+    ...fromCache,
+    source: "cache",
+    message: "No insights adapter for this platform; run ad sync or connect Meta",
+  });
 });
+
+router.use(adSetsRoutes);
+router.use(adCreativesRoutes);
 
 export { router as adsRoutes };

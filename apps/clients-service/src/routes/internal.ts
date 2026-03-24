@@ -513,4 +513,35 @@ router.post("/integrations/test", async (req, res) => {
   return res.json({ results });
 });
 
+/** GET /internal/webhooks/all — platform admin: list all webhook endpoints (all agencies) */
+router.get("/webhooks/all", async (_req, res) => {
+  const list = await prisma.webhookEndpoint.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 1000,
+    select: {
+      id: true,
+      agencyId: true,
+      url: true,
+      events: true,
+      isActive: true,
+      failCount: true,
+      lastSentAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+  return res.json({ items: list });
+});
+
+/** PATCH /internal/webhooks/:endpointId/admin-disable — platform admin: force-disable endpoint */
+router.patch("/webhooks/:endpointId/admin-disable", async (req, res) => {
+  const { endpointId } = req.params;
+  const updated = await prisma.webhookEndpoint.updateMany({
+    where: { id: endpointId },
+    data: { isActive: false },
+  });
+  if (updated.count === 0) return res.status(404).json({ error: "Webhook endpoint not found" });
+  return res.json({ ok: true });
+});
+
 export { router as internalRoutes };

@@ -1,0 +1,273 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { toast } from "sonner";
+import { messageFromApi } from "@/lib/errors";
+
+interface Client {
+  id: string;
+  businessName: string;
+}
+
+interface Connection {
+  id: string;
+  platform: string;
+  accountName: string;
+}
+
+const AD_PLATFORMS = ["meta", "facebook", "instagram"];
+
+export default function AdCreateWizardPage() {
+  const apiFetch = useDashboardFetch();
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [connectionId, setConnectionId] = useState("");
+  const [name, setName] = useState("");
+  const [objective, setObjective] = useState("awareness");
+  const [dailyBudget, setDailyBudget] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [targetingJson, setTargetingJson] = useState("{}");
+  const [scheduleJson, setScheduleJson] = useState("{}");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    apiFetch("/api/clients")
+      .then((r) => r.json())
+      .then((data: Client[] | { items?: Client[] }) => {
+        const list = Array.isArray(data) ? data : data?.items ?? [];
+        setClients(list);
+        setClientId((p) => p || list[0]?.id || "");
+      })
+      .catch(() => setClients([]));
+  }, [apiFetch]);
+
+  const loadConnections = useCallback(async () => {
+    if (!clientId) return;
+    const res = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+    if (!res.ok) {
+      setConnections([]);
+      return;
+    }
+    const data = await res.json();
+    const raw = Array.isArray(data) ? data : data.items ?? [];
+    const filtered = raw.filter((c: Connection) => AD_PLATFORMS.includes(String(c.platform).toLowerCase()));
+    setConnections(filtered);
+    setConnectionId(filtered[0]?.id ?? "");
+  }, [apiFetch, clientId]);
+
+  useEffect(() => {
+    loadConnections();
+  }, [loadConnections]);
+
+  const submit = async () => {
+    let targeting: Record<string, unknown> = {};
+    let schedule: Record<string, unknown> | undefined;
+    try {
+      targeting = JSON.parse(targetingJson || "{}");
+    } catch {
+      toast.error("Targeting must be valid JSON");
+      return;
+    }
+    try {
+      const s = scheduleJson?.trim();
+      schedule = s && s !== "{}" ? JSON.parse(s) : undefined;
+    } catch {
+      toast.error("Schedule must be valid JSON");
+      return;
+    }
+    const budgetNum = dailyBudget.trim() ? Number(dailyBudget) : undefined;
+    setBusy(true);
+    try {
+      const res = await apiFetch("/api/social/ads/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          connectionId,
+          name: name.trim(),
+          objective,
+          budget: { daily: budgetNum, currency },
+          targeting,
+          schedule,
+        }),
+      });
+      if (res.ok) {
+        const camp = await res.json();
+        toast.success("Campaign created");
+        router.push(`/dashboard/ads/${camp.id}`);
+        return;
+      }
+      const err = await res.json().catch(() => ({}));
+      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="p-4 md:p-8 max-w-2xl mx-auto space-y-6">
+      <Link href="/dashboard/ads" className="text-sm text-indigo-600 hover:underline">
+        ← Ad Manager
+      </Link>
+      <h1 className="text-2xl font-semibold text-slate-900">New campaign</h1>
+      <div className="flex gap-2 text-xs text-slate-500">
+        {[1, 2, 3, 4, 5].map((s) => (
+          <span key={s} className={step === s ? "font-bold text-indigo-600" : ""}>
+            Step {s}
+          </span>
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5">
+          <label className="block text-sm font-medium text-slate-700">Brand</label>
+          <select
+            value={clientId}
+            onChange={(e) => setClientId(e.target.value)}
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          >
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.businessName}
+              </option>
+            ))}
+          </select>
+          <label className="block text-sm font-medium text-slate-700">Ad account connection</label>
+          <select
+            value={connectionId}
+            onChange={(e) => setConnectionId(e.target.value)}
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          >
+            {connections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.platform} — {c.accountName}
+              </option>
+            ))}
+          </select>
+          {connections.length === 0 && <p className="text-xs text-amber-700">Connect Meta/Facebook/Instagram for this brand first.</p>}
+          <button type="button" onClick={() => setStep(2)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
+            Next
+          </button>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Campaign name"
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          />
+          <select
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          >
+            <option value="awareness">Awareness</option>
+            <option value="traffic">Traffic</option>
+            <option value="engagement">Engagement</option>
+            <option value="leads">Leads</option>
+            <option value="sales">Sales</option>
+          </select>
+          <div className="flex gap-2">
+            <input
+              value={dailyBudget}
+              onChange={(e) => setDailyBudget(e.target.value)}
+              placeholder="Daily budget (optional)"
+              type="number"
+              className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              placeholder="USD"
+              className="w-24 border border-slate-300 rounded-lg px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(1)} className="px-4 py-2 border rounded-lg text-sm">
+              Back
+            </button>
+            <button type="button" onClick={() => setStep(3)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-sm text-slate-600">Targeting JSON (locations, age, interests…)</p>
+          <textarea
+            value={targetingJson}
+            onChange={(e) => setTargetingJson(e.target.value)}
+            rows={8}
+            className="w-full font-mono text-xs border border-slate-300 rounded-lg px-3 py-2"
+          />
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(2)} className="px-4 py-2 border rounded-lg text-sm">
+              Back
+            </button>
+            <button type="button" onClick={() => setStep(4)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 4 && (
+        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5">
+          <p className="text-sm text-slate-600">Schedule JSON (optional) e.g. {"{"} "startDate": "2025-04-01", "endDate": "2025-05-01" {"}"}</p>
+          <textarea
+            value={scheduleJson}
+            onChange={(e) => setScheduleJson(e.target.value)}
+            rows={5}
+            className="w-full font-mono text-xs border border-slate-300 rounded-lg px-3 py-2"
+          />
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(3)} className="px-4 py-2 border rounded-lg text-sm">
+              Back
+            </button>
+            <button type="button" onClick={() => setStep(5)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
+              Next
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 5 && (
+        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5 text-sm text-slate-700">
+          <p>
+            <strong>Name:</strong> {name}
+          </p>
+          <p>
+            <strong>Objective:</strong> {objective}
+          </p>
+          <p>
+            <strong>Budget:</strong> {dailyBudget || "—"} {currency}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(4)} className="px-4 py-2 border rounded-lg text-sm">
+              Back
+            </button>
+            <button
+              type="button"
+              disabled={busy || !name.trim() || !connectionId}
+              onClick={submit}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm disabled:opacity-50"
+            >
+              {busy ? "Creating…" : "Create draft"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

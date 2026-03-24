@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
 import { validatePassword } from '@/lib/passwordValidation';
+import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 
 function parseTokenFromHash(): string {
   if (typeof window === 'undefined') return '';
@@ -139,11 +140,13 @@ function ResetPasswordForm() {
 }
 
 export default function ResetPasswordPage() {
+  const brand = useAuthBranding();
+  const logoSrc = brand.logoUrl || "/sabuji-icon.svg";
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-3 mb-8">
-        <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
-        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+        <img src={logoSrc} alt={brand.name} className="h-10 w-10 rounded-xl shadow-md object-contain" />
+        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
       </Link>
       <Suspense fallback={<div className="text-slate-600">Loading...</div>}>
         <ResetPasswordForm />

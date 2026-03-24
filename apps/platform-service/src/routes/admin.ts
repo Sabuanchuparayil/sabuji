@@ -885,10 +885,29 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   RESEND_API_KEY:       { label: "Email Service (Resend) API Key", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
-  PLATFORM_NAME:        { label: "Platform Name", category: "branding" },
+  PLATFORM_NAME:        { label: "Platform Name", category: "branding", envKey: "PLATFORM_NAME" },
+  APP_URL:              { label: "App / Portal Base URL", category: "branding", envKey: "APP_URL" },
+  PLATFORM_LOGO_URL:    { label: "Platform Logo URL", category: "branding", envKey: "PLATFORM_LOGO_URL" },
+  PLATFORM_FAVICON_URL: { label: "Platform Favicon URL", category: "branding", envKey: "PLATFORM_FAVICON_URL" },
+  PLATFORM_PRIMARY_COLOR: { label: "Primary brand color (hex)", category: "branding", envKey: "PLATFORM_PRIMARY_COLOR" },
+  PLATFORM_TAGLINE:     { label: "Marketing tagline", category: "branding", envKey: "PLATFORM_TAGLINE" },
   SALES_CONTACT_EMAIL:  { label: "Sales Contact Email", category: "branding" },
   CREDITS_PER_PACK:     { label: "Credits per Pack", category: "billing" },
   CREDIT_PACK_PRICE_CENTS: { label: "Credit Pack Price (cents)", category: "billing" },
+  AWS_S3_BUCKET:        { label: "S3 Bucket (uploads)", category: "storage", envKey: "AWS_S3_BUCKET" },
+  AWS_ACCESS_KEY_ID:    { label: "AWS Access Key ID", category: "storage", envKey: "AWS_ACCESS_KEY_ID", sensitive: true },
+  AWS_SECRET_ACCESS_KEY: { label: "AWS Secret Access Key", category: "storage", envKey: "AWS_SECRET_ACCESS_KEY", sensitive: true },
+  AWS_REGION:           { label: "AWS Region", category: "storage", envKey: "AWS_REGION" },
+  AWS_S3_PUBLIC_URL:    { label: "S3/CDN Public Base URL", category: "storage", envKey: "AWS_S3_PUBLIC_URL" },
+  UPLOAD_DIR:           { label: "Local upload directory (relative)", category: "storage", envKey: "UPLOAD_DIR" },
+  LOGIN_RATE_LIMIT_MAX: { label: "Login: max attempts per IP (auth service)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_MAX" },
+  LOGIN_RATE_LIMIT_WINDOW_MIN: { label: "Login: window (minutes)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_WINDOW_MIN" },
+  API_RATE_LIMIT_MAX:   { label: "Social API: max requests per IP per window", category: "rate_limit", envKey: "API_RATE_LIMIT_MAX" },
+  API_RATE_LIMIT_WINDOW_SEC: { label: "Social API: window (seconds)", category: "rate_limit", envKey: "API_RATE_LIMIT_WINDOW_SEC" },
+  AI_RATE_LIMIT_MAX:    { label: "Clients AI: default max calls per user per window", category: "rate_limit", envKey: "AI_RATE_LIMIT_MAX" },
+  AI_RATE_LIMIT_WINDOW_MIN: { label: "Clients AI: window (minutes)", category: "rate_limit", envKey: "AI_RATE_LIMIT_WINDOW_MIN" },
+  BFF_RATE_LIMIT_LOGIN_MAX: { label: "BFF: login bucket max (Next.js)", category: "rate_limit", envKey: "BFF_RATE_LIMIT_LOGIN_MAX" },
+  BFF_RATE_LIMIT_SOCIAL_MAX: { label: "BFF: social proxy max per IP per minute", category: "rate_limit", envKey: "BFF_RATE_LIMIT_SOCIAL_MAX" },
 };
 
 function maskKey(val: string): string {
@@ -962,6 +981,56 @@ router.delete("/settings/:key", async (req, res) => {
   } catch (err) {
     console.error("[admin] DELETE /settings error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to delete setting" });
+  }
+});
+
+/** GET /admin/queue-status — proxy social-service BullMQ / inline queue metrics */
+router.get("/queue-status", async (_req, res) => {
+  try {
+    const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004").replace(/\/$/, "");
+    const r = await internalFetch(`${socialUrl}/internal/queue-status`);
+    const data = await r.json().catch(() => ({ error: "Invalid response" }));
+    return res.status(r.status).json(data);
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "Social service unreachable" });
+  }
+});
+
+/** GET /admin/worker-health-social — proxy social worker / process summary */
+router.get("/worker-health-social", async (_req, res) => {
+  try {
+    const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004").replace(/\/$/, "");
+    const r = await internalFetch(`${socialUrl}/internal/worker-health`);
+    const data = await r.json().catch(() => ({ error: "Invalid response" }));
+    return res.status(r.status).json(data);
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "Social service unreachable" });
+  }
+});
+
+/** GET /admin/webhooks — all webhook endpoints across agencies */
+router.get("/webhooks", async (_req, res) => {
+  try {
+    const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003").replace(/\/$/, "");
+    const r = await internalFetch(`${clientsUrl}/internal/webhooks/all`);
+    const data = await r.json().catch(() => ({ error: "Invalid response" }));
+    return res.status(r.status).json(data);
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "Clients service unreachable" });
+  }
+});
+
+/** DELETE /admin/webhooks/:id — force-disable webhook endpoint (platform admin) */
+router.delete("/webhooks/:id", async (req, res) => {
+  try {
+    const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003").replace(/\/$/, "");
+    const r = await internalFetch(`${clientsUrl}/internal/webhooks/${encodeURIComponent(req.params.id)}/admin-disable`, {
+      method: "PATCH",
+    });
+    const data = await r.json().catch(() => ({}));
+    return res.status(r.status).json(data);
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "Clients service unreachable" });
   }
 });
 

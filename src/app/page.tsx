@@ -14,6 +14,7 @@ import {
   FooterNav,
 } from "@/components/home/HomeClient";
 import { getHomeCmsContent } from "@/lib/cms/homepage.server";
+import { getServerBranding } from "@/lib/server-branding";
 
 const featureIconPathMap: Record<string, string> = {
   presence: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
@@ -75,6 +76,8 @@ function PremiumIconBadge({
 
 export default async function Home() {
   const cms = await getHomeCmsContent();
+  const brand = await getServerBranding();
+  const logoSrc = brand.logoUrl || "/sabuji-icon.svg";
   const features = cms.features.map((feature) => ({
     title: feature.title,
     desc: feature.desc,
@@ -98,16 +101,16 @@ export default async function Home() {
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3 group">
             <img
-              src="/sabuji-icon.svg"
+              src={logoSrc}
               alt=""
-              className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl shadow-lg ring-2 ring-white/80 group-hover:scale-[1.02] transition-transform"
+              className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl shadow-lg ring-2 ring-white/80 group-hover:scale-[1.02] transition-transform object-contain"
             />
             <div className="flex flex-col leading-tight">
               <span className="text-2xl sm:text-[1.65rem] font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">
-                Sabuji
+                {brand.name}
               </span>
               <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 mt-0.5">
-                Digital pulse for modern brands
+                {brand.tagline || "Digital pulse for modern brands"}
               </span>
             </div>
           </Link>
@@ -127,7 +130,7 @@ export default async function Home() {
       <section className="section-enterprise relative max-w-6xl mx-auto px-6">
         <div className="grid lg:grid-cols-2 gap-12 items-center">
           <HeroText content={cms.heroText} />
-          <HeroVisual score={cms.heroVisual.score} metrics={cms.heroVisual.metrics} />
+          <HeroVisual score={cms.heroVisual.score} metrics={cms.heroVisual.metrics} logoSrc={logoSrc} />
         </div>
       </section>
 
@@ -160,7 +163,7 @@ export default async function Home() {
               <div className="relative rounded-3xl border border-indigo-100 bg-white/85 p-4 shadow-2xl shadow-indigo-100/70">
                 <Image
                   src={cms.assets.heroIllustration}
-                  alt="Sabuji platform showcase"
+                  alt={`${brand.name} platform showcase`}
                   width={1000}
                   height={680}
                   unoptimized
@@ -177,10 +180,10 @@ export default async function Home() {
             </div>
             <div>
               <SectionHeader
-                badge="Sabuji Signature"
+                badge={`${brand.name} Signature`}
                 badgeColor="indigo"
                 title="Designed like a growth command center"
-                subtitle="Not another dashboard. Sabuji feels like one connected intelligence fabric for modern brands."
+                subtitle={`Not another dashboard. ${brand.name} feels like one connected intelligence fabric for modern brands.`}
               />
               <div className="space-y-4">
                 {cms.signaturePillars.map((point) => (
@@ -194,7 +197,7 @@ export default async function Home() {
                   href="/auth/signup"
                   className="inline-flex items-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-300/40 transition hover:opacity-95"
                 >
-                  Experience Sabuji Live
+                  Experience {brand.name} Live
                 </Link>
                 <Link
                   href="/portal/login"
@@ -238,7 +241,7 @@ export default async function Home() {
             badge="How It Works"
             badgeColor="emerald"
             title="What is a Pulse Check?"
-            subtitle="In 6 steps, Sabuji captures your entire digital footprint and gives you a single Presence Score."
+            subtitle={`In 6 steps, ${brand.name} captures your entire digital footprint and gives you a single Presence Score.`}
           />
           <PulseSteps steps={cms.pulseSteps} />
         </div>
@@ -251,7 +254,7 @@ export default async function Home() {
             badge="Platform Capabilities"
             badgeColor="violet"
             title="Everything you need in one place"
-            subtitle="From auditing your digital presence to publishing AI-powered content — Sabuji is your complete digital partner."
+            subtitle={`From auditing your digital presence to publishing AI-powered content — ${brand.name} is your complete digital partner.`}
           />
           <FeatureGrid features={features} />
         </div>
@@ -283,7 +286,7 @@ export default async function Home() {
                   Vibrant experience, enterprise-grade outcomes
                 </h3>
                 <p className="mt-4 text-slate-600 leading-relaxed">
-                  Sabuji combines storytelling UX with operational depth. Your team gets visual clarity while the platform automates analysis, planning, approvals, publishing, and reporting.
+                  {brand.name} combines storytelling UX with operational depth. Your team gets visual clarity while the platform automates analysis, planning, approvals, publishing, and reporting.
                 </p>
                 <div className="mt-6 grid sm:grid-cols-2 gap-3">
                   {cms.workflowMoments.map((moment) => (
@@ -302,7 +305,7 @@ export default async function Home() {
                   <div className="video-orb absolute -bottom-10 -end-8 z-10 h-44 w-44 rounded-full bg-cyan-300/35 blur-2xl" style={{ animationDelay: "0.8s" }} />
                   <Image
                     src={cms.assets.commandCenterIllustration}
-                    alt="Sabuji interface preview"
+                    alt={`${brand.name} interface preview`}
                     width={900}
                     height={560}
                     unoptimized
@@ -340,7 +343,7 @@ export default async function Home() {
             badge="Momentum Stories"
             badgeColor="emerald"
             title="Built to deliver measurable progress"
-            subtitle="Teams choose Sabuji to move from fragmented tools to one orchestrated growth workflow."
+            subtitle={`Teams choose ${brand.name} to move from fragmented tools to one orchestrated growth workflow.`}
           />
           <div className="grid md:grid-cols-3 gap-6">
             {cms.momentumStories.map((story) => (
@@ -369,7 +372,7 @@ export default async function Home() {
       {/* Two-path CTA */}
       <section className="section-enterprise border-t border-slate-200/80 bg-white">
         <div className="max-w-4xl mx-auto px-6">
-          <CtaSection />
+          <CtaSection brandName={brand.name} />
         </div>
       </section>
 
@@ -377,11 +380,11 @@ export default async function Home() {
       <footer className="border-t border-slate-200/80 bg-slate-50 py-8">
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <img src="/sabuji-icon.svg" alt="Sabuji" className="h-6 w-6 rounded-lg opacity-70" />
-            <span className="text-sm font-bold text-slate-400 font-brand">Sabuji</span>
-            <span className="text-xs text-slate-300 ms-1">The Digital Pulse Globe</span>
+            <img src={logoSrc} alt={brand.name} className="h-6 w-6 rounded-lg opacity-70 object-contain" />
+            <span className="text-sm font-bold text-slate-400 font-brand">{brand.name}</span>
+            <span className="text-xs text-slate-300 ms-1">{brand.tagline || "The Digital Pulse Globe"}</span>
           </div>
-          <FooterNav />
+          <FooterNav brandName={brand.name} />
         </div>
       </footer>
     </main>

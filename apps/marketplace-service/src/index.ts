@@ -13,6 +13,7 @@ import { productRoutes } from "./routes/products";
 import { listingRoutes } from "./routes/listings";
 import { connectorRoutes } from "./routes/connectors";
 import { internalRoutes } from "./routes/internal";
+import { getAiConfig } from "./lib/ai";
 
 if (!process.env.JWT_SECRET) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -36,12 +37,18 @@ app.use("/listings", requireAuth, listingRoutes);
 app.use("/connectors", requireAuth, connectorRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 
-app.get("/health", (_req, res) => {
-  const aiOk = !!(process.env.CLAUDE_API_KEY?.trim());
+app.get("/health", async (_req, res) => {
+  let aiConfigured = false;
+  try {
+    await getAiConfig();
+    aiConfigured = true;
+  } catch {
+    aiConfigured = false;
+  }
   res.json({
     status: "ok",
     service: "marketplace",
-    aiConfigured: aiOk,
+    aiConfigured,
     supportedMarketplaces: ["noon", "amazon_ae", "amazon_in", "flipkart", "daraz_pk", "daraz_bd", "evaly_bd", "shopify"],
   });
 });

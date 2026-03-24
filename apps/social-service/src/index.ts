@@ -53,13 +53,19 @@ app.use((req, res, next) => {
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
-app.use("/connections", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "conn" }));
+app.use("/connections", rateLimit({ keyPrefix: "conn" }));
 app.use("/connections", connectionsRoutes);
-app.use("/publish", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "pub" }));
+app.use("/publish", rateLimit({ keyPrefix: "pub" }));
 app.use("/publish", publishingRoutes);
-app.use("/trends", rateLimit({ max: 20, windowMs: 60_000, keyPrefix: "trends" }));
+app.use(
+  "/trends",
+  rateLimit({
+    max: Math.max(5, Math.floor((parseInt(process.env.API_RATE_LIMIT_MAX || "30", 10) || 30) * (2 / 3))),
+    keyPrefix: "trends",
+  })
+);
 app.use("/trends", trendsRoutes);
-app.use("/ads", rateLimit({ max: 30, windowMs: 60_000, keyPrefix: "ads" }));
+app.use("/ads", rateLimit({ keyPrefix: "ads" }));
 app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);

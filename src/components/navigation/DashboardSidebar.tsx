@@ -35,6 +35,9 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     { href: '/dashboard/library', label: 'Media Library', iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z', matchPrefix: true },
     { href: '/dashboard/intelligence', label: 'Market Intelligence', iconPath: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z', matchPrefix: false },
     { href: '/dashboard/marketplace', label: 'Marketplace', iconPath: 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z', matchPrefix: true },
+    ...(isPlatformAdmin || agencyRole != null
+      ? [{ href: '/dashboard/ads', label: 'Ad Manager', iconPath: 'M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z', matchPrefix: true }]
+      : []),
     ...(canTeam
       ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
       : []),
@@ -48,6 +51,9 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
       ? [{ href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4' }]
       : []),
     { href: '/dashboard/support', label: 'Support', iconPath: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', matchPrefix: true },
+    ...(agencyRole != null
+      ? [{ href: '/dashboard/webhooks', label: 'Webhooks', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1' }]
+      : []),
     { href: '/dashboard/settings', label: 'Settings', iconPath: 'M11.49 3.17c.325-1.168 1.99-1.168 2.314 0a1.724 1.724 0 002.573 1.01c1.04-.6 2.217.58 1.616 1.619a1.724 1.724 0 001.007 2.574c1.168.325 1.168 1.99 0 2.314a1.724 1.724 0 00-1.01 2.573c.6 1.04-.58 2.217-1.619 1.616a1.724 1.724 0 00-2.574 1.007c-.325 1.168-1.99 1.168-2.314 0a1.724 1.724 0 00-2.573-1.01c-1.04.6-2.217-.58-1.616-1.619a1.724 1.724 0 00-1.007-2.574c-1.168-.325-1.168-1.99 0-2.314a1.724 1.724 0 001.01-2.573c-.6-1.04.58-2.217 1.619-1.616.996.575 2.269.061 2.573-1.01z', dataTour: 'nav-settings' },
   ];
 

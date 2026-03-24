@@ -17,7 +17,11 @@ function parsePackInt(raw: unknown, fallback: number): number {
 
 async function resolveCreditsConfig(): Promise<{ credits: number; priceCents: number; platformName: string }> {
   let platformUrl: string;
-  try { platformUrl = getServiceBaseUrl("platform"); } catch { return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: "Sabuji" }; }
+  const neutralName =
+    process.env.NEUTRAL_PLATFORM_NAME?.trim() ||
+    process.env.DEFAULT_PLATFORM_NAME?.trim() ||
+    "Your workspace";
+  try { platformUrl = getServiceBaseUrl("platform"); } catch { return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: neutralName }; }
   try {
     const token = process.env.INTERNAL_SERVICE_TOKEN;
     const headers: Record<string, string> = {};
@@ -31,11 +35,11 @@ async function resolveCreditsConfig(): Promise<{ credits: number; priceCents: nu
       return {
         credits: parsePackInt(data.CREDITS_PER_PACK, DEFAULT_CREDITS_PER_PACK),
         priceCents: parsePackInt(data.CREDIT_PACK_PRICE_CENTS, DEFAULT_UNIT_AMOUNT_CENTS),
-        platformName: typeof data.PLATFORM_NAME === "string" && data.PLATFORM_NAME.trim() ? data.PLATFORM_NAME.trim() : "Sabuji",
+        platformName: typeof data.PLATFORM_NAME === "string" && data.PLATFORM_NAME.trim() ? data.PLATFORM_NAME.trim() : neutralName,
       };
     }
   } catch { /* fall through */ }
-  return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: "Sabuji" };
+  return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: neutralName };
 }
 
 interface JwtPayload {

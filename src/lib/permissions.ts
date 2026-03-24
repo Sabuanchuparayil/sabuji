@@ -1,5 +1,5 @@
 /**
- * Permission constants for the Sabuji frontend.
+ * Permission constants for the web frontend.
  * Mirrors the authoritative definitions in @sabuji/types (packages/types/src/permissions.ts).
  * Keep in sync when adding new permissions.
  */
@@ -61,7 +61,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
   PLATFORM_ADMIN: {
     label: "Platform Administrator",
     tier: "platform",
-    description: "Full access to the entire Sabuji platform",
+    description: "Full access to the entire platform",
     permissions: ALL_PERMISSIONS,
   },
   PLATFORM_SUPPORT: {

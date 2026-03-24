@@ -64,7 +64,7 @@ export function guidanceForPulseDimension(
     postingConsistency: {
       low: {
         finding: "Few scheduled or published items—consistency score is penalized.",
-        recommendation: "Plan at least weekly posts per priority platform; use Sabuji’s calendar to batch and approve.",
+        recommendation: "Plan at least weekly posts per priority platform; use your content calendar to batch and approve.",
       },
       mid: {
         finding: "Some activity, but volume is below what typically sustains audience habit.",

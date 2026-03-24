@@ -7,8 +7,11 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
+import { useAuthBranding } from "@/components/providers/AuthBrandingProvider";
 
 function AcceptInviteContent() {
+  const brand = useAuthBranding();
+  const logoSrc = brand.logoUrl || "/sabuji-icon.svg";
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");
@@ -86,8 +89,8 @@ function AcceptInviteContent() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" className="flex items-center gap-3 mb-6">
-        <img src="/sabuji-icon.svg" alt="Sabuji" className="h-10 w-10 rounded-xl shadow-md" />
-        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+        <img src={logoSrc} alt={brand.name} className="h-10 w-10 rounded-xl shadow-md object-contain" />
+        <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
       </Link>
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Join {invite?.clientName}</h1>

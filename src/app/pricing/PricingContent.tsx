@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
+import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import { toast } from "sonner";
 
 interface Plan {
@@ -177,7 +178,7 @@ export function PricingContent() {
               )}
               {!hasStripe && (price == null || price > 0) && p.plan !== "free" && (
                 <Link
-                  href="mailto:sales@sabuji.com?subject=Enterprise%20plan%20inquiry"
+                  href={enterprisePlanMailto()}
                   className="mt-6 block w-full text-center px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition-colors"
                 >
                   Contact us

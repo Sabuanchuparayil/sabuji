@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { useAgencyMe } from "@/hooks/useAgencyMe";
+import type { ServerBranding } from "@/lib/server-branding";
 
 interface WhiteLabelConfig {
   domain?: string;
@@ -20,37 +21,62 @@ interface WhiteLabelContextValue {
   loading: boolean;
 }
 
+function platformDefaultsValue(pd: ServerBranding | undefined): Omit<WhiteLabelContextValue, "loading" | "config"> {
+  const name = pd?.name?.trim() || "Platform";
+  return {
+    brandLabel: name,
+    brandLogo: pd?.logoUrl?.trim() || null,
+    primaryColor: pd?.primaryColor?.trim() || null,
+    discoveryBotName: `${name} Advisor`,
+  };
+}
+
 const defaultConfig: WhiteLabelContextValue = {
-  brandLabel: "Sabuji",
+  brandLabel: "Platform",
   brandLogo: null,
   primaryColor: null,
-  discoveryBotName: "Sabuji Advisor",
+  discoveryBotName: "Assistant",
   config: null,
   loading: true,
 };
 
 const Ctx = createContext<WhiteLabelContextValue>(defaultConfig);
 
-export function WhiteLabelProvider({ children }: { children: React.ReactNode }) {
+export function WhiteLabelProvider({
+  children,
+  platformDefaults,
+}: {
+  children: React.ReactNode;
+  platformDefaults?: ServerBranding;
+}) {
   const { data, loading } = useAgencyMe();
+  const pd = platformDefaultsValue(platformDefaults);
 
   let value: WhiteLabelContextValue;
   if (loading) {
-    value = defaultConfig;
+    value = { ...defaultConfig, brandLabel: pd.brandLabel, brandLogo: pd.brandLogo, primaryColor: pd.primaryColor, discoveryBotName: pd.discoveryBotName };
   } else {
     const cfg = data?.agency?.whiteLabelConfig as WhiteLabelConfig | undefined;
     if (cfg && typeof cfg === "object" && (cfg.brandName || cfg.logoUrl)) {
-      const label = cfg.brandName ?? "Sabuji";
+      const label = cfg.brandName ?? pd.brandLabel;
       value = {
         brandLabel: label,
         brandLogo: cfg.logoUrl ?? null,
         primaryColor: cfg.primaryColor ?? null,
-        discoveryBotName: (cfg.discoveryBotName && String(cfg.discoveryBotName).trim()) || `${label} Advisor`,
+        discoveryBotName:
+          (cfg.discoveryBotName && String(cfg.discoveryBotName).trim()) || `${label} Advisor`,
         config: cfg,
         loading: false,
       };
     } else {
-      value = { ...defaultConfig, loading: false };
+      value = {
+        brandLabel: pd.brandLabel,
+        brandLogo: pd.brandLogo,
+        primaryColor: pd.primaryColor,
+        discoveryBotName: pd.discoveryBotName,
+        config: null,
+        loading: false,
+      };
     }
   }
 

@@ -10,7 +10,10 @@ function resolveRedisUrl(): string | null {
   const url = process.env.REDIS_URL?.trim();
   if (!url) return null;
   if (process.env.NODE_ENV === "production" && url.includes("localhost")) {
-    throw new Error("REDIS_URL must be set to a non-localhost URL in production");
+    console.warn(
+      "[queue] REDIS_URL points at localhost in production; ignoring so the service can start (jobs run in-process). Use a non-local Redis URL for production queues."
+    );
+    return null;
   }
   return url;
 }
@@ -49,9 +52,9 @@ export const defaultJobOptions = {
   removeOnFail: { count: 5000 },
 };
 
-function runInline(task: () => Promise<void>, delayMs = 0): void {
+function runInline(name: string, task: () => Promise<void>, delayMs = 0): void {
   const exec = () => {
-    task().catch((e) => console.error("[queue:inline]", e));
+    task().catch((e) => console.error(`[queue:inline:${name}]`, e));
   };
   if (delayMs > 0) setTimeout(exec, delayMs);
   else setImmediate(exec);
@@ -62,7 +65,7 @@ export async function addPublishJob(jobId: string, options?: { delay?: number })
   if (publishQueue) {
     return publishQueue.add("publish", { jobId }, { ...defaultJobOptions, delay });
   }
-  runInline(async () => {
+  runInline("publish", async () => {
     try {
       await runPublishJob(jobId);
     } catch (e) {
@@ -70,13 +73,15 @@ export async function addPublishJob(jobId: string, options?: { delay?: number })
       await notifyPublishJobFailure(jobId, e);
     }
   }, delay);
+  return null;
 }
 
 export async function addInsightsJob(connectionId: string, clientId: string) {
   if (insightsQueue) {
     return insightsQueue.add("insights", { connectionId, clientId }, defaultJobOptions);
   }
-  runInline(() => runInsightsJob(connectionId, clientId));
+  runInline("insights", () => runInsightsJob(connectionId, clientId));
+  return null;
 }
 
 export async function addTrendJob(agencyId: string, platform: string, clientId: string | null = null) {
@@ -84,19 +89,22 @@ export async function addTrendJob(agencyId: string, platform: string, clientId: 
   if (trendQueue) {
     return trendQueue.add("trends", data, defaultJobOptions);
   }
-  runInline(() => runTrendJob(data));
+  runInline("trends", () => runTrendJob(data));
+  return null;
 }
 
 export async function addTokenRefreshJob(connectionId: string) {
   if (tokenRefreshQueue) {
     return tokenRefreshQueue.add("token-refresh", { connectionId }, { ...defaultJobOptions, delay: 0 });
   }
-  runInline(() => runTokenRefreshJob(connectionId));
+  runInline("token-refresh", () => runTokenRefreshJob(connectionId));
+  return null;
 }
 
 export async function addAdSyncJob(campaignId: string) {
   if (adSyncQueue) {
     return adSyncQueue.add("ad-sync", { campaignId }, defaultJobOptions);
   }
-  runInline(() => runAdSyncJob(campaignId));
+  runInline("ad-sync", () => runAdSyncJob(campaignId));
+  return null;
 }

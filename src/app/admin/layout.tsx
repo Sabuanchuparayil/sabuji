@@ -4,6 +4,7 @@ import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminTokenProvider } from "./AdminTokenProvider";
+import { getServerBranding } from "@/lib/server-branding";
 
 export default async function AdminLayout({
   children,
@@ -19,11 +20,14 @@ export default async function AdminLayout({
 
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
   const token = (await getToken()) ?? "";
+  const branding = await getServerBranding();
 
   return (
     <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <AdminSidebar
+          brandLabel={branding.name}
+          brandLogo={branding.logoUrl}
           signOutHref={useAuthService ? "/api/auth/signout" : undefined}
           signOutAction={useAuthService ? undefined : async () => {
             "use server";

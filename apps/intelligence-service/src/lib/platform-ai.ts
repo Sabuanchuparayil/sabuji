@@ -1,6 +1,7 @@
+import { DEFAULT_CLAUDE_MODEL } from "@sabuji/shared";
 import { internalFetch } from "./internal-fetch";
 
-const DEFAULT_MODEL = "claude-sonnet-4-20250514";
+const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 
 /** Resolve Claude key/model: platform DB/env via internal API, then process env. */
 export async function getAnthropicKeyAndModel(): Promise<{ apiKey: string; model: string } | null> {

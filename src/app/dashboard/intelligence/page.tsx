@@ -201,6 +201,16 @@ export default function IntelligenceDashboardPage() {
                 </ul>
               </div>
             )}
+            {Array.isArray(analysis.threats) && (analysis.threats as string[]).length > 0 && (
+              <div>
+                <p className="font-medium text-slate-800 mb-1">Threats &amp; risks</p>
+                <ul className="list-disc pl-5 space-y-1">
+                  {(analysis.threats as string[]).map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-sm text-slate-400">Run analysis to generate strategic notes (requires Claude API key).</p>

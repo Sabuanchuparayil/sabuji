@@ -4,22 +4,44 @@ import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { LocaleProvider } from "@/components/providers/LocaleProvider";
 import { Toaster } from "sonner";
+import { getServerBranding } from "@/lib/server-branding";
 
-export const metadata: Metadata = {
-  title: "Sabuji — The Digital Pulse Glob",
-  description: "Digital Presence Intelligence Platform — capture, monitor, and grow your entire digital presence in one place.",
-  icons: {
-    icon: "/sabuji-icon.svg",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const b = await getServerBranding();
+  const subtitle = b.tagline?.trim() || "The Digital Pulse Platform";
+  return {
+    title: `${b.name} — ${subtitle}`,
+    description:
+      b.tagline ||
+      "Digital Presence Intelligence Platform — capture, monitor, and grow your entire digital presence in one place.",
+    icons: b.faviconUrl
+      ? { icon: b.faviconUrl }
+      : { icon: "/sabuji-icon.svg" },
+    openGraph: {
+      title: `${b.name} — ${subtitle}`,
+      description: b.tagline || undefined,
+    },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const b = await getServerBranding();
+  const primary =
+    b.primaryColor && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(b.primaryColor)
+      ? b.primaryColor
+      : undefined;
+
   return (
-    <html lang="en" dir="ltr" suppressHydrationWarning>
+    <html
+      lang="en"
+      dir="ltr"
+      suppressHydrationWarning
+      style={primary ? ({ ["--brand-primary" as string]: primary } as React.CSSProperties) : undefined}
+    >
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -29,7 +51,10 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-indigo-600 focus:text-white focus:rounded-lg">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-indigo-600 focus:text-white focus:rounded-lg"
+        >
           Skip to main content
         </a>
         <SessionProvider>
@@ -46,8 +71,8 @@ export default function RootLayout({
             richColors
             duration={4000}
             toastOptions={{
-              className: 'text-sm',
-              style: { maxWidth: '420px' },
+              className: "text-sm",
+              style: { maxWidth: "420px" },
             }}
           />
         </SessionProvider>

@@ -12,6 +12,7 @@ import {
   tryCredentialsSignInViaNextAuth,
 } from '@/lib/loginHelper';
 import { messageFromApi } from '@/lib/errors';
+import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start sign-in with this provider. Please try again.",
@@ -23,6 +24,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 function LoginForm() {
+  const brand = useAuthBranding();
+  const logoSrc = brand.logoUrl || '/sabuji-icon.svg';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -131,9 +134,9 @@ function LoginForm() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
       <Link href="/" className="flex items-center gap-3 mb-8 group">
-        <img src="/sabuji-icon.svg" alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white group-hover:scale-[1.02] transition-transform" />
+        <img src={logoSrc} alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white group-hover:scale-[1.02] transition-transform object-contain" />
         <div className="flex flex-col leading-tight">
-          <span className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">Sabuji</span>
+          <span className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Partner sign-in</span>
         </div>
       </Link>
@@ -141,7 +144,7 @@ function LoginForm() {
         <div
           className="absolute inset-0 pointer-events-none opacity-[0.07]"
           style={{
-            backgroundImage: "url(/sabuji-icon.svg)",
+            backgroundImage: `url(${JSON.stringify(logoSrc)})`,
             backgroundRepeat: "repeat",
             backgroundSize: "80px 80px",
             backgroundPosition: "12px 8px",

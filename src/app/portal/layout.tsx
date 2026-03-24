@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
+import { getServerBranding } from "@/lib/server-branding";
 
 export default async function PortalLayout({
   children,
@@ -29,6 +30,7 @@ export default async function PortalLayout({
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
 
   const token = (await getToken()) ?? "";
+  const branding = await getServerBranding();
 
   if (!stakeholderClients.length) {
     return (
@@ -56,6 +58,8 @@ export default async function PortalLayout({
       <div className="min-h-screen flex flex-col bg-slate-50">
         <div className="flex flex-1 overflow-hidden">
           <PortalSidebar
+            brandLabel={branding.name}
+            brandLogo={branding.logoUrl}
             signOutHref={useAuthService ? "/api/auth/signout" : undefined}
             signOutAction={useAuthService ? undefined : async () => {
               "use server";

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
+import { toast } from "sonner";
 
 interface ApiConfig {
   id: string;
@@ -351,18 +352,32 @@ export default function ApiSettingsPage() {
         setEditValue("");
         fetchSettings();
         fetchIntegrations();
+        toast.success("Setting saved");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
-    } catch { /* network */ }
+    } catch {
+      toast.error("Network error while saving");
+    }
     setSettingSaving(false);
   };
 
   const deleteSetting = async (key: string) => {
     if (!confirm("Remove this key from the database? The system will fall back to the environment variable if set.")) return;
     try {
-      await apiFetch(`/api/admin/settings/${key}`, { method: "DELETE" });
-      fetchSettings();
-      fetchIntegrations();
-    } catch { /* network */ }
+      const res = await apiFetch(`/api/admin/settings/${key}`, { method: "DELETE" });
+      if (res.ok) {
+        fetchSettings();
+        fetchIntegrations();
+        toast.success("Setting removed");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } catch {
+      toast.error("Network error while removing");
+    }
   };
 
   const fetchIntegrations = useCallback(async () => {
@@ -555,7 +570,7 @@ export default function ApiSettingsPage() {
       <div className="mb-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
           <h2 className="text-lg font-semibold text-slate-900">Platform Integrations</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Live status of all APIs and services powering Sabuji</p>
+          <p className="text-xs text-slate-500 mt-0.5">Live status of all APIs and services powering the platform</p>
         </div>
         {intLoading ? (
           <div className="p-8 text-center text-sm text-slate-400">Loading integration status...</div>
@@ -707,9 +722,10 @@ export default function ApiSettingsPage() {
             {
               title: "Email & Branding",
               items: [
-                { settingKey: "EMAIL_FROM", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", placeholder: 'e.g. Sabuji <noreply@sabuji.com>' },
-                { settingKey: "PLATFORM_NAME", icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4", placeholder: "e.g. Sabuji" },
-                { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@sabuji.com" },
+                { settingKey: "EMAIL_FROM", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", placeholder: "e.g. Acme <noreply@yourdomain.com>" },
+                { settingKey: "PLATFORM_NAME", icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4", placeholder: "e.g. Acme Agency Hub" },
+                { settingKey: "APP_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "e.g. https://app.example.com" },
+                { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@example.com" },
               ],
             },
             {
@@ -717,6 +733,39 @@ export default function ApiSettingsPage() {
               items: [
                 { settingKey: "CREDITS_PER_PACK", icon: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4", placeholder: "e.g. 10" },
                 { settingKey: "CREDIT_PACK_PRICE_CENTS", icon: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. 500 (= $5.00)" },
+              ],
+            },
+            {
+              title: "Visual identity",
+              items: [
+                { settingKey: "PLATFORM_LOGO_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.example.com/logo.png" },
+                { settingKey: "PLATFORM_FAVICON_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.example.com/favicon.ico" },
+                { settingKey: "PLATFORM_PRIMARY_COLOR", icon: "M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01", placeholder: "e.g. #4f46e5" },
+                { settingKey: "PLATFORM_TAGLINE", icon: "M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z", placeholder: "Short marketing tagline" },
+              ],
+            },
+            {
+              title: "File storage (S3 or local)",
+              items: [
+                { settingKey: "AWS_S3_BUCKET", icon: "M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4", placeholder: "my-uploads-bucket" },
+                { settingKey: "AWS_ACCESS_KEY_ID", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z", placeholder: "AKIA…" },
+                { settingKey: "AWS_SECRET_ACCESS_KEY", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", placeholder: "Secret key", sensitive: true },
+                { settingKey: "AWS_REGION", icon: "M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. me-central-1" },
+                { settingKey: "AWS_S3_PUBLIC_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "https://cdn.example.com" },
+                { settingKey: "UPLOAD_DIR", icon: "M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z", placeholder: "e.g. uploads" },
+              ],
+            },
+            {
+              title: "Rate limits",
+              items: [
+                { settingKey: "LOGIN_RATE_LIMIT_MAX", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", placeholder: "e.g. 20" },
+                { settingKey: "LOGIN_RATE_LIMIT_WINDOW_MIN", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. 15" },
+                { settingKey: "API_RATE_LIMIT_MAX", icon: "M13 10V3L4 14h7v7l9-11h-7z", placeholder: "e.g. 120" },
+                { settingKey: "API_RATE_LIMIT_WINDOW_SEC", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. 60" },
+                { settingKey: "AI_RATE_LIMIT_MAX", icon: "M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z", placeholder: "e.g. 30" },
+                { settingKey: "AI_RATE_LIMIT_WINDOW_MIN", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. 60" },
+                { settingKey: "BFF_RATE_LIMIT_LOGIN_MAX", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z", placeholder: "e.g. 30" },
+                { settingKey: "BFF_RATE_LIMIT_SOCIAL_MAX", icon: "M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z", placeholder: "e.g. 200" },
               ],
             },
           ] as const).map((section) => (
@@ -756,13 +805,22 @@ export default function ApiSettingsPage() {
                       </div>
                       {isEditing && (
                         <div className="px-4 pb-3 flex gap-2 items-end">
-                          <input
-                            type="text"
-                            value={editValue}
-                            onChange={(e) => setEditValue(e.target.value)}
-                            placeholder={item.placeholder}
-                            className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 outline-none"
-                          />
+                          {"sensitive" in item && item.sensitive ? (
+                            <PasswordInput
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              placeholder={item.placeholder}
+                              className="flex-1 border-slate-300 text-xs font-mono"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              placeholder={item.placeholder}
+                              className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 outline-none"
+                            />
+                          )}
                           <button
                             onClick={() => saveSetting(item.settingKey)}
                             disabled={settingSaving || !editValue.trim()}

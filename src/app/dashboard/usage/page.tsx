@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
+import { enterprisePlanMailto } from "@/lib/sales-mailto";
 
 export type UsageType =
   | "clients"
@@ -592,7 +593,7 @@ function PlanPickerModal({
                     </button>
                   ) : (
                     <a
-                      href="mailto:sales@sabuji.com?subject=Enterprise%20plan%20inquiry"
+                      href={enterprisePlanMailto()}
                       className="block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors"
                     >
                       Contact sales

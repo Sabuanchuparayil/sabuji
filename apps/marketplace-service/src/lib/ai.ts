@@ -1,6 +1,7 @@
+import { DEFAULT_CLAUDE_MODEL } from "@sabuji/shared";
 import { internalFetch } from "./internal-fetch";
 
-const DEFAULT_MODEL = "claude-haiku-4-5-20250401";
+const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 
 export async function getAiConfig(): Promise<{ apiKey: string; model: string }> {
   const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim();
