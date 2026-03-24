@@ -1,9 +1,17 @@
 import { Resend } from "resend";
+import { resolveSetting } from "./resolve-setting";
 
-const FROM_EMAIL = process.env.EMAIL_FROM || "Sabuji <noreply@sabuji.com>";
+const DEFAULT_FROM = "Sabuji <noreply@sabuji.com>";
 
 export async function sendAgencyInviteEmail(to: string, inviteLink: string, agencyName: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const [key, fromEmail, platformName] = await Promise.all([
+    resolveSetting("RESEND_API_KEY"),
+    resolveSetting("EMAIL_FROM"),
+    resolveSetting("PLATFORM_NAME"),
+  ]);
+  const from = fromEmail || process.env.EMAIL_FROM || DEFAULT_FROM;
+  const brand = platformName || "Sabuji";
+
   if (!key) {
     if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping agency invite email");
     return false;
@@ -11,13 +19,13 @@ export async function sendAgencyInviteEmail(to: string, inviteLink: string, agen
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `You're invited to ${agencyName} on Sabuji`,
+      subject: `You're invited to ${agencyName} on ${brand}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">You've been invited!</h2>
-          <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${agencyName}</strong> on Sabuji. Click below to accept.</p>
+          <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${agencyName}</strong> on ${brand}. Click below to accept.</p>
           <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Accept invite</a>
           <p style="color:#94a3b8;font-size:12px;">This link expires in 7 days.</p>
         </div>

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
 import { addTrendJob } from "../lib/queue";
+import { addAdSyncJob } from "../lib/queue";
 
 const router = Router();
 
@@ -64,6 +65,7 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         where: { id },
         data: { status: "active", platformCampaignId: result.platformCampaignId, platformData: result.platformData ?? undefined },
       });
+      await addAdSyncJob(id).catch((e) => console.warn("[ads] ad-sync enqueue:", e));
       return res.json({ ok: true, platformCampaignId: result.platformCampaignId });
     } catch (e) {
       return res.status(502).json({ error: e instanceof Error ? e.message : "Launch failed" });

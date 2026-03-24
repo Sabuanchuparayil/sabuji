@@ -1,32 +1,32 @@
 import { Resend } from 'resend';
+import { resolveEmailBranding } from '@/lib/server-platform-settings';
 
 let resendClient: Resend | null = null;
+let resendClientKey: string | null = null;
 
-function getResend(): Resend | null {
-  if (resendClient) return resendClient;
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return null;
+function getResendForKey(key: string): Resend {
+  if (resendClient && resendClientKey === key) return resendClient;
+  resendClientKey = key;
   resendClient = new Resend(key);
   return resendClient;
 }
-
-const FROM_EMAIL = process.env.EMAIL_FROM || 'Sabuji — The Digital Pulse Glob <noreply@sabuji.com>';
 
 export async function sendPasswordResetEmail(
   to: string,
   resetLink: string
 ): Promise<boolean> {
-  const resend = getResend();
-  if (!resend) {
+  const { resendKey, from, brand } = await resolveEmailBranding();
+  if (!resendKey) {
     console.warn('[email] RESEND_API_KEY not set, skipping email send');
     return false;
   }
 
   try {
+    const resend = getResendForKey(resendKey);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: 'Reset your Sabuji password',
+      subject: `Reset your ${brand} password`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -37,7 +37,7 @@ export async function sendPasswordResetEmail(
         <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
           <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
             <div style="background:#4f46e5;padding:24px 32px;">
-              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">Sabuji</h1>
+              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">${brand}</h1>
             </div>
             <div style="padding:32px;">
               <h2 style="color:#1e293b;margin:0 0 16px;font-size:18px;">Reset your password</h2>
@@ -79,17 +79,18 @@ export async function sendAgencyInviteEmail(
   inviteLink: string,
   agencyName: string
 ): Promise<boolean> {
-  const resend = getResend();
-  if (!resend) {
+  const { resendKey, from, brand } = await resolveEmailBranding();
+  if (!resendKey) {
     console.warn('[email] RESEND_API_KEY not set, skipping email send');
     return false;
   }
 
   try {
+    const resend = getResendForKey(resendKey);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `You're invited to join ${agencyName} on Sabuji`,
+      subject: `You're invited to join ${agencyName} on ${brand}`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -100,12 +101,12 @@ export async function sendAgencyInviteEmail(
         <body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
           <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
             <div style="background:#4f46e5;padding:24px 32px;">
-              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">Sabuji</h1>
+              <h1 style="color:#fff;margin:0;font-size:20px;font-weight:700;font-family:'Amaranth',sans-serif;">${brand}</h1>
             </div>
             <div style="padding:32px;">
               <h2 style="color:#1e293b;margin:0 0 16px;font-size:18px;">You've been invited!</h2>
               <p style="color:#475569;line-height:1.6;margin:0 0 24px;">
-                You've been invited to join <strong>${agencyName}</strong> on Sabuji — The Digital Pulse Glob.
+                You've been invited to join <strong>${agencyName}</strong> on ${brand}.
                 Click the button below to accept and set up your account.
               </p>
               <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">

@@ -1,6 +1,9 @@
+const INTERNAL_FETCH_TIMEOUT_MS = 8000;
+
 /**
  * Wrapper around fetch for inter-service calls to /internal routes.
  * Automatically includes the x-internal-token header.
+ * Uses an 8s timeout unless the caller passes a different AbortSignal.
  */
 export function internalFetch(url: string, init?: RequestInit): Promise<Response> {
   const token = process.env.INTERNAL_SERVICE_TOKEN;
@@ -10,5 +13,6 @@ export function internalFetch(url: string, init?: RequestInit): Promise<Response
   if (token) {
     headers["x-internal-token"] = token;
   }
-  return fetch(url, { ...init, headers });
+  const signal = init?.signal ?? AbortSignal.timeout(INTERNAL_FETCH_TIMEOUT_MS);
+  return fetch(url, { ...init, headers, signal });
 }

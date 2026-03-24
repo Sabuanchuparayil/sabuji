@@ -33,6 +33,8 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     { href: '/dashboard', label: 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
     { href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', dataTour: 'nav-clients', matchPrefix: true },
     { href: '/dashboard/library', label: 'Media Library', iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z', matchPrefix: true },
+    { href: '/dashboard/intelligence', label: 'Market Intelligence', iconPath: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z', matchPrefix: false },
+    { href: '/dashboard/marketplace', label: 'Marketplace', iconPath: 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z', matchPrefix: true },
     ...(canTeam
       ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
       : []),

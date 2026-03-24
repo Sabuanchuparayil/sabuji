@@ -1,6 +1,6 @@
 /**
  * Schedules token refresh jobs for connections expiring within 24 hours.
- * Runs every 6 hours when REDIS_URL is set.
+ * Runs every 6 hours (token refresh uses Redis when configured, else in-process).
  */
 import { prisma } from "../lib/db";
 import { addTokenRefreshJob } from "./queue";

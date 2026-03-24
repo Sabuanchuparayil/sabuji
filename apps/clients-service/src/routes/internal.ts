@@ -3,6 +3,7 @@ import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
+import { resolveSetting, invalidateSettingsCache } from "../lib/platform-settings";
 
 const router = Router();
 
@@ -431,20 +432,22 @@ router.get("/stats/client-counts-by-agency", async (_req, res) => {
   return res.json(map);
 });
 
-/** GET /internal/integrations — report configured integration status (env var presence) */
-router.get("/integrations", (_req, res) => {
+/** GET /internal/integrations — report configured integration status (DB settings + env vars) */
+router.get("/integrations", async (_req, res) => {
   const has = (key: string) => !!(process.env[key]?.trim());
+  const [cseKey, cseCx, newsKey, ytKey] = await Promise.all([
+    resolveSetting("GOOGLE_CSE_API_KEY"),
+    resolveSetting("GOOGLE_CSE_CX"),
+    resolveSetting("NEWS_API_KEY"),
+    resolveSetting("YOUTUBE_DATA_API_KEY"),
+  ]);
   return res.json({
     googleCse: {
-      configured: has("GOOGLE_CSE_API_KEY") && has("GOOGLE_CSE_CX"),
-      keys: { apiKey: has("GOOGLE_CSE_API_KEY"), cx: has("GOOGLE_CSE_CX") },
+      configured: Boolean(cseKey && cseCx),
+      keys: { apiKey: Boolean(cseKey), cx: Boolean(cseCx) },
     },
-    newsApi: {
-      configured: has("NEWS_API_KEY"),
-    },
-    youtubeDataApi: {
-      configured: has("YOUTUBE_DATA_API_KEY"),
-    },
+    newsApi: { configured: Boolean(newsKey) },
+    youtubeDataApi: { configured: Boolean(ytKey) },
     ai: {
       claude: has("CLAUDE_API_KEY"),
       openai: has("OPENAI_API_KEY"),
@@ -457,7 +460,9 @@ router.get("/integrations", (_req, res) => {
 router.post("/integrations/test", async (req, res) => {
   const { integration } = req.body ?? {};
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
-  const has = (key: string) => process.env[key]?.trim();
+
+  invalidateSettingsCache();
+  const resolve = (key: string) => resolveSetting(key);
 
   const testOne = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); results.push({ name, status: "ok" }); }
@@ -465,8 +470,8 @@ router.post("/integrations/test", async (req, res) => {
   };
 
   if (!integration || integration === "google_cse") {
-    const key = has("GOOGLE_CSE_API_KEY");
-    const cx = has("GOOGLE_CSE_CX");
+    const key = await resolve("GOOGLE_CSE_API_KEY");
+    const cx = await resolve("GOOGLE_CSE_CX");
     if (!key || !cx) {
       results.push({ name: "Google Web Search", status: "not_configured", message: "GOOGLE_CSE_API_KEY or GOOGLE_CSE_CX missing" });
     } else {
@@ -479,7 +484,7 @@ router.post("/integrations/test", async (req, res) => {
   }
 
   if (!integration || integration === "news_api") {
-    const key = has("NEWS_API_KEY");
+    const key = await resolve("NEWS_API_KEY");
     if (!key) {
       results.push({ name: "NewsAPI", status: "not_configured", message: "NEWS_API_KEY missing" });
     } else {
@@ -494,7 +499,7 @@ router.post("/integrations/test", async (req, res) => {
   }
 
   if (!integration || integration === "youtube_data") {
-    const key = has("YOUTUBE_DATA_API_KEY");
+    const key = await resolve("YOUTUBE_DATA_API_KEY");
     if (!key) {
       results.push({ name: "YouTube Data API", status: "not_configured", message: "YOUTUBE_DATA_API_KEY missing" });
     } else {

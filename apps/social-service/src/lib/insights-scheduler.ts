@@ -1,6 +1,6 @@
 /**
  * Schedules daily insights jobs for all active platform connections.
- * Runs every 24 hours when REDIS_URL is set.
+ * Runs every 24 hours (insights jobs use Redis when configured, else in-process).
  */
 import { prisma } from "../lib/db";
 import { addInsightsJob } from "./queue";
@@ -41,7 +41,6 @@ export function startInsightsScheduler() {
   };
 
   run();
-  const t = setTimeout(run, INTERVAL_MS);
-  t.unref?.();
-  setInterval(run, INTERVAL_MS);
+  const interval = setInterval(run, INTERVAL_MS);
+  interval.unref?.();
 }

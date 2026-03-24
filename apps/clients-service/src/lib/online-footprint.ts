@@ -10,6 +10,8 @@
  * All configured sources run in parallel where possible.
  */
 
+import { resolveSetting } from "./platform-settings";
+
 export type FootprintProvider = "free" | "google_cse" | "newsapi" | "youtube_data";
 
 export type FootprintChannel = {
@@ -158,8 +160,8 @@ async function fetchGoogleCseChannels(params: {
   industry: string;
   siteHost: string | null;
 }): Promise<FootprintChannel[]> {
-  const key = process.env.GOOGLE_CSE_API_KEY?.trim();
-  const cx = process.env.GOOGLE_CSE_CX?.trim();
+  const key = await resolveSetting("GOOGLE_CSE_API_KEY");
+  const cx = await resolveSetting("GOOGLE_CSE_CX");
   if (!key || !cx) {
     return [
       {
@@ -279,7 +281,7 @@ async function fetchWikipediaChannel(safeName: string): Promise<FootprintChannel
 
 /** NewsAPI v2 /everything — requires NEWS_API_KEY */
 async function fetchNewsApiChannel(safeName: string, industry: string): Promise<FootprintChannel> {
-  const key = process.env.NEWS_API_KEY?.trim();
+  const key = await resolveSetting("NEWS_API_KEY");
   if (!key) {
     return {
       id: "newsapi_everything",
@@ -392,7 +394,7 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
 
 /** YouTube Data API v3 search — requires YOUTUBE_DATA_API_KEY */
 async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChannel> {
-  const key = process.env.YOUTUBE_DATA_API_KEY?.trim();
+  const key = await resolveSetting("YOUTUBE_DATA_API_KEY");
   if (!key) {
     return {
       id: "youtube_data_api",
@@ -505,9 +507,15 @@ export async function fetchOnlineFootprint(params: {
   const industry = (params.industry ?? "").trim();
   const siteHost = hostnameFromWebsite(params.websiteUrl ?? null);
 
-  const hasCse = Boolean(process.env.GOOGLE_CSE_API_KEY?.trim() && process.env.GOOGLE_CSE_CX?.trim());
-  const hasNews = Boolean(process.env.NEWS_API_KEY?.trim());
-  const hasYt = Boolean(process.env.YOUTUBE_DATA_API_KEY?.trim());
+  const [cseKey, cseCx, newsKey, ytKey] = await Promise.all([
+    resolveSetting("GOOGLE_CSE_API_KEY"),
+    resolveSetting("GOOGLE_CSE_CX"),
+    resolveSetting("NEWS_API_KEY"),
+    resolveSetting("YOUTUBE_DATA_API_KEY"),
+  ]);
+  const hasCse = Boolean(cseKey && cseCx);
+  const hasNews = Boolean(newsKey);
+  const hasYt = Boolean(ytKey);
 
   if (!safeName) {
     return {

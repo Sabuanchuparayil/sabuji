@@ -1,7 +1,7 @@
 /**
  * Content auto-scheduler: scans for ContentItems with scheduledFor in the past
  * that haven't been published yet, and auto-queues PublishJobs for them.
- * Runs every 60 seconds when REDIS_URL is set.
+ * Runs every 60 seconds (publish jobs use Redis when configured, else in-process).
  */
 import { prisma } from "./db";
 import { addPublishJob } from "./queue";

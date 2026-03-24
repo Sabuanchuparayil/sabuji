@@ -4,6 +4,7 @@ import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getServiceUrl } from "../lib/env";
+import { resolveSetting } from "../lib/resolve-setting";
 import { internalFetch } from "../lib/internal-fetch";
 import { ROLE_TEMPLATES, PERMISSIONS, ALL_PERMISSIONS } from "@sabuji/types";
 import { testProviderConnection } from "../lib/test-provider";
@@ -757,12 +758,14 @@ router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
 
 /** GET /admin/integrations — aggregate integration status from all services */
 router.get("/integrations", async (_req, res) => {
-  const has = (key: string) => !!(process.env[key]?.trim());
+  const dbSettings = await prisma.platformSetting.findMany().catch(() => []);
+  const dbKeys = new Set(dbSettings.map((s) => s.key));
+  const has = (key: string) => dbKeys.has(key) || !!(process.env[key]?.trim());
 
   const platform = {
     resend: { configured: has("RESEND_API_KEY"), label: "Email (Resend)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
-    encryption: { configured: has("ENCRYPTION_KEY"), label: "Data Encryption" },
+    encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
   };
 
   const services: Record<string, { url: string; healthy: boolean }> = {};
@@ -809,7 +812,7 @@ router.post("/integrations/test", async (req, res) => {
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
 
   if (!integration || integration === "resend") {
-    const key = process.env.RESEND_API_KEY?.trim();
+    const key = await resolveSetting("RESEND_API_KEY");
     if (!key) {
       results.push({ name: "Email (Resend)", status: "not_configured" });
     } else {
@@ -826,7 +829,7 @@ router.post("/integrations/test", async (req, res) => {
   }
 
   if (!integration || integration === "stripe") {
-    const key = process.env.STRIPE_SECRET_KEY?.trim();
+    const key = await resolveSetting("STRIPE_SECRET_KEY");
     if (!key) {
       results.push({ name: "Billing (Stripe)", status: "not_configured" });
     } else {
@@ -868,6 +871,98 @@ router.post("/integrations/test", async (req, res) => {
   }
 
   return res.json({ results });
+});
+
+// ---------------------------------------------------------------------------
+// Platform Settings — CRUD for integration keys (encrypted at rest)
+// ---------------------------------------------------------------------------
+
+const SETTING_DEFINITIONS: Record<string, { label: string; category: string; envKey?: string; service?: string; sensitive?: boolean }> = {
+  GOOGLE_CSE_API_KEY:  { label: "Google Web Search API Key", category: "pulse", envKey: "GOOGLE_CSE_API_KEY", service: "clients", sensitive: true },
+  GOOGLE_CSE_CX:       { label: "Google CSE Search Engine ID", category: "pulse", envKey: "GOOGLE_CSE_CX", service: "clients" },
+  NEWS_API_KEY:         { label: "NewsAPI Key", category: "pulse", envKey: "NEWS_API_KEY", service: "clients", sensitive: true },
+  YOUTUBE_DATA_API_KEY: { label: "YouTube Data API Key", category: "pulse", envKey: "YOUTUBE_DATA_API_KEY", service: "clients", sensitive: true },
+  RESEND_API_KEY:       { label: "Email Service (Resend) API Key", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
+  STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
+  EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
+  PLATFORM_NAME:        { label: "Platform Name", category: "branding" },
+  SALES_CONTACT_EMAIL:  { label: "Sales Contact Email", category: "branding" },
+  CREDITS_PER_PACK:     { label: "Credits per Pack", category: "billing" },
+  CREDIT_PACK_PRICE_CENTS: { label: "Credit Pack Price (cents)", category: "billing" },
+};
+
+function maskKey(val: string): string {
+  if (val.length <= 8) return "••••••••";
+  return val.slice(0, 6) + "••••" + val.slice(-4);
+}
+
+/** GET /admin/settings — list all platform settings (values masked) */
+router.get("/settings", async (_req, res) => {
+  try {
+    const rows = await prisma.platformSetting.findMany({ orderBy: { key: "asc" } });
+    const dbMap = new Map(rows.map((r) => [r.key, r]));
+
+    const settings = Object.entries(SETTING_DEFINITIONS).map(([key, def]) => {
+      const row = dbMap.get(key);
+      let source: "database" | "environment" | "not_set" = "not_set";
+      let maskedValue = "";
+      if (row) {
+        try {
+          maskedValue = maskKey(decrypt(row.value));
+          source = "database";
+        } catch { maskedValue = "(decryption failed)"; source = "database"; }
+      } else if (def.envKey && process.env[def.envKey]?.trim()) {
+        maskedValue = maskKey(process.env[def.envKey]!.trim());
+        source = "environment";
+      }
+      return { key, label: def.label, category: def.category, source, maskedValue, updatedAt: row?.updatedAt ?? null };
+    });
+
+    return res.json({ settings });
+  } catch (err) {
+    console.error("[admin] GET /settings error:", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to load settings" });
+  }
+});
+
+/** PUT /admin/settings — upsert a platform setting */
+router.put("/settings", async (req: any, res) => {
+  try {
+    const { key, value } = req.body ?? {};
+    if (!key || typeof key !== "string" || !SETTING_DEFINITIONS[key]) {
+      return res.status(400).json({ error: "Invalid setting key" });
+    }
+    if (!value || typeof value !== "string" || value.trim().length === 0) {
+      return res.status(400).json({ error: "Value is required" });
+    }
+
+    const def = SETTING_DEFINITIONS[key];
+    const encrypted = encrypt(value.trim());
+
+    await prisma.platformSetting.upsert({
+      where: { key },
+      update: { value: encrypted, label: def.label, category: def.category, updatedBy: req.user?.sub ?? null },
+      create: { key, value: encrypted, label: def.label, category: def.category, updatedBy: req.user?.sub ?? null },
+    });
+
+    return res.json({ key, label: def.label, maskedValue: maskKey(value.trim()), source: "database" });
+  } catch (err) {
+    console.error("[admin] PUT /settings error:", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to save setting" });
+  }
+});
+
+/** DELETE /admin/settings/:key — remove a setting (revert to env var fallback) */
+router.delete("/settings/:key", async (req, res) => {
+  try {
+    const { key } = req.params;
+    if (!SETTING_DEFINITIONS[key]) return res.status(400).json({ error: "Invalid setting key" });
+    await prisma.platformSetting.deleteMany({ where: { key } });
+    return res.json({ key, deleted: true });
+  } catch (err) {
+    console.error("[admin] DELETE /settings error:", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to delete setting" });
+  }
 });
 
 export { router as adminRoutes };

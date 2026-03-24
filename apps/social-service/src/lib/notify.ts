@@ -1,7 +1,7 @@
 /**
- * Notification helpers. Extend with Resend or other provider for email.
- * For now logs only; set NOTIFY_EMAIL_FROM and RESEND_API_KEY to send email.
+ * Notification helpers (email via Resend when configured).
  */
+import { resolveSetting } from "./platform-settings";
 
 export async function notifyPublishFailed(params: {
   clientId: string;
@@ -11,19 +11,25 @@ export async function notifyPublishFailed(params: {
   recipientEmails?: string[];
 }): Promise<void> {
   console.error("[notify] Publish failed:", params);
-  const from = process.env.NOTIFY_EMAIL_FROM?.trim();
-  if (process.env.RESEND_API_KEY && from && params.recipientEmails?.length) {
+  const [key, emailFrom, platformName] = await Promise.all([
+    resolveSetting("RESEND_API_KEY"),
+    resolveSetting("EMAIL_FROM"),
+    resolveSetting("PLATFORM_NAME"),
+  ]);
+  const from = process.env.NOTIFY_EMAIL_FROM?.trim() || emailFrom || process.env.EMAIL_FROM?.trim();
+  const brand = platformName || "Sabuji";
+  if (key && from && params.recipientEmails?.length) {
     try {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({
           from,
           to: params.recipientEmails,
-          subject: "Sabuji: Publish failed",
+          subject: `${brand}: Publish failed`,
           text: `Content publish failed for client ${params.clientId}. Error: ${params.error}`,
         }),
       });
@@ -41,22 +47,28 @@ export async function notifyApprovalRequest(params: {
   recipientEmails: string[];
 }): Promise<void> {
   console.log("[notify] Approval requested:", params);
-  const from = process.env.NOTIFY_EMAIL_FROM?.trim();
-  if (process.env.RESEND_API_KEY && from && params.recipientEmails?.length) {
+  const [key, emailFrom, platformName] = await Promise.all([
+    resolveSetting("RESEND_API_KEY"),
+    resolveSetting("EMAIL_FROM"),
+    resolveSetting("PLATFORM_NAME"),
+  ]);
+  const from = process.env.NOTIFY_EMAIL_FROM?.trim() || emailFrom || process.env.EMAIL_FROM?.trim();
+  const brand = platformName || "Sabuji";
+  if (key && from && params.recipientEmails?.length) {
     try {
       await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({
           from,
           to: params.recipientEmails,
-          subject: "Sabuji: Approval requested",
+          subject: `${brand}: Approval requested`,
           text: `Approval requested for ${params.type} (client ${params.clientId}) by ${params.requestedBy}.`,
         }),
       });
-    } catch (_) {}
+    } catch (_) { /* ignore */ }
   }
 }

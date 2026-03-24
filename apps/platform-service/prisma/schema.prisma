@@ -328,3 +328,17 @@ model SupportTicketMessage {
   @@index([ticketId])
   @@schema("platform")
 }
+
+/// Key-value store for platform-wide integration keys and settings.
+/// Values are AES-256-GCM encrypted using ENCRYPTION_KEY.
+model PlatformSetting {
+  key       String   @id
+  value     String   @db.Text
+  label     String?
+  category  String   @default("general")
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@index([category])
+  @@schema("platform")
+}

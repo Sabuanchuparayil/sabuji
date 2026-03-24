@@ -1,16 +1,30 @@
 import { Resend } from "resend";
+import { resolveSetting } from "./platform-settings";
 
-const FROM_EMAIL = process.env.EMAIL_FROM || "Sabuji <noreply@sabuji.com>";
+const DEFAULT_FROM = "Sabuji <noreply@sabuji.com>";
+
+async function emailContext(): Promise<{ key: string | null; from: string; brand: string }> {
+  const [key, fromEmail, platformName] = await Promise.all([
+    resolveSetting("RESEND_API_KEY"),
+    resolveSetting("EMAIL_FROM"),
+    resolveSetting("PLATFORM_NAME"),
+  ]);
+  return {
+    key: key ?? process.env.RESEND_API_KEY?.trim() ?? null,
+    from: fromEmail || process.env.EMAIL_FROM || DEFAULT_FROM,
+    brand: platformName || "Sabuji",
+  };
+}
 
 export async function sendApprovalRequestEmail(to: string[], clientName: string, contentType: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: Approval requested for ${clientName}`,
+      subject: `${brand}: Approval requested for ${clientName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Approval requested</h2>
@@ -26,14 +40,14 @@ export async function sendApprovalRequestEmail(to: string[], clientName: string,
 }
 
 export async function sendStrategyReadyEmail(to: string[], clientName: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: Strategy ready for ${clientName}`,
+      subject: `${brand}: Strategy ready for ${clientName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Strategy ready</h2>
@@ -49,7 +63,7 @@ export async function sendStrategyReadyEmail(to: string[], clientName: string): 
 }
 
 export async function sendClientInviteEmail(to: string, inviteLink: string, clientName: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key) {
     if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping client invite email");
     return false;
@@ -57,13 +71,13 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `You're invited to ${clientName} on Sabuji`,
+      subject: `You're invited to ${clientName} on ${brand}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">You've been invited!</h2>
-          <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${clientName}</strong> on Sabuji. Click below to accept and access the brand portal.</p>
+          <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${clientName}</strong> on ${brand}. Click below to accept and access the brand portal.</p>
           <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Accept invite</a>
           <p style="color:#94a3b8;font-size:12px;">This link expires in 7 days.</p>
         </div>
@@ -81,14 +95,14 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
 }
 
 export async function sendContentScheduledEmail(to: string[], clientName: string, contentCount: number, scheduledDate: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: Content scheduled for ${clientName}`,
+      subject: `${brand}: Content scheduled for ${clientName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Content scheduled</h2>
@@ -104,15 +118,15 @@ export async function sendContentScheduledEmail(to: string[], clientName: string
 }
 
 export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const label = decision === "approved" ? "Approved" : "Rejected";
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: ${contentType} ${decision} for ${clientName}`,
+      subject: `${brand}: ${contentType} ${decision} for ${clientName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">${contentType} ${label}</h2>
@@ -128,14 +142,14 @@ export async function sendApprovalDecisionEmail(to: string[], clientName: string
 }
 
 export async function sendCompetitorAlertEmail(to: string[], clientName: string, alertCount: number): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: ${alertCount} competitor alert${alertCount === 1 ? "" : "s"} for ${clientName}`,
+      subject: `${brand}: ${alertCount} competitor alert${alertCount === 1 ? "" : "s"} for ${clientName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Competitor alerts</h2>
@@ -151,14 +165,14 @@ export async function sendCompetitorAlertEmail(to: string[], clientName: string,
 }
 
 export async function sendCreditLowEmail(to: string[], agencyName: string, creditsRemaining: number): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: "Sabuji: Credits running low",
+      subject: `${brand}: Credits running low`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Credits running low</h2>
@@ -174,14 +188,14 @@ export async function sendCreditLowEmail(to: string[], agencyName: string, credi
 }
 
 export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error: sendError } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: Publish failed on ${platform}`,
+      subject: `${brand}: Publish failed on ${platform}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Publish failed</h2>
@@ -198,14 +212,14 @@ export async function sendPublishFailedEmail(to: string[], clientName: string, p
 }
 
 export async function sendWeeklyDigestEmail(to: string[], agencyName: string, stats: { published: number; engagement: number; newAlerts: number; pendingApprovals: number }): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key || to.length === 0) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: `Sabuji: Weekly digest for ${agencyName}`,
+      subject: `${brand}: Weekly digest for ${agencyName}`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
           <h2 style="color:#1e293b;">Weekly digest</h2>
@@ -227,18 +241,18 @@ export async function sendWeeklyDigestEmail(to: string[], agencyName: string, st
 }
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const { key, from, brand } = await emailContext();
   if (!key) return false;
   try {
     const resend = new Resend(key);
     const { error } = await resend.emails.send({
-      from: FROM_EMAIL,
+      from,
       to,
-      subject: "Welcome to Sabuji!",
+      subject: `Welcome to ${brand}!`,
       html: `
         <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Welcome to Sabuji!</h2>
-          <p style="color:#475569;line-height:1.6;">Hi <strong>${name}</strong>, thanks for joining Sabuji! We're excited to help you manage your social media presence.</p>
+          <h2 style="color:#1e293b;">Welcome to ${brand}!</h2>
+          <p style="color:#475569;line-height:1.6;">Hi <strong>${name}</strong>, thanks for joining ${brand}! We're excited to help you manage your social media presence.</p>
           <a href="${process.env.BASE_URL || "https://app.sabuji.com"}/dashboard" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Get started</a>
         </div>
       `,

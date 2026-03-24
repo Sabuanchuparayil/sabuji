@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
@@ -43,6 +44,14 @@ const STATUS_BADGE: Record<string, string> = {
   completed: "bg-slate-200 text-slate-600",
 };
 
+function normalizeCampaignList(data: unknown): Campaign[] {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items)) {
+    return (data as { items: Campaign[] }).items;
+  }
+  return [];
+}
+
 export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const apiFetch = useDashboardFetch();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -65,7 +74,7 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
         if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
         return r.json();
       })
-      .then(setCampaigns)
+      .then((data) => setCampaigns(normalizeCampaignList(data)))
       .catch(() => { toast.error('Network error loading campaigns'); setCampaigns([]); });
   };
 
@@ -80,7 +89,7 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
         if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
         return r.json();
       })
-      .then((data) => { setCampaigns(data); check(); })
+      .then((data) => { setCampaigns(normalizeCampaignList(data)); check(); })
       .catch(() => { toast.error('Network error loading campaigns'); setCampaigns([]); check(); });
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then(async (r) => {
@@ -179,7 +188,10 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
           <div>
             <h2 className="text-lg font-semibold text-gray-900">Campaign Command</h2>
             <p className="text-sm text-gray-500 mt-0.5">
-              Create and manage ad campaigns. Campaigns require brand approval before launch.
+              Create and manage ad campaigns. Campaigns require brand approval before launch.{" "}
+              <Link href={`/dashboard/${clientId}/campaigns`} className="text-indigo-600 hover:underline font-medium">
+                Open full-page view
+              </Link>
             </p>
           </div>
           {canEdit && adSupportedConnections.length > 0 && (

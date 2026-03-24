@@ -377,4 +377,25 @@ router.get("/roles/:id", async (req, res) => {
   return res.json({ id: role.id, name: role.name, permissions: role.permissions, tier: role.tier, isActive: role.isActive });
 });
 
+/** GET /internal/settings/:keys — resolve one or more platform setting values (decrypted).
+ *  Keys are comma-separated. Returns DB value first, then env var fallback. */
+router.get("/settings/:keys", async (req, res) => {
+  const keys = (req.params.keys ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (keys.length === 0) return res.status(400).json({ error: "keys required" });
+
+  const rows = await prisma.platformSetting.findMany({ where: { key: { in: keys } } });
+  const dbMap = new Map(rows.map((r) => [r.key, r.value]));
+
+  const result: Record<string, string | null> = {};
+  for (const key of keys) {
+    const dbVal = dbMap.get(key);
+    if (dbVal) {
+      try { result[key] = decrypt(dbVal); } catch { result[key] = null; }
+    } else {
+      result[key] = process.env[key]?.trim() || null;
+    }
+  }
+  return res.json(result);
+});
+
 export { router as internalRoutes };

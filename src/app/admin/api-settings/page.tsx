@@ -47,6 +47,15 @@ interface IntegrationStatus {
 
 type IntTestResult = { name: string; status: "ok" | "error" | "not_configured"; message?: string };
 
+interface PlatformSettingRow {
+  key: string;
+  label: string;
+  category: string;
+  source: "database" | "environment" | "not_set";
+  maskedValue: string;
+  updatedAt: string | null;
+}
+
 function AiActionAssignments({
   configs,
   assignments,
@@ -313,6 +322,49 @@ export default function ApiSettingsPage() {
   const [intTestResults, setIntTestResults] = useState<IntTestResult[]>([]);
   const [intTesting, setIntTesting] = useState<Set<string>>(new Set());
 
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettingRow[]>([]);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [settingSaving, setSettingSaving] = useState(false);
+
+  const fetchSettings = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/admin/settings");
+      if (res.ok) {
+        const data = await res.json();
+        setPlatformSettings(data.settings ?? []);
+      }
+    } catch { /* network */ }
+  }, [apiFetch]);
+
+  const saveSetting = async (key: string) => {
+    if (!editValue.trim()) return;
+    setSettingSaving(true);
+    try {
+      const res = await apiFetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, value: editValue.trim() }),
+      });
+      if (res.ok) {
+        setEditingKey(null);
+        setEditValue("");
+        fetchSettings();
+        fetchIntegrations();
+      }
+    } catch { /* network */ }
+    setSettingSaving(false);
+  };
+
+  const deleteSetting = async (key: string) => {
+    if (!confirm("Remove this key from the database? The system will fall back to the environment variable if set.")) return;
+    try {
+      await apiFetch(`/api/admin/settings/${key}`, { method: "DELETE" });
+      fetchSettings();
+      fetchIntegrations();
+    } catch { /* network */ }
+  };
+
   const fetchIntegrations = useCallback(async () => {
     setIntLoading(true);
     try {
@@ -381,6 +433,7 @@ export default function ApiSettingsPage() {
   useEffect(() => {
     fetchConfigs();
     fetchIntegrations();
+    fetchSettings();
   }, []);
 
   const resetForm = () => {
@@ -522,62 +575,101 @@ export default function ApiSettingsPage() {
                 ))}
               </div>
             </div>
-            <div className="px-5 py-4">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Pulse Footprint APIs</p>
-              <div className="space-y-2">
-                {([
-                  { key: "google_cse", name: "Google Web Search (CSE)", configured: integrations.clientsIntegrations?.googleCse.configured ?? false, icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
-                  { key: "news_api", name: "NewsAPI", configured: integrations.clientsIntegrations?.newsApi.configured ?? false, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
-                  { key: "youtube_data", name: "YouTube Data API", configured: integrations.clientsIntegrations?.youtubeDataApi.configured ?? false, icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" },
-                ] as const).map((api) => {
-                  const testResult = intTestResults.find((r) => r.name.toLowerCase().includes(api.key.replace(/_/g, " ").split(" ")[0]));
-                  return (
-                    <div key={api.key} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 border border-slate-100">
-                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={api.icon} /></svg>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-800">{api.name}</p>
-                        <p className={`text-[10px] ${api.configured ? "text-emerald-600" : "text-amber-600"}`}>
-                          {api.configured ? "Configured" : "Not configured"}
-                          {testResult && <span className={`ml-2 ${testResult.status === "ok" ? "text-emerald-600" : "text-red-500"}`}>{testResult.status === "ok" ? "\u2014 Connection OK" : `\u2014 ${testResult.message || "Test failed"}`}</span>}
-                        </p>
+            {/* Editable Integration Keys */}
+            {([
+              {
+                title: "Pulse Footprint APIs",
+                keys: [
+                  { settingKey: "GOOGLE_CSE_API_KEY", testKey: "google_cse", icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
+                  { settingKey: "GOOGLE_CSE_CX", testKey: "", icon: "M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" },
+                  { settingKey: "NEWS_API_KEY", testKey: "news_api", icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
+                  { settingKey: "YOUTUBE_DATA_API_KEY", testKey: "youtube_data", icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" },
+                ],
+              },
+              {
+                title: "Platform Services",
+                keys: [
+                  { settingKey: "RESEND_API_KEY", testKey: "resend", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
+                  { settingKey: "STRIPE_SECRET_KEY", testKey: "stripe", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
+                ],
+              },
+            ] as const).map((section) => (
+              <div key={section.title} className="px-5 py-4">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">{section.title}</p>
+                <div className="space-y-2">
+                  {section.keys.map((item) => {
+                    const setting = platformSettings.find((s) => s.key === item.settingKey);
+                    const isEditing = editingKey === item.settingKey;
+                    const configured = setting ? setting.source !== "not_set" : false;
+                    const testResult = item.testKey ? intTestResults.find((r) => r.name.toLowerCase().includes(item.testKey.replace(/_/g, " ").split(" ")[0])) : undefined;
+
+                    return (
+                      <div key={item.settingKey} className="rounded-xl bg-slate-50/80 border border-slate-100 overflow-hidden">
+                        <div className="flex items-center gap-3 px-4 py-3">
+                          <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={item.icon} /></svg>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-slate-800">{setting?.label || item.settingKey}</p>
+                            <p className={`text-[10px] ${configured ? "text-emerald-600" : "text-amber-600"}`}>
+                              {configured
+                                ? `${setting?.maskedValue || "Set"} · via ${setting?.source === "database" ? "admin panel" : "environment variable"}`
+                                : "Not configured"}
+                              {testResult && <span className={`ml-2 ${testResult.status === "ok" ? "text-emerald-600" : "text-red-500"}`}>{testResult.status === "ok" ? " — OK" : ` — ${testResult.message || "Failed"}`}</span>}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {configured && item.testKey && (
+                              <button onClick={() => testIntegration(item.testKey)} disabled={intTesting.has(item.testKey)} className="px-2 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition">
+                                {intTesting.has(item.testKey) ? "Testing..." : "Test"}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => { if (isEditing) { setEditingKey(null); setEditValue(""); } else { setEditingKey(item.settingKey); setEditValue(""); } }}
+                              className="px-2 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 transition"
+                            >
+                              {isEditing ? "Cancel" : configured ? "Update" : "Set key"}
+                            </button>
+                            {configured && setting?.source === "database" && !isEditing && (
+                              <button onClick={() => deleteSetting(item.settingKey)} className="px-2 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-red-500 hover:bg-red-50 transition">
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {isEditing && (
+                          <div className="px-4 pb-3 flex gap-2 items-end">
+                            <div className="flex-1">
+                              <PasswordInput
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                placeholder={configured ? "Enter new key to replace" : "Enter API key"}
+                                className="border-slate-300 text-xs font-mono"
+                              />
+                            </div>
+                            <button
+                              onClick={() => saveSetting(item.settingKey)}
+                              disabled={settingSaving || !editValue.trim()}
+                              className="px-3 py-2 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition shrink-0"
+                            >
+                              {settingSaving ? "Saving..." : "Save"}
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      {api.configured && (
-                        <button onClick={() => testIntegration(api.key)} disabled={intTesting.has(api.key)} className="px-2.5 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition shrink-0">
-                          {intTesting.has(api.key) ? "Testing..." : "Test"}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ))}
+
             <div className="px-5 py-4">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Platform Services</p>
-              <div className="space-y-2">
-                {([
-                  { key: "resend", name: integrations.platform.resend.label, configured: integrations.platform.resend.configured, icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", testable: true },
-                  { key: "stripe", name: integrations.platform.stripe.label, configured: integrations.platform.stripe.configured, icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z", testable: true },
-                  { key: "encryption", name: integrations.platform.encryption.label, configured: integrations.platform.encryption.configured, icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", testable: false },
-                ] as const).map((svc) => {
-                  const testResult = intTestResults.find((r) => r.name === svc.name);
-                  return (
-                    <div key={svc.key} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 border border-slate-100">
-                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={svc.icon} /></svg>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-800">{svc.name}</p>
-                        <p className={`text-[10px] ${svc.configured ? "text-emerald-600" : "text-amber-600"}`}>
-                          {svc.configured ? "Configured" : "Not configured"}
-                          {testResult && <span className={`ml-2 ${testResult.status === "ok" ? "text-emerald-600" : "text-red-500"}`}>{testResult.status === "ok" ? "\u2014 Connection OK" : `\u2014 ${testResult.message || "Test failed"}`}</span>}
-                        </p>
-                      </div>
-                      {svc.configured && svc.testable && (
-                        <button onClick={() => testIntegration(svc.key)} disabled={intTesting.has(svc.key)} className="px-2.5 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition shrink-0">
-                          {intTesting.has(svc.key) ? "Testing..." : "Test"}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+              <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 border border-slate-100">
+                <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-800">{integrations.platform.encryption.label}</p>
+                  <p className={`text-[10px] ${integrations.platform.encryption.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                    {integrations.platform.encryption.configured ? "Configured (environment variable — not editable from UI)" : "Not configured"}
+                  </p>
+                </div>
               </div>
             </div>
             {integrations.clientsIntegrations && (
@@ -602,6 +694,91 @@ export default function ApiSettingsPage() {
         ) : (
           <div className="p-8 text-center text-sm text-slate-400">Could not load integration status</div>
         )}
+      </div>
+
+      {/* Branding & Business Settings */}
+      <div className="mb-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+          <h2 className="text-lg font-semibold text-slate-900">Branding &amp; Business Settings</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Configurable platform-wide settings stored in the database</p>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {([
+            {
+              title: "Email & Branding",
+              items: [
+                { settingKey: "EMAIL_FROM", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", placeholder: 'e.g. Sabuji <noreply@sabuji.com>' },
+                { settingKey: "PLATFORM_NAME", icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4", placeholder: "e.g. Sabuji" },
+                { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@sabuji.com" },
+              ],
+            },
+            {
+              title: "Credits & Billing",
+              items: [
+                { settingKey: "CREDITS_PER_PACK", icon: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4", placeholder: "e.g. 10" },
+                { settingKey: "CREDIT_PACK_PRICE_CENTS", icon: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. 500 (= $5.00)" },
+              ],
+            },
+          ] as const).map((section) => (
+            <div key={section.title} className="px-5 py-4">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">{section.title}</p>
+              <div className="space-y-2">
+                {section.items.map((item) => {
+                  const setting = platformSettings.find((s) => s.key === item.settingKey);
+                  const isEditing = editingKey === item.settingKey;
+                  const configured = setting ? setting.source !== "not_set" : false;
+
+                  return (
+                    <div key={item.settingKey} className="rounded-xl bg-slate-50/80 border border-slate-100 overflow-hidden">
+                      <div className="flex items-center gap-3 px-4 py-3">
+                        <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={item.icon} /></svg>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-800">{setting?.label || item.settingKey}</p>
+                          <p className={`text-[10px] ${configured ? "text-emerald-600" : "text-slate-400"}`}>
+                            {configured
+                              ? `${setting?.maskedValue || "Set"} · via ${setting?.source === "database" ? "admin panel" : "environment variable"}`
+                              : "Not set — using default"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => { if (isEditing) { setEditingKey(null); setEditValue(""); } else { setEditingKey(item.settingKey); setEditValue(""); } }}
+                            className="px-2 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 transition"
+                          >
+                            {isEditing ? "Cancel" : configured ? "Update" : "Set"}
+                          </button>
+                          {configured && setting?.source === "database" && !isEditing && (
+                            <button onClick={() => deleteSetting(item.settingKey)} className="px-2 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-red-500 hover:bg-red-50 transition">
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {isEditing && (
+                        <div className="px-4 pb-3 flex gap-2 items-end">
+                          <input
+                            type="text"
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            placeholder={item.placeholder}
+                            className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 outline-none"
+                          />
+                          <button
+                            onClick={() => saveSetting(item.settingKey)}
+                            disabled={settingSaving || !editValue.trim()}
+                            className="px-3 py-2 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition shrink-0"
+                          >
+                            {settingSaving ? "Saving..." : "Save"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* AI Provider Connection Test */}

@@ -14,10 +14,12 @@ import { webhooksRoutes } from "./routes/webhooks";
 import { internalRoutes } from "./routes/internal";
 import { requireInternalToken } from "./middleware/internal";
 import { rateLimit } from "./middleware/rate-limit";
+import { redisEnabled } from "./lib/queue";
 import { startPublishWorker } from "./workers/publishWorker";
 import { startTrendWorker } from "./workers/trendWorker";
 import { startInsightsWorker } from "./workers/insightsWorker";
 import { startTokenRefreshWorker } from "./workers/tokenRefreshWorker";
+import { startAdSyncWorker } from "./workers/adSyncWorker";
 import { startInsightsScheduler } from "./lib/insights-scheduler";
 import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 import { startContentScheduler } from "./lib/content-scheduler";
@@ -77,20 +79,21 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-if (process.env.REDIS_URL) {
+if (redisEnabled) {
   startPublishWorker();
   startTrendWorker();
   startInsightsWorker();
   startTokenRefreshWorker();
-  startInsightsScheduler();
-  startTokenRefreshScheduler();
-  startContentScheduler();
-  console.log("Publish, trend, insights, token-refresh workers, content scheduler started");
+  startAdSyncWorker();
+  console.log("BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
 } else {
   console.warn(
-    "REDIS_URL is not set: background workers (publish, trends, insights, token refresh, schedulers) are not running. Set REDIS_URL for production token refresh and queues."
+    "REDIS_URL is not set: jobs run in-process (suitable for dev/single node). Set REDIS_URL in production for durable queues and horizontal scaling."
   );
 }
+startInsightsScheduler();
+startTokenRefreshScheduler();
+startContentScheduler();
 
 app.listen(Number(port), "::", () => {
   console.log(`Social service listening on port ${port}`);

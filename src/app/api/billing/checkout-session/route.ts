@@ -2,10 +2,41 @@ import { NextRequest, NextResponse } from "next/server";
 import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 import Stripe from "stripe";
-import { getBaseUrl } from "@/lib/env";
+import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 
-const CREDITS_PER_PACK = 10;
-const UNIT_AMOUNT_CENTS = 500; // $5.00
+const DEFAULT_CREDITS_PER_PACK = 10;
+const DEFAULT_UNIT_AMOUNT_CENTS = 500;
+
+/** Parse a positive integer from platform settings; invalid or zero falls back to default. */
+function parsePackInt(raw: unknown, fallback: number): number {
+  if (raw == null || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.floor(n);
+}
+
+async function resolveCreditsConfig(): Promise<{ credits: number; priceCents: number; platformName: string }> {
+  let platformUrl: string;
+  try { platformUrl = getServiceBaseUrl("platform"); } catch { return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: "Sabuji" }; }
+  try {
+    const token = process.env.INTERNAL_SERVICE_TOKEN;
+    const headers: Record<string, string> = {};
+    if (token) headers["x-internal-token"] = token;
+    const res = await fetch(
+      `${platformUrl.replace(/\/$/, "")}/internal/settings/CREDITS_PER_PACK,CREDIT_PACK_PRICE_CENTS,PLATFORM_NAME`,
+      { headers, signal: AbortSignal.timeout(3000) }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        credits: parsePackInt(data.CREDITS_PER_PACK, DEFAULT_CREDITS_PER_PACK),
+        priceCents: parsePackInt(data.CREDIT_PACK_PRICE_CENTS, DEFAULT_UNIT_AMOUNT_CENTS),
+        platformName: typeof data.PLATFORM_NAME === "string" && data.PLATFORM_NAME.trim() ? data.PLATFORM_NAME.trim() : "Sabuji",
+      };
+    }
+  } catch { /* fall through */ }
+  return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: "Sabuji" };
+}
 
 interface JwtPayload {
   sub: string;
@@ -45,6 +76,7 @@ export async function POST(req: NextRequest) {
 
   const stripe = new Stripe(stripeSecret);
   const baseUrl = getBaseUrl();
+  const { credits, priceCents, platformName } = await resolveCreditsConfig();
 
   try {
     const session = await stripe.checkout.sessions.create({
@@ -56,16 +88,16 @@ export async function POST(req: NextRequest) {
           price_data: {
             currency: "usd",
             product_data: {
-              name: "Sabuji credits pack",
-              description: `${CREDITS_PER_PACK} credits for AI strategy, content generation, and more.`,
+              name: `${platformName} credits pack`,
+              description: `${credits} credits for AI strategy, content generation, and more.`,
             },
-            unit_amount: UNIT_AMOUNT_CENTS,
+            unit_amount: priceCents,
           },
         },
       ],
       metadata: {
         agencyId,
-        credits: String(CREDITS_PER_PACK),
+        credits: String(credits),
       },
       success_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=success`,
       cancel_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=cancelled`,

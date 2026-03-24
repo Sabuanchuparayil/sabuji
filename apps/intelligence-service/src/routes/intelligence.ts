@@ -1,5 +1,6 @@
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
+import { getAnthropicKeyAndModel } from "../lib/platform-ai";
 import {
   getCalendarEntries,
   getMarketData,
@@ -173,8 +174,8 @@ router.get("/industry-report/:market/:industry", (req, res) => {
 
 /** POST /intelligence/analyze — AI-powered market analysis */
 router.post("/analyze", async (req, res) => {
-  const apiKey = process.env.CLAUDE_API_KEY;
-  if (!apiKey) {
+  const ai = await getAnthropicKeyAndModel();
+  if (!ai) {
     return res.status(503).json({ error: "CLAUDE_API_KEY is not configured" });
   }
 
@@ -212,10 +213,9 @@ Provide a JSON response with EXACTLY this structure:
 }`;
 
   try {
-    const anthropic = new Anthropic({ apiKey });
-    const model = process.env.AI_MODEL || "claude-sonnet-4-20250514";
+    const anthropic = new Anthropic({ apiKey: ai.apiKey });
     const response = await anthropic.messages.create({
-      model,
+      model: ai.model,
       max_tokens: 2000,
       messages: [{ role: "user", content: prompt }],
     });
