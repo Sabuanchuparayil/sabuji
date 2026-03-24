@@ -140,7 +140,6 @@ function OnboardingWizardContent() {
       }
     }, 1200);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [websiteUrl, apiFetch]);
 
   const handleCreateClient = async () => {

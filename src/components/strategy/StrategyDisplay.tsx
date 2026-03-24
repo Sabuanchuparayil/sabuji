@@ -136,7 +136,6 @@ export function StrategyDisplay({
       setAutoTriggered(true);
       handleRegenerate();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoGenerate, strategy, canEdit, autoTriggered]);
 
   if (!strategy) {
