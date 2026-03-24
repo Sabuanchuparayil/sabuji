@@ -163,6 +163,7 @@ export default async function Home() {
                   alt="Sabuji platform showcase"
                   width={1000}
                   height={680}
+                  unoptimized
                   className="h-auto w-full rounded-2xl border border-slate-100"
                 />
                 <div className="mt-4 grid grid-cols-3 gap-3">
@@ -304,6 +305,7 @@ export default async function Home() {
                     alt="Sabuji interface preview"
                     width={900}
                     height={560}
+                    unoptimized
                     className="relative z-20 w-full opacity-90 mix-blend-screen"
                   />
                   <div className="absolute inset-0 z-30 bg-gradient-to-t from-slate-950/85 via-slate-900/20 to-transparent" />

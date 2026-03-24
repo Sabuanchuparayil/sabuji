@@ -51,16 +51,18 @@ router.post("/links", async (req: any, res) => {
   return res.status(201).json({ ...link, url: `${getBaseUrl()}/onboard/${link.token}` });
 });
 
-/** GET /onboarding/links — list links for agency */
+/** GET /onboarding/links — list links for agency (platform admins see all) */
 router.get("/links", async (req: any, res) => {
   if (!canManage(req.user)) return res.status(403).json({ error: "Insufficient permissions" });
-  const { agencyId } = req.user;
-  if (!agencyId) return res.status(403).json({ error: "Agency context required" });
+  const { agencyId, isPlatformAdmin } = req.user;
+
+  const where = isPlatformAdmin ? {} : agencyId ? { agencyId } : undefined;
+  if (!where) return res.status(403).json({ error: "Agency context required" });
 
   const links = await prisma.onboardingLink.findMany({
-    where: { agencyId },
+    where,
     orderBy: { createdAt: "desc" },
-    take: 50,
+    take: 100,
   });
 
   const baseUrl = getBaseUrl();
