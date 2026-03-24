@@ -82,13 +82,13 @@ async function runCseQuery(
         const msg = errBody?.error?.message;
         const reason = errBody?.error?.errors?.[0]?.reason;
         if (msg?.toLowerCase().includes("api key not valid") || reason === "badRequest") {
-          friendlyNote = "API key is invalid or not authorized for Custom Search API. Regenerate the key in Google Cloud Console and update GOOGLE_CSE_API_KEY on Railway.";
+          friendlyNote = "Search API credentials are invalid or expired. Please contact your administrator to update the configuration.";
         } else if (msg?.toLowerCase().includes("billing") || reason === "accessNotConfigured") {
-          friendlyNote = "Custom Search API is not enabled or billing is required on this Google Cloud project.";
+          friendlyNote = "Web search service is not enabled. Please contact your administrator.";
         } else if (msg?.toLowerCase().includes("cx") || msg?.toLowerCase().includes("search engine")) {
-          friendlyNote = "Search engine ID (cx) is invalid. Verify GOOGLE_CSE_CX matches your Programmable Search Engine.";
+          friendlyNote = "Search engine configuration is invalid. Please contact your administrator.";
         } else if (msg) {
-          friendlyNote = msg.slice(0, 160);
+          friendlyNote = `Web search returned an error. Please try again later.`;
         }
       } catch {
         if (text.length > 0 && text.length < 200) friendlyNote += ` ${text.slice(0, 120)}`;
@@ -115,7 +115,7 @@ async function runCseQuery(
       provider: "google_cse",
       providerLabel: "Google",
       count: total,
-      note: "Approximate index size from Google Programmable Search (not exhaustive).",
+      note: "Approximate result count from web search (not exhaustive).",
       topLinks: items
         .slice(0, 5)
         .map((i) => ({ title: (i.title ?? "").slice(0, 200), url: i.link ?? "" }))
@@ -144,11 +144,11 @@ async function fetchGoogleCseChannels(params: {
     return [
       {
         id: "google_cse_bundle",
-        label: "Google Programmable Search (web, news-style & YouTube via Google)",
+        label: "Web search mentions",
         status: "not_configured",
         provider: "google_cse",
         providerLabel: "Google",
-        note: "Set GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX for open-web and site-restricted mention estimates.",
+        note: "Web search integration is not configured. Contact your administrator to enable this feature.",
       },
     ];
   }
@@ -239,7 +239,7 @@ async function fetchWikipediaChannel(safeName: string): Promise<FootprintChannel
       provider: "free",
       providerLabel: "Free",
       count: titles.length,
-      note: "English Wikipedia OpenSearch — title matches only, not full-web mentions.",
+      note: "Wikipedia title matches — indicates general awareness, not exhaustive web presence.",
       topLinks,
     };
   } catch (e) {
@@ -264,7 +264,7 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
       status: "not_configured",
       provider: "newsapi",
       providerLabel: "NewsAPI.org",
-      note: "Set NEWS_API_KEY for recent news article matches (see newsapi.org pricing & attribution).",
+      note: "News search is not configured. Contact your administrator to enable this feature.",
     };
   }
   if (!safeName.trim()) {
@@ -321,11 +321,11 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
       let friendlyNote = data.message ?? `HTTP ${res.status}`;
       const lm = friendlyNote.toLowerCase();
       if (res.status === 426 || lm.includes("upgrade") || lm.includes("developer")) {
-        friendlyNote = "NewsAPI free (Developer) plan does not allow requests from production servers. Upgrade to a paid plan at newsapi.org or test locally.";
+        friendlyNote = "News search is limited on the current plan. Contact your administrator to upgrade.";
       } else if (res.status === 401 || lm.includes("api key")) {
-        friendlyNote = "NEWS_API_KEY is invalid or expired. Regenerate at newsapi.org/account.";
+        friendlyNote = "News search credentials are invalid or expired. Contact your administrator.";
       } else if (res.status === 429 || lm.includes("rate limit")) {
-        friendlyNote = "NewsAPI rate limit reached. Wait a minute and try again, or upgrade your plan.";
+        friendlyNote = "News search rate limit reached. Please try again in a few minutes.";
       }
       return {
         id: "newsapi_everything",
@@ -343,8 +343,8 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
       url: a.url ?? "",
     })).filter((l) => l.url.length > 0);
     const noteBase = total === 0
-      ? "No recent articles found for this brand. Free NewsAPI plans return fewer results from production; consider testing locally or upgrading."
-      : "Powered by NewsAPI.org — article counts depend on your plan. Not exhaustive of all global news.";
+      ? "No recent articles found for this brand."
+      : "Recent news coverage — article counts are approximate.";
     return {
       id: "newsapi_everything",
       label: "News articles (NewsAPI)",
@@ -377,7 +377,7 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
       status: "not_configured",
       provider: "youtube_data",
       providerLabel: "YouTube",
-      note: "Set YOUTUBE_DATA_API_KEY (Google Cloud, YouTube Data API v3 enabled) for video search totals and samples.",
+      note: "YouTube video search is not configured. Contact your administrator to enable this feature.",
     };
   }
   if (!safeName.trim()) {
@@ -410,9 +410,9 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
       let friendlyNote = data.error?.message ?? `HTTP ${res.status}`;
       const lm = friendlyNote.toLowerCase();
       if (lm.includes("api key") || lm.includes("not valid") || res.status === 403) {
-        friendlyNote = "YouTube Data API key is invalid or not authorized. Verify YOUTUBE_DATA_API_KEY and ensure YouTube Data API v3 is enabled in Google Cloud Console.";
+        friendlyNote = "YouTube search credentials are invalid or expired. Contact your administrator.";
       } else if (lm.includes("quota") || res.status === 429) {
-        friendlyNote = "YouTube Data API daily quota exceeded. Quota resets at midnight Pacific time.";
+        friendlyNote = "YouTube search daily limit reached. Results will refresh tomorrow.";
       }
       return {
         id: "youtube_data_api",
@@ -441,7 +441,7 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
       provider: "youtube_data",
       providerLabel: "YouTube",
       count: total,
-      note: "YouTube search API — totalResults is an estimate for this query; not all videos mention the brand.",
+      note: "Estimated video count — not all videos may directly mention the brand.",
       topLinks,
     };
   } catch (e) {

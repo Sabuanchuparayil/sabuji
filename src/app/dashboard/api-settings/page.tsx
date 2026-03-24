@@ -235,7 +235,7 @@ export default function ApiSettingsPage() {
             Configure AI providers for your agency. Active providers are used in order of priority.
           </p>
           <p className="text-xs text-slate-400 mt-2">
-            Pulse search/news/YouTube footprint keys are configured on the server (Railway → clients-service), not on this page.
+            Pulse search, news, and YouTube footprint integrations are managed by the platform administrator.
           </p>
         </div>
         <button

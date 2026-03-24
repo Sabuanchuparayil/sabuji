@@ -308,11 +308,11 @@ function buildPulseReportPrintHtml(
   const byProv = (p: string) => fpCh.filter((c: { provider?: string }) => c.provider === p);
   const footprintHtml = fpCh.length > 0 ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>
-    <p style="font-size:0.8rem;color:#64748b;margin:0 0 0.75rem">Multi-source scan: free Wikipedia lookup plus optional Google Programmable Search, NewsAPI, and YouTube Data API (when keys are configured on the server).</p>
+    <p style="font-size:0.8rem;color:#64748b;margin:0 0 0.75rem">Multi-source scan across web search, news coverage, Wikipedia, and video platforms.</p>
     ${byProv('free').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Free sources</h3>${byProv('free').map(fpRow).join('')}` : ''}
-    ${byProv('google_cse').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Google Programmable Search</h3>${byProv('google_cse').map(fpRow).join('')}` : ''}
-    ${byProv('newsapi').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">NewsAPI.org</h3>${byProv('newsapi').map(fpRow).join('')}<p style="font-size:0.7rem;color:#94a3b8;margin:0.25rem 0 0">News content may be subject to NewsAPI.org terms and attribution.</p>` : ''}
-    ${byProv('youtube_data').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">YouTube Data API</h3>${byProv('youtube_data').map(fpRow).join('')}` : ''}
+    ${byProv('google_cse').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Google Web Search</h3>${byProv('google_cse').map(fpRow).join('')}` : ''}
+    ${byProv('newsapi').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">News Coverage</h3>${byProv('newsapi').map(fpRow).join('')}` : ''}
+    ${byProv('youtube_data').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">YouTube</h3>${byProv('youtube_data').map(fpRow).join('')}` : ''}
     ${fpCh.filter((c: { provider?: string }) => !c.provider).length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Other</h3>${fpCh.filter((c: { provider?: string }) => !c.provider).map(fpRow).join('')}` : ''}
   ` : '';
 
@@ -1014,19 +1014,19 @@ export default function ClientDetailPage() {
                       )}
                       {groups.google.length > 0 && (
                         <div>
-                          <h5 className="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-2">Google Programmable Search</h5>
+                          <h5 className="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-2">Google Web Search</h5>
                           <FootprintChannelCards channels={groups.google} accentClass="bg-violet-50/80 border-violet-100" />
                         </div>
                       )}
                       {groups.newsapi.length > 0 && (
                         <div>
-                          <h5 className="text-xs font-semibold text-sky-700 uppercase tracking-wide mb-2">NewsAPI.org</h5>
+                          <h5 className="text-xs font-semibold text-sky-700 uppercase tracking-wide mb-2">News Coverage</h5>
                           <FootprintChannelCards channels={groups.newsapi} accentClass="bg-sky-50/80 border-sky-100" />
                         </div>
                       )}
                       {groups.youtube.length > 0 && (
                         <div>
-                          <h5 className="text-xs font-semibold text-red-700 uppercase tracking-wide mb-2">YouTube Data API</h5>
+                          <h5 className="text-xs font-semibold text-red-700 uppercase tracking-wide mb-2">YouTube</h5>
                           <FootprintChannelCards channels={groups.youtube} accentClass="bg-red-50/60 border-red-100" />
                         </div>
                       )}
@@ -1039,7 +1039,7 @@ export default function ClientDetailPage() {
                     </div>
                     {showNewsAttribution && (
                       <p className="text-[10px] text-slate-400 mt-3">
-                        News article metadata may be subject to <a href="https://newsapi.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-600">NewsAPI.org</a> terms; display per your plan.
+                        News article data provided by third-party sources. Coverage may vary by region and plan.
                       </p>
                     )}
                   </div>
