@@ -30,6 +30,23 @@ type AiAssignments = Record<string, { configId: string; provider: string; displa
 
 type ApiTestResult = { id: string; provider: string; displayName: string; model: string; status: "ok" | "error"; message?: string };
 
+interface IntegrationStatus {
+  platform: {
+    resend: { configured: boolean; label: string };
+    stripe: { configured: boolean; label: string };
+    encryption: { configured: boolean; label: string };
+  };
+  services: Record<string, { url: string; healthy: boolean }>;
+  clientsIntegrations: {
+    googleCse: { configured: boolean; keys: { apiKey: boolean; cx: boolean } };
+    newsApi: { configured: boolean };
+    youtubeDataApi: { configured: boolean };
+    ai: { claude: boolean; openai: boolean; google: boolean };
+  } | null;
+}
+
+type IntTestResult = { name: string; status: "ok" | "error" | "not_configured"; message?: string };
+
 function AiActionAssignments({
   configs,
   assignments,
@@ -291,6 +308,39 @@ export default function ApiSettingsPage() {
   const [testResults, setTestResults] = useState<ApiTestResult[] | null>(null);
   const [testLoading, setTestLoading] = useState(false);
 
+  const [integrations, setIntegrations] = useState<IntegrationStatus | null>(null);
+  const [intLoading, setIntLoading] = useState(true);
+  const [intTestResults, setIntTestResults] = useState<IntTestResult[]>([]);
+  const [intTesting, setIntTesting] = useState<Set<string>>(new Set());
+
+  const fetchIntegrations = useCallback(async () => {
+    setIntLoading(true);
+    try {
+      const res = await apiFetch("/api/admin/integrations");
+      if (res.ok) setIntegrations(await res.json());
+    } catch { /* network error */ }
+    setIntLoading(false);
+  }, [apiFetch]);
+
+  const testIntegration = async (integration: string) => {
+    setIntTesting((prev) => new Set(prev).add(integration));
+    try {
+      const res = await apiFetch("/api/admin/integrations/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ integration }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setIntTestResults((prev) => {
+          const filtered = prev.filter((r) => !data.results.some((nr: IntTestResult) => nr.name === r.name));
+          return [...filtered, ...(data.results ?? [])];
+        });
+      }
+    } catch { /* network error */ }
+    setIntTesting((prev) => { const next = new Set(prev); next.delete(integration); return next; });
+  };
+
   const fetchConfigs = async () => {
     const res = await apiFetch("/api/admin/api-settings");
     if (res.ok) {
@@ -330,6 +380,7 @@ export default function ApiSettingsPage() {
 
   useEffect(() => {
     fetchConfigs();
+    fetchIntegrations();
   }, []);
 
   const resetForm = () => {
@@ -436,7 +487,7 @@ export default function ApiSettingsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">API Settings</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Configure AI providers for strategy and content generation. Active providers are used in order of priority.
+            Manage all platform integrations, AI providers, and service connections.
           </p>
         </div>
         <button
@@ -447,56 +498,135 @@ export default function ApiSettingsPage() {
         </button>
       </div>
 
-      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-slate-800">
-        <p className="font-semibold text-slate-900 mb-2">Where API keys and URLs belong</p>
-        <ul className="list-disc pl-5 space-y-2 text-slate-700">
-          <li>
-            <strong>This page</strong> — Platform LLM providers (Anthropic, OpenAI, Gemini, etc.), tests, and{" "}
-            <strong>AI action assignments</strong> below. Agency partners manage their own keys under{" "}
-            <strong>Dashboard → API Interface</strong> (<code className="text-xs bg-white/90 px-1 rounded border border-amber-100">/dashboard/api-settings</code>).
-          </li>
-          <li>
-            <strong>Railway → clients-service</strong> — Pulse <em>online footprint</em> (not stored here):{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">GOOGLE_CSE_API_KEY</code>,{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">GOOGLE_CSE_CX</code>,{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">NEWS_API_KEY</code>,{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">YOUTUBE_DATA_API_KEY</code>.
-            From repo root: export those variables, then run{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">./scripts/railway-set-api-keys.sh</code>.
-          </li>
-          <li>
-            <strong>BFF + backends</strong> — <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">NEXTAUTH_URL</code>,{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">*_SERVICE_URL</code>, secrets:{" "}
-            <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">./scripts/railway-set-variables.sh</code>.
-            Full checklist: <code className="text-xs bg-white/90 px-1 rounded border border-amber-100">docs/RAILWAY_VARIABLES_CHECKLIST.md</code>.
-          </li>
-        </ul>
+      {/* Platform Integrations Dashboard */}
+      <div className="mb-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+          <h2 className="text-lg font-semibold text-slate-900">Platform Integrations</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Live status of all APIs and services powering Sabuji</p>
+        </div>
+        {intLoading ? (
+          <div className="p-8 text-center text-sm text-slate-400">Loading integration status...</div>
+        ) : integrations ? (
+          <div className="divide-y divide-slate-100">
+            <div className="px-5 py-4">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Backend Services</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {Object.entries(integrations.services).map(([name, svc]) => (
+                  <div key={name} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-100">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${svc.healthy ? "bg-emerald-500" : svc.url ? "bg-red-400" : "bg-slate-300"}`} />
+                    <span className="text-xs font-medium text-slate-700 capitalize">{name}</span>
+                    <span className={`text-[10px] ml-auto ${svc.healthy ? "text-emerald-600" : svc.url ? "text-red-500" : "text-slate-400"}`}>
+                      {svc.healthy ? "Healthy" : svc.url ? "Down" : "Not set"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Pulse Footprint APIs</p>
+              <div className="space-y-2">
+                {([
+                  { key: "google_cse", name: "Google Web Search (CSE)", configured: integrations.clientsIntegrations?.googleCse.configured ?? false, icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
+                  { key: "news_api", name: "NewsAPI", configured: integrations.clientsIntegrations?.newsApi.configured ?? false, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
+                  { key: "youtube_data", name: "YouTube Data API", configured: integrations.clientsIntegrations?.youtubeDataApi.configured ?? false, icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" },
+                ] as const).map((api) => {
+                  const testResult = intTestResults.find((r) => r.name.toLowerCase().includes(api.key.replace(/_/g, " ").split(" ")[0]));
+                  return (
+                    <div key={api.key} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 border border-slate-100">
+                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={api.icon} /></svg>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-slate-800">{api.name}</p>
+                        <p className={`text-[10px] ${api.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                          {api.configured ? "Configured" : "Not configured"}
+                          {testResult && <span className={`ml-2 ${testResult.status === "ok" ? "text-emerald-600" : "text-red-500"}`}>{testResult.status === "ok" ? "\u2014 Connection OK" : `\u2014 ${testResult.message || "Test failed"}`}</span>}
+                        </p>
+                      </div>
+                      {api.configured && (
+                        <button onClick={() => testIntegration(api.key)} disabled={intTesting.has(api.key)} className="px-2.5 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition shrink-0">
+                          {intTesting.has(api.key) ? "Testing..." : "Test"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Platform Services</p>
+              <div className="space-y-2">
+                {([
+                  { key: "resend", name: integrations.platform.resend.label, configured: integrations.platform.resend.configured, icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", testable: true },
+                  { key: "stripe", name: integrations.platform.stripe.label, configured: integrations.platform.stripe.configured, icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z", testable: true },
+                  { key: "encryption", name: integrations.platform.encryption.label, configured: integrations.platform.encryption.configured, icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", testable: false },
+                ] as const).map((svc) => {
+                  const testResult = intTestResults.find((r) => r.name === svc.name);
+                  return (
+                    <div key={svc.key} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 border border-slate-100">
+                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={svc.icon} /></svg>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-slate-800">{svc.name}</p>
+                        <p className={`text-[10px] ${svc.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                          {svc.configured ? "Configured" : "Not configured"}
+                          {testResult && <span className={`ml-2 ${testResult.status === "ok" ? "text-emerald-600" : "text-red-500"}`}>{testResult.status === "ok" ? "\u2014 Connection OK" : `\u2014 ${testResult.message || "Test failed"}`}</span>}
+                        </p>
+                      </div>
+                      {svc.configured && svc.testable && (
+                        <button onClick={() => testIntegration(svc.key)} disabled={intTesting.has(svc.key)} className="px-2.5 py-1 text-[10px] font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition shrink-0">
+                          {intTesting.has(svc.key) ? "Testing..." : "Test"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {integrations.clientsIntegrations && (
+              <div className="px-5 py-4">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">AI Environment Fallback Keys</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { name: "Claude (Anthropic)", set: integrations.clientsIntegrations.ai.claude },
+                    { name: "OpenAI", set: integrations.clientsIntegrations.ai.openai },
+                    { name: "Google / Gemini", set: integrations.clientsIntegrations.ai.google },
+                  ].map((k) => (
+                    <div key={k.name} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${k.set ? "bg-emerald-500" : "bg-slate-300"}`} />
+                      <span className="text-xs text-slate-700">{k.name}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400 mt-2">Used when no DB-configured provider is available. Managed via environment variables.</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-sm text-slate-400">Could not load integration status</div>
+        )}
       </div>
 
-      {/* API status test */}
-      <div className="mb-6 bg-white rounded-xl border border-slate-200 p-4">
-        <h2 className="text-lg font-semibold text-slate-900 mb-2">API status</h2>
-        <p className="text-sm text-slate-500 mb-3">
-          Test each provider’s connection and key. Run after adding or changing keys.
-        </p>
-        <button
-          type="button"
-          onClick={() => testApiConnections()}
-          disabled={testLoading || configs.length === 0}
-          className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {testLoading ? "Testing…" : "Test all providers"}
-        </button>
+      {/* AI Provider Connection Test */}
+      <div className="mb-6 bg-white rounded-xl border border-slate-200 p-5">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">AI Provider Status</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Test each configured AI provider connection</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => testApiConnections()}
+            disabled={testLoading || configs.length === 0}
+            className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {testLoading ? "Testing..." : "Test all providers"}
+          </button>
+        </div>
         {testResults != null && (
-          <div className="mt-3 space-y-2">
+          <div className="space-y-2">
             {testResults.map((r) => (
-              <div
-                key={r.id || r.displayName}
-                className={`flex items-center gap-3 text-sm ${r.status === "ok" ? "text-emerald-700" : "text-red-700"}`}
-              >
+              <div key={r.id || r.displayName} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${r.status === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
                 <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${r.status === "ok" ? "bg-emerald-500" : "bg-red-500"}`} />
-                <span className="font-medium">{r.displayName || r.provider || "—"}</span>
-                <span>{r.status === "ok" ? "OK" : r.message ?? "Error"}</span>
+                <span className="font-medium">{r.displayName || r.provider || "\u2014"}</span>
+                <span className="text-xs">{r.status === "ok" ? "Connection OK" : r.message ?? "Error"}</span>
               </div>
             ))}
           </div>
@@ -504,6 +634,7 @@ export default function ApiSettingsPage() {
       </div>
 
       {/* Provider cards */}
+
       <div className="space-y-3 mb-8">
         {configs.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-200 p-8 text-center">

@@ -431,4 +431,81 @@ router.get("/stats/client-counts-by-agency", async (_req, res) => {
   return res.json(map);
 });
 
+/** GET /internal/integrations — report configured integration status (env var presence) */
+router.get("/integrations", (_req, res) => {
+  const has = (key: string) => !!(process.env[key]?.trim());
+  return res.json({
+    googleCse: {
+      configured: has("GOOGLE_CSE_API_KEY") && has("GOOGLE_CSE_CX"),
+      keys: { apiKey: has("GOOGLE_CSE_API_KEY"), cx: has("GOOGLE_CSE_CX") },
+    },
+    newsApi: {
+      configured: has("NEWS_API_KEY"),
+    },
+    youtubeDataApi: {
+      configured: has("YOUTUBE_DATA_API_KEY"),
+    },
+    ai: {
+      claude: has("CLAUDE_API_KEY"),
+      openai: has("OPENAI_API_KEY"),
+      google: has("GOOGLE_AI_KEY") || has("GEMINI_API_KEY"),
+    },
+  });
+});
+
+/** POST /internal/integrations/test — test a specific integration */
+router.post("/integrations/test", async (req, res) => {
+  const { integration } = req.body ?? {};
+  const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
+  const has = (key: string) => process.env[key]?.trim();
+
+  const testOne = async (name: string, fn: () => Promise<void>) => {
+    try { await fn(); results.push({ name, status: "ok" }); }
+    catch (e) { results.push({ name, status: "error", message: e instanceof Error ? e.message : "Failed" }); }
+  };
+
+  if (!integration || integration === "google_cse") {
+    const key = has("GOOGLE_CSE_API_KEY");
+    const cx = has("GOOGLE_CSE_CX");
+    if (!key || !cx) {
+      results.push({ name: "Google Web Search", status: "not_configured", message: "GOOGLE_CSE_API_KEY or GOOGLE_CSE_CX missing" });
+    } else {
+      await testOne("Google Web Search", async () => {
+        const url = `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(key)}&cx=${encodeURIComponent(cx)}&q=test&num=1`;
+        const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      });
+    }
+  }
+
+  if (!integration || integration === "news_api") {
+    const key = has("NEWS_API_KEY");
+    if (!key) {
+      results.push({ name: "NewsAPI", status: "not_configured", message: "NEWS_API_KEY missing" });
+    } else {
+      await testOne("NewsAPI", async () => {
+        const r = await fetch(`https://newsapi.org/v2/top-headlines?country=us&pageSize=1&apiKey=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({})) as { message?: string };
+          throw new Error(d.message || `HTTP ${r.status}`);
+        }
+      });
+    }
+  }
+
+  if (!integration || integration === "youtube_data") {
+    const key = has("YOUTUBE_DATA_API_KEY");
+    if (!key) {
+      results.push({ name: "YouTube Data API", status: "not_configured", message: "YOUTUBE_DATA_API_KEY missing" });
+    } else {
+      await testOne("YouTube Data API", async () => {
+        const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      });
+    }
+  }
+
+  return res.json({ results });
+});
+
 export { router as internalRoutes };

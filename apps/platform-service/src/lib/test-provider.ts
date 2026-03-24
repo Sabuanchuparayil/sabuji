@@ -91,6 +91,27 @@ export async function testProviderConnection(
       }
       return { status: "ok" };
     }
+    if (p === "deepseek") {
+      const modelId = model && model.length > 0 ? model : "deepseek-chat";
+      const res = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [{ role: "user", content: "Reply with exactly: OK" }],
+          max_tokens: 5,
+        }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
     return { status: "error", message: `Unknown provider: ${provider}` };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

@@ -755,4 +755,119 @@ router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
   return res.json(updated);
 });
 
+/** GET /admin/integrations — aggregate integration status from all services */
+router.get("/integrations", async (_req, res) => {
+  const has = (key: string) => !!(process.env[key]?.trim());
+
+  const platform = {
+    resend: { configured: has("RESEND_API_KEY"), label: "Email (Resend)" },
+    stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
+    encryption: { configured: has("ENCRYPTION_KEY"), label: "Data Encryption" },
+  };
+
+  const services: Record<string, { url: string; healthy: boolean }> = {};
+  const serviceChecks: Array<{ name: string; envKey: string }> = [
+    { name: "auth", envKey: "AUTH_SERVICE_URL" },
+    { name: "clients", envKey: "CLIENTS_SERVICE_URL" },
+    { name: "social", envKey: "SOCIAL_SERVICE_URL" },
+    { name: "intelligence", envKey: "INTELLIGENCE_SERVICE_URL" },
+    { name: "marketplace", envKey: "MARKETPLACE_SERVICE_URL" },
+  ];
+
+  await Promise.all(
+    serviceChecks.map(async ({ name, envKey }) => {
+      const url = process.env[envKey]?.trim();
+      if (!url) { services[name] = { url: "", healthy: false }; return; }
+      try {
+        const r = await fetch(`${url.replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(5000) });
+        services[name] = { url: url.replace(/\/+$/, ""), healthy: r.ok };
+      } catch {
+        services[name] = { url: url.replace(/\/+$/, ""), healthy: false };
+      }
+    })
+  );
+
+  let clientsIntegrations = null;
+  const clientsUrl = process.env.CLIENTS_SERVICE_URL?.trim();
+  const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  if (clientsUrl && token) {
+    try {
+      const r = await fetch(`${clientsUrl.replace(/\/$/, "")}/internal/integrations`, {
+        headers: { "x-internal-token": token },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (r.ok) clientsIntegrations = await r.json();
+    } catch { /* service unavailable */ }
+  }
+
+  return res.json({ platform, services, clientsIntegrations });
+});
+
+/** POST /admin/integrations/test — test a specific platform integration */
+router.post("/integrations/test", async (req, res) => {
+  const { integration } = req.body ?? {};
+  const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
+
+  if (!integration || integration === "resend") {
+    const key = process.env.RESEND_API_KEY?.trim();
+    if (!key) {
+      results.push({ name: "Email (Resend)", status: "not_configured" });
+    } else {
+      try {
+        const r = await fetch("https://api.resend.com/domains", {
+          headers: { Authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        results.push({ name: "Email (Resend)", status: r.ok ? "ok" : "error", message: r.ok ? undefined : `HTTP ${r.status}` });
+      } catch (e) {
+        results.push({ name: "Email (Resend)", status: "error", message: e instanceof Error ? e.message : "Failed" });
+      }
+    }
+  }
+
+  if (!integration || integration === "stripe") {
+    const key = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!key) {
+      results.push({ name: "Billing (Stripe)", status: "not_configured" });
+    } else {
+      try {
+        const r = await fetch("https://api.stripe.com/v1/balance", {
+          headers: { Authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        results.push({ name: "Billing (Stripe)", status: r.ok ? "ok" : "error", message: r.ok ? undefined : `HTTP ${r.status}` });
+      } catch (e) {
+        results.push({ name: "Billing (Stripe)", status: "error", message: e instanceof Error ? e.message : "Failed" });
+      }
+    }
+  }
+
+  if (integration === "google_cse" || integration === "news_api" || integration === "youtube_data") {
+    const clientsUrl = process.env.CLIENTS_SERVICE_URL?.trim();
+    const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+    if (clientsUrl && token) {
+      try {
+        const r = await fetch(`${clientsUrl.replace(/\/$/, "")}/internal/integrations/test`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-internal-token": token },
+          body: JSON.stringify({ integration }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (r.ok) {
+          const data = await r.json() as { results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> };
+          results.push(...(data.results ?? []));
+        } else {
+          results.push({ name: integration, status: "error", message: "Service unavailable" });
+        }
+      } catch (e) {
+        results.push({ name: integration, status: "error", message: e instanceof Error ? e.message : "Failed" });
+      }
+    } else {
+      results.push({ name: integration, status: "not_configured", message: "Clients service URL not set" });
+    }
+  }
+
+  return res.json({ results });
+});
+
 export { router as adminRoutes };
