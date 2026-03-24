@@ -995,14 +995,14 @@ export default function ClientDetailPage() {
                       Online footprint & mentions
                     </h4>
                     <p className="text-xs text-slate-500 mb-3">
-                      Wikipedia (always attempted) plus optional Google Programmable Search, NewsAPI, and YouTube Data API. Counts are provider estimates—not a guarantee of every mention on the internet.
+                      Multi-source scan across public databases, web search, news, and video platforms. Counts are estimates — not every mention on the internet.
                     </p>
                     {integ && (
                       <div className="flex flex-wrap gap-2 mb-4">
                         <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.wikipedia ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Wikipedia</span>
-                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.googleCse ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Google CSE</span>
-                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.newsApi ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>NewsAPI</span>
-                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.youtubeDataApi ? 'bg-red-50 text-red-800 border-red-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>YouTube API</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.googleCse ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Web Search</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.newsApi ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>News</span>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.youtubeDataApi ? 'bg-red-50 text-red-800 border-red-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>YouTube</span>
                       </div>
                     )}
                     <div className="space-y-5">

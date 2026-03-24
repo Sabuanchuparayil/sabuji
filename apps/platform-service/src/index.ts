@@ -13,6 +13,7 @@ import { agencyRoutes } from "./routes/agency";
 import { notificationsRoutes } from "./routes/notifications";
 import { onboardingRoutes, onboardingPublicRoutes } from "./routes/onboarding";
 import { referralRoutes } from "./routes/referrals";
+import { supportRoutes } from "./routes/support";
 import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET) {
@@ -56,6 +57,7 @@ app.use("/agency", agencyRoutes);
 app.use("/notifications", notificationsRoutes);
 app.use("/onboarding", onboardingRoutes);
 app.use("/referrals", referralRoutes);
+app.use("/support", supportRoutes);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
 

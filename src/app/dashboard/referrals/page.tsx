@@ -30,15 +30,24 @@ export default function ReferralsPage() {
   const [accessDenied, setAccessDenied] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  const fetchWithRetry = useCallback(async (url: string, retries = 1): Promise<Response> => {
+    const res = await authFetch(url);
+    if ((res.status === 502 || res.status === 503) && retries > 0) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return fetchWithRetry(url, retries - 1);
+    }
+    return res;
+  }, [authFetch]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setAccessDenied(false);
     setFetchError(null);
     try {
       const [summaryRes, codeRes, listRes] = await Promise.all([
-        authFetch("/api/referrals/summary"),
-        authFetch("/api/referrals/code"),
-        authFetch("/api/referrals"),
+        fetchWithRetry("/api/referrals/summary"),
+        fetchWithRetry("/api/referrals/code"),
+        fetchWithRetry("/api/referrals"),
       ]);
       if (summaryRes.status === 403 || codeRes.status === 403 || listRes.status === 403) {
         setAccessDenied(true);
@@ -99,7 +108,7 @@ export default function ReferralsPage() {
     } finally {
       setLoading(false);
     }
-  }, [authFetch]);
+  }, [fetchWithRetry]);
 
   useEffect(() => {
     void load();

@@ -18,6 +18,7 @@ export function AdminSidebar({ signOutAction, signOutHref }: Props) {
     { href: '/admin/roles', label: 'Roles & Permissions', icon: '\uD83D\uDD10' },
     { href: '/admin/notifications', label: 'Notifications', icon: '\uD83D\uDD14' },
     { href: '/admin/audit-logs', label: 'Audit Logs', icon: '\uD83D\uDCDD' },
+    { href: '/dashboard/support', label: 'Support Tickets', icon: '\uD83C\uDFAB', fullPage: true },
   ];
 
   const signOutButton = (

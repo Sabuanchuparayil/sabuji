@@ -42,6 +42,19 @@ function safeBrandName(raw: string): string {
   return raw.trim().slice(0, 120);
 }
 
+/**
+ * Check whether a result title is relevant to the brand.
+ * Case-insensitive substring match — avoids showing unrelated fuzzy results.
+ */
+function isBrandRelevant(title: string, brandName: string): boolean {
+  const t = title.toLowerCase();
+  const b = brandName.toLowerCase().trim();
+  if (!b) return true;
+  if (t.includes(b)) return true;
+  const words = b.split(/\s+/).filter((w) => w.length >= 3);
+  return words.length > 1 && words.every((w) => t.includes(w));
+}
+
 function hostnameFromWebsite(websiteUrl?: string | null): string | null {
   if (!websiteUrl?.trim()) return null;
   try {
@@ -58,7 +71,8 @@ async function runCseQuery(
   cx: string,
   q: string,
   label: string,
-  id: string
+  id: string,
+  brandName?: string
 ): Promise<FootprintChannel> {
   try {
     const url = new URL(CSE_BASE);
@@ -108,6 +122,13 @@ async function runCseQuery(
     };
     const total = parseInt(data.searchInformation?.totalResults ?? "0", 10) || 0;
     const items = data.items ?? [];
+    const allLinks = items
+      .slice(0, 10)
+      .map((i) => ({ title: (i.title ?? "").slice(0, 200), url: i.link ?? "" }))
+      .filter((x) => x.url.length > 0);
+    const topLinks = brandName
+      ? allLinks.filter((l) => isBrandRelevant(l.title, brandName))
+      : allLinks;
     return {
       id,
       label,
@@ -115,11 +136,10 @@ async function runCseQuery(
       provider: "google_cse",
       providerLabel: "Google",
       count: total,
-      note: "Approximate result count from web search (not exhaustive).",
-      topLinks: items
-        .slice(0, 5)
-        .map((i) => ({ title: (i.title ?? "").slice(0, 200), url: i.link ?? "" }))
-        .filter((x) => x.url.length > 0),
+      note: topLinks.length > 0
+        ? "Web search results matching your brand."
+        : "No exact brand matches in top results.",
+      topLinks: topLinks.slice(0, 5),
     };
   } catch (e) {
     return {
@@ -171,7 +191,7 @@ async function fetchGoogleCseChannels(params: {
     });
   }
 
-  return Promise.all(queries.map((x) => runCseQuery(key, cx, x.q, x.label, x.id)));
+  return Promise.all(queries.map((x) => runCseQuery(key, cx, x.q, x.label, x.id, safeName)));
 }
 
 /** Wikipedia OpenSearch — no API key. */
@@ -229,17 +249,20 @@ async function fetchWikipediaChannel(safeName: string): Promise<FootprintChannel
     }
     const titles = (data[1] as string[]) ?? [];
     const urls = (data[3] as string[]) ?? [];
-    const topLinks = titles
+    const allLinks = titles
       .map((t, i) => ({ title: String(t), url: String(urls[i] ?? "") }))
       .filter((l) => l.url.length > 0);
+    const topLinks = allLinks.filter((l) => isBrandRelevant(l.title, safeName));
     return {
       id: "wikipedia",
       label: "Wikipedia (article title matches)",
       status: "ok",
       provider: "free",
       providerLabel: "Free",
-      count: titles.length,
-      note: "Wikipedia title matches — indicates general awareness, not exhaustive web presence.",
+      count: topLinks.length,
+      note: topLinks.length > 0
+        ? "Wikipedia articles matching your brand name."
+        : "No exact Wikipedia matches found for this brand name.",
       topLinks,
     };
   } catch (e) {
@@ -260,20 +283,20 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
   if (!key) {
     return {
       id: "newsapi_everything",
-      label: "News articles (NewsAPI)",
+      label: "News articles",
       status: "not_configured",
       provider: "newsapi",
-      providerLabel: "NewsAPI.org",
+      providerLabel: "News",
       note: "News search is not configured. Contact your administrator to enable this feature.",
     };
   }
   if (!safeName.trim()) {
     return {
       id: "newsapi_everything",
-      label: "News articles (NewsAPI)",
+      label: "News articles",
       status: "skipped",
       provider: "newsapi",
-      providerLabel: "NewsAPI.org",
+      providerLabel: "News",
       note: "No brand name.",
     };
   }
@@ -329,39 +352,39 @@ async function fetchNewsApiChannel(safeName: string, industry: string): Promise<
       }
       return {
         id: "newsapi_everything",
-        label: "News articles (NewsAPI)",
+        label: "News articles",
         status: "error",
         provider: "newsapi",
-        providerLabel: "NewsAPI.org",
+        providerLabel: "News",
         note: friendlyNote,
       };
     }
     const total = typeof data.totalResults === "number" ? data.totalResults : 0;
     const articles = data.articles ?? [];
-    const topLinks = articles.slice(0, 5).map((a) => ({
+    const allLinks = articles.slice(0, 10).map((a) => ({
       title: (a.title ?? a.source?.name ?? "Article").slice(0, 200),
       url: a.url ?? "",
     })).filter((l) => l.url.length > 0);
-    const noteBase = total === 0
-      ? "No recent articles found for this brand."
-      : "Recent news coverage — article counts are approximate.";
+    const topLinks = allLinks.filter((l) => isBrandRelevant(l.title, safeName));
     return {
       id: "newsapi_everything",
-      label: "News articles (NewsAPI)",
+      label: "News articles",
       status: "ok",
       provider: "newsapi",
-      providerLabel: "NewsAPI.org",
+      providerLabel: "News",
       count: total,
-      note: noteBase,
-      topLinks,
+      note: topLinks.length > 0
+        ? "Recent news articles matching your brand."
+        : "No exact brand matches in recent news.",
+      topLinks: topLinks.slice(0, 5),
     };
   } catch (e) {
     return {
       id: "newsapi_everything",
-      label: "News articles (NewsAPI)",
+      label: "News articles",
       status: "error",
       provider: "newsapi",
-      providerLabel: "NewsAPI.org",
+      providerLabel: "News",
       note: e instanceof Error ? e.message : "Request failed",
     };
   }
@@ -373,7 +396,7 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
   if (!key) {
     return {
       id: "youtube_data_api",
-      label: "YouTube videos (Data API)",
+      label: "YouTube videos",
       status: "not_configured",
       provider: "youtube_data",
       providerLabel: "YouTube",
@@ -383,7 +406,7 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
   if (!safeName.trim()) {
     return {
       id: "youtube_data_api",
-      label: "YouTube videos (Data API)",
+      label: "YouTube videos",
       status: "skipped",
       provider: "youtube_data",
       providerLabel: "YouTube",
@@ -416,7 +439,7 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
       }
       return {
         id: "youtube_data_api",
-        label: "YouTube videos (Data API)",
+        label: "YouTube videos",
         status: "error",
         provider: "youtube_data",
         providerLabel: "YouTube",
@@ -425,29 +448,32 @@ async function fetchYoutubeDataChannel(safeName: string): Promise<FootprintChann
     }
     const total = typeof data.pageInfo?.totalResults === "number" ? data.pageInfo.totalResults : 0;
     const items = data.items ?? [];
-    const topLinks = items
+    const allLinks = items
       .map((it) => {
-        const id = it.id?.videoId;
+        const vid = it.id?.videoId;
         return {
           title: (it.snippet?.title ?? "Video").slice(0, 200),
-          url: id ? `https://www.youtube.com/watch?v=${id}` : "",
+          url: vid ? `https://www.youtube.com/watch?v=${vid}` : "",
         };
       })
       .filter((l) => l.url.length > 0);
+    const topLinks = allLinks.filter((l) => isBrandRelevant(l.title, safeName));
     return {
       id: "youtube_data_api",
-      label: "YouTube videos (Data API)",
+      label: "YouTube videos",
       status: "ok",
       provider: "youtube_data",
       providerLabel: "YouTube",
       count: total,
-      note: "Estimated video count — not all videos may directly mention the brand.",
+      note: topLinks.length > 0
+        ? "Videos matching your brand name."
+        : "No exact brand matches found in top video results.",
       topLinks,
     };
   } catch (e) {
     return {
       id: "youtube_data_api",
-      label: "YouTube videos (Data API)",
+      label: "YouTube videos",
       status: "error",
       provider: "youtube_data",
       providerLabel: "YouTube",
