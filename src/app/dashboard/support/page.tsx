@@ -75,6 +75,15 @@ function timeAgo(dateStr: string) {
 export default function SupportPage() {
   const apiFetch = useDashboardFetch();
 
+  const fetchWithRetry = useCallback(async (url: string, opts?: RequestInit) => {
+    const res = await apiFetch(url, opts);
+    if (res.status === 502 || res.status === 503) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return apiFetch(url, opts);
+    }
+    return res;
+  }, [apiFetch]);
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [stats, setStats] = useState<TicketStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,8 +110,8 @@ export default function SupportPage() {
     try {
       const url = activeFilter === "all" ? "/api/support" : `/api/support?status=${activeFilter}`;
       const [ticketRes, statsRes] = await Promise.all([
-        apiFetch(url),
-        apiFetch("/api/support/stats"),
+        fetchWithRetry(url),
+        fetchWithRetry("/api/support/stats"),
       ]);
       if (ticketRes.ok) {
         const data = await ticketRes.json();
@@ -113,14 +122,14 @@ export default function SupportPage() {
       }
     } catch { /* network error */ }
     setLoading(false);
-  }, [apiFetch, activeFilter]);
+  }, [fetchWithRetry, activeFilter]);
 
   useEffect(() => { fetchTickets(); }, [fetchTickets]);
 
   const openTicket = async (ticketId: string) => {
     setTicketLoading(true);
     try {
-      const res = await apiFetch(`/api/support/${ticketId}`);
+      const res = await fetchWithRetry(`/api/support/${ticketId}`);
       if (res.ok) setSelectedTicket(await res.json());
     } catch { /* network error */ }
     setTicketLoading(false);
