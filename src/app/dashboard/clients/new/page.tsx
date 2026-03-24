@@ -304,8 +304,11 @@ function OnboardingWizardContent() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
         <div className="max-w-3xl mx-auto space-y-6">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+            <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
+            <div className="p-8">
             <div className="text-center mb-8">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-600/90 mb-2">Pulse check</p>
               <h1 className="text-2xl font-bold text-slate-900 mb-1">Pulse Report</h1>
               <p className="text-slate-500">Your brand&apos;s digital health at a glance</p>
             </div>
@@ -342,6 +345,7 @@ function OnboardingWizardContent() {
                   );
                 })}
               </div>
+            </div>
             </div>
           </div>
 

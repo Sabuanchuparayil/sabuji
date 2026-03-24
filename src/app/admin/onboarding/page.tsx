@@ -3,14 +3,23 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 
+const PARTNER_TYPE_OPTIONS = ["AGENCY", "FREELANCER", "RESELLER", "AFFILIATE", "ENTERPRISE"] as const;
+
 interface OnboardingLink {
   id: string;
   token: string;
   agencyName?: string;
   email?: string;
+  defaultPlan?: string | null;
+  metadata?: { agencyName?: string; email?: string; intendedPartnerType?: string } | null;
   expiresAt: string;
   usedAt?: string | null;
   createdAt: string;
+}
+
+interface PlanOption {
+  plan: string;
+  displayName: string;
 }
 
 export default function OnboardingLinksPage() {
@@ -19,7 +28,13 @@ export default function OnboardingLinksPage() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ agencyName: "", email: "" });
+  const [form, setForm] = useState({
+    agencyName: "",
+    email: "",
+    plan: "",
+    partnerType: "AGENCY",
+  });
+  const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
 
   const apiFetch = useCallback(
@@ -53,6 +68,15 @@ export default function OnboardingLinksPage() {
     fetchLinks();
   }, []);
 
+  useEffect(() => {
+    fetch("/api/plans", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((plans: PlanOption[]) => {
+        if (Array.isArray(plans)) setPlanOptions(plans);
+      })
+      .catch(() => {});
+  }, []);
+
   const createLink = async () => {
     if (!form.agencyName.trim()) return;
     setCreating(true);
@@ -62,10 +86,12 @@ export default function OnboardingLinksPage() {
         body: JSON.stringify({
           agencyName: form.agencyName.trim(),
           email: form.email.trim() || undefined,
+          plan: form.plan.trim() || undefined,
+          partnerType: form.partnerType || undefined,
         }),
       });
       if (res.ok) {
-        setForm({ agencyName: "", email: "" });
+        setForm({ agencyName: "", email: "", plan: "", partnerType: "AGENCY" });
         setShowForm(false);
         fetchLinks();
       }
@@ -82,7 +108,7 @@ export default function OnboardingLinksPage() {
   };
 
   const copyLink = (linkToken: string) => {
-    const url = `${window.location.origin}/onboarding/${linkToken}`;
+    const url = `${window.location.origin}/onboard/${linkToken}`;
     navigator.clipboard.writeText(url);
     setCopied(linkToken);
     setTimeout(() => setCopied(null), 2000);
@@ -133,6 +159,35 @@ export default function OnboardingLinksPage() {
                 placeholder="contact@agency.com"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Default plan (optional)</label>
+              <select
+                value={form.plan}
+                onChange={(e) => setForm({ ...form, plan: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+              >
+                <option value="">— None —</option>
+                {planOptions.map((p) => (
+                  <option key={p.plan} value={p.plan}>
+                    {p.displayName || p.plan}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Partner type</label>
+              <select
+                value={form.partnerType}
+                onChange={(e) => setForm({ ...form, partnerType: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+              >
+                {PARTNER_TYPE_OPTIONS.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="flex gap-2">
             <button
@@ -179,6 +234,8 @@ export default function OnboardingLinksPage() {
             {links.map((link) => {
               const isExpired = !link.usedAt && new Date(link.expiresAt) <= new Date();
               const isUsed = !!link.usedAt;
+              const meta = link.metadata;
+              const partnerHint = meta?.intendedPartnerType;
               return (
                 <div key={link.id} className="px-4 py-3 flex items-center gap-3">
                   <div className={`w-2 h-2 rounded-full shrink-0 ${
@@ -186,15 +243,21 @@ export default function OnboardingLinksPage() {
                   }`} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-slate-900">
-                      {link.agencyName || "Unnamed"}
-                      {link.email && (
-                        <span className="text-slate-400 font-normal ml-2">{link.email}</span>
-                      )}
+                      {link.agencyName || meta?.agencyName || "Unnamed"}
+                      {link.email || meta?.email ? (
+                        <span className="text-slate-400 font-normal ml-2">{link.email || meta?.email}</span>
+                      ) : null}
                     </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-400 mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
                       {isUsed ? `Used ${new Date(link.usedAt!).toLocaleDateString()}` :
                        isExpired ? "Expired" :
                        `Expires ${new Date(link.expiresAt).toLocaleDateString()}`}
+                      {link.defaultPlan && (
+                        <span className="text-indigo-600">Plan: {link.defaultPlan}</span>
+                      )}
+                      {partnerHint && (
+                        <span className="text-slate-500">Type: {partnerHint}</span>
+                      )}
                     </p>
                   </div>
                   {!isUsed && !isExpired && (

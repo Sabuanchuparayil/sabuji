@@ -24,6 +24,7 @@ enum PartnerType {
   FREELANCER
   RESELLER
   AFFILIATE
+  ENTERPRISE
 
   @@schema("platform")
 }
@@ -81,6 +82,8 @@ model PlanLimit {
   apiAccess              Boolean  @default(false)
   whiteLabel             Boolean  @default(false)
   prioritySupport        Boolean  @default(false)
+  marketplace            Boolean  @default(false)
+  webhooks               Boolean  @default(false)
   isActive               Boolean  @default(true)
   sortOrder              Int      @default(0)
   createdAt              DateTime @default(now())

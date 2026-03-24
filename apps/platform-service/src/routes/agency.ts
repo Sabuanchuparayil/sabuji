@@ -12,7 +12,7 @@ import { testProviderConnection } from "../lib/test-provider";
 const router = Router();
 router.use(requireAuth);
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "marketplace", "webhooks"] as const;
 
 function canManageAgencyUsers(role: string): boolean {
   return role === "AGENCY_SUPER_ADMIN" || role === "AGENCY_ADMIN";
@@ -26,6 +26,8 @@ const PLAN_FEATURE_COL: Record<string, string> = {
   own_api: "ownApiKeys",
   trend_intelligence: "trendIntelligence",
   ad_management: "adManagement",
+  marketplace: "marketplace",
+  webhooks: "webhooks",
 };
 
 async function isFeatureEnabled(agencyId: string, feature: string): Promise<boolean> {
@@ -132,7 +134,15 @@ router.get("/me", async (req: any, res) => {
 /** GET /agency/features - list of features enabled for current agency */
 router.get("/features", async (req: any, res) => {
   const agencyId = req.user.agencyId;
-  if (!agencyId) return res.json({ own_api: false, trend_intelligence: false, ad_management: false });
+  if (!agencyId) {
+    return res.json({
+      own_api: false,
+      trend_intelligence: false,
+      ad_management: false,
+      marketplace: false,
+      webhooks: false,
+    });
+  }
 
   const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
   const map = new Map(rows.map((r) => [r.feature, r.enabled]));
@@ -141,7 +151,14 @@ router.get("/features", async (req: any, res) => {
   const planRow = agency?.plan
     ? await prisma.planLimit.findUnique({
         where: { plan: agency.plan.toLowerCase(), isActive: true },
-        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true, apiAccess: true },
+        select: {
+          ownApiKeys: true,
+          trendIntelligence: true,
+          adManagement: true,
+          marketplace: true,
+          webhooks: true,
+          apiAccess: true,
+        },
       })
     : null;
 
@@ -149,6 +166,8 @@ router.get("/features", async (req: any, res) => {
     own_api: "ownApiKeys",
     trend_intelligence: "trendIntelligence",
     ad_management: "adManagement",
+    marketplace: "marketplace",
+    webhooks: "webhooks",
   };
 
   const result: Record<string, boolean> = {};

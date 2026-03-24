@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
@@ -22,89 +22,190 @@ interface BusinessProfile {
   tone: string;
   painPoints: string[];
   businessLocation?: string;
-  serviceArea?: string;
-  targetGeographies?: string[];
-  languages?: string[];
-  currency?: string;
+  serviceArea?: string | null;
+  targetGeographies?: string[] | null;
+  languages?: string[] | null;
+  currency?: string | null;
   timezone?: string;
 }
 
-const ADAPTIVE_TRIGGER_KEYS = ['industry', 'goals'];
+type DiscoveryPhase = 'Brand' | 'Audience' | 'Goals' | 'Channels' | 'Context';
 
-const BASE_DISCOVERY_QUESTIONS = [
+type ChipMode = 'submit' | 'append';
+
+interface DiscoveryQuestionDef {
+  id: string;
+  question: string;
+  key: keyof BusinessProfile;
+  phase: DiscoveryPhase;
+  options?: string[];
+  chipMode?: ChipMode;
+  multiline?: boolean;
+  optional?: boolean;
+  arrayPreview?: boolean;
+}
+
+const ADAPTIVE_TRIGGER_KEYS = ['industry', 'goals', 'competitors', 'painPoints', 'targetAudience'] as const;
+
+const BASE_DISCOVERY_QUESTIONS: DiscoveryQuestionDef[] = [
   {
     id: 'intro',
     question: "Hello! I'm your strategy assistant. Let's build a winning strategy for your business. What's the name of your company?",
-    key: 'businessName'
+    key: 'businessName',
+    phase: 'Brand',
   },
   {
     id: 'description',
     question: "What does your business do? Please describe your products or services.",
-    key: 'businessDescription'
+    key: 'businessDescription',
+    phase: 'Brand',
+    multiline: true,
   },
   {
     id: 'industry',
-    question: "What industry are you in? (e.g., e-commerce, SaaS, growth partner, consulting, etc.)",
-    key: 'industry'
+    question: 'What industry are you in?',
+    key: 'industry',
+    phase: 'Brand',
+    options: [
+      'E-commerce',
+      'SaaS',
+      'Agency/Consulting',
+      'Retail',
+      'F&B',
+      'Healthcare',
+      'Real Estate',
+      'Finance',
+      'Education',
+      'Other',
+    ],
+    chipMode: 'submit',
   },
   {
     id: 'audience',
     question: "Who is your ideal customer? Describe their demographics, interests, and pain points.",
-    key: 'targetAudience'
+    key: 'targetAudience',
+    phase: 'Audience',
+    multiline: true,
   },
   {
     id: 'competitors',
-    question: "Who are your main competitors? List 3-5 competitors.",
-    key: 'competitors'
+    question: 'Who are your main competitors? List 3–5 competitors (comma-separated).',
+    key: 'competitors',
+    phase: 'Audience',
+    arrayPreview: true,
   },
   {
     id: 'goals',
     question: "What are your primary marketing goals? (e.g., lead generation, sales, brand awareness, engagement)",
-    key: 'goals'
+    key: 'goals',
+    phase: 'Goals',
+    arrayPreview: true,
   },
   {
     id: 'budget',
     question: "What's your monthly marketing budget? (in USD or your local currency)",
-    key: 'budget'
+    key: 'budget',
+    phase: 'Goals',
   },
   {
     id: 'platforms',
-    question: "Which digital platforms are you interested in? (e.g., Instagram, Facebook, TikTok, LinkedIn, Twitter)",
-    key: 'platforms'
+    question: 'Which digital platforms are you interested in?',
+    key: 'platforms',
+    phase: 'Channels',
+    options: [
+      'Instagram',
+      'Facebook',
+      'TikTok',
+      'LinkedIn',
+      'X',
+      'YouTube',
+      'Pinterest',
+      'Snapchat',
+    ],
+    chipMode: 'append',
+    arrayPreview: true,
   },
   {
     id: 'tone',
-    question: "How should your brand voice sound? (e.g., professional, casual, humorous, inspirational, educational)",
-    key: 'tone'
+    question: 'How should your brand voice sound?',
+    key: 'tone',
+    phase: 'Channels',
+    options: ['Professional', 'Casual', 'Inspirational', 'Humorous', 'Educational', 'Authoritative'],
+    chipMode: 'submit',
   },
   {
     id: 'painpoints',
-    question: "What are your biggest marketing challenges right now?",
-    key: 'painPoints'
+    question: 'What are your biggest marketing challenges right now?',
+    key: 'painPoints',
+    phase: 'Channels',
+    multiline: true,
+    arrayPreview: true,
   },
   {
     id: 'serviceArea',
     question:
-      "What is your primary service or delivery scope? Choose the best fit: local (one city/area), regional (multiple cities in a region), national (across one country), or international (multiple countries). This describes how far you operate — different from the marketing targets in the next question.",
-    key: 'serviceArea'
+      'What is your primary service or delivery scope? (how far you operate — different from marketing targets next)',
+    key: 'serviceArea',
+    phase: 'Context',
+    options: ['Local', 'Regional', 'National', 'International'],
+    chipMode: 'submit',
+    optional: true,
   },
   {
     id: 'targetMarkets',
     question:
-      "Which specific cities, regions, or countries should your marketing campaigns prioritize? (e.g. Mumbai, Delhi, UAE, UK). This can differ from where your team is headquartered.",
-    key: 'targetGeographies'
+      'Which specific cities, regions, or countries should your marketing campaigns prioritize? (comma-separated)',
+    key: 'targetGeographies',
+    phase: 'Context',
+    arrayPreview: true,
+    optional: true,
   },
   {
     id: 'languages',
-    question: "What languages will your content use? (e.g. English, Hindi, Arabic)",
-    key: 'languages'
+    question: 'What languages will your content use? (e.g. English, Hindi, Arabic)',
+    key: 'languages',
+    phase: 'Context',
+    arrayPreview: true,
+    optional: true,
   },
   {
     id: 'currency',
-    question: "What currency do you use for budgeting? (e.g. USD, INR, EUR)",
-    key: 'currency'
-  }
+    question: 'What currency do you use for budgeting? (e.g. USD, INR, EUR)',
+    key: 'currency',
+    phase: 'Context',
+    optional: true,
+  },
 ];
+
+const FIELD_LABELS: Partial<Record<keyof BusinessProfile, string>> = {
+  businessName: 'Company name',
+  businessDescription: 'What you do',
+  industry: 'Industry',
+  targetAudience: 'Ideal customer',
+  competitors: 'Competitors',
+  goals: 'Marketing goals',
+  budget: 'Monthly budget',
+  platforms: 'Platforms',
+  tone: 'Brand tone',
+  painPoints: 'Challenges',
+  serviceArea: 'Service area',
+  targetGeographies: 'Target markets',
+  languages: 'Languages',
+  currency: 'Currency',
+};
+
+function formatProfileValue(key: keyof BusinessProfile, v: unknown): string {
+  if (v === undefined || v === null) return '—';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '—';
+  return String(v);
+}
+
+function botInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'AI';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 interface DiscoveryChatProps {
   clientId?: string;
@@ -119,6 +220,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     const intro = `Hello! I'm ${discoveryBotName}. Let's build a winning strategy for your business. What's the name of your company?`;
     return BASE_DISCOVERY_QUESTIONS.map((q, i) => (i === 0 ? { ...q, question: intro } : q));
   }, [discoveryBotName]);
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [businessProfile, setBusinessProfile] = useState<Partial<BusinessProfile>>({});
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -130,17 +232,26 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [adaptiveQuestionIndex, setAdaptiveQuestionIndex] = useState(0);
   const [followUpQa, setFollowUpQa] = useState<{ q: string; a: string }[]>([]);
   const [completionStatus, setCompletionStatus] = useState<'saving' | 'done' | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
   const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
   const currentQuestion = discoveryQuestions[currentQuestionIndex];
-  const _displayQuestion = currentAdaptiveQuestion ?? currentQuestion?.question ?? '';
+  const currentPhase = currentQuestion?.phase ?? 'Brand';
   const isComplete = !inAdaptivePhase && currentQuestionIndex >= discoveryQuestions.length;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, showSummary]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [userInput, currentQuestion?.multiline]);
 
   useEffect(() => {
     if (redirectCountdown == null) return;
@@ -165,7 +276,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     if (messages.length === 0 && !resumePrompt) {
       const firstMessage: Message = {
         role: 'assistant',
-        content: discoveryQuestions[0].question
+        content: discoveryQuestions[0].question,
       };
       setMessages([firstMessage]);
     }
@@ -187,7 +298,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           targetAudience: client.targetAudience,
           competitors: Array.isArray(client.competitorWebsites) ? client.competitorWebsites : [],
           goals: Array.isArray(client.marketingGoals) ? client.marketingGoals : [],
-          budget: typeof client.budget === 'object' && client.budget?.monthly != null ? client.budget.monthly : undefined,
+          budget:
+            typeof client.budget === 'object' && client.budget?.monthly != null
+              ? client.budget.monthly
+              : undefined,
           platforms: Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [],
           tone: client.brandTone,
           painPoints: Array.isArray(client.painPoints) ? client.painPoints : [],
@@ -197,7 +311,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           languages: Array.isArray(client.languages) ? client.languages : [],
           currency: client.currency ?? 'USD',
         };
-        const filled = Object.entries(profile).filter(([, v]) => v !== undefined && v !== null && v !== '' && (Array.isArray(v) ? v.length > 0 : true));
+        const filled = Object.entries(profile).filter(
+          ([, v]) =>
+            v !== undefined && v !== null && v !== '' && (Array.isArray(v) ? v.length > 0 : true)
+        );
         if (filled.length === 0) {
           setHasLoadedExisting(true);
           return;
@@ -231,13 +348,16 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         clearTimeout(timeoutId);
         setHasLoadedExisting(true);
       });
-    return () => { cancelled = true; clearTimeout(timeoutId); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
   }, [clientId, apiFetch, hasLoadedExisting]);
 
   const saveProgress = (profile: Partial<BusinessProfile>) => {
     if (!clientId || Object.keys(profile).length === 0) return;
     setIsSavingProgress(true);
-    const payload: Record<string, unknown> = { ...profile };
+    const payload = sanitizePayload(profile);
     const minDisplayMs = 400;
     const start = Date.now();
     apiFetch(`/api/clients/${clientId}/discovery`, {
@@ -253,32 +373,84 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       });
   };
 
-  const advanceToNextMain = (nextIndex: number, profileToUse?: Partial<BusinessProfile>) => {
+  const sanitizePayload = useCallback((profile: Partial<BusinessProfile>) => {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(profile)) {
+      if (v === null || v === undefined) continue;
+      if (Array.isArray(v) && v.length === 0 && ['targetGeographies', 'languages'].includes(k)) continue;
+      out[k] = v;
+    }
+    return out;
+  }, []);
+
+  const clearProfileFromIndex = useCallback(
+    (fromIndex: number) => {
+      const keys = discoveryQuestions.slice(fromIndex).map((q) => q.key);
+      setBusinessProfile((prev) => {
+        const next = { ...prev };
+        for (const k of keys) {
+          delete next[k];
+        }
+        return next;
+      });
+    },
+    [discoveryQuestions]
+  );
+
+  const goToSummary = useCallback(() => {
+    setShowSummary(true);
+  }, []);
+
+  const advanceToNextMain = (nextIndex: number) => {
     if (nextIndex >= discoveryQuestions.length) {
       setCurrentQuestionIndex(nextIndex);
-      setIsLoading(true);
-      handleDiscoveryComplete(profileToUse ?? businessProfile);
+      goToSummary();
       return;
     }
     const next = discoveryQuestions[nextIndex];
-    setMessages(prev => [...prev, { role: 'assistant', content: next.question }]);
+    setMessages((prev) => [...prev, { role: 'assistant', content: next.question }]);
     setCurrentQuestionIndex(nextIndex);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userInput.trim()) return;
+  const applyAnswerToProfile = (
+    prev: Partial<BusinessProfile>,
+    key: keyof BusinessProfile,
+    raw: string
+  ): Partial<BusinessProfile> => {
+    if (
+      key === 'competitors' ||
+      key === 'goals' ||
+      key === 'platforms' ||
+      key === 'painPoints' ||
+      key === 'targetGeographies' ||
+      key === 'languages'
+    ) {
+      const arrayValue = raw.split(',').map((item) => item.trim()).filter(Boolean);
+      return { ...prev, [key]: arrayValue };
+    }
+    if (key === 'budget') {
+      const num = parseFloat(raw.replace(/[^0-9.]/g, ''));
+      return { ...prev, [key]: num };
+    }
+    return { ...prev, [key]: raw };
+  };
 
-    const newUserMessage: Message = { role: 'user', content: userInput };
-    setMessages(prev => [...prev, newUserMessage]);
-    const inputVal = userInput.trim();
+  const submitAnswer = async (rawInput: string) => {
+    const inputVal = rawInput.trim();
+    if (!inputVal) return;
+
+    const newUserMessage: Message = { role: 'user', content: inputVal };
+    setMessages((prev) => [...prev, newUserMessage]);
     setUserInput('');
 
     if (inAdaptivePhase && currentAdaptiveQuestion) {
-      setFollowUpQa(prev => [...prev, { q: currentAdaptiveQuestion, a: inputVal }]);
+      setFollowUpQa((prev) => [...prev, { q: currentAdaptiveQuestion, a: inputVal }]);
       if (adaptiveQuestionIndex + 1 < adaptiveQuestions.length) {
-        setMessages(prev => [...prev, { role: 'assistant', content: adaptiveQuestions[adaptiveQuestionIndex + 1] }]);
-        setAdaptiveQuestionIndex(prev => prev + 1);
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: adaptiveQuestions[adaptiveQuestionIndex + 1] },
+        ]);
+        setAdaptiveQuestionIndex((prev) => prev + 1);
       } else {
         setAdaptiveQuestions([]);
         setAdaptiveQuestionIndex(0);
@@ -288,36 +460,30 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     }
 
     const key = currentQuestion.key as keyof BusinessProfile;
-    let nextProfile: Partial<BusinessProfile>;
-    if (key === 'competitors' || key === 'goals' || key === 'platforms' || key === 'painPoints' || key === 'targetGeographies' || key === 'languages') {
-      const arrayValue = inputVal.split(',').map(item => item.trim()).filter(Boolean);
-      nextProfile = { ...businessProfile, [key]: arrayValue };
-      setBusinessProfile(prev => ({ ...prev, [key]: arrayValue }));
-    } else if (key === 'budget') {
-      const num = parseFloat(inputVal.replace(/[^0-9.]/g, ''));
-      nextProfile = { ...businessProfile, [key]: num };
-      setBusinessProfile(prev => ({ ...prev, [key]: num }));
-    } else {
-      nextProfile = { ...businessProfile, [key]: inputVal };
-      setBusinessProfile(prev => ({ ...prev, [key]: inputVal }));
-    }
+    const nextProfile = applyAnswerToProfile(businessProfile, key, inputVal);
+    setBusinessProfile(nextProfile);
 
-    if (ADAPTIVE_TRIGGER_KEYS.includes(key) && clientId) {
+    if (ADAPTIVE_TRIGGER_KEYS.includes(key as (typeof ADAPTIVE_TRIGGER_KEYS)[number]) && clientId) {
       setIsLoading(true);
-      const profileForApi = key === 'goals' ? { ...nextProfile, goals: nextProfile.goals ?? [] } : nextProfile;
+      const profileForApi =
+        key === 'goals' ? { ...nextProfile, goals: nextProfile.goals ?? [] } : nextProfile;
       saveProgress(profileForApi);
       try {
         const res = await apiFetch(`/api/clients/${clientId}/discovery/follow-ups`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lastKey: key, lastValue: inputVal, businessProfile: profileForApi }),
+          body: JSON.stringify({
+            lastKey: key,
+            lastValue: inputVal,
+            businessProfile: profileForApi,
+          }),
         });
         const data = res.ok ? await res.json() : {};
         const questions: string[] = Array.isArray(data.questions) ? data.questions : [];
         if (questions.length > 0) {
           setAdaptiveQuestions(questions);
           setAdaptiveQuestionIndex(0);
-          setMessages(prev => [...prev, { role: 'assistant', content: questions[0] }]);
+          setMessages((prev) => [...prev, { role: 'assistant', content: questions[0] }]);
         } else {
           advanceToNextMain(currentQuestionIndex + 1);
         }
@@ -330,23 +496,77 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       saveProgress(nextProfile);
       const nextIdx = currentQuestionIndex + 1;
       if (nextIdx >= discoveryQuestions.length) {
-        advanceToNextMain(nextIdx, nextProfile);
+        advanceToNextMain(nextIdx);
       } else {
         setIsLoading(true);
         setTimeout(() => {
           advanceToNextMain(nextIdx);
           setIsLoading(false);
-        }, 800);
+        }, 400);
       }
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitAnswer(userInput);
+  };
+
+  const handleSkip = () => {
+    if (!currentQuestion?.optional || inAdaptivePhase) return;
+    const key = currentQuestion.key as keyof BusinessProfile;
+    const nextProfile = { ...businessProfile, [key]: null };
+    setBusinessProfile(nextProfile);
+    saveProgress(nextProfile);
+    setMessages((prev) => [...prev, { role: 'user', content: 'Skipped' }]);
+    const nextIdx = currentQuestionIndex + 1;
+    if (nextIdx >= discoveryQuestions.length) {
+      setCurrentQuestionIndex(nextIdx);
+      goToSummary();
+    } else {
+      setIsLoading(true);
+      setTimeout(() => {
+        advanceToNextMain(nextIdx);
+        setIsLoading(false);
+      }, 200);
+    }
+  };
+
+  const handleChip = (chip: string) => {
+    if (!currentQuestion?.options?.length) return;
+    const mode = currentQuestion.chipMode ?? 'submit';
+    if (mode === 'submit') {
+      setUserInput(chip);
+      void submitAnswer(chip);
+      return;
+    }
+    setUserInput((prev) => {
+      const parts = prev.split(',').map((s) => s.trim()).filter(Boolean);
+      if (parts.includes(chip)) return prev || chip;
+      if (!prev.trim()) return chip;
+      return `${prev.replace(/,\s*$/, '')}, ${chip}`;
+    });
+  };
+
+  const goBack = () => {
+    if (inAdaptivePhase || currentQuestionIndex <= 0 || showSummary) return;
+    const i = currentQuestionIndex;
+    const prevQ = discoveryQuestions[i - 1];
+    const k = prevQ.key as keyof BusinessProfile;
+    const v = businessProfile[k];
+    setMessages((prev) => prev.slice(0, -2));
+    clearProfileFromIndex(i);
+    setUserInput(formatProfileValue(k, v).replace(/^—$/, ''));
+    setCurrentQuestionIndex(i - 1);
   };
 
   const handleDiscoveryComplete = async (profileOverride?: Partial<BusinessProfile>) => {
     const profile = profileOverride ?? businessProfile;
     setIsLoading(true);
     setCompletionStatus('saving');
+    setShowSummary(false);
     try {
-      const payload: Record<string, unknown> = { ...profile };
+      const payload: Record<string, unknown> = sanitizePayload(profile);
       if (followUpQa.length > 0) payload.discoveryExtras = { followUpQa };
       const discoveryController = new AbortController();
       const discoveryTimeoutId = setTimeout(() => discoveryController.abort(), 30_000);
@@ -360,16 +580,23 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        const msg = data?.error || (response.status === 402 ? 'Insufficient credits.' : response.status === 429 ? 'Too many requests. Please wait.' : 'Failed to save discovery data.');
+        const msg =
+          data?.error ||
+          (response.status === 402
+            ? 'Insufficient credits.'
+            : response.status === 429
+              ? 'Too many requests. Please wait.'
+              : 'Failed to save discovery data.');
         throw new Error(msg);
       }
 
       setCompletionStatus('done');
       const successMessage: Message = {
         role: 'assistant',
-        content: '🎉 All done! Your discovery data has been saved. Go to your brand dashboard and click "Generate strategy" on the Strategy tab to create your 90-day marketing strategy (uses 1 credit, takes 1–2 min).'
+        content:
+          '🎉 All done! Your discovery data has been saved. Go to your brand dashboard and click "Generate strategy" on the Strategy tab to create your 90-day marketing strategy (uses 1 credit, takes 1–2 min).',
       };
-      setMessages(prev => [...prev, successMessage]);
+      setMessages((prev) => [...prev, successMessage]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
       if (onComplete) {
@@ -379,24 +606,64 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       }
     } catch (error) {
       setCompletionStatus('done');
+      setShowSummary(true);
       console.error('Error saving discovery:', error);
       const isAbort = error instanceof Error && error.name === 'AbortError';
       const msg = isAbort
         ? 'Request timed out. Please try again or go to the brand dashboard and use the Strategy tab.'
-        : (error instanceof Error ? error.message : 'Oops! There was an error saving. Please try again.');
+        : error instanceof Error
+          ? error.message
+          : 'Oops! There was an error saving. Please try again.';
       const errorMessage: Message = {
         role: 'assistant',
-        content: msg.includes('credit') ? `${msg} Check Credits & Plans.` : msg
+        content: msg.includes('credit') ? `${msg} Check Credits & Plans.` : msg,
       };
-      setMessages(prev => [...prev, errorMessage]);
+      setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const totalSteps = discoveryQuestions.length + (adaptiveQuestions.length || 0);
-  const doneSteps = currentQuestionIndex + (inAdaptivePhase ? adaptiveQuestionIndex : 0) + 1;
-  const progress = totalSteps > 0 ? Math.min(100, (doneSteps / totalSteps) * 100) : ((currentQuestionIndex + 1) / discoveryQuestions.length) * 100;
+  const editFieldFromSummary = (qIndex: number) => {
+    setShowSummary(false);
+    const msgs: Message[] = [];
+    for (let i = 0; i < qIndex; i++) {
+      const q = discoveryQuestions[i];
+      msgs.push({ role: 'assistant', content: q.question });
+      const val = businessProfile[q.key as keyof BusinessProfile];
+      const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
+      msgs.push({ role: 'user', content: display });
+    }
+    msgs.push({ role: 'assistant', content: discoveryQuestions[qIndex].question });
+    setMessages(msgs);
+    const k = discoveryQuestions[qIndex].key as keyof BusinessProfile;
+    const v = businessProfile[k];
+    setUserInput(formatProfileValue(k, v).replace(/^—$/, ''));
+    clearProfileFromIndex(qIndex);
+    setCurrentQuestionIndex(qIndex);
+  };
+
+  const arrayPreviewKeys = new Set(
+    discoveryQuestions.filter((q) => q.arrayPreview).map((q) => q.key)
+  );
+  const previewChips =
+    currentQuestion && arrayPreviewKeys.has(currentQuestion.key)
+      ? userInput
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+  const totalMain = discoveryQuestions.length;
+  const questionOrdinal = Math.min(currentQuestionIndex + 1, totalMain);
+  const progressDen = totalMain;
+  const progressNum = showSummary
+    ? totalMain
+    : inAdaptivePhase
+      ? currentQuestionIndex + adaptiveQuestionIndex / Math.max(adaptiveQuestions.length, 1)
+      : currentQuestionIndex;
+  const progress =
+    progressDen > 0 ? Math.min(100, (progressNum / progressDen) * 100) : 0;
 
   if (resumePrompt) {
     const progressPct = Math.round((resumePrompt.questionIndex / discoveryQuestions.length) * 100);
@@ -406,7 +673,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 max-w-md w-full text-center">
             <h2 className="text-xl font-semibold text-slate-900 mb-2">Continue from where you left off?</h2>
             <p className="text-slate-600 mb-6">
-              We found saved discovery for <strong>{resumePrompt.clientName}</strong>. You had completed about {progressPct}% of the questions.
+              We found saved discovery for <strong>{resumePrompt.clientName}</strong>. You had completed about{' '}
+              {progressPct}% of the questions.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <button
@@ -415,6 +683,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   setBusinessProfile(resumePrompt.profile);
                   setMessages(resumePrompt.messages);
                   setCurrentQuestionIndex(resumePrompt.questionIndex);
+                  if (resumePrompt.questionIndex >= discoveryQuestions.length) {
+                    setShowSummary(true);
+                  }
                   setResumePrompt(null);
                 }}
                 className="px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors"
@@ -428,6 +699,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   setMessages([{ role: 'assistant', content: discoveryQuestions[0].question }]);
                   setBusinessProfile({});
                   setCurrentQuestionIndex(0);
+                  setShowSummary(false);
                 }}
                 className="px-6 py-3 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors"
               >
@@ -440,25 +712,50 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     );
   }
 
+  const initials = botInitials(discoveryBotName);
+
   return (
     <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
-      <div className="bg-white border-b border-slate-200 px-6 py-4">
-        <div className="flex justify-between items-center mb-3">
-          <h2 className="text-xl font-semibold text-slate-900">Business Discovery</h2>
-          <span className="text-sm text-slate-600 flex items-center gap-2">
-            {isSavingProgress && (
-              <span className="inline-flex gap-1" aria-label="Saving progress">
-                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-              </span>
-            )}
-            {Math.round(progress)}% complete
-          </span>
+      <div
+        className="border-b border-slate-200/80 px-6 py-4 text-white shadow-sm"
+        style={{
+          background: `linear-gradient(135deg, var(--brand-primary, #4f46e5) 0%, color-mix(in srgb, var(--brand-primary, #6366f1) 75%, #1e1b4b) 100%)`,
+        }}
+      >
+        <div className="flex justify-between items-start gap-3 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={goBack}
+              disabled={inAdaptivePhase || currentQuestionIndex <= 0 || showSummary}
+              className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold truncate">Business Discovery</h2>
+              <p className="text-xs text-white/85 font-medium truncate">{currentPhase}</p>
+            </div>
+          </div>
+          <div className="text-right text-sm text-white/90 shrink-0">
+            <span className="flex items-center justify-end gap-2">
+              {isSavingProgress && (
+                <span className="inline-flex gap-1" aria-label="Saving progress">
+                  <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+              )}
+              {showSummary ? 'Review' : `Question ${questionOrdinal} of ${totalMain}`} · {Math.round(progress)}%
+            </span>
+          </div>
         </div>
-        <div className="w-full bg-slate-200 rounded-full h-2">
+        <div className="w-full bg-white/25 rounded-full h-2">
           <div
-            className="bg-gradient-to-r from-blue-500 to-blue-600 h-2 rounded-full transition-all duration-300"
+            className="bg-white h-2 rounded-full transition-all duration-300"
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -468,74 +765,190 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         {messages.map((message, idx) => (
           <div
             key={idx}
-            className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            className={`flex gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
+            {message.role === 'assistant' && (
+              <div
+                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md"
+                style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+                aria-hidden
+              >
+                {initials}
+              </div>
+            )}
             <div
-              className={`max-w-md px-4 py-3 rounded-lg ${
+              className={`max-w-[min(100%,28rem)] px-4 py-3 rounded-2xl text-sm ${
                 message.role === 'user'
-                  ? 'bg-blue-600 text-white rounded-br-none'
-                  : 'bg-white text-slate-900 border border-slate-200 rounded-bl-none'
+                  ? 'bg-indigo-600 text-white rounded-br-md'
+                  : 'bg-white text-slate-900 border border-slate-200 rounded-bl-md shadow-sm'
               }`}
             >
-              <p className="text-sm">{message.content}</p>
+              <p className="whitespace-pre-wrap">{message.content}</p>
             </div>
           </div>
         ))}
 
         {isLoading && (
-          <div className="flex justify-start">
-            <div className="bg-white border border-slate-200 px-4 py-3 rounded-lg rounded-bl-none">
+          <div className="flex justify-start gap-2">
+            <div
+              className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white"
+              style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+            >
+              {initials}
+            </div>
+            <div className="bg-white border border-slate-200 px-4 py-3 rounded-2xl rounded-bl-md shadow-sm">
               <div className="flex space-x-2">
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div>
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" />
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
+                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
               </div>
             </div>
+          </div>
+        )}
+
+        {showSummary && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm max-w-lg mx-auto">
+            <h3 className="text-base font-semibold text-slate-900 mb-4">Review your answers</h3>
+            <ul className="space-y-3 text-sm">
+              {discoveryQuestions.map((q, qi) => {
+                const v = businessProfile[q.key as keyof BusinessProfile];
+                if (v === undefined || v === null) return null;
+                if (Array.isArray(v) && v.length === 0) return null;
+                if (v === '') return null;
+                return (
+                  <li
+                    key={q.id}
+                    className="flex justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-500">
+                        {FIELD_LABELS[q.key] ?? q.key}
+                      </div>
+                      <div className="text-slate-800 break-words">{formatProfileValue(q.key, v)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => editFieldFromSummary(qi)}
+                      className="shrink-0 p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                      aria-label={`Edit ${FIELD_LABELS[q.key]}`}
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                        />
+                      </svg>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              onClick={() => void handleDiscoveryComplete()}
+              disabled={isLoading}
+              className="mt-6 w-full py-3 rounded-xl font-semibold text-white shadow-md transition-opacity disabled:opacity-50"
+              style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+            >
+              Confirm & Save
+            </button>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {!isComplete && !isLoading && (
-        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white px-6 py-4">
-          <div className="flex gap-3">
-            <input
-              type="text"
-              value={userInput}
-              onChange={(e) => setUserInput(e.target.value)}
-              placeholder="Type your answer..."
-              className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={isLoading}
-              autoFocus
-            />
+      {!isComplete && !isLoading && !showSummary && (
+        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white px-6 py-4 space-y-3">
+          {currentQuestion?.options && currentQuestion.options.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {currentQuestion.options.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => handleChip(opt)}
+                  className="px-3 py-1.5 text-xs font-medium rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-3 items-end">
+            {currentQuestion?.multiline ? (
+              <textarea
+                ref={textareaRef}
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                placeholder="Type your answer..."
+                rows={2}
+                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none min-h-[44px] max-h-[200px]"
+                disabled={isLoading}
+              />
+            ) : (
+              <input
+                type="text"
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                placeholder="Type your answer..."
+                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                disabled={isLoading}
+                autoFocus
+              />
+            )}
             <button
               type="submit"
               disabled={!userInput.trim() || isLoading}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="px-6 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
             >
               Send
             </button>
           </div>
+          {previewChips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {previewChips.map((c) => (
+                <span
+                  key={c}
+                  className="inline-flex px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                >
+                  {c}
+                </span>
+              ))}
+            </div>
+          )}
+          {currentQuestion?.optional && (
+            <button
+              type="button"
+              onClick={handleSkip}
+              className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
+            >
+              Skip →
+            </button>
+          )}
         </form>
       )}
 
-      {isComplete && (
+      {(isComplete || completionStatus) && !showSummary && (
         <div className="border-t border-slate-200 bg-white px-6 py-4">
           <div className="flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
             <div className="flex items-center gap-2">
               {(isLoading || isSavingProgress) && (
                 <span className="inline-flex gap-1" aria-label="Processing">
-                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  <span className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </span>
               )}
               <span>
                 {redirectCountdown != null && redirectCountdown > 0
                   ? `Redirecting in ${redirectCountdown}s...`
                   : isLoading
-                    ? (completionStatus === 'saving' ? 'Saving your answers...' : 'Saving...')
+                    ? completionStatus === 'saving'
+                      ? 'Saving your answers...'
+                      : 'Saving...'
                     : isSavingProgress
                       ? 'Saving progress...'
                       : 'Complete'}

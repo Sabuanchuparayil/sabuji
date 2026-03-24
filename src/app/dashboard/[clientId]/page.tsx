@@ -170,10 +170,10 @@ function FootprintChannelCards({
         const isError = ch.status === 'error';
         const isNotConfigured = ch.status === 'not_configured';
         const cardClass = isError
-          ? 'p-4 rounded-xl border bg-rose-50/60 border-rose-200'
+          ? 'p-4 rounded-2xl border shadow-sm bg-rose-50/60 border-rose-200'
           : isNotConfigured
-            ? 'p-4 rounded-xl border bg-amber-50/60 border-amber-200'
-            : `p-4 rounded-xl border ${accentClass}`;
+            ? 'p-4 rounded-2xl border shadow-sm bg-amber-50/60 border-amber-200'
+            : `p-4 rounded-2xl border shadow-sm ${accentClass}`;
         return (
         <div key={ch.id} className={cardClass}>
           <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -876,12 +876,26 @@ export default function ClientDetailPage() {
 
             {/* Pulse Report — elaborative with strengths, weaknesses, improvements + downloadable */}
             {client.pulseReport && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 pulse-report-print" id="pulse-report-content">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                  <div>
-                    <h3 className="text-lg font-semibold text-slate-900">Pulse Report</h3>
+              <div
+                className="relative bg-white rounded-2xl shadow-md shadow-slate-200/60 border border-slate-200/90 overflow-hidden pulse-report-print"
+                id="pulse-report-content"
+              >
+                <div
+                  className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500"
+                  aria-hidden
+                />
+                <div className="p-6 sm:p-8">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 mb-8">
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-600/90">Brand intelligence</p>
+                    <h3 className="text-2xl font-bold tracking-tight text-slate-900">Pulse Report</h3>
                     {client.pulseReport.generatedAt && (
-                      <p className="text-xs text-slate-400 mt-0.5">Generated {new Date(client.pulseReport.generatedAt).toLocaleString()}</p>
+                      <p className="inline-flex items-center gap-2 text-xs text-slate-500 bg-slate-100/90 px-3 py-1.5 rounded-full border border-slate-200/80">
+                        <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Generated {new Date(client.pulseReport.generatedAt).toLocaleString()}
+                      </p>
                     )}
                   </div>
                   <button
@@ -922,7 +936,7 @@ export default function ClientDetailPage() {
                       printWindow.focus();
                       setTimeout(() => { printWindow.print(); printWindow.close(); }, 500);
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-slate-800 text-white rounded-xl hover:bg-slate-700 transition-colors no-print"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-xl shadow-lg shadow-slate-900/25 hover:from-slate-700 hover:to-slate-800 transition-all no-print ring-1 ring-white/10"
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                     Download report (PDF)
@@ -930,34 +944,61 @@ export default function ClientDetailPage() {
                 </div>
 
                 {/* Summary */}
-                <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-100">
-                  <p className="text-sm text-slate-600">
-                    <strong>{client.pulseReport.clientName ?? client.businessName}</strong>
-                    {client.pulseReport.websiteUrl && <span> · {client.pulseReport.websiteUrl}</span>}
-                  </p>
-                  <p className="text-sm text-slate-600 mt-1">
-                    Presence score: <strong className="text-indigo-600">{client.pulseReport.score ?? score}/100</strong>
-                    {client.pulseReport.scoreLabel && <span> ({client.pulseReport.scoreLabel})</span>}
+                <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/80 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8">
+                    <div className="flex items-center gap-4">
+                      <div
+                        className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/30 ring-4 ring-white"
+                        aria-hidden
+                      >
+                        <div className="text-center leading-none">
+                          <span className="block text-2xl font-bold tabular-nums">{client.pulseReport.score ?? score}</span>
+                          <span className="text-[10px] font-medium uppercase tracking-wider text-white/80">/ 100</span>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-base font-semibold text-slate-900">
+                          {client.pulseReport.clientName ?? client.businessName}
+                        </p>
+                        {client.pulseReport.websiteUrl && (
+                          <p className="text-sm text-indigo-600/90 truncate max-w-md mt-0.5">{client.pulseReport.websiteUrl}</p>
+                        )}
+                        {client.pulseReport.scoreLabel && (
+                          <p className="text-xs font-medium text-slate-500 mt-1.5">{client.pulseReport.scoreLabel}</p>
+                        )}
+                      </div>
+                    </div>
                     {client.pulseReport.breakdown && (
-                      <span className="ml-2 text-slate-500">
-                        — Website: {typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0},
-                        Social: {typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0},
-                        Brand: {typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0}
-                      </span>
+                      <div className="flex flex-wrap gap-2 sm:ml-auto">
+                        {[
+                          { label: 'Website', val: typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0, dot: 'bg-emerald-500' },
+                          { label: 'Social', val: typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0, dot: 'bg-sky-500' },
+                          { label: 'Brand', val: typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0, dot: 'bg-violet-500' },
+                        ].map((row) => (
+                          <div
+                            key={row.label}
+                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2 shadow-sm"
+                          >
+                            <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden />
+                            <span className="text-xs font-medium text-slate-500">{row.label}</span>
+                            <span className="text-sm font-bold tabular-nums text-slate-900">{row.val}</span>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                  </p>
+                  </div>
                 </div>
 
                 {/* Narrative Executive Summary */}
                 {client.pulseReport.narrative && (
-                  <div className="mb-6 p-5 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200">
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
-                        <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <div className="mb-8 p-5 sm:p-6 bg-gradient-to-br from-sky-50 via-blue-50/80 to-indigo-50/60 rounded-2xl border border-blue-100/90 shadow-sm ring-1 ring-blue-100/50">
+                    <div className="flex items-start gap-4">
+                      <div className="w-10 h-10 bg-white/90 shadow-sm rounded-xl flex items-center justify-center shrink-0 mt-0.5 ring-1 ring-blue-100">
+                        <svg className="w-5 h-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                       </div>
-                      <div>
-                        <p className="text-sm font-semibold text-blue-900 mb-1">Executive Summary</p>
-                        <p className="text-sm text-blue-800 leading-relaxed">{client.pulseReport.narrative}</p>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase tracking-wider text-blue-700/90 mb-2">Executive summary</p>
+                        <p className="text-sm text-slate-700 leading-relaxed">{client.pulseReport.narrative}</p>
                       </div>
                     </div>
                   </div>
@@ -965,12 +1006,14 @@ export default function ClientDetailPage() {
 
                 {/* Scan coverage — sources included in this pulse */}
                 {client.pulseReport.scanCoverage && client.pulseReport.scanCoverage.length > 0 && (
-                  <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
-                    <h4 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
-                      <svg className="w-4 h-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                  <div className="mb-8 p-5 rounded-2xl bg-white border border-slate-200/90 shadow-sm border-l-4 border-l-emerald-400">
+                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                      </span>
                       Scan coverage
                     </h4>
-                    <ul className="space-y-2 text-sm text-slate-600">
+                    <ul className="space-y-2.5 text-sm text-slate-600">
                       {client.pulseReport.scanCoverage.map((step) => (
                         <li key={step.id} className="flex gap-2">
                           <span className={step.completed ? 'text-emerald-600 shrink-0' : 'text-slate-400 shrink-0'}>{step.completed ? '✓' : '○'}</span>
@@ -991,12 +1034,14 @@ export default function ClientDetailPage() {
                   const groups = groupPulseFootprintChannels(fpChannels);
                   const showNewsAttribution = fpChannels.some((c) => c.provider === 'newsapi' && c.status === 'ok');
                   return (
-                  <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-indigo-800 mb-2 flex items-center gap-2">
-                      <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-b from-indigo-50/40 to-white border border-indigo-100/80 shadow-sm">
+                    <h4 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                      </span>
                       Online footprint & mentions
                     </h4>
-                    <p className="text-xs text-slate-500 mb-3">
+                    <p className="text-xs text-slate-500 mb-4 leading-relaxed">
                       Multi-source scan across public databases, web search, news, and video platforms. Counts are estimates — not every mention on the internet.
                     </p>
                     {integ && (
@@ -1050,15 +1095,17 @@ export default function ClientDetailPage() {
 
                 {/* Competitive landscape */}
                 {client.pulseReport.competitorAnalysis && client.pulseReport.competitorAnalysis.length > 0 && (
-                  <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-amber-900 mb-3 flex items-center gap-2">
-                      <svg className="w-4 h-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                  <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-orange-50/30 border border-amber-100/90 shadow-sm">
+                    <h4 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                      </span>
                       Competitive landscape
                     </h4>
-                    <p className="text-xs text-slate-500 mb-3">From competitor URLs saved in discovery. We crawl their public site, read on-page SEO signals, extract linked social profiles, and estimate audience where possible.</p>
+                    <p className="text-xs text-slate-500 mb-4 leading-relaxed">From competitor URLs saved in discovery. We crawl their public site, read on-page SEO signals, extract linked social profiles, and estimate audience where possible.</p>
                     <div className="space-y-3">
                       {client.pulseReport.competitorAnalysis.map((c, idx) => (
-                        <div key={`${c.url}-${idx}`} className="p-4 bg-amber-50/90 rounded-xl border border-amber-100">
+                        <div key={`${c.url}-${idx}`} className="p-4 bg-white/90 rounded-xl border border-amber-200/60 shadow-sm hover:shadow-md transition-shadow">
                           <p className="text-sm font-semibold text-slate-900">{c.host}</p>
                           <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-600 hover:underline break-all">{c.url}</a>
                           <p className="text-sm text-slate-700 mt-2">
@@ -1101,9 +1148,11 @@ export default function ClientDetailPage() {
 
                 {/* Social Reach Summary */}
                 {client.pulseReport.socialProfiles && client.pulseReport.socialProfiles.some((p) => p.followers && p.followers > 0) && (
-                  <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                      <svg className="w-4 h-4 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                  <div className="mb-8 p-5 sm:p-6 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/40 to-white shadow-sm">
+                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                      </span>
                       Social Reach
                       {client.pulseReport.totalFollowers != null && client.pulseReport.totalFollowers > 0 && (
                         <span className="text-xs font-medium text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">{fmtFollowers(client.pulseReport.totalFollowers)} total</span>
@@ -1111,7 +1160,7 @@ export default function ClientDetailPage() {
                     </h4>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {client.pulseReport.socialProfiles.filter((p) => p.followers && p.followers > 0).map((p, i) => (
-                        <div key={i} className="bg-slate-50 rounded-xl p-3 text-center border border-slate-100">
+                        <div key={i} className="bg-white rounded-xl p-3 text-center border border-violet-100/80 shadow-sm hover:border-violet-200 transition-colors">
                           <p className="text-xs text-slate-500 capitalize mb-1">{p.platform}</p>
                           <p className="text-lg font-bold text-slate-900">{fmtFollowers(p.followers)}</p>
                           {p.handle && <p className="text-xs text-slate-400">@{p.handle}</p>}
@@ -1123,10 +1172,12 @@ export default function ClientDetailPage() {
 
                 {/* Content Flaws Checklist */}
                 {client.pulseReport.contentFlaws && client.pulseReport.contentFlaws.length > 0 && (
-                  <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-rose-700 mb-3 flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
-                      Content Flaws ({client.pulseReport.contentFlaws.length})
+                  <div className="mb-8 p-5 sm:p-6 rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50/50 to-white shadow-sm">
+                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+                      </span>
+                      Content flaws ({client.pulseReport.contentFlaws.length})
                     </h4>
                     <div className="space-y-2">
                       {client.pulseReport.contentFlaws.map((flaw, i) => (
@@ -1153,10 +1204,12 @@ export default function ClientDetailPage() {
 
                 {/* Areas to Strengthen */}
                 {client.pulseReport.areasToStrengthen && client.pulseReport.areasToStrengthen.length > 0 && (
-                  <div className="mb-6">
-                    <h4 className="text-sm font-semibold text-violet-700 mb-3 flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
-                      Areas to Strengthen ({client.pulseReport.areasToStrengthen.length})
+                  <div className="mb-8 p-5 sm:p-6 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/40 to-white shadow-sm">
+                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                      </span>
+                      Areas to strengthen ({client.pulseReport.areasToStrengthen.length})
                     </h4>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {client.pulseReport.areasToStrengthen.map((area, i) => (
@@ -1185,11 +1238,11 @@ export default function ClientDetailPage() {
                   </div>
                 )}
 
-                <div className="grid lg:grid-cols-3 gap-6">
+                <div className="grid lg:grid-cols-3 gap-5 lg:gap-6">
                   {/* Strengths */}
-                  <div>
-                    <h4 className="text-sm font-semibold text-emerald-700 mb-3 flex items-center gap-2">
-                      <span className="w-2 h-2 bg-emerald-400 rounded-full" /> Strengths
+                  <div className="rounded-2xl border border-emerald-100/80 bg-gradient-to-b from-emerald-50/40 to-white p-5 lg:p-6 shadow-sm ring-1 ring-emerald-50">
+                    <h4 className="text-sm font-bold text-emerald-900 mb-4 pb-3 border-b border-emerald-100/80 flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 bg-emerald-400 rounded-full shadow-sm shadow-emerald-300/50" /> Strengths
                     </h4>
                     <div className="space-y-4">
                       {(client.pulseReport.strengths?.website?.length ?? client.pulseReport.inPlace?.website?.length) ? (
@@ -1238,9 +1291,9 @@ export default function ClientDetailPage() {
                   </div>
 
                   {/* Weaknesses */}
-                  <div>
-                    <h4 className="text-sm font-semibold text-rose-700 mb-3 flex items-center gap-2">
-                      <span className="w-2 h-2 bg-rose-400 rounded-full" /> Weaknesses
+                  <div className="rounded-2xl border border-rose-100/80 bg-gradient-to-b from-rose-50/40 to-white p-5 lg:p-6 shadow-sm ring-1 ring-rose-50">
+                    <h4 className="text-sm font-bold text-rose-900 mb-4 pb-3 border-b border-rose-100/80 flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 bg-rose-400 rounded-full shadow-sm shadow-rose-300/50" /> Weaknesses
                     </h4>
                     <div className="space-y-4">
                       {client.pulseReport.weaknesses?.website && client.pulseReport.weaknesses.website.length > 0 && (
@@ -1292,9 +1345,9 @@ export default function ClientDetailPage() {
                   </div>
 
                   {/* Areas of improvement with recommendations */}
-                  <div>
-                    <h4 className="text-sm font-semibold text-amber-700 mb-3 flex items-center gap-2">
-                      <span className="w-2 h-2 bg-amber-400 rounded-full" /> Areas of improvement & recommendations
+                  <div className="rounded-2xl border border-amber-100/80 bg-gradient-to-b from-amber-50/50 to-white p-5 lg:p-6 shadow-sm ring-1 ring-amber-50">
+                    <h4 className="text-sm font-bold text-amber-950 mb-4 pb-3 border-b border-amber-100/80 flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 bg-amber-400 rounded-full shadow-sm shadow-amber-300/50" /> Areas of improvement & recommendations
                     </h4>
                     <div className="space-y-4">
                       {(() => {
@@ -1390,11 +1443,16 @@ export default function ClientDetailPage() {
 
                 {/* Brand assets crawled */}
                 {client.pulseReport.assetsCrawled && client.pulseReport.assetsCrawled.length > 0 && (
-                  <div className="mt-6 pt-6 border-t border-slate-100">
-                    <h4 className="text-sm font-semibold text-slate-700 mb-2">Brand assets crawled from website</h4>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="mt-8 pt-8 border-t border-slate-200/80">
+                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                      </span>
+                      Brand assets crawled from website
+                    </h4>
+                    <div className="flex flex-wrap gap-3">
                       {client.pulseReport.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a, i) => (
-                        <div key={i} className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-xl text-sm">
+                        <div key={i} className="flex items-center gap-3 px-3 py-2.5 bg-white rounded-xl text-sm border border-slate-200/90 shadow-sm hover:border-slate-300 transition-colors">
                           {a.url && (a.type === 'logo' || a.type === 'og-image') ? (
                             <img src={a.url} alt={a?.name ?? ''} className="w-8 h-8 object-contain rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                           ) : null}
@@ -1407,6 +1465,7 @@ export default function ClientDetailPage() {
                     </div>
                   </div>
                 )}
+                </div>
               </div>
             )}
 

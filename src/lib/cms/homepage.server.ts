@@ -116,7 +116,7 @@ export const DEFAULT_HOME_CMS_CONTENT: HomeCmsContent = {
   stats: [
     { value: 87, suffix: "%", label: "Average score improvement in 90 days" },
     { value: 6, suffix: "s", label: "Seconds to generate a Presence Score" },
-    { value: 15, suffix: "+", label: "Platform capabilities integrated" },
+    { value: 18, suffix: "+", label: "Platform capabilities integrated" },
     { value: 8, suffix: "+", label: "Languages with RTL support" },
   ],
   pulseSteps: [
@@ -139,12 +139,13 @@ export const DEFAULT_HOME_CMS_CONTENT: HomeCmsContent = {
     { title: "Competitor Intelligence", desc: "Track competitor websites and crawls from the Analysis tab; deeper alerting and SWOT automation are rolling out.", color: "rose", iconKey: "competitor" },
     { title: "Trend Radar", desc: "Roadmap: trending topics and format signals across platforms (partial data via intelligence service today).", color: "violet", iconKey: "trend" },
     { title: "ROI Analytics & Reports", desc: "ROI narratives and report exports live in the dashboard; scheduled executive PDFs and forecasting are expanding.", color: "emerald", iconKey: "roi" },
-    { title: "Ad Campaign Manager", desc: "Campaign entities and spend tracking — full paid social optimization flows are in active development.", color: "amber", iconKey: "campaign" },
+    { title: "Ad Campaign Manager", desc: "Full ad campaign management — create campaigns, ad sets, and creatives, monitor live spend and performance insights across connected platforms.", color: "amber", iconKey: "campaign" },
     { title: "Content A/B Testing", desc: "Swipe/variations today; structured A/B experiments and winner promotion on the roadmap.", color: "indigo", iconKey: "abTesting" },
     { title: "Client Portal", desc: "Branded stakeholder portals with approval workflows, brand asset libraries, project briefs, and real-time status updates.", color: "sky", iconKey: "portal" },
     { title: "Market Intelligence", desc: "Regional benchmarks and calendars where enabled; broader market packs for GCC/India/global are on the roadmap.", color: "emerald", iconKey: "market" },
     { title: "Team & Task Management", desc: "Team Hub for roster; brand-level tasks and milestones — expand from the Strategy and Studio tabs.", color: "amber", iconKey: "task" },
-    { title: "Webhook & API Integrations", desc: "Connect your workspace to existing tools via webhooks and APIs. Automate workflows across your marketing stack seamlessly.", color: "rose", iconKey: "integration" },
+    { title: "Webhook & API Integrations", desc: "Connect your workspace to existing tools via webhooks and REST APIs. Create, test, and monitor endpoint delivery — fully configurable per agency.", color: "rose", iconKey: "integration" },
+    { title: "Marketplace Publisher", desc: "List and sync products across Noon, Amazon, Flipkart, Shopify, and more. AI generates optimised marketplace listings from your product catalog.", color: "emerald", iconKey: "market" },
   ],
   signaturePillars: [
     "Presence Graph: website, social, SEO, and paid channels in one live system.",

@@ -27,7 +27,8 @@ router.post("/links", async (req: any, res) => {
   const { agencyId } = req.user;
   if (!agencyId) return res.status(403).json({ error: "Agency context required" });
 
-  const { label, maxUses, expiresInDays, metadata } = req.body ?? {};
+  const body = req.body ?? {};
+  const { label, maxUses, expiresInDays, metadata, agencyName, email, plan, partnerType } = body;
   const token = crypto.randomBytes(24).toString("hex");
 
   let expiresAt: Date | null = null;
@@ -36,15 +37,35 @@ router.post("/links", async (req: any, res) => {
     expiresAt.setDate(expiresAt.getDate() + Number(expiresInDays));
   }
 
+  const metaBase =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? { ...(metadata as Record<string, unknown>) }
+      : {};
+  if (agencyName) metaBase.agencyName = String(agencyName).trim();
+  if (email) metaBase.email = String(email).trim().toLowerCase();
+  if (partnerType && String(partnerType).trim()) {
+    metaBase.intendedPartnerType = String(partnerType).trim().toUpperCase();
+  }
+  const resolvedLabel =
+    typeof label === "string" && label.trim()
+      ? String(label).slice(0, 255)
+      : agencyName
+        ? String(agencyName).slice(0, 255)
+        : null;
+
+  const intendedPlan =
+    plan && String(plan).trim() ? String(plan).trim().toLowerCase() : null;
+
   const link = await prisma.onboardingLink.create({
     data: {
       token,
       agencyId,
       createdBy: req.user.sub,
-      label: label ? String(label).slice(0, 255) : null,
+      label: resolvedLabel,
+      defaultPlan: intendedPlan,
       maxUses: Math.max(0, Number(maxUses) || 0),
       expiresAt,
-      metadata: metadata && typeof metadata === "object" ? metadata : undefined,
+      metadata: Object.keys(metaBase).length ? (metaBase as object) : undefined,
     },
   });
 

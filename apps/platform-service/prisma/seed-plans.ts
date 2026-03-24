@@ -28,6 +28,8 @@ const DEFAULT_PLANS = [
     apiAccess: false,
     whiteLabel: false,
     prioritySupport: false,
+    marketplace: false,
+    webhooks: false,
     sortOrder: 0,
   },
   {
@@ -48,6 +50,8 @@ const DEFAULT_PLANS = [
     apiAccess: false,
     whiteLabel: false,
     prioritySupport: false,
+    marketplace: false,
+    webhooks: false,
     sortOrder: 1,
   },
   {
@@ -68,6 +72,8 @@ const DEFAULT_PLANS = [
     apiAccess: true,
     whiteLabel: false,
     prioritySupport: false,
+    marketplace: true,
+    webhooks: true,
     sortOrder: 2,
   },
   {
@@ -88,6 +94,8 @@ const DEFAULT_PLANS = [
     apiAccess: true,
     whiteLabel: true,
     prioritySupport: true,
+    marketplace: true,
+    webhooks: true,
     sortOrder: 3,
   },
 ];
@@ -114,6 +122,8 @@ async function main() {
         apiAccess: p.apiAccess,
         whiteLabel: p.whiteLabel,
         prioritySupport: p.prioritySupport,
+        marketplace: p.marketplace,
+        webhooks: p.webhooks,
         sortOrder: p.sortOrder,
       },
     });

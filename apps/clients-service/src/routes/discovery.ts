@@ -16,13 +16,16 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     const { lastKey, lastValue, businessProfile } = req.body ?? {};
     if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
     const profile = typeof businessProfile === "object" ? businessProfile : {};
+    const capturedKeys = Object.keys(profile as object).join(", ");
+    const industryHint = (profile as { industry?: string }).industry ?? "industry";
     const response = await runWithAiFallback(req.user?.agencyId ?? null, "discovery", async ({ client, model }) =>
       client.messages.create({
         model,
-        max_tokens: 300,
+        max_tokens: 400,
+        system: `You are an expert marketing strategist specialising in digital growth for businesses in GCC and South Asia. Generate short, high-value follow-up discovery questions based on what the user just answered. Focus on clarifying ambiguity, uncovering niches, or identifying competitive differentiation relevant to their ${industryHint}. Return ONLY valid JSON: {"questions": string[]} with 0–2 questions. Never repeat info already captured: ${capturedKeys || "(none yet)"}.`,
         messages: [{
           role: "user",
-          content: `You are a marketing strategist conducting discovery. The user just answered the question "${lastKey}" with: "${String(lastValue)}". Business context: ${JSON.stringify(profile)}. Return ONLY a JSON object with one key "questions" (array of 0-2 short follow-up questions to dig deeper, or empty if no follow-up is needed). Example: {"questions":["What's your main differentiator?"]}`,
+          content: `The user answered "${lastKey}": "${String(lastValue)}".\nFull context: ${JSON.stringify(profile)}`,
         }],
       })
     );

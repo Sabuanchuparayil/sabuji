@@ -233,15 +233,17 @@ router.post("/credits/add", async (req, res) => {
   return res.json({ ok: true });
 });
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "marketplace", "webhooks"] as const;
 
 const PLAN_FEATURE_COL: Record<string, string> = {
   own_api: "ownApiKeys",
   trend_intelligence: "trendIntelligence",
   ad_management: "adManagement",
+  marketplace: "marketplace",
+  webhooks: "webhooks",
 };
 
-/** GET /internal/agency/:agencyId/features - returns { own_api, trend_intelligence, ad_management } booleans */
+/** GET /internal/agency/:agencyId/features - returns plan feature booleans */
 router.get("/agency/:agencyId/features", async (req, res) => {
   const { agencyId } = req.params;
   const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
@@ -251,7 +253,13 @@ router.get("/agency/:agencyId/features", async (req, res) => {
   const planRow = agency?.plan
     ? await prisma.planLimit.findUnique({
         where: { plan: agency.plan.toLowerCase(), isActive: true },
-        select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+        select: {
+          ownApiKeys: true,
+          trendIntelligence: true,
+          adManagement: true,
+          marketplace: true,
+          webhooks: true,
+        },
       })
     : null;
 

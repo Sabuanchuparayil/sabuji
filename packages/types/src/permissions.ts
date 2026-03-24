@@ -21,7 +21,16 @@ export const PERMISSIONS = {
 
   "campaigns.create": "Create ad campaigns",
   "campaigns.launch": "Launch campaigns",
-  "campaigns.view": "View campaign data",
+  "campaigns.edit": "Edit campaign details, ad sets, and creatives",
+  "campaigns.view": "View campaign data and insights",
+
+  "marketplace.view": "View marketplace products and listings",
+  "marketplace.create": "Create and publish marketplace products",
+  "marketplace.edit": "Edit products, listings, and connectors",
+  "marketplace.delete": "Delete marketplace products",
+
+  "webhooks.view": "View webhook endpoints and delivery logs",
+  "webhooks.manage": "Create, update, and delete webhook endpoints",
 
   "team.invite": "Invite team members",
   "team.manage_roles": "Change team member roles",
@@ -70,8 +79,8 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     description: "Read-only access for customer support",
     permissions: [
       "clients.view", "content.view", "strategy.view",
-      "campaigns.view", "analytics.view", "approvals.view",
-      "creatives.view",
+      "campaigns.view", "marketplace.view", "webhooks.view",
+      "analytics.view", "approvals.view", "creatives.view",
     ],
   },
 
@@ -83,7 +92,9 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "clients.create", "clients.edit", "clients.delete", "clients.view",
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
-      "campaigns.create", "campaigns.launch", "campaigns.view",
+      "campaigns.create", "campaigns.launch", "campaigns.edit", "campaigns.view",
+      "marketplace.view", "marketplace.create", "marketplace.edit", "marketplace.delete",
+      "webhooks.view", "webhooks.manage",
       "team.invite", "team.manage_roles", "team.remove",
       "settings.api_keys", "settings.billing", "settings.white_label",
       "analytics.view", "analytics.export",
@@ -100,7 +111,9 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "clients.create", "clients.edit", "clients.view",
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
-      "campaigns.create", "campaigns.launch", "campaigns.view",
+      "campaigns.create", "campaigns.launch", "campaigns.edit", "campaigns.view",
+      "marketplace.view", "marketplace.create", "marketplace.edit",
+      "webhooks.view", "webhooks.manage",
       "team.invite", "team.manage_roles",
       "analytics.view", "analytics.export",
       "approvals.view", "approvals.decide",
@@ -111,12 +124,14 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
   AGENCY_EDITOR: {
     label: "Content Manager",
     tier: "partner",
-    description: "Create and manage content, strategies, and campaigns",
+    description: "Create and manage content, strategies, campaigns, and marketplace products",
     permissions: [
       "clients.edit", "clients.view",
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
-      "campaigns.create", "campaigns.view",
+      "campaigns.create", "campaigns.edit", "campaigns.view",
+      "marketplace.view", "marketplace.create", "marketplace.edit",
+      "webhooks.view",
       "analytics.view",
       "approvals.view",
       "stakeholders.invite",
@@ -129,8 +144,8 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     description: "Read-only access to partner dashboard",
     permissions: [
       "clients.view", "content.view", "strategy.view",
-      "campaigns.view", "analytics.view", "approvals.view",
-      "creatives.view",
+      "campaigns.view", "marketplace.view", "webhooks.view",
+      "analytics.view", "approvals.view", "creatives.view",
     ],
   },
 
@@ -197,13 +212,14 @@ export function hasPermission(
   return resolvePermissions(agencyRole, opts).has(permission);
 }
 
-export type PartnerType = "agency" | "freelancer" | "reseller" | "affiliate";
+export type PartnerType = "agency" | "freelancer" | "reseller" | "affiliate" | "enterprise";
 
 export const PARTNER_TYPES: Record<PartnerType, { label: string; description: string }> = {
   agency: { label: "Agency", description: "Full-service digital marketing agency" },
   freelancer: { label: "Freelancer", description: "Individual social media manager" },
   reseller: { label: "Reseller", description: "White-label reseller partner" },
   affiliate: { label: "Affiliate", description: "Referral partner with commission tracking" },
+  enterprise: { label: "Enterprise", description: "Large in-house brand or enterprise team" },
 };
 
 export const COMMISSION_MODELS = ["revenue_share", "per_client", "flat_fee"] as const;

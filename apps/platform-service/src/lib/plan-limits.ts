@@ -109,6 +109,8 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
   ownApiKeys: "own_api",
   trendIntelligence: "trend_intelligence",
   adManagement: "ad_management",
+  marketplace: "marketplace",
+  webhooks: "webhooks",
 };
 
 /**
@@ -120,7 +122,13 @@ export async function syncPlanFeatures(agencyId: string, plan: string): Promise<
   const planKey = (plan || "free").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
-    select: { ownApiKeys: true, trendIntelligence: true, adManagement: true },
+    select: {
+      ownApiKeys: true,
+      trendIntelligence: true,
+      adManagement: true,
+      marketplace: true,
+      webhooks: true,
+    },
   });
 
   const syncOne = async (featureKey: string, enabled: boolean) => {

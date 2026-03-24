@@ -187,7 +187,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   return res.json(updated);
 });
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management"] as const;
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "marketplace", "webhooks"] as const;
 
 /** GET /admin/agencies/:agencyId/features - list all feature flags for agency */
 router.get("/agencies/:agencyId/features", async (req, res) => {
@@ -210,7 +210,9 @@ router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
   const { agencyId, feature } = req.params;
   const { enabled } = req.body ?? {};
   if (!KNOWN_FEATURES.includes(feature as any)) {
-    return res.status(400).json({ error: "Unknown feature. Use: own_api, trend_intelligence, ad_management" });
+    return res.status(400).json({
+      error: "Unknown feature. Use: own_api, trend_intelligence, ad_management, marketplace, webhooks",
+    });
   }
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
@@ -499,7 +501,7 @@ router.post("/plans", async (req: any, res) => {
     plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
     maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
     stripePriceIdMonthly, stripePriceIdAnnual, adManagement, trendIntelligence, ownApiKeys,
-    apiAccess, whiteLabel, prioritySupport, isActive = true, sortOrder = 0,
+    apiAccess, whiteLabel, prioritySupport, marketplace, webhooks, isActive = true, sortOrder = 0,
   } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
   const key = String(plan).trim().toLowerCase();
@@ -531,6 +533,8 @@ router.post("/plans", async (req: any, res) => {
       apiAccess: !!body.apiAccess,
       whiteLabel: !!body.whiteLabel,
       prioritySupport: !!body.prioritySupport,
+      marketplace: !!body.marketplace,
+      webhooks: !!body.webhooks,
       isActive: !!isActive,
       sortOrder: Number(sortOrder) || 0,
     },
@@ -567,6 +571,8 @@ router.patch("/plans/:id", async (req: any, res) => {
   if (body.apiAccess !== undefined) data.apiAccess = !!body.apiAccess;
   if (body.whiteLabel !== undefined) data.whiteLabel = !!body.whiteLabel;
   if (body.prioritySupport !== undefined) data.prioritySupport = !!body.prioritySupport;
+  if (body.marketplace !== undefined) data.marketplace = !!body.marketplace;
+  if (body.webhooks !== undefined) data.webhooks = !!body.webhooks;
   if (body.isActive !== undefined) data.isActive = !!body.isActive;
   if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder) || 0;
   const updated = await prisma.planLimit.update({

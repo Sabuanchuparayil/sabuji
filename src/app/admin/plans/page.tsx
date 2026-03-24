@@ -27,6 +27,8 @@ interface PlanLimit {
   apiAccess: boolean;
   whiteLabel: boolean;
   prioritySupport: boolean;
+  marketplace: boolean;
+  webhooks: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -35,7 +37,16 @@ const NUM_FIELDS = [
   "maxClients", "maxContentPerMonth", "maxCampaigns", "maxTeamMembers",
   "maxPlatformConnections", "maxApiCallsPerMonth", "priceMonthlyCents", "priceAnnualCents",
 ] as const;
-const BOOL_FIELDS = ["adManagement", "trendIntelligence", "ownApiKeys", "apiAccess", "whiteLabel", "prioritySupport"] as const;
+const BOOL_FIELDS = [
+  "adManagement",
+  "trendIntelligence",
+  "ownApiKeys",
+  "apiAccess",
+  "whiteLabel",
+  "prioritySupport",
+  "marketplace",
+  "webhooks",
+] as const;
 
 export default function AdminPlansPage() {
   const token = useAdminToken();
@@ -51,6 +62,7 @@ export default function AdminPlansPage() {
     stripePriceIdMonthly: "", stripePriceIdAnnual: "",
     adManagement: false, trendIntelligence: false, ownApiKeys: false,
     apiAccess: false, whiteLabel: false, prioritySupport: false,
+    marketplace: false, webhooks: false,
   });
   const [creating, setCreating] = useState(false);
   const router = useRouter();
@@ -129,6 +141,7 @@ export default function AdminPlansPage() {
         stripePriceIdMonthly: "", stripePriceIdAnnual: "",
         adManagement: false, trendIntelligence: false, ownApiKeys: false,
         apiAccess: false, whiteLabel: false, prioritySupport: false,
+        marketplace: false, webhooks: false,
       });
       fetchPlans();
     } catch {
@@ -379,6 +392,8 @@ function PlanEditForm({
     apiAccess: plan.apiAccess,
     whiteLabel: plan.whiteLabel,
     prioritySupport: plan.prioritySupport,
+    marketplace: plan.marketplace ?? false,
+    webhooks: plan.webhooks ?? false,
     isActive: plan.isActive,
     sortOrder: plan.sortOrder,
   });
@@ -410,6 +425,8 @@ function PlanEditForm({
       apiAccess: form.apiAccess,
       whiteLabel: form.whiteLabel,
       prioritySupport: form.prioritySupport,
+      marketplace: form.marketplace,
+      webhooks: form.webhooks,
       isActive: form.isActive,
       sortOrder: Number(form.sortOrder) || 0,
     };
