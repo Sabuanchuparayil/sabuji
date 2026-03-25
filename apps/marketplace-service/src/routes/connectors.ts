@@ -101,7 +101,7 @@ router.post("/:connectionId/test", async (req: any, res) => {
     where: { id: connection.id },
     data: {
       lastHealthCheck: new Date(),
-      status: result.success ? "active" : "error",
+      status: result.success ? "connected" : "error",
       storeName: result.storeName ?? connection.storeName,
     },
   });
@@ -109,7 +109,7 @@ router.post("/:connectionId/test", async (req: any, res) => {
   return res.json({
     connectionId: connection.id,
     marketplace: connection.marketplace,
-    status: result.success ? "active" : "error",
+    status: result.success ? "connected" : "error",
     storeName: result.storeName,
     error: result.error,
   });
@@ -123,8 +123,9 @@ router.post("/:connectionId/sync", async (req: any, res) => {
   if (!connection || connection.agencyId !== req.user.agencyId) {
     return res.status(404).json({ error: "Connection not found" });
   }
-  if (connection.status !== "active") {
-    return res.status(400).json({ error: "Connection must be active. Test the connection first." });
+  const okToSync = connection.status === "connected" || connection.status === "active";
+  if (!okToSync) {
+    return res.status(400).json({ error: "Connection must be connected. Test the connection first." });
   }
 
   const adapter = getMarketplaceAdapter(connection.marketplace);

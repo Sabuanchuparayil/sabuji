@@ -13,6 +13,8 @@ interface NavItem {
   matchPrefix?: boolean;
   /** Use full page nav (avoids RSC fetch cookie issues when crossing admin/dashboard) */
   fullPage?: boolean;
+  /** Plan-locked: visible but non-clickable with lock icon */
+  locked?: boolean;
 }
 
 interface UserInfo {
@@ -89,29 +91,59 @@ export function Sidebar({
         {topSlot}
         {items.map((item) => {
           const active = isActive(item.href, item.matchPrefix);
-          const className = `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-            active
-              ? 'bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-100'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          const locked = item.locked === true;
+          const baseClass = `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            locked
+              ? 'text-slate-400 opacity-60 cursor-not-allowed pointer-events-none'
+              : active
+                ? 'bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-100'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`;
+          const iconEl = (
+            <span className="text-base w-5 text-center shrink-0">
+              {item.iconPath ? (
+                <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
+                </svg>
+              ) : (
+                item.icon
+              )}
+            </span>
+          );
+          const labelEl = (
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{item.label}</span>
+              {locked && (
+                <svg className="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              )}
+            </span>
+          );
+          if (locked) {
+            return (
+              <span
+                key={item.href}
+                data-tour={item.dataTour}
+                className={baseClass}
+                title="Available on a higher plan"
+                role="presentation"
+              >
+                {iconEl}
+                {labelEl}
+              </span>
+            );
+          }
           return item.fullPage ? (
             <a
               key={item.href}
               href={item.href}
               data-tour={item.dataTour}
-              className={className}
+              className={baseClass}
               aria-current={active ? 'page' : undefined}
             >
-              <span className="text-base w-5 text-center shrink-0">
-                {item.iconPath ? (
-                  <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
-                  </svg>
-                ) : (
-                  item.icon
-                )}
-              </span>
-              <span>{item.label}</span>
+              {iconEl}
+              {labelEl}
             </a>
           ) : (
             <Link
@@ -119,19 +151,11 @@ export function Sidebar({
               href={item.href}
               prefetch={false}
               data-tour={item.dataTour}
-              className={className}
+              className={baseClass}
               aria-current={active ? 'page' : undefined}
             >
-              <span className="text-base w-5 text-center shrink-0">
-                {item.iconPath ? (
-                  <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
-                  </svg>
-                ) : (
-                  item.icon
-                )}
-              </span>
-              <span>{item.label}</span>
+              {iconEl}
+              {labelEl}
             </Link>
           );
         })}

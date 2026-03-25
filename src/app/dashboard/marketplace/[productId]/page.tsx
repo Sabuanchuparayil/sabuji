@@ -4,18 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 
-const MARKETPLACES = [
-  { id: "shopify", label: "Shopify" },
-  { id: "noon", label: "Noon" },
-  { id: "amazon_ae", label: "Amazon AE" },
-  { id: "amazon_in", label: "Amazon IN" },
-  { id: "flipkart", label: "Flipkart" },
-] as const;
-
-const REGIONS = ["UAE", "KSA", "INDIA"] as const;
+interface MarketplaceCatalogItem {
+  id: string;
+  name: string;
+  regions: string[];
+}
 
 interface Listing {
   id: string;
@@ -51,6 +48,8 @@ export default function MarketplaceProductDetailPage() {
   const router = useRouter();
   const productId = params.productId as string;
   const apiFetch = useDashboardFetch();
+  const features = useFeatures();
+  const [catalog, setCatalog] = useState<MarketplaceCatalogItem[]>([]);
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingProduct, setSavingProduct] = useState(false);
@@ -58,6 +57,26 @@ export default function MarketplaceProductDetailPage() {
   const [genMarketplace, setGenMarketplace] = useState<string>("shopify");
   const [genRegion, setGenRegion] = useState<string>("UAE");
   const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    if (!features.loaded || !features.marketplace) return;
+    apiFetch("/api/marketplace/connectors/marketplaces")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { marketplaces?: MarketplaceCatalogItem[] }) => {
+        const m = Array.isArray(d.marketplaces) ? d.marketplaces : [];
+        setCatalog(m);
+        if (m.length > 0) {
+          setGenMarketplace((prev) => (m.some((x) => x.id === prev) ? prev : m[0].id));
+        }
+      })
+      .catch(() => setCatalog([]));
+  }, [apiFetch, features.loaded, features.marketplace]);
+
+  const selectedCatalogMp = catalog.find((m) => m.id === genMarketplace);
+  useEffect(() => {
+    const r = selectedCatalogMp?.regions?.[0];
+    if (r) setGenRegion(r);
+  }, [genMarketplace, selectedCatalogMp]);
 
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -190,6 +209,27 @@ export default function MarketplaceProductDetailPage() {
     }
   };
 
+  if (!features.loaded) {
+    return <div className="p-8 text-slate-500">Loading…</div>;
+  }
+
+  if (!features.marketplace) {
+    return (
+      <div className="p-4 md:p-8 max-w-lg mx-auto">
+        <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-8 text-center shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900">Marketplace</h1>
+          <p className="mt-2 text-sm text-slate-600">This page is available when marketplace is enabled on your plan.</p>
+          <Link
+            href="/dashboard/usage"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            View credits &amp; plans
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return <div className="p-8 text-slate-500">Loading…</div>;
   }
@@ -264,14 +304,14 @@ export default function MarketplaceProductDetailPage() {
           <h2 className="text-sm font-semibold text-slate-800">Marketplace listings</h2>
           <div className="flex flex-wrap gap-2 items-center">
             <select value={genMarketplace} onChange={(e) => setGenMarketplace(e.target.value)} className="border rounded-lg px-2 py-1.5 text-xs">
-              {MARKETPLACES.map((m) => (
+              {(catalog.length > 0 ? catalog : [{ id: "shopify", name: "Shopify", regions: ["UAE", "KSA", "INDIA"] }]).map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label}
+                  {m.name}
                 </option>
               ))}
             </select>
             <select value={genRegion} onChange={(e) => setGenRegion(e.target.value)} className="border rounded-lg px-2 py-1.5 text-xs">
-              {REGIONS.map((r) => (
+              {(selectedCatalogMp?.regions?.length ? selectedCatalogMp.regions : ["UAE", "KSA", "INDIA"]).map((r) => (
                 <option key={r} value={r}>
                   {r}
                 </option>

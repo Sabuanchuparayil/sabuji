@@ -4,6 +4,7 @@ import { getToken } from "@/lib/bff-token";
 import { LowCreditBanner } from "@/components/dashboard/LowCreditBanner";
 import { DashboardSidebar } from "@/components/navigation/DashboardSidebar";
 import { DashboardTokenProvider } from "./DashboardTokenProvider";
+import { FeaturesProvider } from "./FeaturesProvider";
 import { WhiteLabelProvider } from "@/components/providers/WhiteLabelProvider";
 import { SessionGuard } from "@/components/auth/SessionGuard";
 import { getServerBranding } from "@/lib/server-branding";
@@ -33,6 +34,7 @@ export default async function DashboardLayout({
     <div className="min-h-screen flex flex-col bg-gray-50">
       <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
+        <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
         <WhiteLabelProvider platformDefaults={platformBranding}>
         <LowCreditBanner />
         <div className="flex flex-1 overflow-hidden">
@@ -51,6 +53,7 @@ export default async function DashboardLayout({
         <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0">{children}</main>
         </div>
         </WhiteLabelProvider>
+        </FeaturesProvider>
         </DashboardTokenProvider>
       </div>
     </div>

@@ -3,12 +3,15 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
+import { isMarketplaceEligibleIndustry } from "@/lib/marketplace-eligibility";
 
 interface Client {
   id: string;
   businessName: string;
+  industry?: string;
 }
 
 interface MarketplaceInfo {
@@ -33,6 +36,7 @@ interface Connection {
 
 export default function MarketplaceConnectorsPage() {
   const apiFetch = useDashboardFetch();
+  const features = useFeatures();
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState("");
   const [marketplaces, setMarketplaces] = useState<MarketplaceInfo[]>([]);
@@ -45,14 +49,22 @@ export default function MarketplaceConnectorsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!features.loaded || !features.marketplace) {
+      setLoading(false);
+      return;
+    }
     Promise.all([
       apiFetch("/api/clients").then((r) => r.json()),
       apiFetch("/api/marketplace/connectors/marketplaces").then((r) => (r.ok ? r.json() : {})),
     ])
       .then(([cData, mData]) => {
-        const list: Client[] = Array.isArray(cData) ? cData : cData?.items ?? [];
+        const raw: Client[] = Array.isArray(cData) ? cData : cData?.items ?? [];
+        const list = raw.filter((c) => isMarketplaceEligibleIndustry(c.industry));
         setClients(list);
-        if (list[0]) setClientId(list[0].id);
+        setClientId((prev) => {
+          if (prev && list.some((c) => c.id === prev)) return prev;
+          return list[0]?.id ?? "";
+        });
         const m = mData as { marketplaces?: MarketplaceInfo[] };
         setMarketplaces(Array.isArray(m.marketplaces) ? m.marketplaces : []);
       })
@@ -61,7 +73,7 @@ export default function MarketplaceConnectorsPage() {
         setMarketplaces([]);
       })
       .finally(() => setLoading(false));
-  }, [apiFetch]);
+  }, [apiFetch, features.loaded, features.marketplace]);
 
   const loadConnections = useCallback(async () => {
     if (!clientId) return;
@@ -117,7 +129,7 @@ export default function MarketplaceConnectorsPage() {
         body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) toast.success(data.ok ? "Connection OK" : "Test finished");
+      if (res.ok) toast.success(data.status === "connected" ? "Connection OK" : "Test finished");
       else toast.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
       loadConnections();
     } finally {
@@ -147,6 +159,27 @@ export default function MarketplaceConnectorsPage() {
     }
   };
 
+  if (!features.loaded) {
+    return <div className="p-8 text-slate-500">Loading…</div>;
+  }
+
+  if (!features.marketplace) {
+    return (
+      <div className="p-4 md:p-8 max-w-lg mx-auto">
+        <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-8 text-center shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900">Marketplace connectors</h1>
+          <p className="mt-2 text-sm text-slate-600">Connectors are available when marketplace is enabled on your plan.</p>
+          <Link
+            href="/dashboard/usage"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            View credits &amp; plans
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return <div className="p-8 text-slate-500">Loading…</div>;
   }
@@ -163,7 +196,7 @@ export default function MarketplaceConnectorsPage() {
         </Link>
       </div>
 
-      {clients.length > 0 && (
+      {clients.length > 0 ? (
         <div className="flex flex-wrap gap-3 items-center">
           <label className="text-sm text-slate-600">Brand</label>
           <select
@@ -177,6 +210,16 @@ export default function MarketplaceConnectorsPage() {
               </option>
             ))}
           </select>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
+          <p className="font-medium">No product-based brands</p>
+          <p className="mt-1 text-sky-800/90">
+            Add an e-commerce, retail, F&amp;B, manufacturing, or beauty brand to use marketplace connectors.
+          </p>
+          <Link href="/dashboard/clients/new" className="mt-3 inline-block text-sm font-medium text-indigo-600 hover:underline">
+            Add brand →
+          </Link>
         </div>
       )}
 

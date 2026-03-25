@@ -3,12 +3,15 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
+import { isMarketplaceEligibleIndustry } from "@/lib/marketplace-eligibility";
 
 interface Client {
   id: string;
   businessName: string;
+  industry?: string;
 }
 
 interface ProductRow {
@@ -26,6 +29,7 @@ const LIMIT = 20;
 
 export default function MarketplaceProductsPage() {
   const apiFetch = useDashboardFetch();
+  const features = useFeatures();
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState("");
   const [items, setItems] = useState<ProductRow[]>([]);
@@ -42,16 +46,24 @@ export default function MarketplaceProductsPage() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
+    if (!features.loaded || !features.marketplace) {
+      setLoading(false);
+      return;
+    }
     apiFetch("/api/clients")
       .then((r) => r.json())
       .then((data: Client[] | { items?: Client[] }) => {
-        const list = Array.isArray(data) ? data : data?.items ?? [];
+        const raw = Array.isArray(data) ? data : data?.items ?? [];
+        const list = raw.filter((c) => isMarketplaceEligibleIndustry(c.industry));
         setClients(list);
-        setClientId((prev) => prev || list[0]?.id || "");
+        setClientId((prev) => {
+          if (prev && list.some((c) => c.id === prev)) return prev;
+          return list[0]?.id || "";
+        });
       })
       .catch(() => setClients([]))
       .finally(() => setLoading(false));
-  }, [apiFetch]);
+  }, [apiFetch, features.loaded, features.marketplace]);
 
   const loadProducts = useCallback(async () => {
     if (!clientId) return;
@@ -119,6 +131,29 @@ export default function MarketplaceProductsPage() {
   };
 
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
+
+  if (!features.loaded) {
+    return <div className="p-8 text-slate-500">Loading…</div>;
+  }
+
+  if (!features.marketplace) {
+    return (
+      <div className="p-4 md:p-8 max-w-lg mx-auto">
+        <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-8 text-center shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900">Marketplace</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Product catalog and marketplace connectors are available on plans that include the marketplace feature.
+          </p>
+          <Link
+            href="/dashboard/usage"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            View credits &amp; plans
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return <div className="p-8 text-slate-500">Loading…</div>;
@@ -200,7 +235,16 @@ export default function MarketplaceProductsPage() {
           </span>
         </div>
       ) : (
-        <p className="text-sm text-amber-700">Add a brand first to manage marketplace products.</p>
+        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
+          <p className="font-medium">No product-based brands yet</p>
+          <p className="mt-1 text-sky-800/90">
+            Marketplace is for e-commerce, retail, F&amp;B, manufacturing, and beauty brands. Add a brand in one of these
+            industries, or set the industry on an existing brand in brand settings.
+          </p>
+          <Link href="/dashboard/clients/new" className="mt-3 inline-block text-sm font-medium text-indigo-600 hover:underline">
+            Add brand →
+          </Link>
+        </div>
       )}
 
       <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">

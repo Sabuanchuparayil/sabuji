@@ -179,7 +179,7 @@ router.post("/analyze", async (req, res) => {
     return res.status(503).json({ error: "CLAUDE_API_KEY is not configured" });
   }
 
-  const { market, industry, competitors, currentMetrics } = req.body ?? {};
+  const { market, industry, competitors, currentMetrics, brandContext } = req.body ?? {};
   if (!market || !industry) {
     return res.status(400).json({ error: "market and industry are required" });
   }
@@ -189,6 +189,28 @@ router.post("/analyze", async (req, res) => {
   const calendarEntries = getCalendarEntries({ market });
 
   const competitorList = Array.isArray(competitors) ? competitors.slice(0, 10) : [];
+  const bc =
+    brandContext && typeof brandContext === "object" && !Array.isArray(brandContext)
+      ? (brandContext as Record<string, unknown>)
+      : null;
+  if (bc) {
+    const fromBrand = Array.isArray(bc.competitors) ? bc.competitors.map(String).filter(Boolean).slice(0, 10) : [];
+    for (const c of fromBrand) {
+      if (!competitorList.includes(c)) competitorList.push(c);
+      if (competitorList.length >= 10) break;
+    }
+  }
+
+  const brandBlock =
+    bc && typeof bc.brandName === "string"
+      ? `
+Brand context (specific client):
+- Brand name: ${String(bc.brandName)}
+- Brand industry: ${typeof bc.industry === "string" ? bc.industry : industry}
+- Target audience: ${typeof bc.audience === "string" ? bc.audience : "(not provided)"}
+- Marketing goals: ${Array.isArray(bc.goals) ? bc.goals.map(String).join(", ") : "(not provided)"}
+`
+      : "";
 
   const prompt = `You are an expert social media market analyst. Analyze the following market position and provide strategic insights.
 
@@ -196,6 +218,7 @@ Market: ${market}${marketData ? ` (${marketData.name})` : ""}
 Industry: ${industry}
 ${competitorList.length > 0 ? `Competitors: ${competitorList.join(", ")}` : ""}
 ${currentMetrics ? `Current Metrics: ${JSON.stringify(currentMetrics)}` : ""}
+${brandBlock}
 
 Market Context:
 ${marketData ? `- Social media penetration: ${marketData.socialMediaPenetration}%` : ""}
