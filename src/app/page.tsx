@@ -161,12 +161,12 @@ export default async function Home() {
             <div className="relative">
               <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-indigo-300 via-violet-300 to-cyan-300 opacity-60 blur-xl" />
               <div className="relative rounded-3xl border border-indigo-100 bg-white/85 p-4 shadow-2xl shadow-indigo-100/70">
-                <Image
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={cms.assets.heroIllustration}
                   alt={`${brand.name} platform showcase`}
                   width={1000}
                   height={680}
-                  unoptimized
                   className="h-auto w-full rounded-2xl border border-slate-100"
                 />
                 <div className="mt-4 grid grid-cols-3 gap-3">

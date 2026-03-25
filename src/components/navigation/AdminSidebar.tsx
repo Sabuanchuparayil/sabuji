@@ -16,7 +16,7 @@ export function AdminSidebar({ brandLabel = "Platform", brandLogo = null, signOu
     { href: "/admin/partner-types", label: "Partner Types", icon: "\uD83C\uDFF7\uFE0F" },
     { href: "/admin/plans", label: "Plans", icon: "\uD83D\uDCC8" },
     { href: "/admin/onboarding", label: "Onboarding Links", icon: "\uD83D\uDD17" },
-    { href: "/admin/api-settings", label: "API Settings", icon: "\uD83D\uDD11" },
+    { href: "/admin/api-settings", label: "API & Platform", icon: "\uD83D\uDD11" },
     { href: "/admin/storage", label: "File Storage", icon: "\uD83D\uDCBE" },
     { href: "/admin/queue-monitor", label: "Queue Monitor", icon: "\uD83D\uDCE6" },
     { href: "/admin/rate-limits", label: "Rate Limits", icon: "\u23F1\uFE0F" },
