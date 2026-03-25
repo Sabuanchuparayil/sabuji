@@ -34,6 +34,26 @@ const DEV_DEFAULTS: Record<ServiceName, string> = {
   marketplace: "http://localhost:4008",
 };
 
+/**
+ * Railway / dashboards sometimes paste URLs with a path (e.g. .../intelligence).
+ * Proxies already append /intelligence, /products, etc. — extra path → 404 upstream.
+ */
+function serviceUrlOrigin(raw: string, envKey: string): string {
+  const trimmed = raw.trim().replace(/\/$/, "");
+  let u: URL;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    throw new Error(`${envKey} must be a valid absolute URL`);
+  }
+  if (u.pathname && u.pathname !== "/") {
+    console.warn(
+      `[env] ${envKey} includes path "${u.pathname}"; using origin "${u.origin}" only. Set ${envKey} to the service root (e.g. https://<service>.up.railway.app).`
+    );
+  }
+  return u.origin;
+}
+
 export function getServiceBaseUrl(service: ServiceName): string {
   const key = SERVICE_ENV_KEYS[service];
   const v = process.env[key];
@@ -41,7 +61,11 @@ export function getServiceBaseUrl(service: ServiceName): string {
     if (!v || !v.trim() || v.includes("localhost")) {
       throw new Error(`${key} must be set to a non-localhost URL in production`);
     }
-    return v.trim().replace(/\/$/, "");
+    return serviceUrlOrigin(v, key);
   }
-  return (v && v.trim()) || DEV_DEFAULTS[service];
+  const resolved = (v && v.trim()) || DEV_DEFAULTS[service];
+  if (v && v.trim()) {
+    return serviceUrlOrigin(v, key);
+  }
+  return resolved;
 }
