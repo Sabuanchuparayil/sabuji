@@ -537,12 +537,12 @@ export default function IntelligenceDashboardPage() {
                   </div>
                 )}
               </div>
-              {trendBundle.benchmark && typeof trendBundle.benchmark === "object" && (
+              {trendBundle.benchmark && typeof trendBundle.benchmark === "object" ? (
                 <p className="text-xs text-slate-500 mt-2">
                   Benchmark engagement:{" "}
                   <strong>{String((trendBundle.benchmark as { avgEngagementRate?: number }).avgEngagementRate ?? "—")}%</strong>
                 </p>
-              )}
+              ) : null}
             </div>
           </>
         )}
