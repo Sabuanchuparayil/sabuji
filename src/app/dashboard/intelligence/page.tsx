@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
+import { hintForIntelligenceProxyFailure } from "@/lib/service-proxy-hints";
 import { toast } from "sonner";
 
 const MARKETS = ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"] as const;
@@ -116,6 +117,7 @@ export default function IntelligenceDashboardPage() {
   const [analysis, setAnalysis] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
+  const [proxyHint, setProxyHint] = useState<string | null>(null);
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === clientId),
@@ -150,6 +152,14 @@ export default function IntelligenceDashboardPage() {
         apiFetch(`/api/intelligence/calendar?market=${encodeURIComponent(market)}`),
         apiFetch(`/api/intelligence/live-trends/${encodeURIComponent(market)}`),
       ]);
+      const failed = [mRes, bRes, cRes, tRes].filter((r) => !r.ok);
+      if (failed.length > 0) {
+        const hint = hintForIntelligenceProxyFailure(failed.map((r) => r.status));
+        setProxyHint(hint);
+        toast.error(hint, { id: "intelligence-proxy", duration: 10_000 });
+      } else {
+        setProxyHint(null);
+      }
       if (mRes.ok) setMarketData(await mRes.json());
       else setMarketData(null);
       if (bRes.ok) setBenchmark(await bRes.json());
@@ -159,6 +169,7 @@ export default function IntelligenceDashboardPage() {
       if (tRes.ok) setTrends(await tRes.json());
       else setTrends(null);
     } catch {
+      setProxyHint(null);
       toast.error("Could not load intelligence data");
     } finally {
       setLoading(false);
@@ -306,6 +317,22 @@ export default function IntelligenceDashboardPage() {
           {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
+
+      {proxyHint && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50/95 px-4 py-3 text-sm text-rose-900 flex flex-wrap items-start justify-between gap-3"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed">{proxyHint}</p>
+          <button
+            type="button"
+            onClick={() => setProxyHint(null)}
+            className="shrink-0 text-xs font-medium text-rose-800 underline decoration-rose-400 hover:text-rose-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {loading && <p className="text-slate-500 text-sm">Loading…</p>}
 

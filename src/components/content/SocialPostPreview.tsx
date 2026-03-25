@@ -1,5 +1,7 @@
 'use client';
 
+import { SafeImg } from '@/components/ui/SafeImg';
+
 export type SocialPreviewPlatform =
   | 'instagram'
   | 'facebook'
@@ -47,7 +49,7 @@ export function SocialPostPreview({
         </div>
         <div className="aspect-square bg-gray-100 relative">
           {imageUrl ? (
-            <img src={imageUrl} alt="" className="w-full h-full object-cover" />
+            <SafeImg src={imageUrl} alt="" className="w-full h-full object-cover" />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center text-xs text-gray-400 px-4 text-center">
               Image preview
@@ -80,7 +82,7 @@ export function SocialPostPreview({
         </div>
         {imageUrl && (
           <div className="bg-gray-100 max-h-56 overflow-hidden">
-            <img src={imageUrl} alt="" className="w-full h-full object-cover max-h-56" />
+            <SafeImg src={imageUrl} alt="" className="w-full h-full object-cover max-h-56" />
           </div>
         )}
         <div className="px-3 py-2 border-t border-gray-100 text-xs text-gray-500">Like · Comment · Share</div>
@@ -106,7 +108,7 @@ export function SocialPostPreview({
         </div>
         {imageUrl && (
           <div className="border-t border-gray-100 bg-gray-50">
-            <img src={imageUrl} alt="" className="w-full max-h-64 object-cover" />
+            <SafeImg src={imageUrl} alt="" className="w-full max-h-64 object-cover" />
           </div>
         )}
         <div className="px-3 py-2 border-t border-gray-100 text-xs text-gray-500 flex gap-4">
@@ -135,7 +137,7 @@ export function SocialPostPreview({
             <p className="text-[15px] text-gray-900 mt-1 whitespace-pre-wrap break-words leading-snug">{bodyText || '…'}</p>
             {imageUrl && (
               <div className="mt-2 rounded-lg overflow-hidden border border-gray-200">
-                <img src={imageUrl} alt="" className="w-full max-h-64 object-cover" />
+                <SafeImg src={imageUrl} alt="" className="w-full max-h-64 object-cover" />
               </div>
             )}
             <div className="mt-3 flex gap-6 text-gray-500 text-xs">
@@ -154,7 +156,7 @@ export function SocialPostPreview({
       <div className="rounded-xl border border-gray-800 bg-black text-white max-w-[280px] mx-auto overflow-hidden">
         <div className="aspect-[9/16] bg-gray-900 relative flex items-center justify-center">
           {imageUrl ? (
-            <img src={imageUrl} alt="" className="absolute inset-0 w-full h-full object-cover opacity-90" />
+            <SafeImg src={imageUrl} alt="" className="absolute inset-0 w-full h-full object-cover opacity-90" />
           ) : null}
           <div className="relative z-10 p-3 text-center text-xs text-white/80">Video preview</div>
           <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
@@ -173,7 +175,7 @@ export function SocialPostPreview({
       <p className="text-xs font-medium text-gray-500 uppercase mb-2">{platform}</p>
       {title ? <p className="font-semibold text-gray-900 mb-1">{title}</p> : null}
       <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{bodyText || '…'}</p>
-      {imageUrl && <img src={imageUrl} alt="" className="mt-3 rounded-lg max-h-48 w-full object-cover" />}
+      {imageUrl && <SafeImg src={imageUrl} alt="" className="mt-3 rounded-lg max-h-48 w-full object-cover" />}
     </div>
   );
 }

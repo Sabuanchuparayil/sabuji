@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import Link from "next/link";
+import { SafeImg } from "@/components/ui/SafeImg";
 
 interface Client {
   id: string;
@@ -238,11 +239,10 @@ export default function LibraryPage() {
               className="group relative aspect-square rounded-xl border-2 border-gray-200 overflow-hidden bg-gray-100 hover:border-indigo-400 hover:shadow-md transition-all"
             >
               {c.type === "image" && c.url ? (
-                <img
+                <SafeImg
                   src={c.url}
                   alt={c.name || ""}
                   className="w-full h-full object-cover"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                 />
               ) : c.type === "video" && c.url ? (
                 <video

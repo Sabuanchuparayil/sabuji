@@ -103,9 +103,16 @@ export default function AdminStoragePage() {
           variables).
         </p>
       </div>
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
-        When all of <strong>bucket</strong>, <strong>access key</strong>, and <strong>secret</strong> are set, uploads use S3.
-        Otherwise files are stored under <code className="bg-amber-100 px-1 rounded">UPLOAD_DIR</code>.
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900 space-y-2">
+        <p>
+          When all of <strong>bucket</strong>, <strong>access key</strong>, and <strong>secret</strong> are set, uploads use S3.
+          Otherwise files are stored under <code className="bg-amber-100 px-1 rounded">UPLOAD_DIR</code>.
+        </p>
+        <p className="text-amber-950/90">
+          On <strong>Railway</strong>, the app filesystem is ephemeral unless you attach a volume: URLs like{" "}
+          <code className="bg-amber-100 px-1 rounded">/uploads/…</code> often return <strong>404</strong> after a redeploy if you rely on local disk only.
+          Prefer <strong>S3</strong> (or map <code className="bg-amber-100 px-1 rounded">UPLOAD_DIR</code> to a mounted volume) for production media.
+        </p>
       </div>
       <div className="space-y-3">
         {KEYS.map((def) => {

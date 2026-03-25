@@ -7,6 +7,7 @@ import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 import { isMarketplaceEligibleIndustry } from "@/lib/marketplace-eligibility";
+import { hintForMarketplaceProxyFailure } from "@/lib/service-proxy-hints";
 
 interface Client {
   id: string;
@@ -47,32 +48,52 @@ export default function MarketplaceConnectorsPage() {
   const [storeName, setStoreName] = useState("");
   const [storeUrl, setStoreUrl] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [catalogHint, setCatalogHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!features.loaded || !features.marketplace) {
       setLoading(false);
       return;
     }
-    Promise.all([
-      apiFetch("/api/clients").then((r) => r.json()),
-      apiFetch("/api/marketplace/connectors/marketplaces").then((r) => (r.ok ? r.json() : {})),
-    ])
-      .then(([cData, mData]) => {
-        const raw: Client[] = Array.isArray(cData) ? cData : cData?.items ?? [];
+    let cancelled = false;
+    (async () => {
+      try {
+        const [cRes, mRes] = await Promise.all([
+          apiFetch("/api/clients"),
+          apiFetch("/api/marketplace/connectors/marketplaces"),
+        ]);
+        if (cancelled) return;
+        const cData = cRes.ok ? await cRes.json() : {};
+        const raw: Client[] = Array.isArray(cData) ? cData : (cData as { items?: Client[] })?.items ?? [];
         const list = raw.filter((c) => isMarketplaceEligibleIndustry(c.industry));
         setClients(list);
         setClientId((prev) => {
           if (prev && list.some((c) => c.id === prev)) return prev;
           return list[0]?.id ?? "";
         });
-        const m = mData as { marketplaces?: MarketplaceInfo[] };
-        setMarketplaces(Array.isArray(m.marketplaces) ? m.marketplaces : []);
-      })
-      .catch(() => {
-        setClients([]);
-        setMarketplaces([]);
-      })
-      .finally(() => setLoading(false));
+        if (!mRes.ok) {
+          const hint = hintForMarketplaceProxyFailure(mRes.status);
+          setCatalogHint(hint);
+          toast.error(hint, { id: "marketplace-catalog-proxy", duration: 10_000 });
+          setMarketplaces([]);
+        } else {
+          setCatalogHint(null);
+          const mData = (await mRes.json()) as { marketplaces?: MarketplaceInfo[] };
+          setMarketplaces(Array.isArray(mData.marketplaces) ? mData.marketplaces : []);
+        }
+      } catch {
+        if (!cancelled) {
+          setClients([]);
+          setMarketplaces([]);
+          setCatalogHint(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [apiFetch, features.loaded, features.marketplace]);
 
   const loadConnections = useCallback(async () => {
@@ -81,6 +102,8 @@ export default function MarketplaceConnectorsPage() {
     const r = await apiFetch(`/api/marketplace/connectors?${q}`);
     if (!r.ok) {
       setConnections([]);
+      const hint = hintForMarketplaceProxyFailure(r.status);
+      toast.error(hint, { id: "marketplace-connectors-list", duration: 10_000 });
       return;
     }
     const d = await r.json();
@@ -195,6 +218,22 @@ export default function MarketplaceConnectorsPage() {
           Products →
         </Link>
       </div>
+
+      {catalogHint && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50/95 px-4 py-3 text-sm text-rose-900 flex flex-wrap items-start justify-between gap-3"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed">{catalogHint}</p>
+          <button
+            type="button"
+            onClick={() => setCatalogHint(null)}
+            className="shrink-0 text-xs font-medium text-rose-800 underline decoration-rose-400 hover:text-rose-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {clients.length > 0 ? (
         <div className="flex flex-wrap gap-3 items-center">

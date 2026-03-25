@@ -7,6 +7,7 @@ import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 import { isMarketplaceEligibleIndustry } from "@/lib/marketplace-eligibility";
+import { hintForMarketplaceProxyFailure } from "@/lib/service-proxy-hints";
 
 interface Client {
   id: string;
@@ -44,6 +45,7 @@ export default function MarketplaceProductsPage() {
   const [cPrice, setCPrice] = useState("");
   const [cCurr, setCCurr] = useState("AED");
   const [creating, setCreating] = useState(false);
+  const [listHint, setListHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!features.loaded || !features.marketplace) {
@@ -73,8 +75,12 @@ export default function MarketplaceProductsPage() {
     if (!res.ok) {
       setItems([]);
       setTotal(0);
+      const hint = hintForMarketplaceProxyFailure(res.status);
+      setListHint(hint);
+      toast.error(hint, { id: "marketplace-proxy", duration: 10_000 });
       return;
     }
+    setListHint(null);
     const data = await res.json();
     setItems(Array.isArray(data.items) ? data.items : []);
     setTotal(typeof data.total === "number" ? data.total : 0);
@@ -179,6 +185,22 @@ export default function MarketplaceProductsPage() {
           </Link>
         </div>
       </div>
+
+      {listHint && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50/95 px-4 py-3 text-sm text-rose-900 flex flex-wrap items-start justify-between gap-3"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed">{listHint}</p>
+          <button
+            type="button"
+            onClick={() => setListHint(null)}
+            className="shrink-0 text-xs font-medium text-rose-800 underline decoration-rose-400 hover:text-rose-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">

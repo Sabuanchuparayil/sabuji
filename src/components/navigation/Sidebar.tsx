@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect, useCallback } from 'react';
+import { SafeImg } from '@/components/ui/SafeImg';
 
 interface NavItem {
   href: string;
@@ -73,11 +74,15 @@ export function Sidebar({
       <div className="px-4 py-4 border-b border-slate-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40">
         <div className="flex items-center justify-between gap-2">
           <Link href={brandHref} prefetch={false} className="flex items-center gap-2.5 min-w-0">
-            {brandLogo ? (
-              <img src={brandLogo} alt={brandLabel} className="h-9 w-auto max-w-[120px] object-contain" />
-            ) : (
-              <img src="/sabuji-icon.svg" alt={brandLabel} className="h-9 w-9 rounded-xl shadow-sm" />
-            )}
+            <SafeImg
+              src={brandLogo ?? undefined}
+              alt={brandLabel}
+              className={
+                brandLogo
+                  ? 'h-9 w-auto max-w-[120px] object-contain'
+                  : 'h-9 w-9 rounded-xl shadow-sm'
+              }
+            />
             <div className="leading-tight min-w-0">
               <span className="text-base font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent block font-brand truncate">{brandLabel}</span>
               {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
@@ -183,11 +188,13 @@ export function Sidebar({
       {/* Mobile topbar */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 flex items-center justify-between px-4 py-3">
         <Link href={brandHref} prefetch={false} className="flex items-center gap-2">
-          {brandLogo ? (
-            <img src={brandLogo} alt={brandLabel} className="h-7 w-auto max-w-[100px] object-contain" />
-          ) : (
-            <img src="/sabuji-icon.svg" alt={brandLabel} className="h-7 w-7 rounded-lg shadow-sm" />
-          )}
+          <SafeImg
+            src={brandLogo ?? undefined}
+            alt={brandLabel}
+            className={
+              brandLogo ? 'h-7 w-auto max-w-[100px] object-contain' : 'h-7 w-7 rounded-lg shadow-sm'
+            }
+          />
           <span className="text-sm font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brandLabel}</span>
         </Link>
         <div className="flex items-center gap-2">
