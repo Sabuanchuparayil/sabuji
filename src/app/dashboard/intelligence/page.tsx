@@ -369,17 +369,17 @@ export default function IntelligenceDashboardPage() {
                   </div>
                 </div>
               )}
-              {md.regulatory && typeof md.regulatory === "object" && (
+              {md.regulatory && typeof md.regulatory === "object" ? (
                 <div className="sm:col-span-2 rounded-lg border border-amber-100 bg-amber-50/50 px-3 py-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">Regulatory</p>
                   <ul className="text-xs text-amber-900 mt-1 space-y-0.5 list-disc pl-4">
                     {(md.regulatory as { notes?: string[] }).notes?.map((n, i) => <li key={i}>{n}</li>)}
-                    {(md.regulatory as { paidPartnershipDisclosureRequired?: boolean }).paidPartnershipDisclosureRequired && (
+                    {(md.regulatory as { paidPartnershipDisclosureRequired?: boolean }).paidPartnershipDisclosureRequired ? (
                       <li>Partnership disclosure required</li>
-                    )}
+                    ) : null}
                   </ul>
                 </div>
-              )}
+              ) : null}
               {Array.isArray(md.notes) && md.notes.length > 0 && (
                 <div className="sm:col-span-2 text-xs text-slate-600 border-t border-slate-100 pt-3 mt-1">
                   {(md.notes as string[]).map((n, i) => (
