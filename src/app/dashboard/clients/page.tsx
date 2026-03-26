@@ -15,6 +15,7 @@ interface Client {
   healthScore?: number;
   presenceScore?: number | null;
   onboardingStatus?: string;
+  lifecycleStatus?: string;
   marketingStrategy?: { id: string } | null;
   agency?: { id: string; name: string; slug: string };
   logoUrl?: string | null;
@@ -30,13 +31,16 @@ export default function ClientsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
   const router = useRouter();
 
-  useEffect(() => { fetchClients(); }, [router]);
+  useEffect(() => { fetchClients(); }, [router, includeArchived]);
 
   const fetchClients = async () => {
     try {
-      const response = await apiFetch("/api/clients");
+      const q = includeArchived ? "?includeArchived=1" : "";
+      const response = await apiFetch(`/api/clients${q}`);
       if (!response.ok) {
         if (response.status === 401) {
           router.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/clients"));
@@ -51,6 +55,22 @@ export default function ClientsPage() {
       setClients([]);
       setError(err instanceof Error ? err.message : "Failed to fetch clients");
     } finally { setLoading(false); }
+  };
+
+  const setLifecycle = async (c: Client, lifecycleStatus: "active" | "archived") => {
+    setArchiveBusyId(c.id);
+    try {
+      const res = await apiFetch(`/api/clients/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lifecycleStatus }),
+      });
+      if (res.ok) {
+        await fetchClients();
+      }
+    } finally {
+      setArchiveBusyId(null);
+    }
   };
 
   const handleDelete = async () => {
@@ -131,13 +151,22 @@ export default function ClientsPage() {
           ))}
         </div>
 
-        {/* Search */}
-        <div className="mb-6">
-          <div className="relative max-w-sm">
+        {/* Search + archived toggle */}
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+          <div className="relative max-w-sm w-full">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search brands..."
               className="w-full pl-10 pr-4 py-2.5 bg-white/90 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" />
           </div>
+          <label className="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none shrink-0">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => setIncludeArchived(e.target.checked)}
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Show archived brands
+          </label>
         </div>
 
         {/* Brand Grid */}
@@ -165,9 +194,10 @@ export default function ClientsPage() {
               const statusLabel = client.onboardingStatus === 'kyc' ? 'KYC pending' :
                 client.onboardingStatus === 'scanning' ? 'Scanning...' :
                 client.onboardingStatus === 'pulse_ready' ? 'Pulse ready' : null;
+              const isArchived = client.lifecycleStatus === 'archived';
 
               return (
-                <div key={client.id} className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm hover:shadow-lg hover:border-indigo-200 transition-all p-5 group relative">
+                <div key={client.id} className={`bg-white/95 rounded-2xl border shadow-sm hover:shadow-lg transition-all p-5 group relative ${isArchived ? 'border-slate-300 opacity-90' : 'border-slate-200 hover:border-indigo-200'}`}>
                   <Link href={`/dashboard/${client.id}`} className="absolute inset-0 rounded-2xl z-0" />
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">
@@ -199,6 +229,27 @@ export default function ClientsPage() {
                         <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${scoreColor}`}>
                           <span className="text-lg font-bold">{score}</span>
                         </div>
+                        {isArchived ? (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLifecycle(client, "active"); }}
+                            disabled={archiveBusyId === client.id}
+                            title="Restore brand"
+                            className="pointer-events-auto px-2 py-1 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50"
+                          >
+                            {archiveBusyId === client.id ? "…" : "Restore"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLifecycle(client, "archived"); }}
+                            disabled={archiveBusyId === client.id}
+                            title="Archive brand (inactive business)"
+                            className="pointer-events-auto p-2 text-slate-300 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                          >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                          </button>
+                        )}
                         <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteTarget(client); }} title="Delete brand"
                           className="pointer-events-auto p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -207,6 +258,9 @@ export default function ClientsPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2 mb-3">
+                      {isArchived && (
+                        <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">Archived</span>
+                      )}
                       {client.marketingStrategy && (
                         <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Strategy active</span>
                       )}

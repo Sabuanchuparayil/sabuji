@@ -4,6 +4,7 @@ import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { resolveSetting, invalidateSettingsCache } from "../lib/platform-settings";
+import { canRunPulseCheck } from "../lib/pulse-prerequisites";
 
 const router = Router();
 
@@ -358,8 +359,14 @@ router.post("/create-onboarding-client", async (req, res) => {
     }).catch(() => {});
   }
 
-  // Auto-trigger pulse scan if website is provided
-  if (websiteUrl) {
+  const withHandles = await prisma.client.findUnique({
+    where: { id: client.id },
+    include: {
+      socialHandles: true,
+      connectedPlatforms: { select: { accountHandle: true } },
+    },
+  });
+  if (withHandles && canRunPulseCheck(withHandles).ok) {
     setImmediate(async () => {
       try {
         const pulseUrl = `http://localhost:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
@@ -387,9 +394,17 @@ router.post("/trigger-pulse", async (req, res) => {
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { id: true, websiteUrl: true, onboardingStatus: true },
+    include: {
+      socialHandles: true,
+      connectedPlatforms: { select: { accountHandle: true } },
+    },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const gate = canRunPulseCheck(client);
+  if (!gate.ok) {
+    return res.status(400).json({ error: gate.error, code: "PULSE_PREREQUISITES" });
+  }
 
   await prisma.client.update({
     where: { id: clientId },

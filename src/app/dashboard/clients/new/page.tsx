@@ -4,6 +4,7 @@ import { useState, Suspense, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
+import { looksLikeWebsiteInput, hasSocialInputFromHandles } from '@/lib/pulse-gate';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
@@ -58,6 +59,7 @@ function OnboardingWizardContent() {
   const [followerCounts, setFollowerCounts] = useState<Record<string, number | null>>({});
 
   const [pulseData, setPulseData] = useState<any>(null);
+  const [pulseSkippedReason, setPulseSkippedReason] = useState<string | null>(null);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanStage, setScanStage] = useState('Preparing...');
   const [emailVerified, setEmailVerified] = useState(true);
@@ -164,6 +166,10 @@ function OnboardingWizardContent() {
       .filter(([, v]) => v.trim())
       .map(([platform, handle]) => ({ platform, handle: handle.trim(), profileUrl: '' }));
 
+    const canPulse =
+      looksLikeWebsiteInput(websiteUrl) ||
+      hasSocialInputFromHandles(socialHandles.map((h) => ({ handle: h.handle, profileUrl: h.profileUrl || null })));
+
     try {
       const res = await apiFetch('/api/clients', {
         method: 'POST',
@@ -187,8 +193,16 @@ function OnboardingWizardContent() {
       }
       const client = await res.json();
       setClientId(client.id);
-      setStep('scanning');
-      runPulseCheck(client.id);
+      setPulseSkippedReason(null);
+      if (canPulse) {
+        setStep('scanning');
+        runPulseCheck(client.id);
+      } else {
+        setPulseSkippedReason(
+          'Pulse was skipped: add a website URL or at least one social handle first. Open the brand and use Edit Profile / Channels, then run Pulse from the Pulse tab.'
+        );
+        setStep('complete');
+      }
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {
@@ -215,11 +229,16 @@ function OnboardingWizardContent() {
       if (res.ok) {
         const data = await res.json();
         setPulseData(data);
+        setPulseSkippedReason(null);
         setScanProgress(100);
         setScanStage('Complete');
         await new Promise((r) => setTimeout(r, 300));
         setStep('complete');
       } else {
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 400 && d?.code === 'PULSE_PREREQUISITES') {
+          setPulseSkippedReason(typeof d.error === 'string' ? d.error : 'Pulse could not run yet.');
+        }
         setScanProgress(100);
         setScanStage('Scan completed with limited data');
         setStep('complete');
@@ -304,14 +323,20 @@ function OnboardingWizardContent() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
         <div className="max-w-3xl mx-auto space-y-6">
+          {pulseSkippedReason && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl p-4 text-sm">
+              {pulseSkippedReason}
+            </div>
+          )}
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
             <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
             <div className="p-8">
             <div className="text-center mb-8">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-600/90 mb-2">Pulse check</p>
-              <h1 className="text-2xl font-bold text-slate-900 mb-1">Pulse Report</h1>
-              <p className="text-slate-500">Your brand&apos;s digital health at a glance</p>
+              <h1 className="text-2xl font-bold text-slate-900 mb-1">{pulseData ? 'Pulse Report' : 'Brand created'}</h1>
+              <p className="text-slate-500">{pulseData ? 'Your brand&apos;s digital health at a glance' : 'Add a website or social profile anytime, then run Pulse from the brand dashboard.'}</p>
             </div>
+            {pulseData ? (
             <div className="flex flex-col md:flex-row items-center gap-8">
               <div className="relative w-36 h-36 shrink-0">
                 <svg className="w-36 h-36 -rotate-90" viewBox="0 0 100 100">
@@ -346,10 +371,13 @@ function OnboardingWizardContent() {
                 })}
               </div>
             </div>
+            ) : (
+              <p className="text-center text-sm text-slate-600 py-4">When you have a public website URL or social handle on file, Pulse can crawl and score your digital presence.</p>
+            )}
             </div>
           </div>
 
-          {gaps.length > 0 && (
+          {pulseData && gaps.length > 0 && (
             <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
               <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
                 <span className="w-2 h-2 bg-amber-400 rounded-full" /> What needs attention
@@ -370,7 +398,7 @@ function OnboardingWizardContent() {
             </div>
           )}
 
-          {wins.length > 0 && (
+          {pulseData && wins.length > 0 && (
             <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
               <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
                 <span className="w-2 h-2 bg-emerald-400 rounded-full" /> Discoveries
@@ -486,6 +514,7 @@ function OnboardingWizardContent() {
                 {/* Website URL — moved to step 1 for early social discovery */}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Website URL</label>
+                  <p className="text-xs text-slate-500 mb-1.5">Pulse checks need a public website <span className="text-slate-400">or</span> at least one social handle (step 2 or Channels later).</p>
                   <div className="relative">
                     <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
                       className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent pr-10" placeholder="https://example.com" />

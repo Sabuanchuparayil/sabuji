@@ -23,6 +23,7 @@ import {
   guidanceForPulseDimension,
 } from '@/lib/presence-dimension-copy';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
+import { clientMayRunPulseUi } from '@/lib/pulse-gate';
 
 type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'team';
 type SubTab = string;
@@ -39,6 +40,8 @@ interface Client {
   presenceBreakdown?: Record<string, number> | null;
   pulseGeneratedAt?: string | null;
   onboardingStatus?: string;
+  lifecycleStatus?: string;
+  connectedPlatforms?: Array<{ platform: string; accountHandle: string }>;
   contactEmail?: string | null;
   contactName?: string | null;
   legalName?: string | null;
@@ -656,6 +659,28 @@ export default function ClientDetailPage() {
       });
   };
 
+  const setBrandLifecycle = async (lifecycleStatus: 'active' | 'archived') => {
+    if (!clientId) return;
+    const res = await apiFetch(`/api/clients/${clientId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lifecycleStatus }),
+    });
+    if (res.ok) {
+      toast.success(lifecycleStatus === 'archived' ? 'Brand archived' : 'Brand restored');
+      refetchClient();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast.error(typeof d?.error === 'string' ? d.error : 'Could not update brand');
+    }
+  };
+
+  const onArchiveBrand = () => {
+    if (!client) return;
+    if (!window.confirm('Archive this brand? It will be hidden from the default list and Pulse checks stay off until you restore it.')) return;
+    void setBrandLifecycle('archived');
+  };
+
   useEffect(() => {
     if (!clientId) return;
     setFetchError(null);
@@ -694,6 +719,8 @@ export default function ClientDetailPage() {
         const d = await res.json().catch(() => ({}));
         if (res.status === 429) {
           setPulseError(`Daily limit reached (${d?.limit ?? 3} Pulse runs per brand per day). Own API keys remove this limit.`);
+        } else if (res.status === 400 && d?.code === 'PULSE_PREREQUISITES') {
+          setPulseError(typeof d?.error === 'string' ? d.error : 'Add a website or social profile before running Pulse.');
         } else {
           setPulseError(d?.error || 'Pulse Check failed. Please try again.');
         }
@@ -730,6 +757,7 @@ export default function ClientDetailPage() {
   );
 
   const score = client.presenceScore ?? 0;
+  const pulseAllowed = clientMayRunPulseUi(client);
   const breakdown = client.presenceBreakdown ?? {};
   const breakdownEntries = pulseBreakdownEntries((breakdown ?? {}) as Record<string, unknown>);
   const insights = client.insights ?? [];
@@ -746,6 +774,22 @@ export default function ClientDetailPage() {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)]">
+      {client.lifecycleStatus === 'archived' && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-950 text-sm">
+          <div className="max-w-7xl mx-auto px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span>Archived — this brand is inactive. Pulse checks are disabled.</span>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => void setBrandLifecycle('active')}
+                className="font-semibold text-indigo-700 hover:text-indigo-900"
+              >
+                Restore brand
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-6 py-4">
@@ -771,6 +815,12 @@ export default function ClientDetailPage() {
                     className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   </button>
+                  {client.lifecycleStatus !== 'archived' && (
+                    <button onClick={onArchiveBrand} title="Archive brand (inactive business)"
+                      className="px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-50 rounded-lg transition-colors border border-amber-200">
+                      Archive
+                    </button>
+                  )}
                   <button onClick={() => setShowDeleteModal(true)} title="Delete brand"
                     className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -808,12 +858,21 @@ export default function ClientDetailPage() {
                   {client.pulseGeneratedAt && <p className="text-xs text-slate-400 mt-0.5">Last scan: {new Date(client.pulseGeneratedAt).toLocaleDateString()}</p>}
                 </div>
                 {canEdit && (
-                  <button onClick={handleRunPulse} disabled={runningPulse}
-                    className="px-4 py-2 text-sm font-medium bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 disabled:opacity-50 transition-colors">
+                  <button
+                    onClick={handleRunPulse}
+                    disabled={runningPulse || !pulseAllowed}
+                    title={!pulseAllowed ? 'Add a website or social handle first' : undefined}
+                    className="px-4 py-2 text-sm font-medium bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
                     {runningPulse ? 'Scanning...' : score > 0 ? 'Refresh Pulse' : 'Run Pulse Check'}
                   </button>
                 )}
               </div>
+              {!pulseAllowed && canEdit && (
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mt-3">
+                  Add a <strong>website URL</strong> (Edit Profile) or at least one <strong>social handle</strong> / connected account (Channels) before running Pulse.
+                </p>
+              )}
               {pulseError && (
                 <div className="mb-4 p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 flex items-center justify-between gap-2">
                   <span>{pulseError}</span>

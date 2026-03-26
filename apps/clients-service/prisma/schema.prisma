@@ -64,6 +64,9 @@ model Client {
   languages            String[]  @default([]) // content languages
   currency             String?   @default("USD") // for budget context
   timezone             String?   @default("UTC") // for scheduling
+  /** Partner-managed: active brands vs archived (inactive business) */
+  lifecycleStatus      String    @default("active") // active | archived
+  archivedAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

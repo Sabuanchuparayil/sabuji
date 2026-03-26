@@ -7,6 +7,7 @@ import { runWithAiFallback } from "../lib/ai";
 import { scanCompetitorWebsite, type PageSnapshot } from "../lib/competitor-scanner";
 import { validateExternalUrl } from "../lib/url-validator";
 import { fetchOnlineFootprint } from "../lib/online-footprint";
+import { canRunPulseCheck } from "../lib/pulse-prerequisites";
 
 const router = Router({ mergeParams: true });
 
@@ -460,9 +461,24 @@ router.post("/", async (req: any, res) => {
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    include: { socialHandles: true, brandAssets: true, siteAnalyses: true },
+    include: {
+      socialHandles: true,
+      brandAssets: true,
+      siteAnalyses: true,
+      connectedPlatforms: { select: { accountHandle: true } },
+    },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const pulseGate = canRunPulseCheck({
+    websiteUrl: client.websiteUrl,
+    lifecycleStatus: client.lifecycleStatus,
+    socialHandles: client.socialHandles,
+    connectedPlatforms: client.connectedPlatforms,
+  });
+  if (!pulseGate.ok) {
+    return res.status(400).json({ error: pulseGate.error, code: "PULSE_PREREQUISITES" });
+  }
 
   const ownApi = await hasOwnApiKeys(req.user.agencyId);
   const { dayKey, count: runsToday } = pulseRunsTodayFromExtras(client.discoveryExtras);

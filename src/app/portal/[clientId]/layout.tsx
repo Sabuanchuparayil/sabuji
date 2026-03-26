@@ -5,7 +5,13 @@ import { portalFetch } from "@/lib/portal-api";
 import { PortalTourTrigger } from "@/components/tours/PortalTourTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 
-type OverviewRes = { client: { id: string; businessName: string }; requirements: unknown; socialHandles: unknown[]; brandAssets: unknown[]; role: string };
+type OverviewRes = {
+  client: { id: string; businessName: string; lifecycleStatus?: string };
+  requirements: unknown;
+  socialHandles: unknown[];
+  brandAssets: unknown[];
+  role: string;
+};
 
 export default async function PortalClientLayout({
   children,
@@ -30,8 +36,15 @@ export default async function PortalClientLayout({
   if (!client) redirect("/portal");
   const isAdmin = role === "CLIENT_ADMIN";
 
+  const isArchived = client.lifecycleStatus === "archived";
+
   return (
     <div className="flex flex-col h-full">
+      {isArchived && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-950 text-sm px-6 py-2.5">
+          This brand is <strong>archived</strong> by your partner (inactive). You can still view shared materials; ask your partner to restore the brand for active work.
+        </div>
+      )}
       <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center gap-6">
         <Link href="/portal" className="text-slate-500 hover:text-slate-700 font-medium">
           ← Clients

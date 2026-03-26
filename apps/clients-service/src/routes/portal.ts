@@ -32,7 +32,7 @@ router.get("/clients", async (req: any, res) => {
   const clientIds = sc.map((s) => s.clientId);
   const clients = await prisma.client.findMany({
     where: { id: { in: clientIds } },
-    select: { id: true, businessName: true },
+    select: { id: true, businessName: true, lifecycleStatus: true },
   });
   return res.json(clients);
 });
@@ -43,7 +43,10 @@ router.get("/clients/:clientId/overview", async (req: any, res) => {
   if (!role) return res.status(403).json({ error: "Forbidden" });
   const { clientId } = req.params;
   const [client, requirements, socialHandles, brandAssets] = await Promise.all([
-    prisma.client.findUnique({ where: { id: clientId }, select: { id: true, businessName: true } }),
+    prisma.client.findUnique({
+      where: { id: clientId },
+      select: { id: true, businessName: true, lifecycleStatus: true },
+    }),
     prisma.clientRequirement.findUnique({ where: { clientId } }),
     prisma.clientSocialHandle.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
     prisma.clientBrandAsset.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),

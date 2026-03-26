@@ -55,12 +55,19 @@ function isValidCuid(id: unknown): boolean {
   return typeof id === "string" && CUID_REGEX.test(id);
 }
 
-/** GET /clients - list clients for tenant (paginated, max 100 per page) */
+/** GET /clients - list clients for tenant (paginated, max 100 per page). Query includeArchived=1 to list archived brands (agency / platform). Stakeholder-only users always see every brand they are assigned to, including archived. */
 router.get("/", async (req: any, res) => {
   const { agencyId, isPlatformAdmin, stakeholderClients } = req.user;
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
   const offset = Math.max(Number(req.query.offset) || 0, 0);
-  const where = isPlatformAdmin ? {} : agencyId ? { agencyId } : { id: { in: (stakeholderClients ?? []).map((s: any) => s.clientId) } };
+  const includeArchived = req.query.includeArchived === "true" || req.query.includeArchived === "1";
+  const notArchived = includeArchived ? {} : { lifecycleStatus: { not: "archived" as const } };
+  const stakeholderIds = (stakeholderClients ?? []).map((s: { clientId: string }) => s.clientId);
+  const where = isPlatformAdmin
+    ? notArchived
+    : agencyId
+      ? { agencyId, ...notArchived }
+      : { id: { in: stakeholderIds } };
   const [clients, total] = await Promise.all([
     prisma.client.findMany({
       where,
@@ -100,7 +107,7 @@ router.post("/", async (req: any, res) => {
       error: "Platform admin cannot create clients here. Create an agency first and use the agency account.",
     });
   }
-  const clientCount = await prisma.client.count({ where: { agencyId } });
+  const clientCount = await prisma.client.count({ where: { agencyId, lifecycleStatus: { not: "archived" } } });
   const limitCheck = await checkClientLimit(agencyId, clientCount);
   if (!limitCheck.allowed) {
     return res.status(403).json({ error: limitCheck.reason });
@@ -131,6 +138,7 @@ router.post("/", async (req: any, res) => {
         targetMetrics: {},
         budget: {},
         onboardingStatus: "kyc",
+        lifecycleStatus: "active",
         businessLocation: businessLocation ? truncateOrValidate(businessLocation, 255, "businessLocation") : undefined,
         contactEmail: contactEmail ? truncateOrValidate(contactEmail, 255, "contactEmail") : undefined,
         contactName: contactName ? truncateOrValidate(contactName, 255, "contactName") : undefined,
@@ -223,6 +231,7 @@ router.get("/:clientId", async (req: any, res) => {
         requirements: true,
         contentCalendar: { orderBy: { createdAt: "desc" } },
         socialHandles: true,
+        connectedPlatforms: { select: { platform: true, accountHandle: true } },
         insights: { orderBy: { createdAt: "desc" }, take: 20 },
         siteAnalyses: { orderBy: { crawledAt: "desc" } },
         _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true, brandAssets: true } },
@@ -283,6 +292,16 @@ router.patch("/:clientId", async (req: any, res) => {
       data[f] = truncateOrValidate(body[f], fieldMax[f], f);
     } else {
       data[f] = body[f];
+    }
+  }
+  if (body.lifecycleStatus !== undefined) {
+    const v = String(body.lifecycleStatus).toLowerCase();
+    if (v === "archived") {
+      data.lifecycleStatus = "archived";
+      data.archivedAt = new Date();
+    } else if (v === "active") {
+      data.lifecycleStatus = "active";
+      data.archivedAt = null;
     }
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });

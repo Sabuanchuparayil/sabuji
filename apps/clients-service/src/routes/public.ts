@@ -16,6 +16,7 @@ router.get("/pulse/:clientId/teaser", async (req, res) => {
       id: true,
       businessName: true,
       industry: true,
+      lifecycleStatus: true,
       presenceScore: true,
       presenceBreakdown: true,
       pulseGeneratedAt: true,
@@ -23,7 +24,7 @@ router.get("/pulse/:clientId/teaser", async (req, res) => {
     },
   });
 
-  if (!client || !client.pulseReport) {
+  if (!client || client.lifecycleStatus === "archived" || !client.pulseReport) {
     return res.status(404).json({ error: "No pulse data available" });
   }
 
