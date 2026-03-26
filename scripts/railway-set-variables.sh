@@ -60,6 +60,7 @@ if [[ "$SECRETS_ONLY" != true ]]; then
   [[ -z "$SOCIAL_URL" ]] && SOCIAL_URL=$(fetch_domain "social-service")
   [[ -z "$INTELLIGENCE_URL" ]] && INTELLIGENCE_URL=$(fetch_domain "intelligence-service")
   [[ -z "$MARKETPLACE_URL" ]] && MARKETPLACE_URL=$(fetch_domain "marketplace-service")
+  [[ -z "$MARKETPLACE_URL" ]] && MARKETPLACE_URL=$(fetch_domain "market-place")
 fi
 
 echo "Setting variables via Railway CLI..."
