@@ -6,6 +6,8 @@ Use this to verify all services have the correct environment variables. Run `rai
 
 Backend services (auth, platform, clients, social) use **DOCKERFILE** builder because Railpack with `root_dir=apps/*` only had that folder in context—`cd ../..` failed with `No package.json found in /`. The Dockerfile builds from monorepo root. Remove `RAILPACK_INSTALL_CMD` from backend service variables if present (no longer needed).
 
+**intelligence-service** and **market-place** (marketplace): If `GET /health` returns `"service":"bff"`, the service is still building from the repo root Railpack/Next config. Fix: set **`RAILWAY_DOCKERFILE_PATH`** on that Railway service to `apps/intelligence-service/Dockerfile` or `apps/marketplace-service/Dockerfile`, redeploy (e.g. `railway deployment up -s <service> -e production -c`), then confirm `/health` shows `"service":"intelligence"` or `"service":"marketplace"`. Point the BFF at the service **root** only: `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL`.
+
 ## Summary: Issues Found (as of last check)
 
 | Service | Issue | Fix |
