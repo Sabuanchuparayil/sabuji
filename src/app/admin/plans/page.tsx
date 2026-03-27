@@ -53,6 +53,29 @@ const BOOL_FIELDS = [
 type NumericFieldKey = (typeof NUM_FIELDS)[number];
 type BoolFieldKey = (typeof BOOL_FIELDS)[number];
 
+const FIELD_LABELS: Record<NumericFieldKey, string> = {
+  maxClients: "Max clients",
+  maxContentPerMonth: "Content / month",
+  maxCampaigns: "Campaigns",
+  maxTeamMembers: "Team members",
+  maxPlatformConnections: "Connections",
+  maxApiCallsPerMonth: "API calls / month",
+  priceMonthlyCents: "Monthly (cents)",
+  priceAnnualCents: "Annual (cents)",
+};
+
+const FEATURE_LABELS: Record<BoolFieldKey, string> = {
+  adManagement: "Ad Management",
+  trendIntelligence: "Trend Intelligence",
+  ownApiKeys: "Own API Keys",
+  apiAccess: "API Access",
+  whiteLabel: "White Label",
+  prioritySupport: "Priority Support",
+  marketplace: "Marketplace",
+  webhooks: "Webhooks",
+  clientPortal: "Client Portal",
+};
+
 /** Create-plan form: numeric limits as string inputs, flags as booleans */
 type PlanFormCreateInput = {
   plan: string;
@@ -235,97 +258,187 @@ export default function AdminPlansPage() {
           Define plans, limits, pricing, Stripe IDs, and feature flags. Partners inherit limits from their plan.
         </p>
 
-        <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-          <h2 className="text-lg font-semibold text-slate-800 mb-4">Add plan</h2>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-500 mb-1">Plan key</label>
-                <input
-                  type="text"
-                  value={newPlan.plan}
-                  onChange={(e) => setNewPlan((p) => ({ ...p, plan: e.target.value }))}
-                  placeholder="e.g. growth"
-                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-500 mb-1">Display name</label>
-                <input
-                  type="text"
-                  value={newPlan.displayName}
-                  onChange={(e) => setNewPlan((p) => ({ ...p, displayName: e.target.value }))}
-                  placeholder="e.g. Growth"
-                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Description (optional)</label>
-              <input
-                type="text"
-                value={newPlan.description}
-                onChange={(e) => setNewPlan((p) => ({ ...p, description: e.target.value }))}
-                placeholder="Short plan description"
-                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-              {NUM_FIELDS.map((f) => (
-                <div key={f}>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">{f.replace(/([A-Z])/g, " $1").trim()}</label>
+        <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-4">
+            <h2 className="text-lg font-semibold text-white">Create new plan</h2>
+            <p className="text-indigo-100 text-sm mt-0.5">Define limits, pricing, and feature flags for a subscription tier.</p>
+          </div>
+          <form onSubmit={handleCreate} className="p-6 space-y-6">
+            {/* Identity */}
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Identity</legend>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="np-key" className="block text-xs font-medium text-slate-500 mb-1">Plan key</label>
                   <input
-                    type="number"
-                    min={0}
-                    value={newPlan[f]}
-                    onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.value }))}
-                    placeholder="∞"
-                    className="border border-slate-300 rounded-lg px-2 py-1.5 w-full text-sm"
+                    id="np-key"
+                    type="text"
+                    value={newPlan.plan}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, plan: e.target.value }))}
+                    placeholder="e.g. growth"
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
                   />
                 </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-500 mb-1">Stripe price ID (monthly)</label>
-                <input
-                  type="text"
-                  value={newPlan.stripePriceIdMonthly}
-                  onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdMonthly: e.target.value }))}
-                  placeholder="price_xxx"
-                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-500 mb-1">Stripe price ID (annual)</label>
-                <input
-                  type="text"
-                  value={newPlan.stripePriceIdAnnual}
-                  onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdAnnual: e.target.value }))}
-                  placeholder="price_xxx"
-                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono"
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-4">
-              {BOOL_FIELDS.map((f) => (
-                <label key={f} className="flex items-center gap-2 cursor-pointer">
+                <div>
+                  <label htmlFor="np-name" className="block text-xs font-medium text-slate-500 mb-1">Display name</label>
                   <input
-                    type="checkbox"
-                    checked={newPlan[f]}
-                    onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.checked }))}
+                    id="np-name"
+                    type="text"
+                    value={newPlan.displayName}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, displayName: e.target.value }))}
+                    placeholder="e.g. Growth"
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
                   />
-                  <span className="text-sm text-slate-700">{f.replace(/([A-Z])/g, " $1").trim()}</span>
-                </label>
-              ))}
+                </div>
+                <div>
+                  <label htmlFor="np-desc" className="block text-xs font-medium text-slate-500 mb-1">Description</label>
+                  <input
+                    id="np-desc"
+                    type="text"
+                    value={newPlan.description}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, description: e.target.value }))}
+                    placeholder="Short plan description (optional)"
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <hr className="border-slate-200" />
+
+            {/* Usage limits */}
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Usage limits</legend>
+              <p className="text-xs text-slate-400 -mt-1">Leave blank for unlimited.</p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {NUM_FIELDS.filter(f => !f.startsWith("price")).map((f) => (
+                  <div key={f}>
+                    <label htmlFor={`np-${f}`} className="block text-xs font-medium text-slate-500 mb-1">{FIELD_LABELS[f]}</label>
+                    <input
+                      id={`np-${f}`}
+                      type="number"
+                      min={0}
+                      value={newPlan[f]}
+                      onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.value }))}
+                      placeholder="∞"
+                      className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    />
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+
+            <hr className="border-slate-200" />
+
+            {/* Pricing & Billing */}
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Pricing &amp; Billing</legend>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div>
+                  <label htmlFor="np-priceMonthly" className="block text-xs font-medium text-slate-500 mb-1">Monthly price (cents)</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¢</span>
+                    <input
+                      id="np-priceMonthly"
+                      type="number"
+                      min={0}
+                      value={newPlan.priceMonthlyCents}
+                      onChange={(e) => setNewPlan((p) => ({ ...p, priceMonthlyCents: e.target.value }))}
+                      placeholder="0"
+                      className="border border-slate-300 rounded-lg pl-7 pr-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    />
+                  </div>
+                  {newPlan.priceMonthlyCents && parseInt(String(newPlan.priceMonthlyCents), 10) > 0 && (
+                    <p className="text-xs text-emerald-600 mt-1">${(parseInt(String(newPlan.priceMonthlyCents), 10) / 100).toFixed(2)}/mo</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="np-priceAnnual" className="block text-xs font-medium text-slate-500 mb-1">Annual price (cents)</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¢</span>
+                    <input
+                      id="np-priceAnnual"
+                      type="number"
+                      min={0}
+                      value={newPlan.priceAnnualCents}
+                      onChange={(e) => setNewPlan((p) => ({ ...p, priceAnnualCents: e.target.value }))}
+                      placeholder="0"
+                      className="border border-slate-300 rounded-lg pl-7 pr-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    />
+                  </div>
+                  {newPlan.priceAnnualCents && parseInt(String(newPlan.priceAnnualCents), 10) > 0 && (
+                    <p className="text-xs text-emerald-600 mt-1">${(parseInt(String(newPlan.priceAnnualCents), 10) / 100).toFixed(2)}/yr</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="np-stripe-mo" className="block text-xs font-medium text-slate-500 mb-1">Stripe ID (monthly)</label>
+                  <input
+                    id="np-stripe-mo"
+                    type="text"
+                    value={newPlan.stripePriceIdMonthly}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdMonthly: e.target.value }))}
+                    placeholder="price_xxx"
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="np-stripe-yr" className="block text-xs font-medium text-slate-500 mb-1">Stripe ID (annual)</label>
+                  <input
+                    id="np-stripe-yr"
+                    type="text"
+                    value={newPlan.stripePriceIdAnnual}
+                    onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdAnnual: e.target.value }))}
+                    placeholder="price_xxx"
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <hr className="border-slate-200" />
+
+            {/* Feature flags */}
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Feature flags</legend>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                {BOOL_FIELDS.map((f) => (
+                  <label
+                    key={f}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition ${
+                      newPlan[f]
+                        ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={newPlan[f]}
+                      onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.checked }))}
+                      className="sr-only"
+                    />
+                    <span className={`w-4 h-4 shrink-0 rounded flex items-center justify-center text-xs ${
+                      newPlan[f] ? "bg-indigo-600 text-white" : "border border-slate-300"
+                    }`}>
+                      {newPlan[f] && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l2.5 2.5L9 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    </span>
+                    <span className="text-sm text-slate-700">{FEATURE_LABELS[f]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="submit"
+                disabled={creating || !newPlan.plan.trim() || !newPlan.displayName.trim()}
+                className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm"
+              >
+                {creating ? "Creating plan…" : "Create plan"}
+              </button>
+              {(!newPlan.plan.trim() || !newPlan.displayName.trim()) && (
+                <p className="text-xs text-amber-600">Plan key and display name are required.</p>
+              )}
             </div>
-            <button
-              type="submit"
-              disabled={creating || !newPlan.plan.trim() || !newPlan.displayName.trim()}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {creating ? "Adding…" : "Add plan"}
-            </button>
           </form>
         </section>
 

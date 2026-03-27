@@ -342,69 +342,70 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
     }
   }
   console.log(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApiEnabled}`);
-  if (!ownApiEnabled) {
-    const assignments = await prisma.aiActionAssignment.findMany({
-      where: { action },
-      orderBy: { priority: "asc" },
-      include: {
-        config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
-      },
+
+  // When ownApi is enabled, try agency-specific configs first
+  if (ownApiEnabled) {
+    const configs = await prisma.agencyApiConfig.findMany({
+      where: { agencyId, isActive: true },
+      orderBy: { provider: "asc" },
     });
-    const providers: { apiKey: string; model: string; provider: string }[] = [];
-    for (const a of assignments) {
-      if (!a.config || !a.config.isActive) continue;
-      try {
-        const apiKey = decrypt(a.config.apiKey);
-        providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
-      } catch (decErr) {
-        console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
-      }
-    }
-    console.log(`[ai-config] action assignments found: ${assignments.length}, active providers: ${providers.length}`);
-    if (providers.length > 0) {
-      console.log(`[ai-config] returning ${providers.length} providers: ${providers.map(p => p.provider).join(", ")}`);
-      return res.json({ useSystemApi: true, providers });
-    }
-    // No action-specific assignments — fall back to any active global API provider config
-    const globalConfigs = await prisma.apiProviderConfig.findMany({
-      where: { isActive: true },
-      orderBy: { priority: "asc" },
-    });
-    const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
-    for (const c of globalConfigs) {
+    const agencyProviders: { apiKey: string; model: string; provider: string }[] = [];
+    for (const c of configs) {
       try {
         const apiKey = decrypt(c.apiKey);
-        globalProviders.push({ apiKey, model: c.model, provider: c.provider });
-      } catch {
-        /* skip */
+        agencyProviders.push({ apiKey, model: c.model, provider: c.provider });
+      } catch (decErr) {
+        console.error(`[ai-config] decrypt failed for agency provider ${c.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
       }
     }
-    if (globalProviders.length > 0) {
-      return res.json({ useSystemApi: true, providers: globalProviders });
+    if (agencyProviders.length > 0) {
+      console.log(`[ai-config] returning ${agencyProviders.length} agency providers: ${agencyProviders.map(p => p.provider).join(", ")}`);
+      return res.json({ useSystemApi: true, providers: agencyProviders });
     }
-    return res.json({ useSystemApi: true });
+    console.log(`[ai-config] ownApi=true but no agency configs found, falling through to admin-level configs`);
   }
 
-  const configs = await prisma.agencyApiConfig.findMany({
-    where: { agencyId, isActive: true },
-    orderBy: { provider: "asc" },
+  // Admin-level: action-specific assignments first, then global provider configs
+  const assignments = await prisma.aiActionAssignment.findMany({
+    where: { action },
+    orderBy: { priority: "asc" },
+    include: {
+      config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
+    },
   });
-  if (configs.length === 0) return res.json({ useSystemApi: true });
-  const agencyProviders: { apiKey: string; model: string; provider: string }[] = [];
-  for (const c of configs) {
+  const providers: { apiKey: string; model: string; provider: string }[] = [];
+  for (const a of assignments) {
+    if (!a.config || !a.config.isActive) continue;
     try {
-      const apiKey = decrypt(c.apiKey);
-      agencyProviders.push({ apiKey, model: c.model, provider: c.provider });
+      const apiKey = decrypt(a.config.apiKey);
+      providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
     } catch (decErr) {
-      console.error(`[ai-config] decrypt failed for agency provider ${c.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+      console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
     }
   }
-  if (agencyProviders.length === 0) return res.json({ useSystemApi: true });
-  console.log(`[ai-config] returning ${agencyProviders.length} agency providers: ${agencyProviders.map(p => p.provider).join(", ")}`);
-  return res.json({
-    useSystemApi: true,
-    providers: agencyProviders,
+  console.log(`[ai-config] action assignments found: ${assignments.length}, active providers: ${providers.length}`);
+  if (providers.length > 0) {
+    console.log(`[ai-config] returning ${providers.length} providers: ${providers.map(p => p.provider).join(", ")}`);
+    return res.json({ useSystemApi: true, providers });
+  }
+  const globalConfigs = await prisma.apiProviderConfig.findMany({
+    where: { isActive: true },
+    orderBy: { priority: "asc" },
   });
+  const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
+  for (const c of globalConfigs) {
+    try {
+      const apiKey = decrypt(c.apiKey);
+      globalProviders.push({ apiKey, model: c.model, provider: c.provider });
+    } catch {
+      /* skip */
+    }
+  }
+  if (globalProviders.length > 0) {
+    console.log(`[ai-config] returning ${globalProviders.length} global providers: ${globalProviders.map(p => p.provider).join(", ")}`);
+    return res.json({ useSystemApi: true, providers: globalProviders });
+  }
+  return res.json({ useSystemApi: true });
 });
 
 /** GET /internal/roles/:id - fetch custom role by ID (used by auth-service for JWT permissions) */
