@@ -10,6 +10,24 @@ import { dispatchWebhook } from "../lib/webhook-dispatcher";
 
 const router = Router({ mergeParams: true });
 
+function contentAiErrorPayload(e: unknown): { status: number; body: Record<string, string> } {
+  if (e instanceof AiConfigError) {
+    return { status: 503, body: { error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings.", code: "AI_NOT_CONFIGURED" } };
+  }
+  const msg = e instanceof Error ? e.message : String(e);
+  const lower = msg.toLowerCase();
+  if (lower.includes("credit balance") || lower.includes("billing") || lower.includes("insufficient") || msg.includes("402")) {
+    return { status: 503, body: { error: "AI provider billing issue — credit balance may be depleted. Add credits or switch provider.", code: "AI_BILLING" } };
+  }
+  if (msg.includes("429") || lower.includes("rate limit") || lower.includes("too many requests")) {
+    return { status: 503, body: { error: "AI provider rate limit reached. Try again in a few minutes.", code: "AI_RATE_LIMIT" } };
+  }
+  if (lower.includes("401") || lower.includes("403") || lower.includes("invalid api key") || lower.includes("incorrect api key") || lower.includes("authentication")) {
+    return { status: 503, body: { error: "AI provider authentication failed. Check your API key in API Settings.", code: "AI_AUTH_FAILED" } };
+  }
+  return { status: 500, body: { error: "Failed to generate content", code: "CONTENT_FAILED" } };
+}
+
 async function generateContent(params: {
   agencyId: string | null;
   platform: string;
@@ -287,10 +305,8 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     }
   } catch (e) {
     console.error("Content error:", e);
-    if (e instanceof AiConfigError) {
-      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
-    }
-    return res.status(500).json({ error: "Failed to generate content" });
+    const { status, body } = contentAiErrorPayload(e);
+    return res.status(status).json(body);
   }
 });
 
@@ -423,10 +439,8 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     return res.status(201).json(created);
   } catch (e) {
     console.error("Batch content error:", e);
-    if (e instanceof AiConfigError) {
-      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
-    }
-    return res.status(500).json({ error: "Failed to generate batch content" });
+    const { status, body } = contentAiErrorPayload(e);
+    return res.status(status).json(body);
   }
 });
 

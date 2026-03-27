@@ -21,7 +21,7 @@ export function requireAuth(req: Request & { user?: AuthPayload }, res: Response
   if (INTERNAL_TOKEN) {
     const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = req.headers["x-user-id"] as string | undefined;
-    if (internalToken === INTERNAL_TOKEN && userId) {
+    if (internalToken && internalToken === INTERNAL_TOKEN && userId) {
       req.user = {
         sub: userId,
         email: (req.headers["x-user-email"] as string) || "",
@@ -32,18 +32,23 @@ export function requireAuth(req: Request & { user?: AuthPayload }, res: Response
       };
       return next();
     }
+    if (internalToken) {
+      console.warn("[requireAuth] internal-token present but mismatch. provided-len:", internalToken.length, "expected-len:", INTERNAL_TOKEN.length, "match:", internalToken === INTERNAL_TOKEN, "userId:", !!userId);
+    }
   }
 
   const auth = req.headers.authorization;
   const token = auth?.replace(/^Bearer\s+/i, "") ?? (req.headers["x-access-token"] as string);
   if (!token) {
+    console.warn("[requireAuth] no token at all. hasAuthHeader:", !!auth, "hasInternalToken:", !!req.headers["x-internal-token"]);
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
   try {
     req.user = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as AuthPayload;
     next();
-  } catch {
+  } catch (err) {
+    console.warn("[requireAuth] jwt.verify failed:", err instanceof Error ? err.message : err);
     res.status(401).json({ error: "Unauthorized" });
   }
 }
