@@ -4,6 +4,7 @@ import { proxyToService, getServiceBaseUrl } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { extractToken } from "@/lib/extract-token";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -21,10 +22,10 @@ interface JwtPayload {
 async function handleSession(request: NextRequest): Promise<NextResponse> {
   const token = extractToken(request);
   if (!token) return NextResponse.json({ user: null });
-  const secret = process.env.JWT_SECRET;
+  const secret = bffJwtSecret();
   if (!secret) return NextResponse.json({ user: null });
   try {
-    const payload = jwt.verify(token, secret) as JwtPayload;
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload;
     return NextResponse.json({
       user: { id: payload.sub, email: payload.email, name: payload.name },
       agencyId: payload.agencyId,

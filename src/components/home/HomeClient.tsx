@@ -38,27 +38,59 @@ type HeroVisualMetric = {
   delay: string;
 };
 
-// ─── Nav Actions (with language switcher) ────────────────────────────────
+// ─── Nav Actions (with language switcher + mobile menu) ──────────────────
 
 function NavActions() {
   const { isRtl } = useLocale();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <nav className={`flex items-center gap-3 ${isRtl ? "flex-row-reverse" : ""}`}>
-      <LanguageSwitcher className="hidden sm:block !max-w-[140px] !py-1.5 !text-xs" />
-      <Link
-        href="/auth/login"
-        className="text-sm text-slate-600 hover:text-slate-900 font-medium transition-colors"
-      >
-        Sign in
-      </Link>
-      <Link
-        href="/auth/signup"
-        className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors shadow-sm"
-      >
-        Start free
-      </Link>
-    </nav>
+    <>
+      <nav className={`flex items-center gap-3 ${isRtl ? "flex-row-reverse" : ""}`}>
+        <LanguageSwitcher className="hidden sm:block !max-w-[140px] !py-1.5 !text-xs" />
+        <Link
+          href="/auth/login"
+          className="hidden sm:inline text-sm text-slate-600 hover:text-slate-900 font-medium transition-colors"
+        >
+          Sign in
+        </Link>
+        <Link
+          href="/auth/signup"
+          className="hidden sm:inline-flex px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors shadow-sm"
+        >
+          Start free
+        </Link>
+        <button
+          type="button"
+          className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-100 transition-colors"
+          onClick={() => setMobileOpen((v) => !v)}
+          aria-expanded={mobileOpen}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        >
+          {mobileOpen ? (
+            <svg className="w-5 h-5 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          ) : (
+            <svg className="w-5 h-5 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+          )}
+        </button>
+      </nav>
+      {mobileOpen && (
+        <div className="md:hidden absolute top-full left-0 right-0 bg-white/95 backdrop-blur-xl border-b border-slate-200 shadow-lg z-40 animate-in slide-in-from-top-2 duration-200">
+          <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col gap-3">
+            <a href="#pulse-check" onClick={() => setMobileOpen(false)} className="text-sm text-slate-700 font-medium py-2 hover:text-indigo-600 transition-colors">How it works</a>
+            <a href="#features" onClick={() => setMobileOpen(false)} className="text-sm text-slate-700 font-medium py-2 hover:text-indigo-600 transition-colors">Features</a>
+            <a href="#advanced" onClick={() => setMobileOpen(false)} className="text-sm text-slate-700 font-medium py-2 hover:text-indigo-600 transition-colors">Advanced</a>
+            <a href="#experience" onClick={() => setMobileOpen(false)} className="text-sm text-slate-700 font-medium py-2 hover:text-indigo-600 transition-colors">Experience</a>
+            <Link href="/pricing" onClick={() => setMobileOpen(false)} className="text-sm text-slate-700 font-medium py-2 hover:text-indigo-600 transition-colors">Pricing</Link>
+            <hr className="border-slate-200" />
+            <div className="flex gap-3 py-1">
+              <Link href="/auth/login" className="flex-1 text-center py-2.5 text-sm font-medium text-slate-700 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors">Sign in</Link>
+              <Link href="/auth/signup" className="flex-1 text-center py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">Start free</Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

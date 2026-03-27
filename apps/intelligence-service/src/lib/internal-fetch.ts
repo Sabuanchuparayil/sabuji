@@ -1,7 +1,7 @@
 const TIMEOUT_MS = 8000;
 
 export function internalFetch(url: string, init?: RequestInit): Promise<Response> {
-  const token = process.env.INTERNAL_SERVICE_TOKEN;
+  const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
   const headers: Record<string, string> = {
     ...(init?.headers as Record<string, string> ?? {}),
   };

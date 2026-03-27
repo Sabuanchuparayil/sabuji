@@ -33,19 +33,23 @@ export default function DashboardPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch('/api/auth/session')
-      .then((r) => r.json())
-      .then((d: SessionPayload) => {
+    const controller = new AbortController();
+    apiFetch('/api/auth/session', { signal: controller.signal })
+      .then((r) => { if (!r.ok) return null; return r.json(); })
+      .then((d: SessionPayload | null) => {
+        if (!d) return;
         setUserName(d.user?.name ?? '');
         setPermissions(Array.isArray(d.permissions) ? d.permissions : []);
         setIsPlatformAdmin(d.isPlatformAdmin === true);
       })
-      .catch(() => {});
+      .catch((err) => { if (err?.name !== 'AbortError') console.error('[Dashboard] session fetch error:', err); });
+    return () => controller.abort();
   }, [apiFetch]);
 
   useEffect(() => {
+    const controller = new AbortController();
     setFetchError(null);
-    apiFetch('/api/clients')
+    apiFetch('/api/clients', { signal: controller.signal })
       .then((r) => {
         if (!r.ok) {
           if (r.status === 502 || r.status === 503) setFetchError('Backend service is temporarily unavailable. Please try again in a moment.');
@@ -56,12 +60,14 @@ export default function DashboardPage() {
       })
       .then((data) => setClients(Array.isArray(data) ? data : (data?.items ?? [])))
       .catch((err) => {
+        if (err?.name === 'AbortError') return;
         setFetchError('Network error loading brands. Please check your connection.');
         toast.error('Failed to load brands');
         console.error('[Dashboard] clients fetch error:', err);
         setClients([]);
       })
       .finally(() => setLoading(false));
+    return () => controller.abort();
   }, [apiFetch]);
 
   const avgScore = clients.length > 0 ? Math.round(clients.reduce((s, c) => s + (c.presenceScore ?? c.healthScore ?? 0), 0) / clients.length) : 0;
@@ -257,10 +263,16 @@ export default function DashboardPage() {
               <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
             </div>
             <h3 className="text-lg font-semibold text-slate-900 mb-2">No brands yet</h3>
-            <p className="text-sm text-slate-500 mb-6">Add your first brand to get a free Pulse Check and see their digital health.</p>
-            <Link href="/dashboard/clients/new" className="inline-flex px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm transition-colors">
-              Add your first brand
-            </Link>
+            <p className="text-sm text-slate-500 mb-6">
+              {hasPermission('clients.create')
+                ? 'Add your first brand to get a free Pulse Check and see their digital health.'
+                : 'No brands have been added yet. Ask a team admin to create your first brand.'}
+            </p>
+            {hasPermission('clients.create') && (
+              <Link href="/dashboard/clients/new" className="inline-flex px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 shadow-sm transition-colors">
+                Add your first brand
+              </Link>
+            )}
           </div>
         )}
       </div>

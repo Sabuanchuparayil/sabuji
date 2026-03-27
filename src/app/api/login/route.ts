@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { proxyToService } from "@/lib/bff-proxy";
 import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 
 /**
  * POST /api/login - Login via Auth service, set JWT cookie.
@@ -68,9 +69,9 @@ export async function POST(request: NextRequest) {
   // avoiding any timing issues with cookie storage.
   let session: Record<string, unknown> = { user: data.user ?? data };
   try {
-    const secret = process.env.JWT_SECRET;
+    const secret = bffJwtSecret();
     if (secret) {
-      const payload = jwt.verify(token, secret) as Record<string, unknown>;
+      const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as Record<string, unknown>;
       session = {
         user: { id: payload.sub, email: payload.email, name: payload.name },
         agencyId: payload.agencyId ?? null,

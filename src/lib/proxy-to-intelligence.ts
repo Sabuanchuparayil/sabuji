@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 export async function proxyToIntelligence(
   request: NextRequest,
@@ -36,13 +37,13 @@ export async function proxyToIntelligence(
     );
   }
 
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
-  let tokenSub: string | undefined;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean };
+  let payload: PayloadShape | null = null;
   if (secret) {
     try {
-      const p = jwt.verify(token, secret, { algorithms: ["HS256"] }) as { sub?: string };
-      tokenSub = p?.sub;
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
       return NextResponse.json(
         { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
@@ -58,7 +59,15 @@ export async function proxyToIntelligence(
     }
   });
   headers["Authorization"] = `Bearer ${token}`;
-  if (internalToken && tokenSub) headers["x-internal-token"] = internalToken;
+  if (internalToken && payload?.sub) {
+    headers["x-internal-token"] = internalToken;
+    headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+  }
   headers["x-correlation-id"] = correlationId;
 
   let body: string | undefined;
@@ -100,7 +109,7 @@ export async function proxyToIntelligence(
   }
   const contentType = res.headers.get("content-type") ?? "application/json";
 
-  if (res.status === 401 && tokenSub) {
+  if (res.status === 401 && payload) {
     console.warn("[proxy-to-intelligence] upstream 401 despite valid BFF token — treating as 502. Path:", path);
     return NextResponse.json(
       { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },

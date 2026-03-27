@@ -69,7 +69,7 @@ export function PulseScoreRing({ score, size = 160, strokeWidth = 8, className =
   const center = size / 2;
 
   return (
-    <svg ref={ref} width={size} height={size} className={className} viewBox={`0 0 ${size} ${size}`}>
+    <svg ref={ref} width={size} height={size} className={className} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Presence score: ${score} out of 100`}>
       <defs>
         <linearGradient id="score-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#6366f1" />

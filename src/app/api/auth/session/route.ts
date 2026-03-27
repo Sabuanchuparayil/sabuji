@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractToken } from "@/lib/extract-token";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import jwt from "jsonwebtoken";
 
 interface JwtPayload {
@@ -23,12 +24,12 @@ export async function GET(request: NextRequest) {
   if (!token) {
     return NextResponse.json({ user: null });
   }
-  const secret = process.env.JWT_SECRET;
+  const secret = bffJwtSecret();
   if (!secret) {
     return NextResponse.json({ user: null });
   }
   try {
-    const payload = jwt.verify(token, secret) as JwtPayload;
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload;
     return NextResponse.json({
       user: {
         id: payload.sub,

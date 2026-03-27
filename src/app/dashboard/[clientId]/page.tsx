@@ -224,6 +224,16 @@ function FootprintChannelCards({
   );
 }
 
+function escapeHtml(str: unknown): string {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /* ── Build print-ready HTML for Pulse Report ── */
 function buildPulseReportPrintHtml(
   client: Client,
@@ -232,16 +242,13 @@ function buildPulseReportPrintHtml(
 ): string {
   const r = client.pulseReport!;
   const sb = (b: string) => `<li style="margin:0.25rem 0">${b}</li>`;
+  const esc = escapeHtml;
 
-  const strengthsWeb = (r.strengths?.website ?? r.inPlace?.website ?? []).filter(Boolean).map((x) =>
-    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
-  );
-  const strengthsSocial = (r.strengths?.social ?? r.inPlace?.social ?? []).filter(Boolean).map((x) =>
-    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
-  );
-  const strengthsBrand = (r.strengths?.brand ?? r.inPlace?.brand ?? []).filter(Boolean).map((x) =>
-    typeof x === 'string' ? x : `<strong>${x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : ''}</strong> — ${x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : ''}`
-  );
+  const mapStrength = (x: unknown) =>
+    typeof x === 'string' ? esc(x) : `<strong>${esc(x != null && typeof x === 'object' && 'title' in x ? (x as { title: string }).title : '')}</strong> — ${esc(x != null && typeof x === 'object' && 'description' in x ? ((x as { description?: string }).description || '') : '')}`;
+  const strengthsWeb = (r.strengths?.website ?? r.inPlace?.website ?? []).filter(Boolean).map(mapStrength);
+  const strengthsSocial = (r.strengths?.social ?? r.inPlace?.social ?? []).filter(Boolean).map(mapStrength);
+  const strengthsBrand = (r.strengths?.brand ?? r.inPlace?.brand ?? []).filter(Boolean).map(mapStrength);
 
   const imp = r.improvements;
   const isNewFormat = imp && typeof (imp as Record<string, unknown[]>)?.website?.[0] === 'object' && (imp as { website?: unknown[] }).website?.[0] != null && 'recommendation' in ((imp as { website?: unknown[] }).website![0] as object);
@@ -253,27 +260,27 @@ function buildPulseReportPrintHtml(
     const filtered = items.filter((i): i is NonNullable<typeof i> => i != null);
     if (filtered.length === 0) return '';
     return `
-      <h3 style="font-size:0.9rem;color:#475569;margin:1rem 0 0.5rem">${label}</h3>
+      <h3 style="font-size:0.9rem;color:#475569;margin:1rem 0 0.5rem">${esc(label)}</h3>
       ${filtered.map((i) => `
         <div class="improvement" style="background:#fef3c7;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #f59e0b">
-          <p style="margin:0;font-weight:600">${i.platform ? `[${i.platform}] ` : ''}${i.area}</p>
-          ${i.detail ? `<p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${i.detail}</p>` : ''}
-          ${i.recommendation ? `<p style="margin:0.5rem 0 0;font-size:0.9rem;border-top:1px solid #fde68a;padding-top:0.5rem"><strong>Recommendation:</strong> ${i.recommendation}</p>` : ''}
-          ${i.priority ? `<span style="display:inline-block;margin-top:0.25rem;font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:#fde68a;color:#92400e">${i.priority} priority</span>` : ''}
+          <p style="margin:0;font-weight:600">${i.platform ? `[${esc(i.platform)}] ` : ''}${esc(i.area)}</p>
+          ${i.detail ? `<p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(i.detail)}</p>` : ''}
+          ${i.recommendation ? `<p style="margin:0.5rem 0 0;font-size:0.9rem;border-top:1px solid #fde68a;padding-top:0.5rem"><strong>Recommendation:</strong> ${esc(i.recommendation)}</p>` : ''}
+          ${i.priority ? `<span style="display:inline-block;margin-top:0.25rem;font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:#fde68a;color:#92400e">${esc(i.priority)} priority</span>` : ''}
         </div>
       `).join('')}
     `;
   };
 
-  const narrativeHtml = r.narrative ? `<div style="background:#eff6ff;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #bfdbfe;border-left:3px solid #3b82f6"><p style="margin:0;font-size:0.9rem;color:#1e40af;font-weight:600">Executive Summary</p><p style="margin:0.5rem 0 0;font-size:0.9rem;color:#1e3a5f;line-height:1.6">${r.narrative}</p></div>` : '';
+  const narrativeHtml = r.narrative ? `<div style="background:#eff6ff;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #bfdbfe;border-left:3px solid #3b82f6"><p style="margin:0;font-size:0.9rem;color:#1e40af;font-weight:600">Executive Summary</p><p style="margin:0.5rem 0 0;font-size:0.9rem;color:#1e3a5f;line-height:1.6">${esc(r.narrative)}</p></div>` : '';
 
   const contentFlawsHtml = (r.contentFlaws && r.contentFlaws.length > 0) ? `
     <h2 style="font-size:1.1rem;color:#be123c;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Content Flaws</h2>
     ${r.contentFlaws.map((f: { area: string; issue: string; fix: string; severity: string }) => `
       <div style="background:#fff1f2;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${f.severity === 'high' ? '#e11d48' : f.severity === 'medium' ? '#f59e0b' : '#6b7280'}">
-        <p style="margin:0;font-weight:600">${f.area} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${f.severity === 'high' ? '#fecdd3' : f.severity === 'medium' ? '#fde68a' : '#e5e7eb'};color:${f.severity === 'high' ? '#9f1239' : f.severity === 'medium' ? '#92400e' : '#374151'}">${f.severity}</span></p>
-        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${f.issue}</p>
-        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Fix:</strong> ${f.fix}</p>
+        <p style="margin:0;font-weight:600">${esc(f.area)} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${f.severity === 'high' ? '#fecdd3' : f.severity === 'medium' ? '#fde68a' : '#e5e7eb'};color:${f.severity === 'high' ? '#9f1239' : f.severity === 'medium' ? '#92400e' : '#374151'}">${esc(f.severity)}</span></p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(f.issue)}</p>
+        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Fix:</strong> ${esc(f.fix)}</p>
       </div>
     `).join('')}
   ` : '';
@@ -282,11 +289,11 @@ function buildPulseReportPrintHtml(
     <h2 style="font-size:1.1rem;color:#7c3aed;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Areas to Strengthen</h2>
     ${r.areasToStrengthen.map((a: { area: string; description: string; example: string; before?: string; after?: string; impact: string }) => `
       <div style="background:#f5f3ff;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #7c3aed">
-        <p style="margin:0;font-weight:600">${a.area} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${a.impact === 'high' ? '#ddd6fe' : a.impact === 'medium' ? '#e9d5ff' : '#f3e8ff'};color:#5b21b6">${a.impact} impact</span></p>
-        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${a.description}</p>
-        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Example:</strong> ${a.example}</p>
-        ${a.before ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#dc2626">Before:</span> ${a.before}</p>` : ''}
-        ${a.after ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#16a34a">After:</span> ${a.after}</p>` : ''}
+        <p style="margin:0;font-weight:600">${esc(a.area)} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${a.impact === 'high' ? '#ddd6fe' : a.impact === 'medium' ? '#e9d5ff' : '#f3e8ff'};color:#5b21b6">${esc(a.impact)} impact</span></p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(a.description)}</p>
+        <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Example:</strong> ${esc(a.example)}</p>
+        ${a.before ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#dc2626">Before:</span> ${esc(a.before)}</p>` : ''}
+        ${a.after ? `<p style="margin:0.25rem 0 0;font-size:0.85rem"><span style="color:#16a34a">After:</span> ${esc(a.after)}</p>` : ''}
       </div>
     `).join('')}
   ` : '';
@@ -294,7 +301,7 @@ function buildPulseReportPrintHtml(
   const scanCov = (r.scanCoverage && r.scanCoverage.length > 0) ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Scan coverage</h2>
     <ul style="margin:0;padding-left:1.25rem;font-size:0.9rem;color:#475569">
-      ${r.scanCoverage.map((s: { label: string; completed: boolean; detail?: string }) => `<li style="margin:0.35rem 0">${s.completed ? '✓' : '○'} <strong>${s.label}</strong>${s.detail ? ` — ${s.detail}` : ''}</li>`).join('')}
+      ${r.scanCoverage.map((s: { label: string; completed: boolean; detail?: string }) => `<li style="margin:0.35rem 0">${s.completed ? '✓' : '○'} <strong>${esc(s.label)}</strong>${s.detail ? ` — ${esc(s.detail)}` : ''}</li>`).join('')}
     </ul>
   ` : '';
 
@@ -305,10 +312,10 @@ function buildPulseReportPrintHtml(
     const bgColor = isErr ? '#fff1f2' : ch.status === 'not_configured' ? '#fffbeb' : '#f8fafc';
     return `
       <div style="background:${bgColor};padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${borderColor}">
-        ${ch.providerLabel ? `<p style="margin:0;font-size:0.65rem;color:#64748b;text-transform:uppercase;letter-spacing:0.04em">${ch.providerLabel}</p>` : ''}
-        <p style="margin:0;font-weight:600">${ch.label}</p>
-        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:${isErr ? '#be123c' : '#64748b'}">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : (ch.note || ch.status.replace(/_/g, ' '))}${ch.status === 'ok' && ch.note ? ` — ${ch.note}` : ''}</p>
-        ${ch.topLinks && ch.topLinks.length > 0 ? `<ul style="margin:0.5rem 0 0;padding-left:1.1rem;font-size:0.8rem">${ch.topLinks.map((l: { title: string; url: string }) => `<li><a href="${l.url}">${(l.title || l.url).slice(0, 80)}</a></li>`).join('')}</ul>` : ''}
+        ${ch.providerLabel ? `<p style="margin:0;font-size:0.65rem;color:#64748b;text-transform:uppercase;letter-spacing:0.04em">${esc(ch.providerLabel)}</p>` : ''}
+        <p style="margin:0;font-weight:600">${esc(ch.label)}</p>
+        <p style="margin:0.25rem 0 0;font-size:0.85rem;color:${isErr ? '#be123c' : '#64748b'}">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : esc(ch.note || ch.status.replace(/_/g, ' '))}${ch.status === 'ok' && ch.note ? ` — ${esc(ch.note)}` : ''}</p>
+        ${ch.topLinks && ch.topLinks.length > 0 ? `<ul style="margin:0.5rem 0 0;padding-left:1.1rem;font-size:0.8rem">${ch.topLinks.map((l: { title: string; url: string }) => `<li><a href="${esc(l.url)}">${esc((l.title || l.url).slice(0, 80))}</a></li>`).join('')}</ul>` : ''}
       </div>`;
   };
   const byProv = (p: string) => fpCh.filter((c: { provider?: string }) => c.provider === p);
@@ -326,12 +333,12 @@ function buildPulseReportPrintHtml(
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Competitive landscape</h2>
     ${r.competitorAnalysis.map((c: { host: string; url: string; crawlOk: boolean; error?: string; seoScore: number | null; title: string | null; techStack: string[]; vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number }; socialProfiles: Array<{ platform: string; handle: string; followers: number | null }> }) => `
       <div style="background:#fffbeb;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border:1px solid #fde68a">
-        <p style="margin:0;font-weight:600">${c.host}</p>
-        <p style="margin:0.25rem 0 0;font-size:0.8rem;color:#64748b"><a href="${c.url}">${c.url}</a></p>
-        <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : `Could not crawl${c.error ? `: ${c.error}` : ''}`}${c.title ? ` · ${c.title.slice(0, 100)}` : ''}</p>
-        ${c.techStack && c.techStack.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Tech: ${c.techStack.join(', ')}</p>` : ''}
+        <p style="margin:0;font-weight:600">${esc(c.host)}</p>
+        <p style="margin:0.25rem 0 0;font-size:0.8rem;color:#64748b"><a href="${esc(c.url)}">${esc(c.url)}</a></p>
+        <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : `Could not crawl${c.error ? `: ${esc(c.error)}` : ''}`}${c.title ? ` · ${esc(c.title.slice(0, 100))}` : ''}</p>
+        ${c.techStack && c.techStack.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Tech: ${c.techStack.map(esc).join(', ')}</p>` : ''}
         ${c.vsYourWebsite ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">vs your site: you ${c.vsYourWebsite.yourSeoScore}, them ${c.vsYourWebsite.competitorSeoScore} (Δ ${c.vsYourWebsite.delta >= 0 ? '+' : ''}${c.vsYourWebsite.delta})</p>` : ''}
-        ${c.socialProfiles && c.socialProfiles.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Their social (from site): ${c.socialProfiles.map((s: { platform: string; handle: string; followers: number | null }) => `${s.platform} @${s.handle}${s.followers != null ? ` (~${s.followers})` : ''}`).join('; ')}</p>` : ''}
+        ${c.socialProfiles && c.socialProfiles.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Their social (from site): ${c.socialProfiles.map((s: { platform: string; handle: string; followers: number | null }) => `${esc(s.platform)} @${esc(s.handle)}${s.followers != null ? ` (~${s.followers})` : ''}`).join('; ')}</p>` : ''}
       </div>
     `).join('')}
   ` : '';
@@ -355,7 +362,7 @@ function buildPulseReportPrintHtml(
     <p class="meta" style="font-size:0.8rem;color:#94a3b8;margin-bottom:1rem">${r.generatedAt ? `Generated ${new Date(r.generatedAt).toLocaleString()}` : ''}</p>
 
     <div style="background:#f8fafc;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #e2e8f0">
-      <p style="margin:0;font-size:0.9rem"><strong>${r.clientName ?? client.businessName}</strong>${r.websiteUrl ? ` · ${r.websiteUrl}` : ''}</p>
+      <p style="margin:0;font-size:0.9rem"><strong>${esc(r.clientName ?? client.businessName)}</strong>${r.websiteUrl ? ` · ${esc(r.websiteUrl)}` : ''}</p>
       <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof (r.breakdown?.website ?? breakdown?.website) === 'number' ? (r.breakdown?.website ?? breakdown?.website) : 0}, Social: ${typeof (r.breakdown?.social ?? breakdown?.social) === 'number' ? (r.breakdown?.social ?? breakdown?.social) : 0}, Brand: ${typeof (r.breakdown?.brand ?? breakdown?.brand) === 'number' ? (r.breakdown?.brand ?? breakdown?.brand) : 0}</p>
     </div>
 
@@ -373,9 +380,9 @@ function buildPulseReportPrintHtml(
 
     <h2 style="font-size:1.1rem;color:#dc2626;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Weaknesses</h2>
     ${r.weaknesses?.website?.length || r.weaknesses?.social?.length || r.weaknesses?.brand?.length ? `
-      ${r.weaknesses?.website?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Website</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.website ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
-      ${r.weaknesses?.social?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Social media</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.social ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`${w?.platform ? `[${w.platform}] ` : ''}<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
-      ${r.weaknesses?.brand?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Brand</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.brand ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${w?.title ?? ''}</strong> — ${w?.description ?? ''}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.website?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Website</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.website ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${esc(w?.title ?? '')}</strong> — ${esc(w?.description ?? '')}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.social?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Social media</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.social ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`${w?.platform ? `[${esc(w.platform)}] ` : ''}<strong>${esc(w?.title ?? '')}</strong> — ${esc(w?.description ?? '')}`)).join('')}</ul>` : ''}
+      ${r.weaknesses?.brand?.length ? `<h3 style="font-size:0.9rem;color:#475569;margin:0.5rem 0 0.25rem">Brand</h3><ul style="margin:0.25rem 0;padding-left:1.25rem">${(r.weaknesses!.brand ?? []).filter((w): w is NonNullable<typeof w> => w != null).map((w) => sb(`<strong>${esc(w?.title ?? '')}</strong> — ${esc(w?.description ?? '')}`)).join('')}</ul>` : ''}
     ` : '<p style="color:#64748b;font-size:0.9rem">No weaknesses identified.</p>'}
 
     <h2 style="font-size:1.1rem;color:#d97706;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Areas of improvement & recommendations</h2>
@@ -390,7 +397,7 @@ function buildPulseReportPrintHtml(
 
     ${r.assetsCrawled && r.assetsCrawled.length > 0 ? `
       <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Brand assets crawled</h2>
-      <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a) => sb(`${a?.name ?? ''} (${a?.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
+      <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a) => sb(`${esc(a?.name ?? '')} (${a?.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
     ` : ''}
   `;
 }
@@ -447,11 +454,17 @@ function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client
     } catch { setError('Network error'); } finally { setSaving(false); }
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="edit-modal-title" className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto mx-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-6 border-b border-slate-100">
-          <h2 className="text-lg font-semibold text-slate-900">Edit brand details</h2>
+          <h2 id="edit-modal-title" className="text-lg font-semibold text-slate-900">Edit brand details</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
@@ -498,6 +511,12 @@ function DeleteClientModal({ client, onDeleted, onClose, apiFetch }: { client: C
   const [error, setError] = useState('');
   const canConfirm = confirmText.toLowerCase() === client.businessName.toLowerCase();
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleDelete = async () => {
     if (!canConfirm) return;
     setDeleting(true);
@@ -511,12 +530,12 @@ function DeleteClientModal({ client, onDeleted, onClose, apiFetch }: { client: C
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
         <div className="p-6">
           <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
             <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
           </div>
-          <h2 className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
+          <h2 id="delete-modal-title" className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
           <p className="text-sm text-slate-500 text-center mb-1">This will permanently delete <strong className="text-slate-800">{client.businessName}</strong> and all associated data including strategies, content, creatives, and analytics.</p>
           <p className="text-sm text-rose-600 text-center font-medium mb-4">This action cannot be undone.</p>
           {error && <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 mb-4">{error}</div>}
@@ -579,12 +598,12 @@ function ScoreRing({ score, size = 80 }: { score: number; size?: number }) {
   else if (score >= 70) color = 'text-indigo-500';
   else if (score >= 50) color = 'text-amber-500';
   return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg className="-rotate-90" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <div className="relative" style={{ width: size, height: size }} role="img" aria-label={`Presence score: ${score} out of 100`}>
+      <svg className="-rotate-90" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#e2e8f0" strokeWidth="5" />
         <circle cx={size/2} cy={size/2} r={r} fill="none" className={color} stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(score / 100) * circ} ${circ}`} />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
+      <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
         <span className={`text-lg font-bold ${color}`}>{score}</span>
       </div>
     </div>
@@ -600,14 +619,28 @@ export default function ClientDetailPage() {
   const clientId = params.clientId as string;
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeSection, setActiveSection] = useState<Section>(() => {
+  const [activeSection, setActiveSectionRaw] = useState<Section>(() => {
     const tab = searchParams.get('tab') ?? searchParams.get('section');
     return parseTabQuery(tab).section;
   });
-  const [subTab, setSubTab] = useState<SubTab>(() => {
+  const [subTab, setSubTabRaw] = useState<SubTab>(() => {
     const tab = searchParams.get('tab') ?? searchParams.get('section');
     return parseTabQuery(tab).subTab;
   });
+  const setActiveSection = (s: Section) => {
+    setActiveSectionRaw(s);
+    const defaultSub = s === 'pulse' ? 'overview' : s === 'strategy' ? 'plan' : s === 'studio' ? 'content' : s === 'channels' ? 'connections' : 'stakeholders';
+    setSubTabRaw(defaultSub);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', s === 'pulse' ? 'pulse' : defaultSub);
+    window.history.replaceState(null, '', url.toString());
+  };
+  const setSubTab = (st: SubTab) => {
+    setSubTabRaw(st);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', st);
+    window.history.replaceState(null, '', url.toString());
+  };
   const [canEdit, setCanEdit] = useState(true);
   const [runningPulse, setRunningPulse] = useState(false);
   const [pulseError, setPulseError] = useState<string | null>(null);
@@ -687,8 +720,9 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (!clientId) return;
+    const controller = new AbortController();
     setFetchError(null);
-    apiFetch(`/api/clients/${clientId}`)
+    apiFetch(`/api/clients/${clientId}`, { signal: controller.signal })
       .then((r) => {
         if (r.status === 401) { router.push('/auth/login'); return null; }
         if (!r.ok) {
@@ -704,10 +738,12 @@ export default function ClientDetailPage() {
       })
       .then((d) => d && setClient(d))
       .catch((err) => {
+        if (err?.name === 'AbortError') return;
         setFetchError('Network error. Please check your connection and try again.');
         console.error('[ClientDetail] initial fetch error:', err);
       })
       .finally(() => setLoading(false));
+    return () => controller.abort();
   }, [clientId, router, apiFetch]);
 
   const handleRunPulse = async () => {

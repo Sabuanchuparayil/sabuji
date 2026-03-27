@@ -84,6 +84,13 @@ export async function runPublishJob(jobId: string): Promise<void> {
       throw new Error(`Failed to fetch content: ${contentRes.status}`);
     }
     content = await contentRes.json();
+    if (content.clientId !== conn.clientId) {
+      await prisma.publishJob.update({
+        where: { id: jobId },
+        data: { status: "failed", error: "Content belongs to a different brand than the connection" },
+      });
+      return;
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to fetch content";
     await prisma.publishJob.update({

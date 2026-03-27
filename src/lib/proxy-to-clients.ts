@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -39,8 +40,8 @@ export async function proxyToClients(
     );
   }
 
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
   let payload: PayloadShape | null = null;
   if (secret) {
@@ -153,8 +154,8 @@ export async function postToClientsService(
   if (!token) {
     throw new Error("NO_TOKEN");
   }
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
   let payload: PayloadShape | null = null;
   if (secret) {

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 export async function proxyToPlatform(
   request: NextRequest,
@@ -36,8 +37,8 @@ export async function proxyToPlatform(
   }
 
   // Pre-flight: verify token and decode payload
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
   let payload: PayloadShape | null = null;
 
@@ -68,6 +69,9 @@ export async function proxyToPlatform(
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
     headers["x-agency-id"] = payload.agencyId ?? "";
     headers["x-agency-role"] = payload.agencyRole ?? "";
+    if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
+      headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
   }
   headers["x-correlation-id"] = correlationId;
   let body: string | undefined;

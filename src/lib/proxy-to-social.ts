@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 /**
  * Proxy a Next.js request to the Social service.
@@ -13,7 +14,16 @@ export async function proxyToSocial(
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
   const correlationId = getOrCreateCorrelationId(request);
-  const base = getServiceBaseUrl("social");
+  let base: string;
+  try {
+    base = getServiceBaseUrl("social");
+  } catch (err) {
+    console.error("[proxy-to-social] SOCIAL_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Social service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503, headers: { "x-correlation-id": correlationId } }
+    );
+  }
   const path =
     pathSegments && pathSegments.length > 0
       ? `/${pathSegments.join("/")}`
@@ -30,8 +40,8 @@ export async function proxyToSocial(
     );
   }
 
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   type PayloadShape = {
     sub?: string;
     email?: string;
@@ -97,6 +107,7 @@ export async function proxyToSocial(
       signal: AbortSignal.timeout(60_000),
     });
   } catch (err) {
+    console.error("[proxy-to-social] fetch failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Social service unavailable", code: "SERVICE_UNREACHABLE" },
       { status: 503, headers: { "x-correlation-id": correlationId } }
@@ -112,7 +123,16 @@ export async function proxyToSocial(
     return out;
   }
 
-  const data = await res.text();
+  let data: string;
+  try {
+    data = await res.text();
+  } catch (err) {
+    console.error("[proxy-to-social] failed to read response:", err);
+    return NextResponse.json(
+      { error: "Invalid response from social service", code: "BAD_RESPONSE" },
+      { status: 502, headers: { "x-correlation-id": correlationId } }
+    );
+  }
   const contentType = res.headers.get("content-type") ?? "application/json";
 
   if (res.status === 401 && payload) {

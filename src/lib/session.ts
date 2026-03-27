@@ -7,6 +7,7 @@
 import type { Session } from "next-auth";
 import { auth as nextAuth } from "@/lib/auth";
 import { getToken } from "@/lib/bff-token";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import jwt from "jsonwebtoken";
 
 interface JwtPayload {
@@ -27,7 +28,7 @@ export async function getSession(): Promise<Session | null> {
   if (authServiceUrl) {
     const token = await getToken();
     if (!token) return null;
-    const secret = process.env.JWT_SECRET;
+    const secret = bffJwtSecret();
     if (!secret) {
       if (process.env.NODE_ENV === "production") {
         console.error("JWT_SECRET is not set; session will not work");
@@ -35,7 +36,7 @@ export async function getSession(): Promise<Session | null> {
       return null;
     }
     try {
-      const decoded = jwt.verify(token, secret) as JwtPayload & { exp?: number };
+      const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload & { exp?: number };
       const payload = decoded as JwtPayload;
       const expires = decoded.exp ? new Date(decoded.exp * 1000).toISOString() : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       return {

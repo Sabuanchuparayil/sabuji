@@ -4,10 +4,7 @@ import { getBaseUrl } from "@/lib/env";
 
 const TOKEN_COOKIE = "sabuji_token";
 
-/**
- * Clear JWT cookie and redirect to home. Use when AUTH_SERVICE_URL is set (microservices mode).
- */
-export async function GET() {
+async function clearSessionAndRedirect() {
   const cookieStore = await cookies();
   cookieStore.set(TOKEN_COOKIE, "", {
     path: "/",
@@ -17,4 +14,12 @@ export async function GET() {
     secure: process.env.NODE_ENV === "production",
   });
   return NextResponse.redirect(new URL("/", getBaseUrl()));
+}
+
+export async function GET() {
+  return clearSessionAndRedirect();
+}
+
+export async function POST() {
+  return clearSessionAndRedirect();
 }

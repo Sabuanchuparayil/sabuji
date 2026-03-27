@@ -3,13 +3,23 @@ import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 
 export async function proxyToAuth(
   request: NextRequest,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
   const correlationId = getOrCreateCorrelationId(request);
-  const base = getServiceBaseUrl("auth");
+  let base: string;
+  try {
+    base = getServiceBaseUrl("auth");
+  } catch (err) {
+    console.error("[proxy-to-auth] AUTH_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Auth service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503, headers: { "x-correlation-id": correlationId } }
+    );
+  }
   const path =
     pathSegments && pathSegments.length > 0
       ? `/${pathSegments.join("/")}`
@@ -26,7 +36,7 @@ export async function proxyToAuth(
   if (token) headers["Authorization"] = `Bearer ${token}`;
   headers["x-correlation-id"] = correlationId;
 
-  const secret = process.env.JWT_SECRET;
+  const secret = bffJwtSecret();
   let tokenValid = false;
   if (token && secret) {
     try {
@@ -55,6 +65,7 @@ export async function proxyToAuth(
       signal: AbortSignal.timeout(60_000),
     });
   } catch (err) {
+    console.error("[proxy-to-auth] fetch failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Auth service unavailable", code: "SERVICE_UNREACHABLE" },
       { status: 503, headers: { "x-correlation-id": correlationId } }
@@ -78,7 +89,16 @@ export async function proxyToAuth(
     );
   }
 
-  const data = await res.text();
+  let data: string;
+  try {
+    data = await res.text();
+  } catch (err) {
+    console.error("[proxy-to-auth] failed to read response:", err);
+    return NextResponse.json(
+      { error: "Invalid response from auth service", code: "BAD_RESPONSE" },
+      { status: 502, headers: { "x-correlation-id": correlationId } }
+    );
+  }
   const contentType = res.headers.get("content-type") ?? "application/json";
   const h = mergeCorrelationResponseHeaders(correlationId, res, {
     "Content-Type": contentType,

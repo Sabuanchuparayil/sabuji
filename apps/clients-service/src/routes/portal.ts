@@ -15,6 +15,18 @@ function getBaseUrl(): string {
   return getServiceUrl("BASE_URL", "http://localhost:3000");
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CUID_RE = /^c[a-z0-9]{24,}$/i;
+function isValidId(id: string): boolean {
+  return UUID_RE.test(id) || CUID_RE.test(id);
+}
+
+function sanitizeStr(val: unknown, maxLen = 2000): string | null {
+  if (val == null) return null;
+  const s = String(val).trim();
+  return s.length > 0 ? s.slice(0, maxLen) : null;
+}
+
 router.use(requireAuth);
 
 function portalSubPath(req: any): string {
@@ -132,9 +144,10 @@ router.get("/clients", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/overview — client + requirements + socialHandles + brandAssets for dashboard */
 router.get("/clients/:clientId/overview", async (req: any, res) => {
+  const { clientId } = req.params;
+  if (!isValidId(clientId)) return res.status(400).json({ error: "Invalid clientId" });
   const role = await portalRole(req);
   if (!role) return res.status(403).json({ error: "Forbidden" });
-  const { clientId } = req.params;
   const [client, requirements, socialHandles, brandAssets] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
@@ -166,6 +179,7 @@ router.get("/clients/:clientId/overview", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/requirements */
 router.get("/clients/:clientId/requirements", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const reqDoc = await prisma.clientRequirement.findUnique({
     where: { clientId: req.params.clientId },
@@ -175,14 +189,15 @@ router.get("/clients/:clientId/requirements", async (req: any, res) => {
 
 /** PUT /portal/clients/:clientId/requirements */
 router.put("/clients/:clientId/requirements", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   const role = await portalRole(req);
   if (!role || !canEditRequirements(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
-  if (body.requirementsText !== undefined) data.requirementsText = body.requirementsText ?? null;
-  if (body.preferredChannels !== undefined) data.preferredChannels = Array.isArray(body.preferredChannels) ? body.preferredChannels : [];
-  if (body.timeline !== undefined) data.timeline = body.timeline ?? null;
-  if (body.additionalNotes !== undefined) data.additionalNotes = body.additionalNotes ?? null;
+  if (body.requirementsText !== undefined) data.requirementsText = sanitizeStr(body.requirementsText, 10000);
+  if (body.preferredChannels !== undefined) data.preferredChannels = Array.isArray(body.preferredChannels) ? body.preferredChannels.map((c: unknown) => String(c).trim()).filter(Boolean).slice(0, 50) : [];
+  if (body.timeline !== undefined) data.timeline = sanitizeStr(body.timeline, 500);
+  if (body.additionalNotes !== undefined) data.additionalNotes = sanitizeStr(body.additionalNotes, 10000);
   const reqDoc = await prisma.clientRequirement.upsert({
     where: { clientId: req.params.clientId },
     create: { clientId: req.params.clientId, ...data },
@@ -193,6 +208,7 @@ router.put("/clients/:clientId/requirements", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/social-handles */
 router.get("/clients/:clientId/social-handles", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientSocialHandle.findMany({
     where: { clientId: req.params.clientId },
@@ -203,17 +219,20 @@ router.get("/clients/:clientId/social-handles", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/social-handles */
 router.post("/clients/:clientId/social-handles", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.platform || typeof body.platform !== "string") return res.status(400).json({ error: "Platform is required" });
+  const platform = body.platform.trim();
+  if (platform.length > 100) return res.status(400).json({ error: "Platform name too long" });
   const item = await prisma.clientSocialHandle.create({
     data: {
       clientId: req.params.clientId,
-      platform: body.platform.trim(),
-      handle: body.handle?.trim() ?? null,
-      profileUrl: body.profileUrl?.trim() ?? null,
-      notes: body.notes?.trim() ?? null,
+      platform,
+      handle: sanitizeStr(body.handle, 500),
+      profileUrl: sanitizeStr(body.profileUrl, 2000),
+      notes: sanitizeStr(body.notes, 5000),
     },
   });
   return res.status(201).json(item);
@@ -221,13 +240,19 @@ router.post("/clients/:clientId/social-handles", async (req: any, res) => {
 
 /** PATCH /portal/clients/:clientId/social-handles/:id */
 router.patch("/clients/:clientId/social-handles/:id", async (req: any, res) => {
+  if (!isValidId(req.params.clientId) || !isValidId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   const update: Record<string, unknown> = {};
-  if (req.body.platform !== undefined) update.platform = req.body.platform;
-  if (req.body.handle !== undefined) update.handle = req.body.handle ?? null;
-  if (req.body.profileUrl !== undefined) update.profileUrl = req.body.profileUrl ?? null;
-  if (req.body.notes !== undefined) update.notes = req.body.notes ?? null;
+  if (req.body.platform !== undefined) {
+    if (typeof req.body.platform !== "string" || !req.body.platform.trim()) return res.status(400).json({ error: "Platform is required" });
+    const platform = req.body.platform.trim();
+    if (platform.length > 100) return res.status(400).json({ error: "Platform name too long" });
+    update.platform = platform;
+  }
+  if (req.body.handle !== undefined) update.handle = sanitizeStr(req.body.handle, 500);
+  if (req.body.profileUrl !== undefined) update.profileUrl = sanitizeStr(req.body.profileUrl, 2000);
+  if (req.body.notes !== undefined) update.notes = sanitizeStr(req.body.notes, 5000);
   const r = await prisma.clientSocialHandle.updateMany({
     where: { id: req.params.id, clientId: req.params.clientId },
     data: update,
@@ -239,6 +264,7 @@ router.patch("/clients/:clientId/social-handles/:id", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/social-handles/:id */
 router.delete("/clients/:clientId/social-handles/:id", async (req: any, res) => {
+  if (!isValidId(req.params.clientId) || !isValidId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const role = await portalRole(req);
   if (!role || !canEditSocialHandles(role)) return res.status(403).json({ error: "Forbidden" });
   await prisma.clientSocialHandle.deleteMany({
@@ -249,6 +275,7 @@ router.delete("/clients/:clientId/social-handles/:id", async (req: any, res) => 
 
 /** GET /portal/clients/:clientId/brand-assets */
 router.get("/clients/:clientId/brand-assets", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientBrandAsset.findMany({
     where: { clientId: req.params.clientId },
@@ -259,18 +286,21 @@ router.get("/clients/:clientId/brand-assets", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/brand-assets */
 router.post("/clients/:clientId/brand-assets", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.type || typeof body.type !== "string") return res.status(400).json({ error: "Type is required" });
+  const assetType = body.type.trim();
+  if (assetType.length > 100) return res.status(400).json({ error: "Type too long" });
   const item = await prisma.clientBrandAsset.create({
     data: {
       clientId: req.params.clientId,
-      type: body.type.trim(),
-      name: body.name?.trim() ?? null,
-      url: body.url?.trim() ?? null,
-      fileKey: body.fileKey ?? null,
-      notes: body.notes?.trim() ?? null,
+      type: assetType,
+      name: sanitizeStr(body.name, 500),
+      url: sanitizeStr(body.url, 2000),
+      fileKey: sanitizeStr(body.fileKey, 500),
+      notes: sanitizeStr(body.notes, 5000),
       uploadedBy: req.user.sub,
     },
   });
@@ -279,14 +309,20 @@ router.post("/clients/:clientId/brand-assets", async (req: any, res) => {
 
 /** PATCH /portal/clients/:clientId/brand-assets/:id */
 router.patch("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
+  if (!isValidId(req.params.clientId) || !isValidId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   const update: Record<string, unknown> = {};
-  if (req.body.type !== undefined) update.type = req.body.type;
-  if (req.body.name !== undefined) update.name = req.body.name ?? null;
-  if (req.body.url !== undefined) update.url = req.body.url ?? null;
-  if (req.body.fileKey !== undefined) update.fileKey = req.body.fileKey ?? null;
-  if (req.body.notes !== undefined) update.notes = req.body.notes ?? null;
+  if (req.body.type !== undefined) {
+    if (typeof req.body.type !== "string" || !req.body.type.trim()) return res.status(400).json({ error: "Type is required" });
+    const assetType = req.body.type.trim();
+    if (assetType.length > 100) return res.status(400).json({ error: "Type too long" });
+    update.type = assetType;
+  }
+  if (req.body.name !== undefined) update.name = sanitizeStr(req.body.name, 500);
+  if (req.body.url !== undefined) update.url = sanitizeStr(req.body.url, 2000);
+  if (req.body.fileKey !== undefined) update.fileKey = sanitizeStr(req.body.fileKey, 500);
+  if (req.body.notes !== undefined) update.notes = sanitizeStr(req.body.notes, 5000);
   const r = await prisma.clientBrandAsset.updateMany({
     where: { id: req.params.id, clientId: req.params.clientId },
     data: update,
@@ -298,6 +334,7 @@ router.patch("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/brand-assets/:id */
 router.delete("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
+  if (!isValidId(req.params.clientId) || !isValidId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const role = await portalRole(req);
   if (!role || !canEditBrandAssets(role)) return res.status(403).json({ error: "Forbidden" });
   await prisma.clientBrandAsset.deleteMany({
@@ -308,6 +345,7 @@ router.delete("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
 
 /** GET /portal/clients/:clientId/stakeholders */
 router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
   const list = await prisma.clientStakeholder.findMany({
     where: { clientId: req.params.clientId },
@@ -329,10 +367,13 @@ router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
 
 /** POST /portal/clients/:clientId/stakeholders */
 router.post("/clients/:clientId/stakeholders", async (req: any, res) => {
+  if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   const role = await portalRole(req);
   if (!role || !canManageStakeholders(role)) return res.status(403).json({ error: "Forbidden" });
   const body = req.body ?? {};
   if (!body.email || typeof body.email !== "string") return res.status(400).json({ error: "Email is required" });
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(body.email.trim())) return res.status(400).json({ error: "Invalid email format" });
   const r = body.role === "CLIENT_ADMIN" || body.role === "CLIENT_EDITOR" ? body.role : "CLIENT_VIEWER";
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date();
@@ -356,6 +397,7 @@ router.post("/clients/:clientId/stakeholders", async (req: any, res) => {
 
 /** DELETE /portal/clients/:clientId/stakeholders/:id */
 router.delete("/clients/:clientId/stakeholders/:id", async (req: any, res) => {
+  if (!isValidId(req.params.clientId) || !isValidId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const role = await portalRole(req);
   if (!role || !canManageStakeholders(role)) return res.status(403).json({ error: "Forbidden" });
   const target = await prisma.clientStakeholder.findFirst({

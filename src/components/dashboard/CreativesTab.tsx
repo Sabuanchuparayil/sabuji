@@ -312,7 +312,7 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
           return (
             <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
               {c.type === "image" && c.url && (
-                <img src={c.url} alt={c?.name ?? ""} className="w-16 h-16 object-cover rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                <img src={c.url} alt={c?.name || "Creative asset"} className="w-16 h-16 object-cover rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
               )}
               {c.type === "video" && (
                 <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center text-xs text-gray-500">Video</div>

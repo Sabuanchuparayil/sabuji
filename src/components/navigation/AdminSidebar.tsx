@@ -11,20 +11,20 @@ interface Props {
 
 export function AdminSidebar({ brandLabel = "Platform", brandLogo = null, signOutAction, signOutHref }: Props) {
   const items = [
-    { href: "/dashboard", label: "Pulse Dashboard", icon: "\uD83D\uDCCA", matchPrefix: false, fullPage: true },
-    { href: "/admin", label: "Partners", icon: "\uD83C\uDFE2" },
-    { href: "/admin/partner-types", label: "Partner Types", icon: "\uD83C\uDFF7\uFE0F" },
-    { href: "/admin/plans", label: "Plans", icon: "\uD83D\uDCC8" },
-    { href: "/admin/onboarding", label: "Onboarding Links", icon: "\uD83D\uDD17" },
-    { href: "/admin/api-settings", label: "API & Platform", icon: "\uD83D\uDD11" },
-    { href: "/admin/storage", label: "File Storage", icon: "\uD83D\uDCBE" },
-    { href: "/admin/queue-monitor", label: "Queue Monitor", icon: "\uD83D\uDCE6" },
-    { href: "/admin/rate-limits", label: "Rate Limits", icon: "\u23F1\uFE0F" },
-    { href: "/admin/webhooks", label: "Webhooks", icon: "\uD83D\uDD17" },
-    { href: "/admin/roles", label: "Roles & Permissions", icon: "\uD83D\uDD10" },
-    { href: "/admin/notifications", label: "Notifications", icon: "\uD83D\uDD14" },
-    { href: "/admin/audit-logs", label: "Audit Logs", icon: "\uD83D\uDCDD" },
-    { href: "/dashboard/support", label: "Support Tickets", icon: "\uD83C\uDFAB", fullPage: true },
+    { href: "/dashboard", label: "Pulse Dashboard", iconPath: "M3 3v18h18M7 14l3-3 2 2 5-5", matchPrefix: false, fullPage: true },
+    { href: "/admin", label: "Partners", iconPath: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" },
+    { href: "/admin/partner-types", label: "Partner Types", iconPath: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" },
+    { href: "/admin/plans", label: "Plans", iconPath: "M3 3v18h18M7 16V9m5 7V6m5 10v-4" },
+    { href: "/admin/onboarding", label: "Onboarding Links", iconPath: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
+    { href: "/admin/api-settings", label: "API & Platform", iconPath: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
+    { href: "/admin/storage", label: "File Storage", iconPath: "M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" },
+    { href: "/admin/queue-monitor", label: "Queue Monitor", iconPath: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" },
+    { href: "/admin/rate-limits", label: "Rate Limits", iconPath: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" },
+    { href: "/admin/webhooks", label: "Webhooks", iconPath: "M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" },
+    { href: "/admin/roles", label: "Roles & Permissions", iconPath: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
+    { href: "/admin/notifications", label: "Notifications", iconPath: "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" },
+    { href: "/admin/audit-logs", label: "Audit Logs", iconPath: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
+    { href: "/dashboard/support", label: "Support Tickets", iconPath: "M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z", fullPage: true },
   ];
 
   const signOutButton = (

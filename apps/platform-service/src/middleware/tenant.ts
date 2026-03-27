@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import type { JwtPayload } from "@sabuji/types";
 
 function getJwtSecret(): string {
-  const s = process.env.JWT_SECRET;
+  const s = process.env.JWT_SECRET?.trim();
   if (!s) throw new Error("JWT_SECRET not set");
   return s;
 }
@@ -14,9 +14,9 @@ function getJwtSecret(): string {
  * Authorization header may be stripped (e.g. Railway edge).
  */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
-  const internalServiceToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const internalServiceToken = process.env.INTERNAL_SERVICE_TOKEN?.trim() || undefined;
   if (internalServiceToken) {
-    const internalToken = req.headers["x-internal-token"] as string | undefined;
+    const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = (req.headers["x-user-id"] ?? req.headers["x-admin-user-id"]) as string | undefined;
 
     if (internalToken === internalServiceToken && userId) {
@@ -45,6 +45,16 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
       }
 
       const headerAgencyId = (req.headers["x-agency-id"] as string) || null;
+      let stakeholderClients: { clientId: string; role: string }[] = [];
+      try {
+        const raw = req.headers["x-stakeholder-clients"] as string | undefined;
+        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) stakeholderClients = parsed; }
+      } catch { /* ignore */ }
+      let permissions: string[] | undefined;
+      try {
+        const raw = req.headers["x-user-permissions"] as string | undefined;
+        if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) permissions = parsed as string[]; }
+      } catch { /* ignore */ }
       req.user = {
         sub: userId,
         email: ((req.headers["x-user-email"] ?? req.headers["x-admin-email"]) as string) || "",
@@ -52,6 +62,8 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
         agencyId: headerAgencyId || null,
         agencyRole: ((req.headers["x-agency-role"]) as string) || "AGENCY_VIEWER",
         isPlatformAdmin: false,
+        stakeholderClients,
+        permissions,
       } as JwtPayload;
       return next();
     }

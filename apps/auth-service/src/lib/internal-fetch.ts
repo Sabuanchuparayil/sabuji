@@ -6,7 +6,7 @@ const INTERNAL_FETCH_TIMEOUT_MS = 8000;
  * Uses 8s timeout to avoid hanging on slow/unreachable services.
  */
 export function internalFetch(url: string, init?: RequestInit): Promise<Response> {
-  const token = process.env.INTERNAL_SERVICE_TOKEN;
+  const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
   const headers: Record<string, string> = {
     ...(init?.headers as Record<string, string> ?? {}),
   };

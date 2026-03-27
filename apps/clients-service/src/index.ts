@@ -16,7 +16,7 @@ import { webhookRoutes } from "./routes/webhooks";
 import { culturalEventRoutes } from "./routes/cultural-events";
 import { requireInternalToken } from "./middleware/internal";
 
-if (!process.env.JWT_SECRET) {
+if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
   process.exit(1);
 }

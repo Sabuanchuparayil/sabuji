@@ -23,4 +23,4 @@ COPY --from=builder /app/apps/auth-service ./apps/auth-service
 ENV NODE_ENV=production
 WORKDIR /app/apps/auth-service
 EXPOSE 4001
-CMD ["sh", "-c", "/app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || echo '[migrate] warning: migration failed, continuing startup'; exec node dist/index.js"]
+CMD ["sh", "-c", "if /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma; then echo '[migrate] success'; else EC=$?; echo \"[migrate] WARNING: prisma migrate deploy exited with code $EC\"; sleep 2; /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || echo \"[migrate] retry also failed (code $?), starting anyway\"; fi; exec node dist/index.js"]

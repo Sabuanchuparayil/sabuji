@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import type { JwtPayload } from "@sabuji/types";
 
 function getJwtSecret(): string {
-  const s = process.env.JWT_SECRET;
+  const s = process.env.JWT_SECRET?.trim();
   if (!s) throw new Error("JWT_SECRET not set");
   return s;
 }
@@ -14,9 +14,9 @@ function getJwtSecret(): string {
  * BFF verifies JWT and forwards with x-internal-token + x-user-* when Authorization may be stripped.
  */
 export function requireAuth(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
-  const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
+  const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN?.trim() || undefined;
   if (INTERNAL_TOKEN) {
-    const internalToken = req.headers["x-internal-token"] as string | undefined;
+    const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = req.headers["x-user-id"] as string | undefined;
     if (internalToken === INTERNAL_TOKEN && userId) {
       let stakeholderClients: { clientId: string; role: string }[] = [];

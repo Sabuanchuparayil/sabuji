@@ -18,6 +18,18 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
   const allowed = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   if (!conn.isActive) return res.status(400).json({ error: "Connection is inactive" });
+
+  const { internalFetch: iFetch } = await import("../lib/internal-fetch");
+  const { getServiceUrl: getSvcUrl } = await import("../lib/env");
+  const contentCheck = await iFetch(
+    `${getSvcUrl("CLIENTS_SERVICE_URL", "http://localhost:4003")}/internal/content/${encodeURIComponent(contentItemId)}`
+  );
+  if (!contentCheck.ok) return res.status(404).json({ error: "Content item not found" });
+  const contentData = await contentCheck.json();
+  if (contentData.clientId !== conn.clientId) {
+    return res.status(403).json({ error: "Content does not belong to the same brand as the connection" });
+  }
+
   const status = needsApproval ? "awaiting_approval" : "queued";
   const job = await prisma.publishJob.create({
     data: {

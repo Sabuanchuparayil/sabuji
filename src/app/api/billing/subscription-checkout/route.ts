@@ -3,6 +3,7 @@ import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
+import { bffJwtSecret } from "@/lib/bff-service-secrets";
 
 interface JwtPayload {
   sub: string;
@@ -12,11 +13,11 @@ interface JwtPayload {
 export async function POST(req: NextRequest) {
   const token = extractToken(req);
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const secret = process.env.JWT_SECRET;
+  const secret = bffJwtSecret();
   if (!secret) return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
   let agencyId: string | null;
   try {
-    const payload = jwt.verify(token, secret) as JwtPayload;
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload;
     agencyId = payload.agencyId ?? null;
   } catch {
     return NextResponse.json({ error: "Invalid session" }, { status: 401 });

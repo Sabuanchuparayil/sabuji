@@ -203,22 +203,38 @@ export default function MarketplaceProductsPage() {
       )}
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-5 space-y-3 shadow-xl">
-            <h2 className="font-semibold text-slate-900">Create product</h2>
-            <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Name" className="w-full border rounded-lg px-3 py-2 text-sm" />
-            <textarea value={cDesc} onChange={(e) => setCDesc(e.target.value)} placeholder="Description" rows={3} className="w-full border rounded-lg px-3 py-2 text-sm" />
-            <input value={cCat} onChange={(e) => setCCat(e.target.value)} placeholder="Category" className="w-full border rounded-lg px-3 py-2 text-sm" />
-            <div className="flex gap-2">
-              <input value={cPrice} onChange={(e) => setCPrice(e.target.value)} placeholder="Base price" type="number" className="flex-1 border rounded-lg px-3 py-2 text-sm" />
-              <input value={cCurr} onChange={(e) => setCCurr(e.target.value)} placeholder="AED" className="w-24 border rounded-lg px-3 py-2 text-sm" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={() => setShowCreate(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setShowCreate(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="mp-create-title" className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-5 space-y-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h2 id="mp-create-title" className="font-semibold text-slate-900">Create product</h2>
+            <div>
+              <label htmlFor="mp-name" className="block text-sm font-medium text-slate-700 mb-1">Product name</label>
+              <input id="mp-name" value={cName} onChange={(e) => setCName(e.target.value)} placeholder="e.g. Social Media Package" className="w-full border rounded-lg px-3 py-2 text-sm" />
             </div>
-            <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-sm border rounded-lg">
+            <div>
+              <label htmlFor="mp-desc" className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+              <textarea id="mp-desc" value={cDesc} onChange={(e) => setCDesc(e.target.value)} placeholder="Describe what this product includes" rows={3} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label htmlFor="mp-cat" className="block text-sm font-medium text-slate-700 mb-1">Category</label>
+              <input id="mp-cat" value={cCat} onChange={(e) => setCCat(e.target.value)} placeholder="e.g. Marketing, Design" className="w-full border rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <label htmlFor="mp-price" className="block text-sm font-medium text-slate-700 mb-1">Base price</label>
+                <input id="mp-price" value={cPrice} onChange={(e) => setCPrice(e.target.value)} placeholder="0.00" type="number" className="w-full border rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div className="w-24">
+                <label htmlFor="mp-curr" className="block text-sm font-medium text-slate-700 mb-1">Currency</label>
+                <input id="mp-curr" value={cCurr} onChange={(e) => setCCurr(e.target.value)} placeholder="AED" className="w-full border rounded-lg px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end pt-2">
+              <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-sm font-medium border rounded-lg hover:bg-slate-50 transition-colors">
                 Cancel
               </button>
-              <button type="button" disabled={creating} onClick={createProduct} className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg">
-                Create
+              <button type="button" disabled={creating} onClick={createProduct} className="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+                {creating ? 'Creating...' : 'Create product'}
               </button>
             </div>
           </div>

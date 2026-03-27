@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import { getOrCreateCorrelationId } from "@/lib/correlation-id";
 import { persistPublicBuffer } from "@/lib/serverUploadBuffer";
 import { removeBackgroundToPng, toMarketplaceJpeg } from "@/lib/productPhotoEnhance";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 export const runtime = "nodejs";
 
@@ -28,8 +29,8 @@ function marketplaceAuthHeaders(request: NextRequest, correlationId: string): Re
       { status: 401, headers: { "x-correlation-id": correlationId } }
     );
   }
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   let payload: PayloadShape | null = null;
   if (secret) {
     try {

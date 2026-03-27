@@ -24,7 +24,7 @@ import { startInsightsScheduler } from "./lib/insights-scheduler";
 import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 import { startContentScheduler } from "./lib/content-scheduler";
 
-if (!process.env.JWT_SECRET) {
+if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
   process.exit(1);
 }

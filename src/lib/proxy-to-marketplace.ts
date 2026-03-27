@@ -3,6 +3,7 @@ import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 export async function proxyToMarketplace(
   request: NextRequest,
@@ -36,8 +37,8 @@ export async function proxyToMarketplace(
     );
   }
 
-  const secret = process.env.JWT_SECRET;
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const secret = bffJwtSecret();
+  const internalToken = bffInternalServiceToken();
   type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean };
   let payload: PayloadShape | null = null;
   if (secret) {

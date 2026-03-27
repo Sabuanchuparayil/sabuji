@@ -3,6 +3,7 @@ import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
+import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 
 const DEFAULT_CREDITS_PER_PACK = 10;
 const DEFAULT_UNIT_AMOUNT_CENTS = 500;
@@ -23,7 +24,7 @@ async function resolveCreditsConfig(): Promise<{ credits: number; priceCents: nu
     "Your workspace";
   try { platformUrl = getServiceBaseUrl("platform"); } catch { return { credits: DEFAULT_CREDITS_PER_PACK, priceCents: DEFAULT_UNIT_AMOUNT_CENTS, platformName: neutralName }; }
   try {
-    const token = process.env.INTERNAL_SERVICE_TOKEN;
+    const token = bffInternalServiceToken();
     const headers: Record<string, string> = {};
     if (token) headers["x-internal-token"] = token;
     const res = await fetch(
@@ -52,13 +53,13 @@ export async function POST(req: NextRequest) {
   if (!token) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const secret = process.env.JWT_SECRET;
+  const secret = bffJwtSecret();
   if (!secret) {
     return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
   }
   let agencyId: string | null;
   try {
-    const payload = jwt.verify(token, secret) as JwtPayload;
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload;
     agencyId = payload.agencyId ?? null;
   } catch {
     return NextResponse.json({ error: "Invalid session" }, { status: 401 });

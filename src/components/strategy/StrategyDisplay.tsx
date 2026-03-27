@@ -318,17 +318,27 @@ export function StrategyDisplay({
           {Object.keys(budgetAllocation).length > 0 && (
             <section className="mb-6">
               <h3 className="text-lg font-medium text-gray-900 mb-2">Budget Allocation</h3>
-              <pre className="text-sm bg-gray-50 p-4 rounded overflow-auto">
-                {JSON.stringify(budgetAllocation, null, 2)}
-              </pre>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {Object.entries(budgetAllocation).map(([key, val]) => (
+                  <div key={key} className="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
+                    <p className="text-sm font-semibold text-gray-900">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
           {Object.keys(expectedResults).length > 0 && (
             <section className="mb-6">
               <h3 className="text-lg font-medium text-gray-900 mb-2">Expected Results</h3>
-              <pre className="text-sm bg-gray-50 p-4 rounded overflow-auto">
-                {JSON.stringify(expectedResults, null, 2)}
-              </pre>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {Object.entries(expectedResults).map(([key, val]) => (
+                  <div key={key} className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
+                    <p className="text-xs font-medium text-emerald-700 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
+                    <p className="text-sm font-semibold text-gray-900">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
           <section className="mb-6">

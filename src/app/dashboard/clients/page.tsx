@@ -43,17 +43,25 @@ export default function ClientsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
   const router = useRouter();
 
-  useEffect(() => { fetchClients(); }, [router, includeArchived]);
+  useEffect(() => {
+    apiFetch('/api/auth/session').then((r) => { if (!r.ok) return; return r.json(); })
+      .then((d) => {
+        if (!d) return;
+        const perms: string[] = Array.isArray(d.permissions) ? d.permissions : [];
+        setCanCreate(d.isPlatformAdmin === true || perms.includes('clients.create'));
+      }).catch(() => {});
+  }, [apiFetch]);
 
-  const fetchClients = async () => {
+  const fetchClients = async (signal?: AbortSignal) => {
     setErrorCode(null);
     try {
       const q = includeArchived ? "?includeArchived=1" : "";
-      const response = await apiFetch(`/api/clients${q}`);
+      const response = await apiFetch(`/api/clients${q}`, { signal });
       if (!response.ok) {
         if (response.status === 401) {
           router.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/clients"));
@@ -67,12 +75,19 @@ export default function ClientsPage() {
       setClients(Array.isArray(data) ? data : (data?.items ?? []));
       setError(null);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setClients([]);
       setError(err instanceof Error ? err.message : "Failed to fetch clients");
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchClients(controller.signal);
+    return () => controller.abort();
+  }, [router, includeArchived]);
 
   const setLifecycle = async (c: Client, lifecycleStatus: "active" | "archived") => {
     setArchiveBusyId(c.id);
@@ -90,17 +105,24 @@ export default function ClientsPage() {
     }
   };
 
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const handleDelete = async () => {
     if (!deleteTarget || deleteConfirm.toLowerCase() !== deleteTarget.businessName.toLowerCase()) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       const res = await apiFetch(`/api/clients/${deleteTarget.id}`, { method: 'DELETE' });
       if (res.ok) {
         setClients((prev) => prev.filter((c) => c.id !== deleteTarget.id));
         setDeleteTarget(null);
         setDeleteConfirm('');
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setDeleteError((d as { error?: string }).error || `Failed to delete (${res.status})`);
       }
-    } catch { /* ignore */ } finally { setDeleting(false); }
+    } catch {
+      setDeleteError('Network error. Please check your connection and try again.');
+    } finally { setDeleting(false); }
   };
 
   if (loading) return <ClientListSkeleton />;
@@ -175,11 +197,13 @@ export default function ClientsPage() {
             <h1 className="text-2xl font-bold text-slate-900">Brands</h1>
             <p className="text-sm text-slate-500 mt-0.5">{clients.length} brand{clients.length !== 1 ? 's' : ''} under managed growth</p>
           </div>
-          <Link href="/dashboard/clients/new" prefetch={false}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl font-medium hover:opacity-95 shadow-sm transition">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-            Add brand
-          </Link>
+          {canCreate && (
+            <Link href="/dashboard/clients/new" prefetch={false}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl font-medium hover:opacity-95 shadow-sm transition">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+              Add brand
+            </Link>
+          )}
         </div>
 
         {/* Stats */}
@@ -339,21 +363,23 @@ export default function ClientsPage() {
 
       {/* Delete confirmation modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); }}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); setDeleteError(null); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') { setDeleteTarget(null); setDeleteConfirm(''); setDeleteError(null); } }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="clients-delete-title" className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
             <div className="p-6">
               <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
                 <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
               </div>
-              <h2 className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
+              <h2 id="clients-delete-title" className="text-lg font-semibold text-slate-900 text-center mb-2">Delete brand</h2>
               <p className="text-sm text-slate-500 text-center mb-1">This will permanently delete <strong className="text-slate-800">{deleteTarget.businessName}</strong> and all associated data.</p>
               <p className="text-sm text-rose-600 text-center font-medium mb-4">This action cannot be undone.</p>
+              {deleteError && <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 mb-4">{deleteError}</div>}
               <label className="block text-sm font-medium text-slate-700 mb-1">Type <strong>&quot;{deleteTarget.businessName}&quot;</strong> to confirm</label>
               <input type="text" value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={deleteTarget.businessName}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 mb-4" />
             </div>
             <div className="flex justify-end gap-3 p-6 border-t border-slate-100">
-              <button onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); }} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
+              <button onClick={() => { setDeleteTarget(null); setDeleteConfirm(''); setDeleteError(null); }} className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
               <button onClick={handleDelete} disabled={deleteConfirm.toLowerCase() !== deleteTarget.businessName.toLowerCase() || deleting}
                 className="px-5 py-2 text-sm font-medium text-white bg-rose-600 rounded-xl hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                 {deleting ? 'Deleting...' : 'Delete permanently'}

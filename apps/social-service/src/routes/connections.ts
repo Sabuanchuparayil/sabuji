@@ -11,7 +11,7 @@ import { verifyClientAccess } from "../lib/verify-client-access";
 const router = Router();
 
 function getJwtSecret(): string {
-  const s = process.env.JWT_SECRET;
+  const s = process.env.JWT_SECRET?.trim();
   if (!s) throw new Error("JWT_SECRET not set");
   return s;
 }

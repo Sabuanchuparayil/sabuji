@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+import { bffInternalServiceToken } from "@/lib/bff-service-secrets";
 
 async function proxyPublicOnboarding(request: NextRequest, pathSegments: string[]): Promise<NextResponse> {
   let base: string;
@@ -14,7 +15,7 @@ async function proxyPublicOnboarding(request: NextRequest, pathSegments: string[
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const internalToken = bffInternalServiceToken();
   if (internalToken) headers["x-internal-token"] = internalToken;
 
   let body: string | undefined;

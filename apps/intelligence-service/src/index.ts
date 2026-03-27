@@ -6,9 +6,9 @@ config({ path: path.resolve(__dirname, "../.env") });
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import jwt from "jsonwebtoken";
 import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { intelligenceRoutes } from "./routes/intelligence";
+import { requireAuth } from "./middleware/tenant";
 
 const app = express();
 const port = process.env.PORT ?? 4007;
@@ -29,27 +29,6 @@ app.use(cors({
 app.use(express.json({ limit: "1mb" }));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
-
-const requireAuth: express.RequestHandler = (req, res, next) => {
-  const INTERNAL_TOKEN = process.env.INTERNAL_SERVICE_TOKEN;
-  if (INTERNAL_TOKEN) {
-    const internalToken = req.headers["x-internal-token"] as string | undefined;
-    if (internalToken === INTERNAL_TOKEN) return next();
-  }
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
-  }
-  try {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) throw new Error("JWT_SECRET not set");
-    jwt.verify(authHeader.slice(7), secret);
-    next();
-  } catch {
-    res.status(401).json({ error: "Invalid or expired token" });
-  }
-};
 
 app.use("/intelligence", requireAuth, intelligenceRoutes);
 
