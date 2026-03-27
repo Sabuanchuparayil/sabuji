@@ -166,6 +166,8 @@ export default async function Home() {
                   alt={`${brand.name} platform showcase`}
                   width={1000}
                   height={680}
+                  loading="lazy"
+                  decoding="async"
                   className="h-auto w-full rounded-2xl border border-slate-100"
                 />
                 <div className="mt-4 grid grid-cols-3 gap-3">

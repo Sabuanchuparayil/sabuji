@@ -133,7 +133,7 @@ function LoginForm() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
-      <Link href="/" className="flex items-center gap-3 mb-8 group">
+      <Link href="/" prefetch={false} className="flex items-center gap-3 mb-8 group">
         <img src={logoSrc} alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white group-hover:scale-[1.02] transition-transform object-contain" />
         <div className="flex flex-col leading-tight">
           <span className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
