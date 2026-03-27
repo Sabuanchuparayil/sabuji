@@ -385,22 +385,25 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
     return res.json({ useSystemApi: true });
   }
 
-  const config = await prisma.agencyApiConfig.findFirst({
+  const configs = await prisma.agencyApiConfig.findMany({
     where: { agencyId, isActive: true },
     orderBy: { provider: "asc" },
   });
-  if (!config) return res.json({ useSystemApi: true });
-  let decryptedKey: string;
-  try {
-    decryptedKey = decrypt(config.apiKey);
-  } catch {
-    return res.json({ useSystemApi: true });
+  if (configs.length === 0) return res.json({ useSystemApi: true });
+  const agencyProviders: { apiKey: string; model: string; provider: string }[] = [];
+  for (const c of configs) {
+    try {
+      const apiKey = decrypt(c.apiKey);
+      agencyProviders.push({ apiKey, model: c.model, provider: c.provider });
+    } catch (decErr) {
+      console.error(`[ai-config] decrypt failed for agency provider ${c.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+    }
   }
+  if (agencyProviders.length === 0) return res.json({ useSystemApi: true });
+  console.log(`[ai-config] returning ${agencyProviders.length} agency providers: ${agencyProviders.map(p => p.provider).join(", ")}`);
   return res.json({
-    useSystemApi: false,
-    apiKey: decryptedKey,
-    model: config.model,
-    provider: config.provider,
+    useSystemApi: true,
+    providers: agencyProviders,
   });
 });
 
