@@ -7,6 +7,16 @@ import { ClientListSkeleton } from "@/components/ui/Skeleton";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
+function useDeployEnvironment(): "unknown" | "local" | "hosted" {
+  const [env, setEnv] = useState<"unknown" | "local" | "hosted">("unknown");
+  useEffect(() => {
+    const h = typeof window !== "undefined" ? window.location.hostname : "";
+    if (h === "localhost" || h === "127.0.0.1") setEnv("local");
+    else if (h) setEnv("hosted");
+  }, []);
+  return env;
+}
+
 interface Client {
   id: string;
   businessName: string;
@@ -24,9 +34,11 @@ interface Client {
 
 export default function ClientsPage() {
   const apiFetch = useDashboardFetch();
+  const deployEnv = useDeployEnvironment();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
@@ -38,6 +50,7 @@ export default function ClientsPage() {
   useEffect(() => { fetchClients(); }, [router, includeArchived]);
 
   const fetchClients = async () => {
+    setErrorCode(null);
     try {
       const q = includeArchived ? "?includeArchived=1" : "";
       const response = await apiFetch(`/api/clients${q}`);
@@ -46,15 +59,19 @@ export default function ClientsPage() {
           router.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/clients"));
           return;
         }
-        const data = await response.json().catch(() => ({}));
+        const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (typeof data.code === "string") setErrorCode(data.code);
         throw new Error(messageFromApi(response.status, data?.error));
       }
       const data = await response.json();
       setClients(Array.isArray(data) ? data : (data?.items ?? []));
+      setError(null);
     } catch (err) {
       setClients([]);
       setError(err instanceof Error ? err.message : "Failed to fetch clients");
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const setLifecycle = async (c: Client, lifecycleStatus: "active" | "archived") => {
@@ -90,11 +107,49 @@ export default function ClientsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-xl max-w-md">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-xl max-w-lg">
           <p className="text-amber-800 font-medium">{error}</p>
-          <p className="text-sm text-amber-700 mt-2">Start the backend: <code className="bg-amber-100 px-1 rounded">npm run dev:platform</code> and <code className="bg-amber-100 px-1 rounded">npm run dev:clients</code></p>
-          <button type="button" onClick={() => { setError(null); setLoading(true); fetchClients(); }} className="mt-4 px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700">Retry</button>
+          {deployEnv === "local" && (
+            <p className="text-sm text-amber-700 mt-3 text-left">
+              Local dev: start{" "}
+              <code className="bg-amber-100 px-1 rounded text-xs">npm run dev:clients</code>
+              {" "}(and <code className="bg-amber-100 px-1 rounded text-xs">npm run dev:platform</code> if agency/plan calls fail).
+            </p>
+          )}
+          {deployEnv === "hosted" && (
+            <div className="text-sm text-amber-800 mt-3 text-left space-y-2">
+              <p>
+                The dashboard could not reach <strong>clients-service</strong> through the BFF, or the service rejected the forwarded session.
+              </p>
+              {errorCode === "UPSTREAM_AUTH_MISMATCH" && (
+                <p className="rounded-lg bg-amber-100/80 px-3 py-2 text-amber-900">
+                  <strong>Auth mismatch:</strong> set the same <code className="text-xs">JWT_SECRET</code> and{" "}
+                  <code className="text-xs">INTERNAL_SERVICE_TOKEN</code> on the <strong>bff</strong> and{" "}
+                  <strong>clients-service</strong> in Railway, then redeploy both.
+                </p>
+              )}
+              <p>
+                In <strong>Railway</strong>: open <strong>clients-service</strong> → check latest deployment and logs; on the <strong>bff</strong> confirm{" "}
+                <code className="text-xs bg-amber-100 px-1 rounded">CLIENTS_SERVICE_URL</code> is that service&apos;s public root URL (no path after the host).
+              </p>
+            </div>
+          )}
+          {deployEnv === "unknown" && (
+            <p className="text-sm text-amber-700 mt-2">Use Retry, or if you are on Railway check clients-service logs and BFF <code className="bg-amber-100 px-1 rounded text-xs">CLIENTS_SERVICE_URL</code>.</p>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setErrorCode(null);
+              setLoading(true);
+              fetchClients();
+            }}
+            className="mt-4 px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700"
+          >
+            Retry
+          </button>
         </div>
       </div>
     );
