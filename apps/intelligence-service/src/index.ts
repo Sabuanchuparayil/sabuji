@@ -13,6 +13,14 @@ import { intelligenceRoutes } from "./routes/intelligence";
 const app = express();
 const port = process.env.PORT ?? 4007;
 
+app.get("/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    service: "intelligence",
+    markets: ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"],
+  });
+});
+
 app.use(helmet());
 app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
@@ -45,19 +53,11 @@ const requireAuth: express.RequestHandler = (req, res, next) => {
 
 app.use("/intelligence", requireAuth, intelligenceRoutes);
 
-app.get("/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    service: "intelligence",
-    markets: ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"],
-  });
-});
-
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-app.listen(Number(port), "::", () => {
-  console.log(`Intelligence service listening on port ${port}`);
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Intelligence service listening on 0.0.0.0:${port}`);
 });

@@ -32,6 +32,16 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const port = process.env.PORT ?? 4004;
 
+app.get("/health", (_req, res) => {
+  const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+  res.json({
+    status: "ok",
+    service: "social",
+    aiConfigured,
+    ...(process.env.NODE_ENV !== "production" && { hint: aiConfigured ? "AI ready" : "Set CLAUDE_API_KEY for trend analysis" }),
+  });
+});
+
 app.use(helmet());
 app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
@@ -70,16 +80,6 @@ app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 
-app.get("/health", (_req, res) => {
-  const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
-  res.json({
-    status: "ok",
-    service: "social",
-    aiConfigured,
-    ...(process.env.NODE_ENV !== "production" && { hint: aiConfigured ? "AI ready" : "Set CLAUDE_API_KEY for trend analysis" }),
-  });
-});
-
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
@@ -101,6 +101,6 @@ startInsightsScheduler();
 startTokenRefreshScheduler();
 startContentScheduler();
 
-app.listen(Number(port), "::", () => {
-  console.log(`Social service listening on port ${port}`);
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Social service listening on 0.0.0.0:${port}`);
 });

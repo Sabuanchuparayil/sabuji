@@ -23,20 +23,6 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const port = process.env.PORT ?? 4008;
 
-app.use(helmet());
-app.use(cors({
-  origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
-  credentials: true,
-}));
-app.use(express.json({ limit: "2mb" }));
-app.use(correlationIdMiddleware);
-app.use(requestLogMiddleware);
-
-app.use("/products", requireAuth, productRoutes);
-app.use("/listings", requireAuth, listingRoutes);
-app.use("/connectors", requireAuth, connectorRoutes);
-app.use("/internal", requireInternalToken, internalRoutes);
-
 app.get("/health", async (_req, res) => {
   let aiConfigured = false;
   try {
@@ -53,11 +39,25 @@ app.get("/health", async (_req, res) => {
   });
 });
 
+app.use(helmet());
+app.use(cors({
+  origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
+  credentials: true,
+}));
+app.use(express.json({ limit: "2mb" }));
+app.use(correlationIdMiddleware);
+app.use(requestLogMiddleware);
+
+app.use("/products", requireAuth, productRoutes);
+app.use("/listings", requireAuth, listingRoutes);
+app.use("/connectors", requireAuth, connectorRoutes);
+app.use("/internal", requireInternalToken, internalRoutes);
+
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-app.listen(Number(port), "::", () => {
-  console.log(`Marketplace service listening on port ${port}`);
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Marketplace service listening on 0.0.0.0:${port}`);
 });

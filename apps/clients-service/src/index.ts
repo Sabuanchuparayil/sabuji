@@ -24,6 +24,20 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const port = process.env.PORT ?? 4003;
 
+app.get("/health", (_req, res) => {
+  const aiOk = !!(
+    (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
+    (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
+    (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
+    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
+  );
+  res.json({
+    status: "ok",
+    service: "clients",
+    aiConfigured: aiOk,
+  });
+});
+
 const sentryDsn = process.env.SENTRY_DSN?.trim();
 if (sentryDsn) {
   Sentry.init({
@@ -51,20 +65,6 @@ app.use("/invites", invitesRoutes);
 app.use("/webhooks", webhookRoutes);
 app.use("/cultural-events", culturalEventRoutes);
 
-app.get("/health", (_req, res) => {
-  const aiOk = !!(
-    (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
-    (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
-    (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
-    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
-  );
-  res.json({
-    status: "ok",
-    service: "clients",
-    aiConfigured: aiOk,
-  });
-});
-
 if (sentryDsn) {
   Sentry.setupExpressErrorHandler(app);
 }
@@ -84,6 +84,6 @@ if (!aiConfigured) {
   console.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
 }
 
-app.listen(Number(port), "::", () => {
-  console.log(`Clients service listening on port ${port}${aiConfigured ? " (AI ready)" : ""}`);
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Clients service listening on 0.0.0.0:${port}${aiConfigured ? " (AI ready)" : ""}`);
 });

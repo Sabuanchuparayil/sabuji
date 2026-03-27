@@ -18,6 +18,8 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const port = process.env.PORT ?? 4001;
 
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "auth" }));
+
 app.use(helmet());
 app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
@@ -37,6 +39,6 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-app.listen(Number(port), "::", () => {
-  console.log(`Auth service listening on port ${port}`);
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Auth service listening on 0.0.0.0:${port}`);
 });
