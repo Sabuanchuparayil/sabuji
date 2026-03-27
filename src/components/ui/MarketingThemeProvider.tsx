@@ -1,0 +1,76 @@
+"use client";
+
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+
+type Theme = "dark" | "light";
+
+interface ThemeContextValue {
+  theme: Theme;
+  toggleTheme: () => void;
+  setTheme: (t: Theme) => void;
+}
+
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+export function MarketingThemeProvider({
+  children,
+  defaultTheme = "dark",
+  storageKey = "sabuji-theme",
+}: {
+  children: React.ReactNode;
+  defaultTheme?: Theme;
+  storageKey?: string;
+}) {
+  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey) as Theme | null;
+      if (saved === "light" || saved === "dark") {
+        setThemeState(saved);
+      }
+    } catch {
+      // localStorage unavailable
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "light") {
+      root.classList.add("light");
+    } else {
+      root.classList.remove("light");
+    }
+    try {
+      localStorage.setItem(storageKey, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme, storageKey]);
+
+  const setTheme = useCallback((t: Theme) => setThemeState(t), []);
+  const toggleTheme = useCallback(
+    () => setThemeState((prev) => (prev === "dark" ? "light" : "dark")),
+    []
+  );
+
+  return (
+    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function useMarketingTheme() {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) {
+    throw new Error("useMarketingTheme must be used inside <MarketingThemeProvider>");
+  }
+  return ctx;
+}

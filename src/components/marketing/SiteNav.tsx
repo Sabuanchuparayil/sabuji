@@ -1,0 +1,140 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { SabujiLogo } from "@/components/ui/SabujiLogo";
+import { MarketingThemeToggle } from "@/components/ui/MarketingThemeToggle";
+
+const NAV_LINKS = [
+  { label: "Pulse Check", href: "/pulse-check" },
+  { label: "Strategy", href: "/strategy-engine" },
+  { label: "Content", href: "/content-studio" },
+  { label: "Marketplace", href: "/marketplace" },
+  { label: "Pricing", href: "/pricing" },
+] as const;
+
+export function SiteNav() {
+  const pathname = usePathname();
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <nav
+      className={[
+        "fixed top-0 left-0 right-0 z-[999]",
+        "flex items-center justify-between",
+        "px-5 md:px-12 h-[68px]",
+        "transition-all duration-300",
+        scrolled
+          ? "bg-[var(--background)]/88 backdrop-blur-[20px] border-b border-[var(--border)]"
+          : "border-b border-transparent",
+      ].join(" ")}
+    >
+      <Link href="/" className="flex items-center gap-2.5 no-underline">
+        <SabujiLogo size={34} id="nav" />
+        <span
+          className="font-bold text-[22px] tracking-[-0.5px] text-[var(--foreground)]"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          Sabuji
+        </span>
+      </Link>
+
+      <div className="hidden md:flex items-center gap-8">
+        {NAV_LINKS.map(({ label, href }) => {
+          const active =
+            pathname === href || pathname.startsWith(href + "/");
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={[
+                "text-[15px] font-normal no-underline transition-colors duration-200",
+                "relative",
+                active
+                  ? "text-[var(--foreground)] after:absolute after:bottom-[-4px] after:left-0 after:right-0 after:h-[2px] after:rounded-[1px] after:bg-[var(--primary)]"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
+              ].join(" ")}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <MarketingThemeToggle />
+        <Link
+          href="/auth/login"
+          className="hidden md:inline-block px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium no-underline transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)]"
+        >
+          Sign in
+        </Link>
+        <Link
+          href="/auth/signup"
+          className="hidden md:inline-block relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
+        >
+          Start free →
+        </Link>
+        <button
+          type="button"
+          className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+          onClick={() => setMobileOpen((v) => !v)}
+          aria-expanded={mobileOpen}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        >
+          {mobileOpen ? (
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {mobileOpen && (
+        <div className="md:hidden absolute top-full left-0 right-0 bg-[var(--background)]/95 backdrop-blur-xl border-b border-[var(--border)] shadow-lg z-40">
+          <div className="px-5 py-4 flex flex-col gap-1">
+            {NAV_LINKS.map(({ label, href }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMobileOpen(false)}
+                className="text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors"
+              >
+                {label}
+              </Link>
+            ))}
+            <hr className="border-[var(--border)] my-2" />
+            <div className="flex gap-3 py-1">
+              <Link
+                href="/auth/login"
+                onClick={() => setMobileOpen(false)}
+                className="flex-1 text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/auth/signup"
+                onClick={() => setMobileOpen(false)}
+                className="flex-1 text-center py-2.5 text-[13px] font-semibold text-white bg-[var(--primary)] rounded-lg no-underline shadow-[0_0_20px_rgba(108,71,255,0.35)]"
+              >
+                Start free
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+}
