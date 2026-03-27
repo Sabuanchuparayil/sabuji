@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "./db";
 import { runWithAiFallback } from "./ai";
 import { aggregateReportData } from "./report-aggregate";
