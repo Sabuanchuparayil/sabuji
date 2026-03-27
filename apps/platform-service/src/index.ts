@@ -24,6 +24,9 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const port = process.env.PORT ?? 4002;
 
+// Register first: no DB, no heavy middleware — Railway/load balancers need a fast liveness path.
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
+
 app.use(helmet());
 app.use(cors({
   origin: process.env.CORS_ORIGIN?.trim() || (process.env.NODE_ENV === "production" ? false : true),
@@ -39,19 +42,24 @@ app.use("/internal", requireInternalToken, internalRoutes);
 app.use("/onboarding", onboardingPublicRoutes);
 
 app.get("/plans", async (_req, res) => {
-  const plans = await prisma.planLimit.findMany({
-    where: { isActive: true },
-    orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
-    select: {
-      plan: true, displayName: true, description: true,
-      priceMonthlyCents: true, priceAnnualCents: true,
-      stripePriceIdMonthly: true, stripePriceIdAnnual: true,
-      maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
-      adManagement: true, trendIntelligence: true, apiAccess: true, whiteLabel: true,
-      prioritySupport: true, clientPortal: true,
-    },
-  });
-  return res.json(plans);
+  try {
+    const plans = await prisma.planLimit.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
+      select: {
+        plan: true, displayName: true, description: true,
+        priceMonthlyCents: true, priceAnnualCents: true,
+        stripePriceIdMonthly: true, stripePriceIdAnnual: true,
+        maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
+        adManagement: true, trendIntelligence: true, apiAccess: true, whiteLabel: true,
+        prioritySupport: true, clientPortal: true,
+      },
+    });
+    return res.json(plans);
+  } catch (err) {
+    console.error("[GET /plans]", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to load plans" });
+  }
 });
 app.use("/admin", adminRoutes);
 app.use("/agency", agencyRoutes);
@@ -60,13 +68,12 @@ app.use("/onboarding", onboardingRoutes);
 app.use("/referrals", referralRoutes);
 app.use("/support", supportRoutes);
 
-app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
-
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-app.listen(Number(port), "::", () => {
-  console.log(`Platform service listening on port ${port}`);
+// Bind 0.0.0.0 so Railway/Docker IPv4 routing reaches the process (:: alone can miss some proxies).
+app.listen(Number(port), "0.0.0.0", () => {
+  console.log(`Platform service listening on 0.0.0.0:${port}`);
 });
