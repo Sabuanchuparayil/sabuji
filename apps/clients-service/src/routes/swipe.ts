@@ -83,6 +83,7 @@ Return ONLY a JSON array:
 /**
  * POST /clients/:clientId/swipe — generate swipe variations
  * Body: { count?, platform?, contentType?, contentTheme?, goal?, language?, contentItemId? }
+ * Optional contentItemId seeds image/video (and theme if not overridden) from that calendar row; each variation gets its own draft ContentItem for metrics and publishing.
  */
 router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate swipe content" });
@@ -102,12 +103,22 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
   const platform = body.platform ?? "instagram";
   const contentType = body.contentType ?? "post";
   const goal = body.goal ?? "engagement";
-  const theme = body.contentTheme ??
+  const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+  const seedContentItemId = body.contentItemId ?? null;
+
+  let theme = body.contentTheme ??
     (Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
       ? client.marketingStrategy!.contentThemes[0]
       : "Brand story");
-  const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
-  const contentItemId = body.contentItemId ?? null;
+
+  let seedItem: Awaited<ReturnType<typeof prisma.contentItem.findFirst>> = null;
+  if (seedContentItemId) {
+    const row = await prisma.contentItem.findFirst({ where: { id: seedContentItemId, clientId } });
+    if (row) {
+      seedItem = row;
+      if (!body.contentTheme && row.contentTheme) theme = row.contentTheme;
+    }
+  }
 
   const brandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
   const voiceDna = (brandKit.voiceDna as Record<string, unknown>) ?? null;
@@ -157,12 +168,29 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
 
     const sessionId = generateSessionId();
 
-    const saved = await Promise.all(
-      variations.map((v, i) =>
-        prisma.contentVariation.create({
+    const saved = await prisma.$transaction(async (tx) => {
+      const rows: Awaited<ReturnType<typeof tx.contentVariation.create>>[] = [];
+      for (let i = 0; i < variations.length; i++) {
+        const v = variations[i];
+        const draft = await tx.contentItem.create({
           data: {
             clientId,
-            contentItemId,
+            contentType,
+            platform,
+            title: `${theme} · Swipe ${i + 1}`,
+            caption: v.caption,
+            contentTheme: theme,
+            cta: v.cta ?? null,
+            hashtags: v.hashtags ?? [],
+            imageUrl: seedItem?.imageUrl ?? null,
+            videoUrl: seedItem?.videoUrl ?? null,
+            status: "draft",
+          },
+        });
+        const varRow = await tx.contentVariation.create({
+          data: {
+            clientId,
+            contentItemId: draft.id,
             swipeSessionId: sessionId,
             variantIndex: i,
             caption: v.caption,
@@ -172,14 +200,18 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
             platform,
             contentTheme: theme,
           },
-        })
-      )
-    );
+        });
+        rows.push(varRow);
+      }
+      return rows;
+    });
 
     return res.status(201).json({
       sessionId,
       count: saved.length,
       variations: saved,
+      message:
+        "Each variation has its own draft calendar item (optional seed media copied from contentItemId). Publish drafts to collect per-variant metrics.",
     });
   } catch (e) {
     console.error("Swipe generation error:", e);
@@ -256,6 +288,13 @@ router.patch("/:variationId", async (req: any, res) => {
       where: { id: variationId },
       data: data as any,
     });
+    if (editedCaption !== undefined && updated.contentItemId) {
+      const cap = (updated.editedCaption || updated.caption).slice(0, 5000);
+      await prisma.contentItem.update({
+        where: { id: updated.contentItemId },
+        data: { caption: cap },
+      });
+    }
     return res.json(updated);
   } catch {
     return res.status(404).json({ error: "Variation not found" });
@@ -264,7 +303,7 @@ router.patch("/:variationId", async (req: any, res) => {
 
 /**
  * POST /clients/:clientId/swipe/:variationId/promote
- * Promote an approved variation to a full ContentItem.
+ * If the variation already has a draft ContentItem (current swipe flow), update it; otherwise create one (legacy rows).
  */
 router.post("/:variationId/promote", async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can promote content" });
@@ -284,6 +323,22 @@ router.post("/:variationId/promote", async (req: any, res) => {
 
   const body = req.body ?? {};
   const caption = variation.editedCaption || variation.caption;
+  const scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+
+  if (variation.contentItemId) {
+    const item = await prisma.contentItem.update({
+      where: { id: variation.contentItemId },
+      data: {
+        title: variation.contentTheme,
+        caption,
+        contentTheme: variation.contentTheme,
+        cta: variation.cta ?? undefined,
+        hashtags: variation.hashtags ?? [],
+        ...(scheduledFor !== null ? { scheduledFor } : {}),
+      },
+    });
+    return res.status(200).json(item);
+  }
 
   const item = await prisma.contentItem.create({
     data: {
@@ -295,16 +350,14 @@ router.post("/:variationId/promote", async (req: any, res) => {
       contentTheme: variation.contentTheme,
       cta: variation.cta,
       hashtags: variation.hashtags,
-      scheduledFor: body.scheduledFor ? new Date(body.scheduledFor) : null,
+      scheduledFor,
     },
   });
 
-  if (!variation.contentItemId) {
-    await prisma.contentVariation.update({
-      where: { id: variationId },
-      data: { contentItemId: item.id },
-    });
-  }
+  await prisma.contentVariation.update({
+    where: { id: variationId },
+    data: { contentItemId: item.id },
+  });
 
   return res.status(201).json(item);
 });

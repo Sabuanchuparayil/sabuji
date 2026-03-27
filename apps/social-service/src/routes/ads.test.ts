@@ -482,21 +482,35 @@ describe("Ads Routes", () => {
         spend: 0,
         clicks: 0,
         conversions: 0,
+        lastSyncedAt: null,
+        source: "cache",
+        message: "Campaign not linked to platform yet",
       });
     });
 
-    it("returns metrics with message when platformCampaignId exists", async () => {
+    it("returns cached metrics with adapter message when linked but no live adapter", async () => {
       mockPrisma.adCampaign.findUnique.mockResolvedValueOnce({
         id: "camp-1",
         clientId: "c1",
+        platform: "unknown_platform",
         platformCampaignId: "ext-camp-123",
+        platformData: null,
+        connection: null,
       });
 
       const res = await request(app).get("/ads/campaigns/camp-1/insights");
 
       expect(res.status).toBe(200);
-      expect(res.body.impressions).toBe(0);
-      expect(res.body.message).toContain("platform API");
+      expect(res.body).toMatchObject({
+        impressions: 0,
+        reach: 0,
+        spend: 0,
+        clicks: 0,
+        conversions: 0,
+        lastSyncedAt: null,
+        source: "cache",
+      });
+      expect(res.body.message).toContain("No insights adapter");
     });
   });
 });

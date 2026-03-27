@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
 import { getPlanLimitsForAgency, syncPlanFeatures } from "../lib/plan-limits";
+import { hasClientPortalAccess } from "../lib/client-portal-access";
 
 const router = Router();
 
@@ -53,6 +54,32 @@ router.get("/agency/:id/suspended", async (req, res) => {
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   return res.json({ suspended: agency.suspended });
+});
+
+/** GET /internal/agency/:agencyId/client-portal — whether stakeholder Brand Portal is enabled (clients-service) */
+router.get("/agency/:agencyId/client-portal", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { id: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const enabled = await hasClientPortalAccess(agencyId);
+  return res.json({ enabled });
+});
+
+/** GET /internal/agency/:agencyId/portal-branding — partner white-label for stakeholder portal (clients-service) */
+router.get("/agency/:agencyId/portal-branding", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { name: true, whiteLabelConfig: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  return res.json({
+    agencyName: agency.name,
+    whiteLabelConfig: agency.whiteLabelConfig,
+  });
 });
 
 /** GET /internal/agency/:agencyId/plan-limits - returns { maxClients, maxContentPerMonth } for plan limits check */

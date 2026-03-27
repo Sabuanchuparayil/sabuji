@@ -19,6 +19,14 @@ const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
 const META_GRAPH = "https://graph.facebook.com";
 const META_GRAPH_VER = "v21.0";
 
+/** Dedupe identical account insight fetches within the insights worker (same connection + range). */
+const ACCOUNT_INSIGHTS_TTL_MS = 5 * 60 * 1000;
+const accountInsightsCache = new Map<string, { expiresAt: number; payload: AccountInsights }>();
+
+function accountInsightsCacheKey(connection: ConnectionForAdapter, dateRange: DateRange): string {
+  return `${connection.platform}:${connection.id}:${Math.floor(dateRange.since.getTime() / 1000)}:${Math.floor(dateRange.until.getTime() / 1000)}`;
+}
+
 function getMetaConfig() {
   if (!META_APP_ID || !META_APP_SECRET) {
     throw new Error("META_APP_ID and META_APP_SECRET must be set for Meta adapter");
@@ -161,7 +169,10 @@ export const metaAdapter: PlatformAdapter = {
   },
 
   async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
-    const metrics = "impressions,reach,engagement,saved";
+    const isInstagram = connection.platform === "instagram";
+    const metrics = isInstagram
+      ? "impressions,reach,engagement,saved,video_views"
+      : "impressions,reach,engagement,saved";
     const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${platformPostId}/insights?metric=${metrics}&access_token=${encodeURIComponent(connection.accessToken)}`, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       const err = await res.text();
@@ -179,12 +190,17 @@ export const metaAdapter: PlatformAdapter = {
       reach: values.reach,
       engagement: values.engagement,
       saves: values.saved,
+      videoViews: isInstagram ? values.video_views : undefined,
       fetchedAt: new Date(),
     };
   },
 
-  // TODO: Expand Meta Insights integration - add more metrics (stories, reels, demographics), caching, and dashboard UI
   async getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights> {
+    const cacheKey = accountInsightsCacheKey(connection, dateRange);
+    const nowMs = Date.now();
+    const cached = accountInsightsCache.get(cacheKey);
+    if (cached && cached.expiresAt > nowMs) return cached.payload;
+
     const isInstagram = connection.platform === "instagram";
     const id = connection.metadata?.instagramBusinessAccountId ?? connection.metadata?.pageId ?? "me";
     const metrics = isInstagram
@@ -210,7 +226,7 @@ export const metaAdapter: PlatformAdapter = {
       if (m.name === "engagement" || m.name === "page_engaged_users") engagement = n;
     }
     if (isInstagram && reach === 0) reach = impressions;
-    return {
+    const payload: AccountInsights = {
       platformUserId: connection.platformUserId,
       impressions,
       reach: reach || impressions,
@@ -218,6 +234,8 @@ export const metaAdapter: PlatformAdapter = {
       dateRange,
       fetchedAt: new Date(),
     };
+    accountInsightsCache.set(cacheKey, { expiresAt: nowMs + ACCOUNT_INSIGHTS_TTL_MS, payload });
+    return payload;
   },
 
   async getTrends(connection: ConnectionForAdapter, _params: TrendParams): Promise<TrendData> {

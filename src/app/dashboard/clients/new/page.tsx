@@ -10,10 +10,11 @@ import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
 type WizardStep = 'profile' | 'presence' | 'scanning' | 'complete';
 
-interface SocialHandle {
-  platform: string;
-  handle: string;
-  profileUrl: string;
+/** Pulse API payload used for the scanning / complete UI */
+interface PulseReportData {
+  presenceScore?: number;
+  presenceBreakdown?: Record<string, unknown>;
+  insights?: Array<{ insightType: string; title: string; description: string; platform: string }>;
 }
 
 const SOCIAL_PLATFORMS = [
@@ -58,7 +59,7 @@ function OnboardingWizardContent() {
   const [autoDetectedPlatforms, setAutoDetectedPlatforms] = useState<Set<string>>(new Set());
   const [followerCounts, setFollowerCounts] = useState<Record<string, number | null>>({});
 
-  const [pulseData, setPulseData] = useState<any>(null);
+  const [pulseData, setPulseData] = useState<PulseReportData | null>(null);
   const [pulseSkippedReason, setPulseSkippedReason] = useState<string | null>(null);
   const [scanProgress, setScanProgress] = useState(0);
   const [scanStage, setScanStage] = useState('Preparing...');
@@ -227,7 +228,7 @@ function OnboardingWizardContent() {
       await new Promise((r) => setTimeout(r, 400));
 
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as PulseReportData;
         setPulseData(data);
         setPulseSkippedReason(null);
         setScanProgress(100);

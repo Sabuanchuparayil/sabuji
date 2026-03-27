@@ -99,7 +99,14 @@ describe("agency routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (prisma.agency.findUnique as any).mockResolvedValue({ id: "a1", plan: "free" });
-    (prisma.planLimit.findUnique as any).mockResolvedValue({ ownApiKeys: false, trendIntelligence: false, adManagement: false, apiAccess: false });
+    (prisma.planLimit.findUnique as any).mockResolvedValue({
+      ownApiKeys: false,
+      trendIntelligence: false,
+      adManagement: false,
+      marketplace: false,
+      webhooks: false,
+      apiAccess: false,
+    });
   });
 
   // --- GET /usage ---
@@ -219,6 +226,8 @@ describe("agency routes", () => {
         own_api: false,
         trend_intelligence: false,
         ad_management: false,
+        marketplace: false,
+        webhooks: false,
       });
     });
 
@@ -234,6 +243,8 @@ describe("agency routes", () => {
         own_api: true,
         trend_intelligence: false,
         ad_management: false,
+        marketplace: false,
+        webhooks: false,
       });
     });
   });

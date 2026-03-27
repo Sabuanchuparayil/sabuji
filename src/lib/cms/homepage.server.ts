@@ -140,7 +140,7 @@ export const DEFAULT_HOME_CMS_CONTENT: HomeCmsContent = {
     { title: "Trend Radar", desc: "Roadmap: trending topics and format signals across platforms (partial data via intelligence service today).", color: "violet", iconKey: "trend" },
     { title: "ROI Analytics & Reports", desc: "ROI narratives and report exports live in the dashboard; scheduled executive PDFs and forecasting are expanding.", color: "emerald", iconKey: "roi" },
     { title: "Ad Campaign Manager", desc: "Full ad campaign management — create campaigns, ad sets, and creatives, monitor live spend and performance insights across connected platforms.", color: "amber", iconKey: "campaign" },
-    { title: "Content A/B Testing", desc: "Swipe/variations today; structured A/B experiments and winner promotion on the roadmap.", color: "indigo", iconKey: "abTesting" },
+    { title: "Content A/B Testing", desc: "Studio A/B tests and AI swipe sessions: one draft post per variant, metrics on published content, winner pick or promote.", color: "indigo", iconKey: "abTesting" },
     { title: "Client Portal", desc: "Branded stakeholder portals with approval workflows, brand asset libraries, project briefs, and real-time status updates.", color: "sky", iconKey: "portal" },
     { title: "Market Intelligence", desc: "Regional benchmarks and calendars where enabled; broader market packs for GCC/India/global are on the roadmap.", color: "emerald", iconKey: "market" },
     { title: "Team & Task Management", desc: "Team Hub for roster; brand-level tasks and milestones — expand from the Strategy and Studio tabs.", color: "amber", iconKey: "task" },

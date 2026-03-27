@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { normalizeGeminiModelId } from "@sabuji/shared";
 
 export interface AiMessage {
   role: string;
@@ -69,16 +70,17 @@ function openAiMessageContentToString(content: unknown): string {
 }
 
 const GEMINI_MODEL_MAP: Record<string, string> = {
-  "claude-sonnet-4-20250514": "gemini-2.0-flash",
-  "claude-3-5-sonnet-20241022": "gemini-2.0-flash",
-  "claude-3-haiku-20240307": "gemini-2.0-flash",
-  "claude-3-opus-20240229": "gemini-1.5-pro",
-  "gpt-4o": "gemini-2.0-flash",
-  "gpt-4o-mini": "gemini-2.0-flash",
+  "claude-sonnet-4-20250514": "gemini-2.5-flash",
+  "claude-3-5-sonnet-20241022": "gemini-2.5-flash",
+  "claude-3-haiku-20240307": "gemini-2.5-flash",
+  "claude-3-opus-20240229": "gemini-2.5-pro",
+  "gpt-4o": "gemini-2.5-flash",
+  "gpt-4o-mini": "gemini-2.5-flash",
 };
 
 function mapModelToGemini(model: string): string {
-  return GEMINI_MODEL_MAP[model] || model;
+  const mapped = GEMINI_MODEL_MAP[model] ?? model;
+  return normalizeGeminiModelId(mapped);
 }
 
 class OpenAICompatClient implements UnifiedAiClient {

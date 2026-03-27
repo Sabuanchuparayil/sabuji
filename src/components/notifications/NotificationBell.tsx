@@ -68,17 +68,30 @@ export function NotificationBell() {
 
   useEffect(() => {
     fetchCount();
-    let timer: ReturnType<typeof setTimeout>;
-    const schedulePoll = () => {
-      timer = setTimeout(() => {
-        fetchCount().finally(schedulePoll);
-      }, backoffRef.current);
+    const poll = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      fetchCount();
     };
-    schedulePoll();
-    const onOnline = () => { consecutiveFailsRef.current = 0; backoffRef.current = 60_000; fetchCount(); };
+    const intervalMs = 12_000;
+    const id = setInterval(poll, intervalMs);
+    const onVis = () => {
+      consecutiveFailsRef.current = 0;
+      backoffRef.current = 60_000;
+      poll();
+    };
+    const onFocus = () => poll();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onFocus);
+    const onOnline = () => {
+      consecutiveFailsRef.current = 0;
+      backoffRef.current = 60_000;
+      fetchCount();
+    };
     window.addEventListener("online", onOnline);
     return () => {
-      clearTimeout(timer);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
     };
   }, [fetchCount]);

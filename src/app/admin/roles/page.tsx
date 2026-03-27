@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
-import { PERMISSIONS, ROLE_TEMPLATES, ALL_PERMISSIONS, type Permission, type RoleTemplate } from "@/lib/permissions";
+import { ROLE_TEMPLATES, ALL_PERMISSIONS, type RoleTemplate } from "@/lib/permissions";
 
 interface CustomRole {
   id: string;

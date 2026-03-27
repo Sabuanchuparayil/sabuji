@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface SharedItem {
@@ -21,13 +21,37 @@ export default function PortalSharedPage() {
   const [items, setItems] = useState<SharedItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const loadShares = useCallback(
+    (silent?: boolean) => {
+      if (!silent) setLoading(true);
+      apiFetch(`/api/clients/${clientId}/shares`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => setItems(Array.isArray(list) ? list : []))
+        .catch(() => setItems([]))
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    },
+    [clientId, apiFetch],
+  );
+
   useEffect(() => {
-    apiFetch(`/api/clients/${clientId}/shares`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list) => setItems(Array.isArray(list) ? list : []))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, [clientId, apiFetch]);
+    loadShares();
+  }, [loadShares]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") loadShares(true);
+    }, 28_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") loadShares(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [loadShares]);
 
   if (loading) return <div className="text-slate-500">Loading…</div>;
 

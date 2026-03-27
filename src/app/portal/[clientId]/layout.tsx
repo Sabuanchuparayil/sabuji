@@ -4,6 +4,8 @@ import Link from "next/link";
 import { portalFetch } from "@/lib/portal-api";
 import { PortalTourTrigger } from "@/components/tours/PortalTourTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { PortalLiveRefresh } from "@/components/portal/PortalLiveRefresh";
+import type { PortalBrandingPayload } from "@/components/portal/PortalShell";
 
 type OverviewRes = {
   client: { id: string; businessName: string; lifecycleStatus?: string };
@@ -11,6 +13,7 @@ type OverviewRes = {
   socialHandles: unknown[];
   brandAssets: unknown[];
   role: string;
+  portalBranding?: PortalBrandingPayload;
 };
 
 export default async function PortalClientLayout({
@@ -32,20 +35,30 @@ export default async function PortalClientLayout({
   } catch {
     redirect("/portal");
   }
-  const { client, role } = data;
+  const { client, role, portalBranding } = data;
   if (!client) redirect("/portal");
   const isAdmin = role === "CLIENT_ADMIN";
 
   const isArchived = client.lifecycleStatus === "archived";
+  const accent = portalBranding?.primaryColor?.trim();
 
   return (
+    <>
+      <PortalLiveRefresh clientId={clientId} />
     <div className="flex flex-col h-full">
       {isArchived && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-950 text-sm px-6 py-2.5">
           This brand is <strong>archived</strong> by your partner (inactive). You can still view shared materials; ask your partner to restore the brand for active work.
         </div>
       )}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center gap-6">
+      <div
+        className="bg-white border-b border-slate-200 px-6 py-4 flex items-center gap-6"
+        style={
+          accent
+            ? { borderBottomWidth: 2, borderBottomColor: accent }
+            : undefined
+        }
+      >
         <Link href="/portal" className="text-slate-500 hover:text-slate-700 font-medium">
           ← Clients
         </Link>
@@ -85,5 +98,6 @@ export default async function PortalClientLayout({
       </nav>
       <div className="flex-1 p-6 bg-slate-50/50">{children}</div>
     </div>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface ApprovalRequest {
@@ -25,13 +25,37 @@ export default function PortalApprovalsPage() {
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
 
+  const loadApprovals = useCallback(
+    (silent?: boolean) => {
+      if (!silent) setLoading(true);
+      apiFetch(`/api/clients/${clientId}/approvals`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((data) => setItems(Array.isArray(data) ? data : []))
+        .catch(() => setItems([]))
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    },
+    [clientId, apiFetch],
+  );
+
   useEffect(() => {
-    apiFetch(`/api/clients/${clientId}/approvals`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => setItems(Array.isArray(data) ? data : []))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, [clientId, apiFetch]);
+    loadApprovals();
+  }, [loadApprovals]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") loadApprovals(true);
+    }, 25_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") loadApprovals(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [loadApprovals]);
 
   const handleReview = async (id: string, status: "approved" | "rejected") => {
     setActionId(id);

@@ -1,3 +1,5 @@
+import { DEFAULT_GEMINI_API_MODEL, normalizeGeminiModelId } from "@sabuji/shared";
+
 /**
  * Test an AI provider connection with a minimal API ping.
  * Shared between admin and agency routes.
@@ -10,7 +12,7 @@ export async function testProviderConnection(
   const p = provider.toLowerCase();
   try {
     if (p === "google" || p === "gemini") {
-      const modelId = model && model.length > 0 ? model : "gemini-2.0-flash";
+      const modelId = normalizeGeminiModelId(model?.trim() ? model : DEFAULT_GEMINI_API_MODEL);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url, {
         method: "POST",

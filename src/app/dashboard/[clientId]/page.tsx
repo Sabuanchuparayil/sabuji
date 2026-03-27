@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
+import { ContentAbTestsTab } from '@/components/content/ContentAbTestsTab';
+import { ContentSwipeTab } from '@/components/content/ContentSwipeTab';
 import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
 import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
 import { CreativesTab } from '@/components/dashboard/CreativesTab';
@@ -554,6 +556,8 @@ function parseTabQuery(tab: string | null): { section: Section; subTab: SubTab }
   if (t === 'studio' || t === 'content' || t === 'calendar') return { section: 'studio', subTab: 'content' };
   if (t === 'creatives') return { section: 'studio', subTab: 'creatives' };
   if (t === 'brand-vault' || t === 'brandvault') return { section: 'studio', subTab: 'brand-vault' };
+  if (t === 'ab-tests' || t === 'abtests' || t === 'ab') return { section: 'studio', subTab: 'ab-tests' };
+  if (t === 'swipe' || t === 'ai-swipe' || t === 'swiping') return { section: 'studio', subTab: 'swipe' };
   if (t === 'team' || t === 'stakeholders') return { section: 'team', subTab: 'stakeholders' };
   if (t === 'analysis') return { section: 'team', subTab: 'analysis' };
   if (t === 'pulse') return { section: 'pulse', subTab: 'overview' };
@@ -1701,16 +1705,18 @@ export default function ClientDetailPage() {
               <p className="font-medium text-slate-900 mb-1">Creative Studio — roles & approvals</p>
               <p className="text-slate-600">
                 Editors and above create and schedule content. Pending items appear in <strong>Pending approvals</strong> above the calendar — approvers (agency admins or workflow you define) release content to publish.
+                <strong> A/B tests</strong> create one draft post per caption variant so you can publish and compare metrics before picking a winner.
+                <strong> AI swipe</strong> generates many AI caption angles at once, each as its own draft.
                 Brand Vault stores logos and assets for your team to reuse.
               </p>
             </div>
-            <div className="flex gap-2 mb-4">
-              {['content', 'creatives', 'brand-vault'].map((t) => (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {(['content', 'creatives', 'brand-vault', 'swipe', 'ab-tests'] as const).map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
                     (subTab === t || (subTab === 'overview' && t === 'content')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}>
-                  {t === 'content' ? 'Content Calendar' : t === 'creatives' ? 'Creatives' : 'Brand Vault'}
+                  {t === 'content' ? 'Content Calendar' : t === 'creatives' ? 'Creatives' : t === 'brand-vault' ? 'Brand Vault' : t === 'swipe' ? 'AI swipe' : 'A/B tests'}
                 </button>
               ))}
             </div>
@@ -1729,6 +1735,33 @@ export default function ClientDetailPage() {
             )}
             {subTab === 'creatives' && <CreativesTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'brand-vault' && <BrandAssetsTab clientId={clientId} canEdit={canEdit} />}
+            {subTab === 'swipe' && (
+              <ContentSwipeTab
+                clientId={clientId}
+                canEdit={canEdit}
+                languages={client.languages}
+                contentItems={(client.contentCalendar || []).map((it) => ({
+                  id: it.id,
+                  title: it.title || 'Untitled',
+                  platform: it.platform,
+                  caption: it.caption || '',
+                }))}
+                onRefresh={refetchClient}
+              />
+            )}
+            {subTab === 'ab-tests' && (
+              <ContentAbTestsTab
+                clientId={clientId}
+                canEdit={canEdit}
+                contentItems={(client.contentCalendar || []).map((it) => ({
+                  id: it.id,
+                  title: it.title || 'Untitled',
+                  platform: it.platform,
+                  caption: it.caption || '',
+                }))}
+                onRefresh={refetchClient}
+              />
+            )}
           </div>
         )}
 

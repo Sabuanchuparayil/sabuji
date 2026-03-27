@@ -51,6 +51,8 @@ export interface PostInsights {
   shares?: number;
   saves?: number;
   clicks?: number;
+  /** Instagram / video posts when returned by Graph insights */
+  videoViews?: number;
   fetchedAt: Date;
 }
 

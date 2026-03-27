@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
+import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 
 export async function proxyToPlatform(
   request: NextRequest,
   pathPrefix: string,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
   let base: string;
   try {
     base = getServiceBaseUrl("platform");
@@ -15,7 +17,7 @@ export async function proxyToPlatform(
     console.error("[proxy-to-platform] PLATFORM_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Platform service unavailable", code: "SERVICE_CONFIG_MISSING" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
   const path =
@@ -27,10 +29,10 @@ export async function proxyToPlatform(
 
   const token = extractToken(request);
   if (!token) {
-    return NextResponse.json({
-      error: "Session expired. Please sign in again.",
-      code: "NO_TOKEN",
-    }, { status: 401 });
+    return NextResponse.json(
+      { error: "Session expired. Please sign in again.", code: "NO_TOKEN" },
+      { status: 401, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   // Pre-flight: verify token and decode payload
@@ -43,10 +45,10 @@ export async function proxyToPlatform(
     try {
       payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
-      return NextResponse.json({
-        error: "Session expired or invalid. Please sign in again.",
-        code: "TOKEN_INVALID",
-      }, { status: 401 });
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
+        { status: 401, headers: { "x-correlation-id": correlationId } }
+      );
     }
   }
 
@@ -67,12 +69,16 @@ export async function proxyToPlatform(
     headers["x-agency-id"] = payload.agencyId ?? "";
     headers["x-agency-role"] = payload.agencyRole ?? "";
   }
+  headers["x-correlation-id"] = correlationId;
   let body: string | undefined;
   try {
     body = await request.text();
   } catch (err) {
     console.error("Platform proxy: failed to read request body", err);
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: { "x-correlation-id": correlationId } }
+    );
   }
   let res: Response;
   try {
@@ -86,7 +92,7 @@ export async function proxyToPlatform(
     console.error("[proxy-to-platform] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
     return NextResponse.json(
       { error: "Platform service unavailable", code: "SERVICE_UNREACHABLE" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
   let data: string;
@@ -96,7 +102,7 @@ export async function proxyToPlatform(
     console.error("[proxy-to-platform] failed to read response:", err);
     return NextResponse.json(
       { error: "Invalid response from platform service", code: "BAD_RESPONSE" },
-      { status: 502 }
+      { status: 502, headers: { "x-correlation-id": correlationId } }
     );
   }
   const contentType = res.headers.get("content-type") ?? "application/json";
@@ -107,13 +113,13 @@ export async function proxyToPlatform(
     status = 502;
     return NextResponse.json(
       { error: "Service authentication mismatch. Check that JWT_SECRET and INTERNAL_SERVICE_TOKEN match across all services.", code: "UPSTREAM_AUTH_MISMATCH" },
-      { status: 502 }
+      { status: 502, headers: mergeCorrelationResponseHeaders(correlationId, res, {}) }
     );
   }
 
   return new NextResponse(data, {
     status,
     statusText: res.statusText,
-    headers: { "Content-Type": contentType },
+    headers: mergeCorrelationResponseHeaders(correlationId, res, { "Content-Type": contentType }),
   });
 }

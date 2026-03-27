@@ -52,7 +52,7 @@ pnpm install
 Copy the example env and fill in values:
 
 ```bash
-cp env.example .env.local
+cp .env.example .env.local
 ```
 
 Required for MVP:
@@ -136,7 +136,8 @@ BFF-only mode (e.g. deployed app):
 | `scripts/reset-user-password.ts` | `AUTH_DATABASE_URL="postgresql://..." npx tsx apps/auth-service/scripts/reset-user-password.ts <email> <new-password>` |
 | `scripts/api-test.sh` | `./scripts/api-test.sh [BFF_URL] [bff-only]` |
 | `pnpm run db:generate` | Generate Prisma clients |
-| `pnpm run db:push` | Push schema to all DBs |
+| `pnpm run db:push` | Push schema to all microservice DBs (not BFF root — run `pnpm exec prisma db push` for BFF) |
+| `pnpm run verify:deploy-urls` | Validate `NEXTAUTH_URL` / `*_SERVICE_URL` when `NODE_ENV=production` |
 
 ## Auth migration
 
@@ -148,11 +149,13 @@ The platform uses **NextAuth.js v5** for session management. The BFF proxies req
 
 ## Deployment
 
-- Set `NEXTAUTH_URL` to your production URL
-- Use production PostgreSQL databases for each service
-- Run `pnpm run db:generate` then `pnpm run db:push` (or migrations) on production DBs
-- Ensure `JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, and all DB URLs are set
-- For multi-instance: use Redis (`REDIS_URL`) for Social service workers and optional Upstash for rate limiting
+Follow **[`docs/PRODUCTION_RUNBOOK.md`](docs/PRODUCTION_RUNBOOK.md)** for:
+
+- **GitHub Actions:** `ENCRYPTION_KEY` (64 hex: `openssl rand -hex 32`), optional E2E secrets
+- **Production:** `NEXTAUTH_URL` and every `*_SERVICE_URL` — **HTTPS**, DNS, origin-only (no path); `NODE_ENV=production pnpm run verify:deploy-urls` after loading env
+- **Databases:** create DBs, then `pnpm run db:generate`, **`pnpm exec prisma db push`** (BFF root schema) and **`pnpm run db:push`** (microservices), or migrations per service, **before** traffic
+
+Also: `JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, and all `*_DATABASE_URL` values must match **[`docs/RAILWAY_VARIABLES_CHECKLIST.md`](docs/RAILWAY_VARIABLES_CHECKLIST.md)**. For multi-instance Social, set **`REDIS_URL`**; optional Upstash on BFF for rate limiting.
 
 ## License
 

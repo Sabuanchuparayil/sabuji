@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { portalFetch } from "@/lib/portal-api";
+import { portalFetchWithStatus } from "@/lib/portal-api";
 
 type ClientItem = { id: string; businessName: string; lifecycleStatus?: string };
 
@@ -9,12 +9,21 @@ export default async function PortalPage() {
   const session = await getSession();
   if (!session?.user?.email) redirect("/portal/login");
 
-  let clients: ClientItem[] = [];
-  try {
-    clients = await portalFetch<ClientItem[]>("/clients");
-  } catch {
-    redirect("/portal/login");
+  const probe = await portalFetchWithStatus<ClientItem[]>("/clients");
+  if (probe.status === 403) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="text-center max-w-md p-8 bg-white rounded-2xl border border-slate-200 shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900 mb-2">Brand portal unavailable</h1>
+          <p className="text-slate-600">
+            Your partner&apos;s plan does not include the client Brand Portal. Contact your growth partner for access options.
+          </p>
+        </div>
+      </div>
+    );
   }
+  if (!probe.ok || !probe.data) redirect("/portal/login");
+  const clients = probe.data;
   if (clients.length === 0) redirect("/portal/login");
 
   if (clients.length === 1) {

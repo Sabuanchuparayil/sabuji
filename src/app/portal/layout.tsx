@@ -3,9 +3,10 @@ import { getSession } from "@/lib/session";
 import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { PortalSidebar } from "@/components/navigation/PortalSidebar";
 import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
 import { getServerBranding } from "@/lib/server-branding";
+import { PortalShell } from "@/components/portal/PortalShell";
+import { portalFetchWithStatus } from "@/lib/portal-api";
 
 export default async function PortalLayout({
   children,
@@ -53,22 +54,42 @@ export default async function PortalLayout({
     );
   }
 
-  return (
-    <DashboardTokenProvider token={token}>
-      <div className="min-h-screen flex flex-col bg-slate-50">
-        <div className="flex flex-1 overflow-hidden">
-          <PortalSidebar
-            brandLabel={branding.name}
-            brandLogo={branding.logoUrl}
-            signOutHref={useAuthService ? "/api/auth/signout" : undefined}
-            signOutAction={useAuthService ? undefined : async () => {
+  const portalProbe = await portalFetchWithStatus("/clients");
+  if (portalProbe.status === 403) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center p-8 bg-white rounded-2xl border border-slate-200 shadow-sm max-w-md">
+          <h1 className="text-xl font-semibold text-slate-900 mb-2">Brand portal unavailable</h1>
+          <p className="text-slate-600 mb-4">
+            Your partner&apos;s plan does not include the client Brand Portal right now. Contact your growth partner if you need access to shared progress and approvals.
+          </p>
+          {useAuthService ? (
+            <a href="/api/auth/signout" className="text-indigo-600 hover:underline font-medium">Sign out</a>
+          ) : (
+            <form action={async () => {
               "use server";
               await signOut({ redirectTo: "/" });
-            }}
-          />
-          <main className="flex-1 overflow-auto mt-14 md:mt-0">{children}</main>
+            }}>
+              <button type="submit" className="text-indigo-600 hover:underline font-medium">Sign out</button>
+            </form>
+          )}
         </div>
       </div>
+    );
+  }
+
+  return (
+    <DashboardTokenProvider token={token}>
+      <PortalShell
+        platformBranding={branding}
+        signOutHref={useAuthService ? "/api/auth/signout" : undefined}
+        signOutAction={useAuthService ? undefined : async () => {
+          "use server";
+          await signOut({ redirectTo: "/" });
+        }}
+      >
+        {children}
+      </PortalShell>
     </DashboardTokenProvider>
   );
 }

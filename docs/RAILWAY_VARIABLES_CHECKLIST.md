@@ -1,12 +1,16 @@
 # Railway Variables Checklist
 
-Use this to verify all services have the correct environment variables. Run `railway variable list -s <service>` to inspect.
+Use this to verify all services have the correct environment variables. Run `railway variable list -s <service> -e production` to inspect. **Marketplace** on Railway is usually named **`market-place`** (not `marketplace-service`).
 
 ## Backend Build Fix (Dockerfile)
 
 Backend services (auth, platform, clients, social) use **DOCKERFILE** builder because Railpack with `root_dir=apps/*` only had that folder in context—`cd ../..` failed with `No package.json found in /`. The Dockerfile builds from monorepo root. Remove `RAILPACK_INSTALL_CMD` from backend service variables if present (no longer needed).
 
 **intelligence-service** and **market-place** (marketplace): If `GET /health` returns `"service":"bff"`, the service is still building from the repo root Railpack/Next config. Fix: set **`RAILWAY_DOCKERFILE_PATH`** on that Railway service to `apps/intelligence-service/Dockerfile` or `apps/marketplace-service/Dockerfile`, redeploy (e.g. `railway deployment up -s <service> -e production -c`), then confirm `/health` shows `"service":"intelligence"` or `"service":"marketplace"`. Point the BFF at the service **root** only: `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL`.
+
+## Production verification (CLI snapshot)
+
+Ran `railway variable list -s <service> -e production` (keys only). **bff** has required service URLs (`AUTH_*`, `PLATFORM_*`, `CLIENTS_*`, `SOCIAL_*`, `INTELLIGENCE_*`, `MARKETPLACE_*`), `DATABASE_URL`, `JWT_SECRET`, `NEXTAUTH_*`, `INTERNAL_SERVICE_TOKEN`, `NODE_ENV`. **`REMOVE_BG_API_KEY`** was not set (optional; add when using product photo enhancement). **market-place** service name on Railway lists `MARKETPLACE_DATABASE_URL`, `JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, `PLATFORM_SERVICE_URL`, `PORT`, `CORS_ORIGIN`, `NODE_ENV`. **intelligence-service** in this project exposes a minimal set (`JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, `PORT`, `NODE_ENV`); confirm that matches how you call it (JWT or internal token).
 
 ## Summary: Issues Found (as of last check)
 
@@ -41,6 +45,8 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 
 **Optional:** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (rate limiting)
 
+**Optional (product photos):** `REMOVE_BG_API_KEY` — remove.bg API key for `POST /api/marketplace/products/:id/enhance-photo` (white background + 1024px JPEG). If unset, enhancement returns 503 with `REMOVE_BG_MISSING`.
+
 ---
 
 ## auth-service
@@ -70,7 +76,7 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 | `AUTH_SERVICE_URL` | ✅ Yes | Internal OK: `http://auth-service.railway.internal:4001` |
 | `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK: `http://clients-service.railway.internal:4003` |
 | `BASE_URL` | ✅ Yes | BFF URL |
-| `ENCRYPTION_KEY` | ✅ Yes | 32+ hex chars |
+| `ENCRYPTION_KEY` | ✅ Yes | Prefer **`openssl rand -hex 32`** (64 hex chars; AES-256 key mode in `@sabuji/shared`) |
 | `ENCRYPTION_SALT` | ✅ Yes | 16+ chars |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
@@ -94,6 +100,12 @@ Backend services (auth, platform, clients, social) use **DOCKERFILE** builder be
 
 **Required for AI:** `CLAUDE_API_KEY` (Anthropic)  
 **Optional:** `RESEND_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`, `GOOGLE_AI_KEY` / `GEMINI_API_KEY` (if using Google as AI provider), `INTELLIGENCE_SERVICE_URL` (Pulse / ROI features that call intelligence; also set on BFF)
+
+**Google Gemini:** When `AI_PROVIDER=google` (or agencies use Google in API settings), set `AI_MODEL` to a current id such as **`gemini-2.5-flash`**. Older names (`gemini-1.5-flash`, `gemini-2.0-flash`, etc.) are rewritten at runtime by `@sabuji/shared`, but new configs should use 2.5.
+
+**Scheduled executive report emails:** The analytics UI stores `reportSchedule` on each client. **clients-service** sends mail when you hit **`POST /internal/cron/scheduled-reports`** once per day (UTC) with header **`x-internal-token: INTERNAL_SERVICE_TOKEN`**. Configure **`RESEND_API_KEY`** and platform **`EMAIL_FROM`** (or env). **Weekly** schedules use the chosen weekday in **UTC**; **monthly** runs on the **1st** of each month **UTC**. Helper: `./scripts/trigger-scheduled-reports-cron.sh`.
+
+**Trend intelligence (AI) auto-refresh:** **`POST /internal/cron/trend-refresh`** on **clients-service** (same `x-internal-token`) enqueues trend jobs on **social-service** for brands whose agency has **`trend_intelligence`** enabled. Requires **`SOCIAL_SERVICE_URL`** and **`PLATFORM_SERVICE_URL`** on clients-service. Optional **`TREND_CRON_MAX_CLIENTS`** (default 50). Use **`REDIS_URL`** on social-service so BullMQ dedupes one job per brand/platform/day. Helper: `./scripts/trigger-trend-refresh-cron.sh`. See **`docs/MARKET_INTELLIGENCE_AUTOMATION.md`**.
 
 **Pulse “online footprint” (optional — any subset improves report coverage; set via Railway, not Platform Admin UI):**
 
@@ -131,7 +143,7 @@ The live test is skipped if those vars are missing; when set, it calls `fetchOnl
 | `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK |
 | `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK |
 | `BASE_URL` | ✅ Yes | BFF URL |
-| `ENCRYPTION_KEY` | ✅ Yes | Same as platform |
+| `ENCRYPTION_KEY` | ✅ Yes | Same as platform when sharing encrypted payloads |
 | `ENCRYPTION_SALT` | ✅ Yes | Same as platform |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |

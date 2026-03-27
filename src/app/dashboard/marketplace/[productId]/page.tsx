@@ -40,6 +40,7 @@ interface Product {
   currency: string;
   sku: string | null;
   status: string;
+  images?: string[];
   listings: Listing[];
 }
 
@@ -57,6 +58,10 @@ export default function MarketplaceProductDetailPage() {
   const [genMarketplace, setGenMarketplace] = useState<string>("shopify");
   const [genRegion, setGenRegion] = useState<string>("UAE");
   const [generating, setGenerating] = useState(false);
+  const [newImageUrl, setNewImageUrl] = useState("");
+  const [addingImage, setAddingImage] = useState(false);
+  const [enhanceSourceUrl, setEnhanceSourceUrl] = useState("");
+  const [enhancing, setEnhancing] = useState(false);
 
   useEffect(() => {
     if (!features.loaded || !features.marketplace) return;
@@ -106,6 +111,8 @@ export default function MarketplaceProductDetailPage() {
           setEditCurr(p.currency);
           setEditSku(p.sku ?? "");
           setEditStatus(p.status || "draft");
+          const imgs = Array.isArray(p.images) ? p.images : [];
+          setEnhanceSourceUrl((prev) => (prev && imgs.includes(prev) ? prev : imgs[0] ?? ""));
         }
       })
       .catch(() => setProduct(null))
@@ -164,6 +171,72 @@ export default function MarketplaceProductDetailPage() {
     } else {
       const err = await res.json().catch(() => ({}));
       toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+    }
+  };
+
+  const addImageUrl = async () => {
+    if (!product) return;
+    const url = newImageUrl.trim();
+    if (!url) {
+      toast.error("Enter an image URL");
+      return;
+    }
+    const existing = Array.isArray(product.images) ? product.images : [];
+    if (existing.includes(url)) {
+      toast.error("That URL is already on this product");
+      return;
+    }
+    if (existing.length >= 20) {
+      toast.error("Maximum 20 images per product");
+      return;
+    }
+    setAddingImage(true);
+    try {
+      const res = await apiFetch(`/api/marketplace/products/${encodeURIComponent(product.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ images: [...existing, url] }),
+      });
+      if (res.ok) {
+        toast.success("Image added");
+        setNewImageUrl("");
+        setEnhanceSourceUrl(url);
+        await refresh();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } finally {
+      setAddingImage(false);
+    }
+  };
+
+  const enhanceProductPhoto = async () => {
+    if (!product) return;
+    const src = enhanceSourceUrl.trim();
+    if (!src) {
+      toast.error("Add a product image URL first, then pick it as the source");
+      return;
+    }
+    setEnhancing(true);
+    try {
+      const res = await apiFetch(
+        `/api/marketplace/products/${encodeURIComponent(product.id)}/enhance-photo`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceImageUrl: src }),
+        }
+      );
+      if (res.ok) {
+        toast.success("Enhanced photo added (remove.bg + white background)");
+        await refresh();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } finally {
+      setEnhancing(false);
     }
   };
 
@@ -297,6 +370,70 @@ export default function MarketplaceProductDetailPage() {
         >
           Save product
         </button>
+      </section>
+
+      <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-slate-800">Product images</h2>
+        <p className="text-xs text-slate-500">
+          Paste a public image URL (for example from your creative library upload), then optionally run AI enhancement to remove the background and normalize size for listings.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            value={newImageUrl}
+            onChange={(e) => setNewImageUrl(e.target.value)}
+            className="flex-1 border rounded-lg px-3 py-2 text-sm"
+            placeholder="https://…"
+          />
+          <button
+            type="button"
+            disabled={addingImage}
+            onClick={addImageUrl}
+            className="text-sm font-medium px-4 py-2 bg-slate-800 text-white rounded-lg disabled:opacity-50 shrink-0"
+          >
+            {addingImage ? "Adding…" : "Add URL"}
+          </button>
+        </div>
+        {Array.isArray(product.images) && product.images.length > 0 ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-3">
+              {product.images.map((u) => (
+                <a
+                  key={u}
+                  href={u}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block w-24 h-24 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 shrink-0"
+                >
+                  <img src={u} alt="" className="w-full h-full object-contain" />
+                </a>
+              ))}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+              <label className="text-xs text-slate-600 shrink-0">Enhance source</label>
+              <select
+                value={enhanceSourceUrl}
+                onChange={(e) => setEnhanceSourceUrl(e.target.value)}
+                className="flex-1 border rounded-lg px-3 py-2 text-sm min-w-0"
+              >
+                {product.images.map((u) => (
+                  <option key={u} value={u}>
+                    {u.length > 72 ? `${u.slice(0, 72)}…` : u}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={enhancing || !enhanceSourceUrl}
+                onClick={enhanceProductPhoto}
+                className="text-sm font-medium px-4 py-2 bg-emerald-600 text-white rounded-lg disabled:opacity-50 shrink-0"
+              >
+                {enhancing ? "Enhancing…" : "Enhance for marketplace"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-400">No images yet. Add at least one URL to enable enhancement.</p>
+        )}
       </section>
 
       <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">

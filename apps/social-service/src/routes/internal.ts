@@ -121,4 +121,29 @@ router.post("/trigger-competitor-scan", async (req, res) => {
   return res.json({ queued: true, jobs: targets.length });
 });
 
+/**
+ * POST /internal/cron/enqueue-client-trends
+ * Called by clients-service daily cron. Enqueues trend AI jobs with stable jobIds (one per client/platform/day when Redis is enabled).
+ */
+router.post("/cron/enqueue-client-trends", async (req, res) => {
+  const { clientId, agencyId, platforms, jobIdSuffix } = req.body ?? {};
+  if (!clientId || !agencyId) {
+    return res.status(400).json({ error: "clientId and agencyId are required" });
+  }
+  const targets = Array.isArray(platforms) && platforms.length > 0
+    ? platforms.map(String)
+    : ["instagram"];
+  const suffix =
+    typeof jobIdSuffix === "string" && jobIdSuffix.length > 0
+      ? jobIdSuffix.slice(0, 32)
+      : new Date().toISOString().slice(0, 10);
+  let queued = 0;
+  for (const p of targets) {
+    const jobId = `trend-cron-${clientId}-${p}-${suffix}`;
+    await addTrendJob(String(agencyId), p, String(clientId), { jobId });
+    queued++;
+  }
+  return res.json({ ok: true, queued, platforms: targets });
+});
+
 export { router as internalRoutes };

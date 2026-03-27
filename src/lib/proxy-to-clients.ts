@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
+import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -13,6 +14,7 @@ export async function proxyToClients(
   pathPrefix: string,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
   let base: string;
   try {
     base = getServiceBaseUrl("clients");
@@ -20,7 +22,7 @@ export async function proxyToClients(
     console.error("[proxy-to-clients] CLIENTS_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Clients service unavailable", code: "SERVICE_CONFIG_MISSING" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
   const path =
@@ -31,7 +33,10 @@ export async function proxyToClients(
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = extractToken(request);
   if (!token) {
-    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Session expired. Please sign in again.", code: "NO_TOKEN" },
+      { status: 401, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   const secret = process.env.JWT_SECRET;
@@ -42,7 +47,10 @@ export async function proxyToClients(
     try {
       payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
-      return NextResponse.json({ error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
+        { status: 401, headers: { "x-correlation-id": correlationId } }
+      );
     }
   }
 
@@ -65,12 +73,16 @@ export async function proxyToClients(
       headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
     }
   }
+  headers["x-correlation-id"] = correlationId;
   let body: string | undefined;
   try {
     body = await request.text();
   } catch (err) {
     console.error("Clients proxy: failed to read request body", err);
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: { "x-correlation-id": correlationId } }
+    );
   }
   // Strategy generation can take 60–90s per provider; with fallback (429 → next) use 3 min
   const timeoutMs = 180_000;
@@ -87,7 +99,7 @@ export async function proxyToClients(
     console.error("[proxy-to-clients] fetch failed:", msg, "url:", url.toString());
     return NextResponse.json(
       { error: "Clients service unavailable", code: "SERVICE_UNREACHABLE" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
   let data: string;
@@ -97,7 +109,7 @@ export async function proxyToClients(
     console.error("[proxy-to-clients] failed to read response:", err);
     return NextResponse.json(
       { error: "Invalid response from clients service", code: "BAD_RESPONSE" },
-      { status: 502 }
+      { status: 502, headers: { "x-correlation-id": correlationId } }
     );
   }
   const contentType = res.headers.get("content-type") ?? "application/json";
@@ -106,14 +118,17 @@ export async function proxyToClients(
     console.warn("[proxy-to-clients] upstream 401 despite valid BFF token — treating as 502. Path:", path);
     return NextResponse.json(
       { error: "Service authentication mismatch. Check that JWT_SECRET and INTERNAL_SERVICE_TOKEN match across services.", code: "UPSTREAM_AUTH_MISMATCH" },
-      { status: 502 }
+      {
+        status: 502,
+        headers: mergeCorrelationResponseHeaders(correlationId, res, {}),
+      }
     );
   }
 
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
-    headers: { "Content-Type": contentType },
+    headers: mergeCorrelationResponseHeaders(correlationId, res, { "Content-Type": contentType }),
   });
 }
 
@@ -126,6 +141,7 @@ export async function postToClientsService(
   path: string,
   body: Record<string, unknown>
 ): Promise<Response> {
+  const correlationId = getOrCreateCorrelationId(request);
   let base: string;
   try {
     base = getServiceBaseUrl("clients");
@@ -151,6 +167,7 @@ export async function postToClientsService(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${token}`,
+    "x-correlation-id": correlationId,
   };
   if (internalToken && payload?.sub) {
     headers["x-internal-token"] = internalToken;

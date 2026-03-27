@@ -259,8 +259,8 @@ const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; 
   },
   google: {
     displayName: "Google (Gemini)",
-    models: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"],
-    defaultModel: "gemini-2.0-flash",
+    models: ["gemini-2.5-flash", "gemini-2.5-pro"],
+    defaultModel: "gemini-2.5-flash",
   },
   groq: {
     displayName: "Groq",
@@ -833,14 +833,14 @@ export default function ApiSettingsPage() {
             <h2 className="text-lg font-semibold text-slate-900">AI Provider Status</h2>
             <p className="text-xs text-slate-500 mt-0.5">Test each configured AI provider connection</p>
           </div>
-          <button
-            type="button"
-            onClick={() => testApiConnections()}
-            disabled={testLoading || configs.length === 0}
-            className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+        <button
+          type="button"
+          onClick={() => testApiConnections()}
+          disabled={testLoading || configs.length === 0}
+          className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
             {testLoading ? "Testing..." : "Test all providers"}
-          </button>
+        </button>
         </div>
         {testResults != null && (
           <div className="space-y-2">
@@ -872,65 +872,65 @@ export default function ApiSettingsPage() {
               ? tr.status === "ok" ? "bg-emerald-500" : "bg-red-500"
               : c.isActive ? "bg-emerald-500" : "bg-slate-300";
             return (
-              <div
-                key={c.id}
-                className={`bg-white rounded-xl border ${
-                  c.isActive ? "border-slate-200" : "border-slate-200 opacity-60"
-                } p-4`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+            <div
+              key={c.id}
+              className={`bg-white rounded-xl border ${
+                c.isActive ? "border-slate-200" : "border-slate-200 opacity-60"
+              } p-4`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
                     <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
-                    <div>
-                      <p className="font-medium text-slate-900">{c.displayName}</p>
-                      <p className="text-xs text-slate-500">
-                        {c.provider} / {c.model} · Priority {c.priority} · Max {c.maxTokens} tokens
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Key: {c.apiKey} · Cost: ${c.costPer1kIn}/1K in, ${c.costPer1kOut}/1K out
-                      </p>
-                      {c.notes && <p className="text-xs text-slate-400 mt-1">{c.notes}</p>}
+                  <div>
+                    <p className="font-medium text-slate-900">{c.displayName}</p>
+                    <p className="text-xs text-slate-500">
+                      {c.provider} / {c.model} · Priority {c.priority} · Max {c.maxTokens} tokens
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Key: {c.apiKey} · Cost: ${c.costPer1kIn}/1K in, ${c.costPer1kOut}/1K out
+                    </p>
+                    {c.notes && <p className="text-xs text-slate-400 mt-1">{c.notes}</p>}
                       {tr && (
                         <p className={`text-xs mt-1 font-medium ${tr.status === "ok" ? "text-emerald-600" : "text-red-600"}`}>
                           {tr.status === "ok" ? "Connection verified" : tr.message || "Connection failed"}
                         </p>
                       )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => testApiConnections(c.id)}
-                      disabled={testLoading}
-                      className="px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50"
-                    >
-                      Test
-                    </button>
-                    <button
-                      onClick={() => handleToggleActive(c)}
-                      className={`px-2 py-1 rounded text-xs ${
-                        c.isActive
-                          ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}
-                    >
-                      {c.isActive ? "Active" : "Inactive"}
-                    </button>
-                    <button
-                      onClick={() => startEdit(c)}
-                      className="text-xs text-indigo-600 hover:underline"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(c.id)}
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Delete
-                    </button>
                   </div>
                 </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => testApiConnections(c.id)}
+                    disabled={testLoading}
+                    className="px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+                  >
+                    Test
+                  </button>
+                  <button
+                    onClick={() => handleToggleActive(c)}
+                    className={`px-2 py-1 rounded text-xs ${
+                      c.isActive
+                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {c.isActive ? "Active" : "Inactive"}
+                  </button>
+                  <button
+                    onClick={() => startEdit(c)}
+                    className="text-xs text-indigo-600 hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(c.id)}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
+            </div>
             );
           })
         )}

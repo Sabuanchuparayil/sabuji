@@ -48,6 +48,7 @@ app.get("/plans", async (_req, res) => {
       stripePriceIdMonthly: true, stripePriceIdAnnual: true,
       maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
       adManagement: true, trendIntelligence: true, apiAccess: true, whiteLabel: true,
+      prioritySupport: true, clientPortal: true,
     },
   });
   return res.json(plans);

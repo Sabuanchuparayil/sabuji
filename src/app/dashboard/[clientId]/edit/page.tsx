@@ -126,8 +126,8 @@ export default function ClientEditPage() {
       }
       setSuccess('Client profile updated successfully');
       setTimeout(() => router.push(`/dashboard/${clientId}`), 1200);
-    } catch (e: any) {
-      setError(e.message ?? 'Failed to save changes');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to save changes');
     } finally {
       setSaving(false);
     }

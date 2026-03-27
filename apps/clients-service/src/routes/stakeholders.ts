@@ -5,6 +5,7 @@ import { canAccessClient, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendClientInviteEmail } from "../lib/email";
 import { getServiceUrl } from "../lib/env";
+import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
 const router = Router({ mergeParams: true });
 function getAuthUrl(): string {
@@ -66,6 +67,18 @@ router.post("/", async (req: any, res) => {
     return res.status(403).json({ error: "Forbidden" });
   }
   const { clientId } = req.params;
+  const clientRow = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { agencyId: true },
+  });
+  if (!clientRow) return res.status(404).json({ error: "Client not found" });
+  if (!(await clientPortalEnabledForAgencyId(clientRow.agencyId))) {
+    return res.status(403).json({
+      error:
+        "Client Portal is not enabled for your plan. Upgrade to Enterprise or add the Client Portal add-on to invite brand stakeholders.",
+      code: "CLIENT_PORTAL_DISABLED",
+    });
+  }
   const body = req.body ?? {};
   const email = body.email;
   if (!email || typeof email !== "string") return res.status(400).json({ error: "Email is required" });

@@ -8,6 +8,10 @@ import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 import { isMarketplaceEligibleIndustry } from "@/lib/marketplace-eligibility";
 import { hintForMarketplaceProxyFailure } from "@/lib/service-proxy-hints";
+import {
+  buildCredentialsPayload,
+  credentialFieldsForMarketplace,
+} from "@/lib/marketplace-connector-credentials";
 
 interface Client {
   id: string;
@@ -33,6 +37,8 @@ interface Connection {
   lastSyncedAt: string | null;
   lastHealthCheck: string | null;
   createdAt: string;
+  /** True when API credentials exist on the server (never returned to client). */
+  hasCredentials?: boolean;
 }
 
 export default function MarketplaceConnectorsPage() {
@@ -49,6 +55,24 @@ export default function MarketplaceConnectorsPage() {
   const [storeUrl, setStoreUrl] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [catalogHint, setCatalogHint] = useState<string | null>(null);
+  /** Local credential form values per connection (never pre-filled from server). */
+  const [credentialInputs, setCredentialInputs] = useState<Record<string, Record<string, string>>>({});
+
+  useEffect(() => {
+    setCredentialInputs((prev) => {
+      const next = { ...prev };
+      for (const c of connections) {
+        if (!next[c.id]) {
+          const fields = credentialFieldsForMarketplace(c.marketplace);
+          next[c.id] = Object.fromEntries(fields.map((f) => [f.key, ""])) as Record<string, string>;
+        }
+      }
+      for (const k of Object.keys(next)) {
+        if (!connections.some((c) => c.id === k)) delete next[k];
+      }
+      return next;
+    });
+  }, [connections]);
 
   useEffect(() => {
     if (!features.loaded || !features.marketplace) {
@@ -143,17 +167,36 @@ export default function MarketplaceConnectorsPage() {
     }
   };
 
-  const testConn = async (id: string) => {
-    setBusyId(id);
+  const setCredentialField = (connectionId: string, key: string, value: string) => {
+    setCredentialInputs((prev) => ({
+      ...prev,
+      [connectionId]: { ...(prev[connectionId] ?? {}), [key]: value },
+    }));
+  };
+
+  const testConn = async (c: Connection) => {
+    const fields = credentialFieldsForMarketplace(c.marketplace);
+    const values = credentialInputs[c.id] ?? {};
+    const payload = buildCredentialsPayload(fields, values);
+    const useStored = c.hasCredentials && Object.keys(payload).length === 0;
+    if (Object.keys(payload).length === 0 && !useStored) {
+      toast.error("Enter the API credentials for this marketplace, then press Test.");
+      return;
+    }
+    setBusyId(c.id);
     try {
-      const res = await apiFetch(`/api/marketplace/connectors/${encodeURIComponent(id)}/test`, {
+      const res = await apiFetch(`/api/marketplace/connectors/${encodeURIComponent(c.id)}/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(useStored ? {} : { credentials: payload }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) toast.success(data.status === "connected" ? "Connection OK" : "Test finished");
-      else toast.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
+      if (res.ok) {
+        if (data.status === "connected") toast.success("Connection OK");
+        else toast.error(typeof data.error === "string" ? data.error : "Connection test failed");
+      } else {
+        toast.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
+      }
       loadConnections();
     } finally {
       setBusyId(null);
@@ -322,43 +365,81 @@ export default function MarketplaceConnectorsPage() {
         {connections.length === 0 ? (
           <p className="text-sm text-slate-400">No connections for this brand yet.</p>
         ) : (
-          <ul className="space-y-3 text-sm">
-            {connections.map((c) => (
-              <li key={c.id} className="border border-slate-100 rounded-lg p-3 flex flex-wrap justify-between gap-2">
-                <div>
-                  <p className="font-medium text-slate-900">
-                    {c.marketplace} <span className="text-slate-500 font-normal">({c.region})</span>
-                  </p>
-                  <p className="text-xs text-slate-500">Status: {c.status}</p>
-                  {c.storeName && <p className="text-xs text-slate-600">{c.storeName}</p>}
-                  <p className="text-[10px] text-slate-400">
-                    Last sync: {c.lastSyncedAt ? new Date(c.lastSyncedAt).toLocaleString() : "—"} · Health:{" "}
-                    {c.lastHealthCheck ? new Date(c.lastHealthCheck).toLocaleString() : "—"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2 items-center">
-                  <button
-                    type="button"
-                    disabled={busyId === c.id}
-                    onClick={() => testConn(c.id)}
-                    className="text-xs px-2 py-1 border rounded-lg"
-                  >
-                    Test
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === c.id}
-                    onClick={() => syncConn(c.id)}
-                    className="text-xs px-2 py-1 border rounded-lg"
-                  >
-                    Sync
-                  </button>
-                  <button type="button" onClick={() => delConn(c.id)} className="text-xs text-red-600 hover:underline">
-                    Delete
-                  </button>
-                </div>
-              </li>
-            ))}
+          <ul className="space-y-4 text-sm">
+            {connections.map((c) => {
+              const fields = credentialFieldsForMarketplace(c.marketplace);
+              const vals = credentialInputs[c.id] ?? {};
+              return (
+                <li key={c.id} className="border border-slate-100 rounded-lg p-3 space-y-3">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-slate-900">
+                        {c.marketplace} <span className="text-slate-500 font-normal">({c.region})</span>
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Status: {c.status}
+                        {c.hasCredentials ? (
+                          <span className="ml-2 text-emerald-700">· Credentials saved</span>
+                        ) : null}
+                      </p>
+                      {c.storeName && <p className="text-xs text-slate-600">{c.storeName}</p>}
+                      <p className="text-[10px] text-slate-400">
+                        Last sync: {c.lastSyncedAt ? new Date(c.lastSyncedAt).toLocaleString() : "—"} · Health:{" "}
+                        {c.lastHealthCheck ? new Date(c.lastHealthCheck).toLocaleString() : "—"}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 items-center">
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => testConn(c)}
+                        className="text-xs px-2 py-1 border border-slate-200 rounded-lg hover:bg-slate-50"
+                      >
+                        {busyId === c.id ? "…" : "Test"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => syncConn(c.id)}
+                        className="text-xs px-2 py-1 border border-slate-200 rounded-lg hover:bg-slate-50"
+                      >
+                        Sync
+                      </button>
+                      <button type="button" onClick={() => delConn(c.id)} className="text-xs text-red-600 hover:underline">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 border border-slate-100 p-3 space-y-2">
+                    <p className="text-xs font-medium text-slate-700">API credentials</p>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Stored on the server for test and sync. Secrets are not shown back after save — re-enter a field to
+                      replace it (values merge with existing).
+                    </p>
+                    {c.hasCredentials ? (
+                      <p className="text-[11px] text-emerald-800">
+                        You can press Test without filling fields to retry with saved credentials.
+                      </p>
+                    ) : null}
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {fields.map((f) => (
+                        <label key={f.key} className="block text-xs">
+                          <span className="text-slate-600">{f.label}</span>
+                          <input
+                            type={f.type}
+                            value={vals[f.key] ?? ""}
+                            onChange={(e) => setCredentialField(c.id, f.key, e.target.value)}
+                            placeholder={f.placeholder}
+                            autoComplete="off"
+                            className="mt-0.5 w-full border border-slate-200 rounded-md px-2 py-1.5 text-sm bg-white"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

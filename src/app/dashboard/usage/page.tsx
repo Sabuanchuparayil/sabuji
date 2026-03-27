@@ -48,6 +48,7 @@ interface AvailablePlan {
   apiAccess: boolean;
   whiteLabel: boolean;
   prioritySupport: boolean;
+  clientPortal: boolean;
 }
 
 const COLUMNS: { key: UsageType; label: string; description?: string }[] = [
@@ -574,6 +575,7 @@ function PlanPickerModal({
                     {p.trendIntelligence && <li className="text-indigo-600">Trend intelligence</li>}
                     {p.apiAccess && <li className="text-indigo-600">API access</li>}
                     {p.whiteLabel && <li className="text-indigo-600">White-label</li>}
+                    {p.clientPortal && <li className="text-indigo-600">Client Brand Portal</li>}
                     {p.prioritySupport && <li className="text-indigo-600">Priority support</li>}
                   </ul>
                   {isCurrent ? (

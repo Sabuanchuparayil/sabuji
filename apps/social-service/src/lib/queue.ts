@@ -84,10 +84,16 @@ export async function addInsightsJob(connectionId: string, clientId: string) {
   return null;
 }
 
-export async function addTrendJob(agencyId: string, platform: string, clientId: string | null = null) {
+export async function addTrendJob(
+  agencyId: string,
+  platform: string,
+  clientId: string | null = null,
+  options?: { jobId?: string }
+) {
   const data = { clientId, agencyId, platform };
   if (trendQueue) {
-    return trendQueue.add("trends", data, defaultJobOptions);
+    const jobOpts = options?.jobId ? { ...defaultJobOptions, jobId: options.jobId } : defaultJobOptions;
+    return trendQueue.add("trends", data, jobOpts);
   }
   runInline("trends", () => runTrendJob(data));
   return null;

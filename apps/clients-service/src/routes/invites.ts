@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
 const router = Router();
 function getAuthUrl(): string {
@@ -41,6 +42,14 @@ router.post("/:token/accept", async (req, res) => {
   }
   if (email.toLowerCase() !== invite.email.toLowerCase()) {
     return res.status(400).json({ error: "Email must match the invited email" });
+  }
+
+  if (!(await clientPortalEnabledForAgencyId(invite.client.agencyId))) {
+    return res.status(403).json({
+      error:
+        "Brand portal is not available for this partner. Contact your growth partner about plan options.",
+      code: "CLIENT_PORTAL_DISABLED",
+    });
   }
 
   const ensureRes = await internalFetch(`${getAuthUrl()}/internal/ensure-user`, {

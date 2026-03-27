@@ -1,3 +1,5 @@
+import { DEFAULT_GEMINI_API_MODEL, normalizeGeminiModelId } from "./gemini-model";
+
 export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis";
 
 export interface AiConfig {
@@ -10,7 +12,7 @@ export interface AiConfig {
 export const DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-20250514";
 const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 const DEFAULT_OPENAI_MODEL = "gpt-4o";
-const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+const DEFAULT_GEMINI_MODEL = DEFAULT_GEMINI_API_MODEL;
 
 export function getSystemAiConfig(): AiConfig {
   const provider = process.env.AI_PROVIDER?.toLowerCase();
@@ -18,7 +20,11 @@ export function getSystemAiConfig(): AiConfig {
   if (provider === "google" || provider === "gemini") {
     const key = process.env.GOOGLE_AI_KEY || process.env.GEMINI_API_KEY;
     if (!key) throw new Error("GOOGLE_AI_KEY or GEMINI_API_KEY not set (AI_PROVIDER=google)");
-    return { apiKey: key, model: process.env.AI_MODEL || DEFAULT_GEMINI_MODEL, provider: "google" };
+    return {
+      apiKey: key,
+      model: normalizeGeminiModelId(process.env.AI_MODEL || DEFAULT_GEMINI_MODEL),
+      provider: "google",
+    };
   }
 
   if (provider === "openai") {

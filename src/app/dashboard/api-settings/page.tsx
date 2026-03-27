@@ -41,8 +41,8 @@ const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; 
   },
   google: {
     displayName: "Google (Gemini)",
-    models: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"],
-    defaultModel: "gemini-2.0-flash",
+    models: ["gemini-2.5-flash", "gemini-2.5-pro"],
+    defaultModel: "gemini-2.5-flash",
   },
   groq: {
     displayName: "Groq",

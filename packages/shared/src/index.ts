@@ -8,6 +8,7 @@ export {
   type AiAction,
   type AiConfig,
 } from "./ai-config";
+export { normalizeGeminiModelId, DEFAULT_GEMINI_API_MODEL } from "./gemini-model";
 export { baseLogger, childLogger, correlationIdMiddleware, requestLogMiddleware, reportError, type Logger } from "./logger";
 export { isValidEmail, isValidUrl, isValidTimezone, isValidCurrency, sanitizeString, parsePaginationParams } from "./validation";
 export { ErrorCodes, createAppError, sendError, type AppError, type ErrorCode } from "./errors";

@@ -28,6 +28,7 @@ interface Invite {
 
 export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const apiFetch = useDashboardFetch();
+  const [clientPortalEnabled, setClientPortalEnabled] = useState<boolean | null>(null);
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +53,18 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       .catch(() => { toast.error('Network error loading team data'); })
       .finally(() => setLoading(false));
   };
+
+  useEffect(() => {
+    apiFetch("/api/agency/me")
+      .then(async (r) => {
+        if (!r.ok) return null;
+        return r.json() as Promise<{ agency?: { clientPortalEnabled?: boolean } | null }>;
+      })
+      .then((d) => {
+        setClientPortalEnabled(d?.agency?.clientPortalEnabled ?? false);
+      })
+      .catch(() => setClientPortalEnabled(false));
+  }, [apiFetch]);
 
   useEffect(() => {
     fetchData();
@@ -96,7 +109,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
     }
   };
 
-  if (loading) {
+  if (loading || clientPortalEnabled === null) {
     return <div className="text-gray-500">Loading…</div>;
   }
 
@@ -107,10 +120,28 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
         Invite brand users to the portal. They can submit requirements, social handles, and brand assets. Share the invite link after creating it.
       </p>
       <p className="text-sm text-gray-500 mb-4">
-        <Link href="/portal" className="text-blue-600 hover:underline">Brand Portal</Link> (for brand users)
+        {clientPortalEnabled ? (
+          <>
+            <Link href="/portal" className="text-blue-600 hover:underline">Brand Portal</Link> (for brand users)
+          </>
+        ) : (
+          <span className="text-gray-400">Brand Portal link is available when Client Portal is enabled on your plan.</span>
+        )}
       </p>
 
-      {canEdit && (
+      {!clientPortalEnabled && (
+        <div className="mb-6 p-4 rounded-lg border border-amber-200 bg-amber-50 text-amber-950 text-sm">
+          <p className="font-medium mb-1">Client Portal is not on your current plan</p>
+          <p className="text-amber-900/90">
+            Upgrade to Enterprise (includes Brand Portal) or add the Client Portal add-on to invite stakeholders and share progress with your clients.
+          </p>
+          <Link href="/dashboard/usage" className="inline-block mt-2 text-amber-900 font-medium underline hover:no-underline">
+            View plans &amp; usage
+          </Link>
+        </div>
+      )}
+
+      {canEdit && clientPortalEnabled && (
       <form onSubmit={handleInvite} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>

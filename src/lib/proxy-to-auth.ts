@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
+import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 
 export async function proxyToAuth(
   request: NextRequest,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
   const base = getServiceBaseUrl("auth");
   const path =
     pathSegments && pathSegments.length > 0
@@ -22,6 +24,7 @@ export async function proxyToAuth(
     }
   });
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  headers["x-correlation-id"] = correlationId;
 
   const secret = process.env.JWT_SECRET;
   let tokenValid = false;
@@ -37,7 +40,10 @@ export async function proxyToAuth(
     body = await request.text();
   } catch (err) {
     console.error("Auth proxy: failed to read request body", err);
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: { "x-correlation-id": correlationId } }
+    );
   }
   let res: Response;
   try {
@@ -51,7 +57,7 @@ export async function proxyToAuth(
   } catch (err) {
     return NextResponse.json(
       { error: "Auth service unavailable", code: "SERVICE_UNREACHABLE" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
 
@@ -60,6 +66,7 @@ export async function proxyToAuth(
     const out = new NextResponse(null, { status: res.status, statusText: res.statusText });
     if (location) out.headers.set("Location", location);
     out.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    out.headers.set("x-correlation-id", res.headers.get("x-correlation-id")?.trim() || correlationId);
     return out;
   }
 
@@ -67,18 +74,19 @@ export async function proxyToAuth(
     console.warn("[proxy-to-auth] upstream 401 despite valid BFF token — treating as 502. Path:", path);
     return NextResponse.json(
       { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
-      { status: 502 }
+      { status: 502, headers: mergeCorrelationResponseHeaders(correlationId, res, {}) }
     );
   }
 
   const data = await res.text();
   const contentType = res.headers.get("content-type") ?? "application/json";
-  const outHeaders = new Headers();
-  outHeaders.set("Content-Type", contentType);
-  outHeaders.set("Cache-Control", "no-store");
+  const h = mergeCorrelationResponseHeaders(correlationId, res, {
+    "Content-Type": contentType,
+    "Cache-Control": "no-store",
+  });
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
-    headers: outHeaders,
+    headers: h,
   });
 }

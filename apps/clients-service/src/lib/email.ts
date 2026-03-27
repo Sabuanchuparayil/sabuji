@@ -1,6 +1,14 @@
 import { Resend } from "resend";
 import { resolveSetting } from "./platform-settings";
 
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 const NEUTRAL_DEFAULT_FROM =
   process.env.NEUTRAL_EMAIL_FROM?.trim() ||
   process.env.DEFAULT_EMAIL_FROM?.trim() ||
@@ -265,6 +273,44 @@ export async function sendWeeklyDigestEmail(to: string[], agencyName: string, st
           ${ctaButton(appBase, "/dashboard", "View dashboard")}
         </div>
       `,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/** Scheduled executive report: short email body + full HTML report as attachment (avoids nested &lt;html&gt; in clients). */
+export async function sendScheduledReportEmail(
+  to: string[],
+  clientName: string,
+  reportHtml: string,
+  periodStart: Date,
+  periodEnd: Date
+): Promise<boolean> {
+  const { key, from, brand, appBase } = await emailContext();
+  if (!key || to.length === 0) return false;
+  const startStr = periodStart.toLocaleDateString("en-US", { dateStyle: "medium" });
+  const endStr = periodEnd.toLocaleDateString("en-US", { dateStyle: "medium" });
+  const safeFile = `report-${clientName.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "brand"}.html`;
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from,
+      to,
+      subject: `${brand}: Performance report — ${clientName} (${startStr} – ${endStr})`,
+      html: `
+        <div style="max-width:560px;margin:0 auto;padding:24px;font-family:sans-serif;">
+          <p style="color:#334155;line-height:1.6;">Your scheduled performance report for <strong>${escHtml(clientName)}</strong> (${escHtml(startStr)} – ${escHtml(endStr)}) is attached as HTML. Open the file in a browser for the full layout.</p>
+          ${ctaButton(appBase, "/dashboard", "Open dashboard")}
+        </div>
+      `,
+      attachments: [
+        {
+          filename: safeFile,
+          content: Buffer.from(reportHtml, "utf-8"),
+        },
+      ],
     });
     return !error;
   } catch {

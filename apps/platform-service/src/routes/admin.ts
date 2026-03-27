@@ -150,7 +150,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   const body = req.body ?? {};
-  const { name, slug, plan, credits, creditExempt, suspended, whiteLabelConfig } = body;
+  const { name, slug, plan, credits, creditExempt, suspended, whiteLabelConfig, clientPortalAddOn, clientPortalGrandfathered } = body;
   const data: Record<string, unknown> = {};
   if (typeof name === "string" && name.trim()) data.name = name.trim();
   if (whiteLabelConfig !== undefined) {
@@ -178,6 +178,8 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   if (typeof credits === "number" && credits >= 0) data.credits = credits;
   if (typeof creditExempt === "boolean") data.creditExempt = creditExempt;
   if (typeof suspended === "boolean") data.suspended = suspended;
+  if (typeof clientPortalAddOn === "boolean") data.clientPortalAddOn = clientPortalAddOn;
+  if (typeof clientPortalGrandfathered === "boolean") data.clientPortalGrandfathered = clientPortalGrandfathered;
   const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
   const action = data.suspended === true ? "agency.suspend" : data.suspended === false ? "agency.unsuspend" : "agency.update";
   await logAdminAction(req.user.sub, action, "Agency", agencyId, data);
@@ -501,7 +503,7 @@ router.post("/plans", async (req: any, res) => {
     plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
     maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
     stripePriceIdMonthly, stripePriceIdAnnual, adManagement, trendIntelligence, ownApiKeys,
-    apiAccess, whiteLabel, prioritySupport, marketplace, webhooks, isActive = true, sortOrder = 0,
+    apiAccess, whiteLabel, prioritySupport, marketplace, webhooks, clientPortal, isActive = true, sortOrder = 0,
   } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
   const key = String(plan).trim().toLowerCase();
@@ -535,6 +537,7 @@ router.post("/plans", async (req: any, res) => {
       prioritySupport: !!body.prioritySupport,
       marketplace: !!body.marketplace,
       webhooks: !!body.webhooks,
+      clientPortal: !!clientPortal,
       isActive: !!isActive,
       sortOrder: Number(sortOrder) || 0,
     },
@@ -573,6 +576,7 @@ router.patch("/plans/:id", async (req: any, res) => {
   if (body.prioritySupport !== undefined) data.prioritySupport = !!body.prioritySupport;
   if (body.marketplace !== undefined) data.marketplace = !!body.marketplace;
   if (body.webhooks !== undefined) data.webhooks = !!body.webhooks;
+  if (body.clientPortal !== undefined) data.clientPortal = !!body.clientPortal;
   if (body.isActive !== undefined) data.isActive = !!body.isActive;
   if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder) || 0;
   const updated = await prisma.planLimit.update({
@@ -762,6 +766,16 @@ router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
   return res.json(updated);
 });
 
+/** Railway URLs are often pasted with an extra path; health lives at /health on the service root only. */
+function serviceUrlOriginOnly(raw: string): string {
+  const trimmed = raw.trim().replace(/\/$/, "");
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed;
+  }
+}
+
 /** GET /admin/integrations — aggregate integration status from all services */
 router.get("/integrations", async (_req, res) => {
   const dbSettings = await prisma.platformSetting.findMany().catch(() => []);
@@ -787,11 +801,12 @@ router.get("/integrations", async (_req, res) => {
     serviceChecks.map(async ({ name, envKey }) => {
       const url = process.env[envKey]?.trim();
       if (!url) { services[name] = { url: "", healthy: false }; return; }
+      const root = serviceUrlOriginOnly(url);
       try {
-        const r = await fetch(`${url.replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(5000) });
-        services[name] = { url: url.replace(/\/+$/, ""), healthy: r.ok };
+        const r = await fetch(`${root}/health`, { signal: AbortSignal.timeout(5000) });
+        services[name] = { url: root, healthy: r.ok };
       } catch {
-        services[name] = { url: url.replace(/\/+$/, ""), healthy: false };
+        services[name] = { url: root, healthy: false };
       }
     })
   );

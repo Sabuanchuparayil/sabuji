@@ -1,0 +1,1236 @@
+import type { Prisma } from "../generated/clients-client/client";
+import { prisma } from "./db";
+import { fetchFollowerCounts } from "./follower-fetcher";
+import { runWithAiFallback } from "./ai";
+import { scanCompetitorWebsite, type PageSnapshot } from "./competitor-scanner";
+import { validateExternalUrl } from "./url-validator";
+import { fetchOnlineFootprint } from "./online-footprint";
+import { canRunPulseCheck } from "./pulse-prerequisites";
+
+function inferMarketCode(input?: string | null): string | null {
+  const value = (input ?? "").toLowerCase();
+  if (!value) return null;
+  if (value.includes("uae") || value.includes("united arab emirates") || value.includes("dubai") || value.includes("abu dhabi")) return "UAE";
+  if (value.includes("saudi") || value.includes("ksa") || value.includes("riyadh") || value.includes("jeddah")) return "KSA";
+  if (value.includes("india") || value.includes("mumbai") || value.includes("delhi") || value.includes("bengaluru")) return "INDIA";
+  if (value.includes("pakistan") || value.includes("karachi") || value.includes("lahore")) return "PAKISTAN";
+  if (value.includes("bangladesh") || value.includes("dhaka")) return "BANGLADESH";
+  if (value.includes("united kingdom") || value.includes("uk") || value.includes("london")) return "UK";
+  if (value.includes("united states") || value.includes("usa") || /\bus\b/.test(value) || value.includes("new york")) return "US";
+  return null;
+}
+
+function getClientMarket(client: {
+  businessLocation?: string | null;
+  targetGeographies?: string[];
+}): string {
+  const candidates = [client.businessLocation ?? "", ...(client.targetGeographies ?? [])];
+  for (const value of candidates) {
+    const market = inferMarketCode(value);
+    if (market) return market;
+  }
+  return "UAE";
+}
+
+async function getRegionalContext(market: string, industry: string): Promise<{
+  marketData?: unknown;
+  benchmark?: unknown;
+  upcomingEvents?: unknown;
+}> {
+  const base = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  const [marketRes, benchmarkRes, calendarRes] = await Promise.allSettled([
+    fetch(`${base}/intelligence/market/${market}`, { signal: AbortSignal.timeout(6000) }),
+    fetch(`${base}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(industry)}`, { signal: AbortSignal.timeout(6000) }),
+    fetch(`${base}/intelligence/calendar?market=${encodeURIComponent(market)}`, { signal: AbortSignal.timeout(6000) }),
+  ]);
+
+  const out: { marketData?: unknown; benchmark?: unknown; upcomingEvents?: unknown } = {};
+  if (marketRes.status === "fulfilled" && marketRes.value.ok) {
+    out.marketData = await marketRes.value.json();
+  }
+  if (benchmarkRes.status === "fulfilled" && benchmarkRes.value.ok) {
+    out.benchmark = await benchmarkRes.value.json();
+  }
+  if (calendarRes.status === "fulfilled" && calendarRes.value.ok) {
+    const body = await calendarRes.value.json();
+    out.upcomingEvents = body?.entries ?? [];
+  }
+  return out;
+}
+
+function normalizeUrl(url: string): string {
+  let u = url.trim();
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try {
+    const parsed = new URL(u);
+    return parsed.origin + (parsed.pathname === "/" ? "" : parsed.pathname);
+  } catch {
+    return u;
+  }
+}
+
+interface ExtractedMeta {
+  title?: string;
+  metaDescription?: string;
+  ogImage?: string;
+  themeColor?: string;
+  favicon?: string;
+  appleTouchIcon?: string;
+  logoUrls: string[];
+  socialLinks: string[];
+}
+
+function extractMeta(html: string): ExtractedMeta {
+  const result: ExtractedMeta = { logoUrls: [], socialLinks: [] };
+
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (titleMatch) result.title = titleMatch[1].replace(/<[^>]+>/g, "").trim().slice(0, 500);
+
+  const metaDesc = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) || html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i);
+  if (metaDesc) result.metaDescription = metaDesc[1].trim().slice(0, 1000);
+
+  const ogImage = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i) || html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+property=["']og:image["']/i);
+  if (ogImage) result.ogImage = ogImage[1].trim().slice(0, 2048);
+
+  const theme = html.match(/<meta[^>]+name=["']theme-color["'][^>]+content=["']([^"']*)["']/i);
+  if (theme) result.themeColor = theme[1].trim().slice(0, 32);
+
+  const fav = html.match(/<link[^>]+rel=["'](?:icon|shortcut icon)["'][^>]+href=["']([^"']*)["']/i);
+  if (fav) result.favicon = fav[1].trim().slice(0, 2048);
+
+  const appleTouch = html.match(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']([^"']*)["']/i);
+  if (appleTouch) result.appleTouchIcon = appleTouch[1].trim().slice(0, 2048);
+
+  // Logo images: img with logo/brand/icon in class, id, or src
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*(?:class=["'][^"']*(?:logo|brand|icon)[^"']*["']|id=["'][^"']*(?:logo|brand)[^"']*["']|[^>]*(?:class|id)=["'][^"']*(?:logo|brand|icon)[^"']*["'])[^>]*>/gi;
+  const imgSrcRegex = /<img[^>]+(?:class=["'][^"']*(?:logo|brand|icon)[^"']*["']|id=["'][^"']*(?:logo|brand)[^"']*["'])[^>]+src=["']([^"']+)["']/gi;
+  const logoPathRegex = /<img[^>]+src=["']([^"']*(?:\/logo|\/brand|\/icon|logo\.|brand\.|icon\.)[^"']*)["']/gi;
+  const seenUrls = new Set<string>();
+  for (const regex of [imgRegex, imgSrcRegex, logoPathRegex]) {
+    let m;
+    while ((m = regex.exec(html)) !== null) {
+      const url = m[1].trim();
+      if (url.length > 0 && url.length < 2048 && !seenUrls.has(url)) {
+        seenUrls.add(url);
+        result.logoUrls.push(url);
+      }
+    }
+  }
+
+  const socialPatterns = [
+    /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?linkedin\.com\/(?:company|in)\/[a-zA-Z0-9_-]+/gi,
+    /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[a-zA-Z0-9_]+/gi,
+    /https?:\/\/(?:www\.)?tiktok\.com\/@[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[a-zA-Z0-9_-]+/gi,
+  ];
+  const seen = new Set<string>();
+  for (const pat of socialPatterns) {
+    const matches = html.match(pat) || [];
+    for (const m of matches) {
+      const lower = m.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        result.socialLinks.push(m);
+      }
+    }
+  }
+
+  return result;
+}
+
+function computeSeoScore(meta: { title?: string; metaDescription?: string; ogImage?: string }): number {
+  let score = 0;
+  if (meta.title) {
+    score += 25;
+    if (meta.title.length >= 30 && meta.title.length <= 60) score += 15;
+    else score += 5;
+  }
+  if (meta.metaDescription) {
+    score += 25;
+    if (meta.metaDescription.length >= 120 && meta.metaDescription.length <= 160) score += 20;
+    else score += 5;
+  }
+  if (meta.ogImage) score += 15;
+  return Math.min(100, score);
+}
+
+function computeSeoScoreFromSnapshot(s: PageSnapshot): number {
+  return computeSeoScore({
+    title: s.title ?? undefined,
+    metaDescription: s.metaDescription ?? undefined,
+    ogImage: s.ogImage ?? undefined,
+  });
+}
+
+function summarizeDiscoveryExtras(extras: unknown): string | null {
+  if (!extras || typeof extras !== "object") return null;
+  const o = extras as Record<string, unknown>;
+  const qa = o.followUpQa;
+  if (!Array.isArray(qa) || qa.length === 0) return null;
+  const lines = qa
+    .slice(0, 6)
+    .map((item) => {
+      if (item && typeof item === "object" && "q" in item) {
+        const q = String((item as { q?: unknown }).q ?? "");
+        const a = String((item as { a?: unknown }).a ?? "");
+        if (!q && !a) return "";
+        return a ? `${q}: ${a}` : q;
+      }
+      return "";
+    })
+    .filter(Boolean);
+  return lines.length ? lines.join(" | ") : null;
+}
+
+/**
+ * PRD-aligned 6-dimension Presence Score (deterministic, auditable).
+ * Each dimension: 0-100, weighted average.
+ */
+const SCORE_WEIGHTS = {
+  contentQuality: 0.25,
+  postingConsistency: 0.15,
+  engagementRate: 0.20,
+  seoHealth: 0.20,
+  brandVoiceConsistency: 0.10,
+  competitorGap: 0.10,
+};
+
+interface PresenceScoreInput {
+  seoScore: number;
+  socialCoverage: number;
+  brandCompleteness: number;
+  contentItemCount: number;
+  benchmarkMedian: number;
+}
+
+function computePresenceScore(input: PresenceScoreInput): {
+  total: number;
+  breakdown: {
+    contentQuality: number;
+    postingConsistency: number;
+    engagementRate: number;
+    seoHealth: number;
+    brandVoiceConsistency: number;
+    competitorGap: number;
+  };
+  trend: "improving" | "declining" | "stable";
+} {
+  const seoHealth = Math.min(100, input.seoScore);
+
+  const contentQuality = Math.min(100, Math.round(
+    (input.seoScore * 0.4) + (input.brandCompleteness * 0.3) + (input.socialCoverage * 0.3)
+  ));
+
+  const postingConsistency = Math.min(100, Math.round(
+    input.contentItemCount >= 20 ? 90 :
+    input.contentItemCount >= 10 ? 70 :
+    input.contentItemCount >= 5 ? 50 :
+    input.contentItemCount >= 1 ? 30 : 10
+  ));
+
+  // Factor in real follower data when available, otherwise use social coverage estimate
+  const engagementRate = Math.min(100, Math.round(input.socialCoverage * 0.8));
+
+  const brandVoiceConsistency = Math.min(100, Math.round(input.brandCompleteness * 0.9));
+
+  const competitorGap = Math.min(100, Math.max(0, Math.round(
+    50 + (((contentQuality + seoHealth) / 2 - input.benchmarkMedian) / input.benchmarkMedian) * 50
+  )));
+
+  const breakdown = {
+    contentQuality,
+    postingConsistency,
+    engagementRate,
+    seoHealth,
+    brandVoiceConsistency,
+    competitorGap,
+  };
+
+  const total = Math.min(100, Math.max(0, Math.round(
+    breakdown.contentQuality * SCORE_WEIGHTS.contentQuality +
+    breakdown.postingConsistency * SCORE_WEIGHTS.postingConsistency +
+    breakdown.engagementRate * SCORE_WEIGHTS.engagementRate +
+    breakdown.seoHealth * SCORE_WEIGHTS.seoHealth +
+    breakdown.brandVoiceConsistency * SCORE_WEIGHTS.brandVoiceConsistency +
+    breakdown.competitorGap * SCORE_WEIGHTS.competitorGap
+  )));
+
+  return { total, breakdown, trend: "stable" };
+}
+
+function platformFromUrl(url: string): string | null {
+  const lower = url.toLowerCase();
+  if (lower.includes("instagram.com")) return "instagram";
+  if (lower.includes("facebook.com")) return "facebook";
+  if (lower.includes("linkedin.com")) return "linkedin";
+  if (lower.includes("twitter.com") || lower.includes("x.com")) return "twitter";
+  if (lower.includes("tiktok.com")) return "tiktok";
+  if (lower.includes("youtube.com")) return "youtube";
+  return null;
+}
+
+function handleFromUrl(url: string): string | null {
+  const match = url.match(/(?:instagram|facebook|tiktok)\.com\/(@?[a-zA-Z0-9_.]+)/i) ||
+    url.match(/(?:twitter|x)\.com\/(@?[a-zA-Z0-9_]+)/i) ||
+    url.match(/linkedin\.com\/(?:company|in)\/([a-zA-Z0-9_-]+)/i) ||
+    url.match(/youtube\.com\/(?:@|channel\/|c\/)([a-zA-Z0-9_-]+)/i);
+  return match ? match[1] : null;
+}
+
+interface ContentFlaw {
+  area: string;
+  issue: string;
+  fix: string;
+  severity: "high" | "medium" | "low";
+}
+
+interface StrengtheningArea {
+  area: string;
+  description: string;
+  example: string;
+  before?: string;
+  after?: string;
+  impact: "high" | "medium" | "low";
+}
+
+interface PulseNarrative {
+  executiveSummary: string;
+  contentFlaws: ContentFlaw[];
+  areasToStrengthen: StrengtheningArea[];
+}
+
+async function generatePulseNarrative(
+  agencyId: string | null,
+  context: {
+    businessName: string;
+    industry: string;
+    websiteUrl?: string | null;
+    score: number;
+    scoreLabel: string;
+    breakdown: Record<string, number>;
+    siteTitle?: string | null;
+    siteDescription?: string | null;
+    ogImage?: string | null;
+    seoNotes?: Record<string, unknown>;
+    socialHandles: Array<{ platform: string; handle?: string | null; followers?: number | null }>;
+    strengths: { website: string[]; social: string[]; brand: string[] };
+    weaknesses: { website: string[]; social: string[]; brand: string[] };
+    improvements: { website: string[]; social: string[]; brand: string[] };
+    discoverySummary?: string | null;
+    competitorDigest?: string;
+    onlineFootprintDigest?: string;
+  }
+): Promise<PulseNarrative> {
+  const fallback: PulseNarrative = {
+    executiveSummary: `${context.businessName} has a digital presence score of ${context.score}/100 (${context.scoreLabel}). ${context.score >= 70 ? "The brand has a solid foundation across key channels." : context.score >= 50 ? "There are several areas that need attention to improve overall digital health." : "Significant improvements are needed across website, social media, and brand assets to establish a strong digital presence."}`,
+    contentFlaws: [],
+    areasToStrengthen: [],
+  };
+
+  if (!context.seoNotes && context.socialHandles.length === 0 && context.score === 0) {
+    return fallback;
+  }
+
+  // Build content flaws from SEO data
+  const contentFlaws: ContentFlaw[] = [];
+  const seoNotes = context.seoNotes as Record<string, unknown> | undefined;
+  if (seoNotes) {
+    if (!seoNotes.hasTitle) contentFlaws.push({ area: "Page Title", issue: "Your website has no <title> tag.", fix: `Add a descriptive title like "${context.businessName} | ${context.industry} Solutions"`, severity: "high" });
+    else if (typeof seoNotes.titleLength === "number" && (seoNotes.titleLength < 30 || seoNotes.titleLength > 60))
+      contentFlaws.push({ area: "Page Title Length", issue: `Title is ${seoNotes.titleLength} characters (ideal: 30–60).`, fix: `${seoNotes.titleLength < 30 ? "Expand" : "Shorten"} to include brand name + primary keyword. Example: "${context.businessName} | Premium ${context.industry} Services"`, severity: "medium" });
+
+    if (!seoNotes.hasMetaDesc) contentFlaws.push({ area: "Meta Description", issue: "No meta description found.", fix: `Add a 120–160 character description: "${context.businessName} offers top ${context.industry.toLowerCase()} solutions. Contact us for a free consultation."`, severity: "high" });
+    else if (typeof seoNotes.metaLength === "number" && (seoNotes.metaLength < 120 || seoNotes.metaLength > 160))
+      contentFlaws.push({ area: "Meta Description Length", issue: `Meta description is ${seoNotes.metaLength} characters (ideal: 120–160).`, fix: `Adjust to ~140 characters with a clear call-to-action.`, severity: "medium" });
+
+    if (!seoNotes.hasOgImage) contentFlaws.push({ area: "Social Share Image", issue: "No og:image meta tag found.", fix: "Add a 1200×630px branded image so links look professional when shared on social media.", severity: "high" });
+  }
+
+  try {
+    const result = await runWithAiFallback(agencyId, "content", async ({ client, model }) => {
+      const prompt = `You are a digital marketing expert. Analyze this brand's digital presence and provide actionable insights.
+
+Brand: ${context.businessName}
+Industry: ${context.industry}
+Website: ${context.websiteUrl ?? "Not set"}
+Presence Score: ${context.score}/100 (${context.scoreLabel})
+Score Breakdown: ${JSON.stringify(context.breakdown)}
+
+Website Title: ${context.siteTitle ?? "Not set"}
+Meta Description: ${context.siteDescription ?? "Not set"}
+OG Image: ${context.ogImage ? "Present" : "Missing"}
+
+Social Platforms: ${context.socialHandles.map((h) => `${h.platform}: @${h.handle ?? "not set"}${h.followers != null ? ` (${h.followers.toLocaleString()} followers)` : ""}`).join(", ") || "None"}
+
+Discovery session notes (from onboarding Q&A, if any): ${context.discoverySummary ?? "None captured"}
+
+Competitive scan summary (crawled competitor sites from discovery — SEO signals & discovered social URLs; follower counts when available): ${context.competitorDigest ?? "No competitor URLs configured or scans unavailable."}
+
+Broader online footprint (Wikipedia free lookup; optional Google Programmable Search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
+
+Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
+Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
+Improvement themes: ${[...context.improvements.website, ...context.improvements.social, ...context.improvements.brand].join("; ") || "None listed"}
+
+In your executiveSummary, briefly acknowledge competitive positioning and online visibility (news/web/video signals) when data is provided — without inventing numbers. If competitor or footprint data is missing, say what was not configured.
+
+Respond with a valid JSON object (no markdown, no code fences). Use this exact structure:
+{
+  "executiveSummary": "2-3 sentence plain-language summary of the brand's digital health, mentioning the most critical finding and the biggest opportunity",
+  "areasToStrengthen": [
+    {
+      "area": "short label",
+      "description": "why this matters",
+      "example": "specific actionable suggestion with real example text",
+      "before": "what they currently have (if applicable)",
+      "after": "what it should look like",
+      "impact": "high|medium|low"
+    }
+  ]
+}
+
+Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prioritize by impact.`;
+
+      const response = await client.messages.create({ model, max_tokens: 1500, messages: [{ role: "user", content: prompt }] });
+      const firstBlock = response.content[0];
+      const rawText = firstBlock?.type === "text" ? (firstBlock as { text: string }).text : "";
+      const text = (rawText ?? "").trim();
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error("No JSON found in AI response");
+      const parsed = JSON.parse(jsonMatch[0]);
+      return {
+        executiveSummary: typeof parsed.executiveSummary === "string" ? parsed.executiveSummary : fallback.executiveSummary,
+        areasToStrengthen: Array.isArray(parsed.areasToStrengthen) ? parsed.areasToStrengthen.map((a: Record<string, unknown>) => ({
+          area: String(a.area ?? ""),
+          description: String(a.description ?? ""),
+          example: String(a.example ?? ""),
+          before: a.before ? String(a.before) : undefined,
+          after: a.after ? String(a.after) : undefined,
+          impact: ["high", "medium", "low"].includes(String(a.impact ?? "")) ? a.impact as "high" | "medium" | "low" : "medium",
+        })) : [],
+      };
+    });
+
+    return {
+      executiveSummary: result.executiveSummary,
+      contentFlaws,
+      areasToStrengthen: result.areasToStrengthen,
+    };
+  } catch (err) {
+    console.warn("[pulse] AI narrative generation failed, using fallback:", err);
+    return { ...fallback, contentFlaws };
+  }
+}
+
+/** Check if the agency uses own API keys (exempts from pulse rate limit) */
+async function hasOwnApiKeys(agencyId: string | null): Promise<boolean> {
+  if (!agencyId) return false;
+  const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
+  try {
+    const res = await fetch(`${platformUrl}/internal/agency/${agencyId}/features`, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const data = await res.json();
+      return data?.own_api === true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+const DAILY_PULSE_LIMIT = 3;
+
+function pulseRunsTodayFromExtras(extras: unknown): { dayKey: string; count: number } {
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const obj = extras && typeof extras === "object" && !Array.isArray(extras) ? (extras as Record<string, unknown>) : {};
+  const lim = obj.pulseDailyLimit as { date?: string; count?: number } | undefined;
+  if (lim?.date === dayKey && typeof lim.count === "number") return { dayKey, count: lim.count };
+  return { dayKey, count: 0 };
+}
+
+/** Maps to HTTP responses when running Pulse from the dashboard route. */
+export class PulseScanHttpError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: number,
+    public readonly payload?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "PulseScanHttpError";
+  }
+}
+
+/**
+ * Full Pulse scan (crawl, footprint, score, narrative). Used by POST /pulse and internal cron.
+ * `mode: "user"` enforces daily limits and increments pulseDailyLimit; `cron` skips both.
+ */
+export async function executePulseScan(
+  clientId: string,
+  agencyId: string | null,
+  mode: "user" | "cron" = "user"
+) {
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    include: {
+      socialHandles: true,
+      brandAssets: true,
+      siteAnalyses: true,
+      connectedPlatforms: { select: { accountHandle: true } },
+    },
+  });
+  if (!client) {
+    throw new PulseScanHttpError("Client not found", 404, { error: "Client not found" });
+  }
+
+  const pulseGate = canRunPulseCheck({
+    websiteUrl: client.websiteUrl,
+    lifecycleStatus: client.lifecycleStatus,
+    socialHandles: client.socialHandles,
+    connectedPlatforms: client.connectedPlatforms,
+  });
+  if (!pulseGate.ok) {
+    throw new PulseScanHttpError(pulseGate.error, 400, { error: pulseGate.error, code: "PULSE_PREREQUISITES" });
+  }
+
+  const { dayKey, count: runsToday } = pulseRunsTodayFromExtras(client.discoveryExtras);
+
+  if (mode === "user") {
+    const ownApi = await hasOwnApiKeys(agencyId);
+    if (!ownApi && runsToday >= DAILY_PULSE_LIMIT) {
+      throw new PulseScanHttpError("Daily pulse limit reached", 429, {
+        error: `Daily pulse limit reached for this brand (${DAILY_PULSE_LIMIT}/day). Agencies with own API keys get unlimited scans.`,
+        limit: DAILY_PULSE_LIMIT,
+        used: runsToday,
+      });
+    }
+  }
+
+  await prisma.client.update({ where: { id: clientId }, data: { onboardingStatus: "scanning" } });
+
+  const insights: { insightType: string; title: string; description: string; platform: string; confidence: number }[] = [];
+  const assetsCrawled: { type: string; name: string; url: string; stored: boolean }[] = [];
+  let websiteScore = 0;
+  let socialScore = 0;
+  let brandScore = 0;
+
+  // --- Website crawl ---
+  if (client.websiteUrl) {
+    const url = normalizeUrl(client.websiteUrl);
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: { "User-Agent": "SabujiBot/2.0 (PulseCheck)" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.ok) {
+        const html = await response.text();
+        const meta = extractMeta(html);
+        websiteScore = computeSeoScore(meta);
+
+        await prisma.clientSiteAnalysis.upsert({
+          where: { clientId_url: { clientId, url } },
+          create: { clientId, url, type: "client", title: meta.title ?? null, metaDescription: meta.metaDescription ?? null, ogImage: meta.ogImage ?? null, statusCode: response.status, seoScore: websiteScore, seoNotes: { hasTitle: !!meta.title, hasMetaDesc: !!meta.metaDescription, hasOgImage: !!meta.ogImage, titleLength: meta.title?.length ?? 0, metaLength: meta.metaDescription?.length ?? 0 } as Prisma.InputJsonValue },
+          update: { title: meta.title ?? null, metaDescription: meta.metaDescription ?? null, ogImage: meta.ogImage ?? null, statusCode: response.status, seoScore: websiteScore, seoNotes: { hasTitle: !!meta.title, hasMetaDesc: !!meta.metaDescription, hasOgImage: !!meta.ogImage, titleLength: meta.title?.length ?? 0, metaLength: meta.metaDescription?.length ?? 0 } as Prisma.InputJsonValue, crawledAt: new Date() },
+        });
+
+        // Resolve relative URL to absolute
+        const toAbs = (href: string) => (href.startsWith("http") ? href : new URL(href, url).toString());
+
+        // Extract and store brand assets from website
+        const storeAsset = async (type: string, name: string, assetUrl: string) => {
+          const absUrl = toAbs(assetUrl);
+          if (absUrl.length > 2048) return;
+          try {
+            const existing = await prisma.clientBrandAsset.findFirst({
+              where: { clientId, notes: "auto-extracted", name },
+            });
+            if (existing) {
+              await prisma.clientBrandAsset.update({ where: { id: existing.id }, data: { url: absUrl, type } });
+            } else {
+              await prisma.clientBrandAsset.create({
+                data: { clientId, type, name, url: absUrl, notes: "auto-extracted" },
+              });
+            }
+            assetsCrawled.push({ type, name, url: absUrl, stored: true });
+          } catch {
+            assetsCrawled.push({ type, name, url: absUrl, stored: false });
+          }
+        };
+
+        if (meta.favicon) {
+          await storeAsset("logo", "Website favicon", meta.favicon);
+        }
+        if (meta.appleTouchIcon) {
+          await storeAsset("logo", "Apple touch icon", meta.appleTouchIcon);
+        }
+        if (meta.ogImage) {
+          await storeAsset("og-image", "Social share image (og:image)", meta.ogImage);
+        }
+        for (let i = 0; i < Math.min(meta.logoUrls.length, 3); i++) {
+          const logoUrl = meta.logoUrls[i];
+          await storeAsset("logo", `Logo ${i + 1} (from page)`, logoUrl);
+        }
+
+        if (meta.themeColor) {
+          await prisma.client.update({
+            where: { id: clientId },
+            data: { brandKit: { ...(typeof client.brandKit === "object" && client.brandKit ? client.brandKit as Record<string, unknown> : {}), primaryColor: meta.themeColor, source: "auto-extracted" } },
+          });
+          insights.push({ insightType: "brand_asset_found", title: "Brand color detected", description: `Primary brand color ${meta.themeColor} extracted from website.`, platform: "website", confidence: 0.8 });
+        }
+
+        // Cross-reference social links
+        for (const socialUrl of meta.socialLinks) {
+          const platform = platformFromUrl(socialUrl);
+          const handle = handleFromUrl(socialUrl);
+          if (platform && handle) {
+            const exists = client.socialHandles.some((h) => h.platform === platform);
+            if (!exists) {
+              await prisma.clientSocialHandle.create({
+                data: { clientId, platform, handle, profileUrl: socialUrl, notes: "auto-discovered from website" },
+              }).catch(() => {});
+              insights.push({ insightType: "social_discovered", title: `${platform} found on website`, description: `Social profile @${handle} discovered from website links.`, platform, confidence: 0.9 });
+            }
+          }
+        }
+
+        if (!meta.title) insights.push({ insightType: "seo_gap", title: "Missing page title", description: "Your website has no <title> tag. This hurts search visibility.", platform: "website", confidence: 1.0 });
+        if (!meta.metaDescription) insights.push({ insightType: "seo_gap", title: "Missing meta description", description: "No meta description found. Search engines will generate one from your page content.", platform: "website", confidence: 1.0 });
+        if (!meta.ogImage) insights.push({ insightType: "seo_gap", title: "No Open Graph image", description: "When shared on social media, your link will appear without an image preview.", platform: "website", confidence: 1.0 });
+        if (meta.title && (meta.title.length < 30 || meta.title.length > 60)) insights.push({ insightType: "seo_gap", title: "Title length not ideal", description: `Title is ${meta.title.length} characters. Ideal range is 30–60 for search results.`, platform: "website", confidence: 0.7 });
+
+      } else {
+        websiteScore = 10;
+        insights.push({ insightType: "seo_gap", title: "Website returned error", description: `Website returned HTTP ${response.status}. This may affect search indexing.`, platform: "website", confidence: 1.0 });
+      }
+    } catch (e) {
+      websiteScore = 0;
+      insights.push({ insightType: "seo_gap", title: "Website unreachable", description: "Could not connect to website. Check the URL is correct.", platform: "website", confidence: 1.0 });
+    }
+  } else {
+    insights.push({ insightType: "social_gap", title: "No website URL", description: "Add your website URL to get a full presence analysis.", platform: "website", confidence: 1.0 });
+  }
+
+  // --- Social presence score ---
+  const allHandles = await prisma.clientSocialHandle.findMany({ where: { clientId } });
+  const majorPlatforms = ["instagram", "facebook", "linkedin", "twitter", "tiktok", "youtube"];
+  const coveredPlatforms = new Set(allHandles.map((h) => h.platform.toLowerCase()));
+  const coverage = coveredPlatforms.size / majorPlatforms.length;
+  socialScore = Math.round(coverage * 100);
+
+  for (const p of majorPlatforms) {
+    if (!coveredPlatforms.has(p)) {
+      insights.push({ insightType: "social_gap", title: `No ${p} presence`, description: `Consider creating a ${p} presence to reach more of your audience.`, platform: p, confidence: 0.6 });
+    }
+  }
+
+  // --- Fetch follower counts (best-effort) ---
+  const handlesWithFollowers = allHandles.filter((h) => h.handle);
+  let followerResults: Array<{ platform: string; handle: string; followers: number | null; profileUrl: string }> = [];
+  let totalFollowers = 0;
+  if (handlesWithFollowers.length > 0) {
+    try {
+      followerResults = await fetchFollowerCounts(
+        handlesWithFollowers.map((h) => ({ platform: h.platform, handle: h.handle!, profileUrl: h.profileUrl ?? "" }))
+      );
+      for (let i = 0; i < followerResults.length; i++) {
+        const fr = followerResults[i];
+        if (fr.followers != null && fr.followers > 0) {
+          totalFollowers += fr.followers;
+          const matchingHandle = handlesWithFollowers[i];
+          if (matchingHandle) {
+            await prisma.clientSocialHandle.update({
+              where: { id: matchingHandle.id },
+              data: { followers: fr.followers, followersUpdatedAt: new Date() },
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[pulse] Follower count fetch failed:", err);
+    }
+  }
+
+  const MAX_COMPETITORS_IN_PULSE = 5;
+  const MAX_COMPETITOR_SOCIAL_FETCHES = 8;
+  const discoverySummary = summarizeDiscoveryExtras(client.discoveryExtras);
+
+  const ownSiteNorm = client.websiteUrl
+    ? normalizeUrl(client.websiteUrl).toLowerCase().replace(/\/+$/, "")
+    : null;
+  const competitorUrls = (client.competitorWebsites ?? [])
+    .map((u) => u.trim().toLowerCase().replace(/\/+$/, ""))
+    .filter((u) => /^https?:\/\/.+/i.test(u))
+    .filter((u) => !ownSiteNorm || u !== ownSiteNorm)
+    .slice(0, MAX_COMPETITORS_IN_PULSE);
+
+  type CompetitorPulseRow = {
+    url: string;
+    host: string;
+    seoScore: number | null;
+    title: string | null;
+    techStack: string[];
+    crawlOk: boolean;
+    error?: string;
+    socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
+    vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
+  };
+
+  type ScanOut = { base: Omit<CompetitorPulseRow, "socialProfiles">; links: string[] };
+
+  const scanTasks = competitorUrls.map(async (rawUrl): Promise<ScanOut> => {
+    const validation = validateExternalUrl(rawUrl);
+    let host = rawUrl;
+    try {
+      host = new URL(rawUrl).hostname;
+    } catch {
+      /* keep */
+    }
+    if (!validation.valid) {
+      return {
+        base: {
+          url: rawUrl,
+          host,
+          seoScore: null,
+          title: null,
+          techStack: [],
+          crawlOk: false,
+          error: validation.error ?? "Invalid URL",
+        },
+        links: [],
+      };
+    }
+    try {
+      const previousAnalysis = await prisma.clientSiteAnalysis.findFirst({
+        where: { clientId, url: rawUrl, type: "competitor" },
+        orderBy: { crawledAt: "desc" },
+        select: { seoNotes: true },
+      });
+      const previousSnapshot = (previousAnalysis?.seoNotes as PageSnapshot | null) ?? null;
+      const result = await scanCompetitorWebsite(rawUrl, previousSnapshot);
+      const compScore = computeSeoScoreFromSnapshot(result.snapshot);
+
+      await prisma.clientSiteAnalysis.upsert({
+        where: { clientId_url: { clientId, url: rawUrl } },
+        create: {
+          clientId,
+          url: rawUrl,
+          type: "competitor",
+          title: result.snapshot.title,
+          metaDescription: result.snapshot.metaDescription,
+          ogImage: result.snapshot.ogImage,
+          statusCode: 200,
+          seoScore: compScore,
+          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+        },
+        update: {
+          title: result.snapshot.title,
+          metaDescription: result.snapshot.metaDescription,
+          ogImage: result.snapshot.ogImage,
+          statusCode: 200,
+          seoScore: compScore,
+          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+          crawledAt: new Date(),
+        },
+      });
+
+      const crawlOk =
+        !!result.snapshot.title ||
+        !!result.snapshot.metaDescription ||
+        result.snapshot.headings.length > 0;
+
+      const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
+        url: rawUrl,
+        host,
+        seoScore: compScore,
+        title: result.snapshot.title,
+        techStack: result.snapshot.techIndicators,
+        crawlOk,
+        vsYourWebsite:
+          client.websiteUrl != null && websiteScore >= 0
+            ? { yourSeoScore: websiteScore, competitorSeoScore: compScore, delta: websiteScore - compScore }
+            : undefined,
+      };
+      return { base, links: result.socialLinks };
+    } catch (e) {
+      return {
+        base: {
+          url: rawUrl,
+          host,
+          seoScore: null,
+          title: null,
+          techStack: [],
+          crawlOk: false,
+          error: e instanceof Error ? e.message : "Crawl failed",
+        },
+        links: [],
+      };
+    }
+  });
+
+  const [footprintResult, scanOutputs] = await Promise.all([
+    fetchOnlineFootprint({
+      businessName: client.businessName,
+      industry: client.industry,
+      websiteUrl: client.websiteUrl,
+    }),
+    Promise.all(scanTasks),
+  ]);
+  const footprintChannels = footprintResult.channels;
+  const footprintIntegrations = footprintResult.activeIntegrations;
+
+  const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];
+  for (const out of scanOutputs) {
+    for (const socialUrl of out.links) {
+      const platform = platformFromUrl(socialUrl);
+      const handle = handleFromUrl(socialUrl);
+      if (!platform || !handle) continue;
+      const dupe = socialDiscoveries.some(
+        (s) => s.platform === platform && s.handle.toLowerCase() === handle.toLowerCase()
+      );
+      if (!dupe) socialDiscoveries.push({ platform, handle, profileUrl: socialUrl });
+    }
+  }
+
+  let compFollowerResults: Array<{ platform: string; handle: string; followers: number | null; profileUrl: string }> = [];
+  const toFetchComp = socialDiscoveries.slice(0, MAX_COMPETITOR_SOCIAL_FETCHES);
+  if (toFetchComp.length > 0) {
+    try {
+      compFollowerResults = await fetchFollowerCounts(toFetchComp);
+    } catch (e) {
+      console.warn("[pulse] Competitor follower fetch failed:", e);
+    }
+  }
+
+  const competitorAnalysis: CompetitorPulseRow[] = scanOutputs.map((out) => {
+    const socialProfiles = out.links
+      .map((socialUrl) => {
+        const platform = platformFromUrl(socialUrl);
+        const handle = handleFromUrl(socialUrl);
+        if (!platform || !handle) return null;
+        const fr = compFollowerResults.find(
+          (f) => f.platform === platform && f.handle.toLowerCase() === handle.toLowerCase()
+        );
+        return {
+          platform,
+          handle,
+          profileUrl: socialUrl,
+          followers: fr?.followers ?? null,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null)
+      .slice(0, 6);
+    return { ...out.base, socialProfiles };
+  });
+
+  for (const c of competitorAnalysis) {
+    if (!c.vsYourWebsite || !c.crawlOk || c.seoScore == null) continue;
+    const { delta, competitorSeoScore, yourSeoScore } = c.vsYourWebsite;
+    if (delta <= -20) {
+      insights.push({
+        insightType: "competitor_gap",
+        title: `Competitor ${c.host} shows stronger on-page SEO signals`,
+        description: `Their public page checklist score is ~${competitorSeoScore}/100 vs your ~${yourSeoScore}/100. Compare titles, meta descriptions, and structured content.`,
+        platform: "competitive",
+        confidence: 0.75,
+      });
+    } else if (delta >= 20) {
+      insights.push({
+        insightType: "competitor_gap",
+        title: `Ahead of ${c.host} on baseline SEO signals`,
+        description: `Your on-page checklist score is higher (~${yourSeoScore} vs ~${competitorSeoScore}). Keep publishing and backlinks to defend the edge.`,
+        platform: "competitive",
+        confidence: 0.7,
+      });
+    }
+  }
+
+  const competitorDigest =
+    competitorAnalysis.length === 0
+      ? "No competitor websites listed in discovery."
+      : competitorAnalysis
+          .map((c) => {
+            const parts: string[] = [
+              `Competitor ${c.host} (${c.url})`,
+              c.crawlOk ? "crawl ok" : `crawl failed${c.error ? `: ${c.error}` : ""}`,
+            ];
+            if (c.seoScore != null) parts.push(`on-page SEO checklist ~${c.seoScore}/100`);
+            if (c.title) parts.push(`title: ${c.title.slice(0, 140)}`);
+            if (c.techStack.length) parts.push(`tech/analytics hints: ${c.techStack.join(", ")}`);
+            if (c.socialProfiles.length) {
+              parts.push(
+                `social discovered on their site: ${c.socialProfiles
+                  .map((s) => `${s.platform} @${s.handle}${s.followers != null ? ` (~${s.followers} followers)` : ""}`)
+                  .join("; ")}`
+              );
+            }
+            if (c.vsYourWebsite) {
+              parts.push(
+                `vs your site checklist: you ${c.vsYourWebsite.yourSeoScore}, them ${c.vsYourWebsite.competitorSeoScore} (delta ${c.vsYourWebsite.delta >= 0 ? "+" : ""}${c.vsYourWebsite.delta})`
+              );
+            }
+            return parts.join(". ");
+          })
+          .join("\n");
+
+  const onlineFootprintDigest = footprintChannels
+    .map((ch) => {
+      const src = ch.providerLabel ? `[${ch.providerLabel}] ` : "";
+      if (ch.status === "ok" && ch.count != null) {
+        return `${src}${ch.label}: ~${ch.count.toLocaleString()} results. ${ch.note ?? ""}`;
+      }
+      return `${src}${ch.label}: [${ch.status}]${ch.note ? ` ${ch.note}` : ""}`;
+    })
+    .join("\n");
+
+  // --- Brand completeness score ---
+  const brandAssetCount = await prisma.clientBrandAsset.count({ where: { clientId } });
+  const hasBrandKit = client.brandKit && typeof client.brandKit === "object" && Object.keys(client.brandKit as object).length > 0;
+  let brandPoints = 0;
+  if (brandAssetCount >= 1) brandPoints += 30;
+  if (brandAssetCount >= 3) brandPoints += 20;
+  if (hasBrandKit) brandPoints += 25;
+  if (client.businessDescription && client.businessDescription.length > 50) brandPoints += 25;
+  brandScore = Math.min(100, brandPoints);
+
+  if (brandAssetCount === 0) insights.push({ insightType: "brand_gap", title: "No brand assets", description: "Upload your logo, brand guidelines, or other visual assets to the Brand Vault.", platform: "brand", confidence: 1.0 });
+
+  // --- Content item count for posting consistency ---
+  const contentItemCount = await prisma.contentItem.count({ where: { clientId } });
+
+  // Fetch benchmark median from intelligence service (best-effort, default 58)
+  let benchmarkMedian = 58;
+  const intelligenceBase = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  try {
+    const bmRes = await fetch(`${intelligenceBase}/intelligence/benchmarks?market=${encodeURIComponent(getClientMarket({ businessLocation: client.businessLocation, targetGeographies: client.targetGeographies }))}&industry=${encodeURIComponent(client.industry)}`, { signal: AbortSignal.timeout(4000) });
+    if (bmRes.ok) {
+      const bmData = await bmRes.json();
+      benchmarkMedian = bmData?.medianPresenceScore ?? 58;
+    }
+  } catch { /* use default */ }
+
+  // --- Compute composite score (6-dimension PRD model) ---
+  const { total, breakdown, trend } = computePresenceScore({
+    seoScore: websiteScore,
+    socialCoverage: socialScore,
+    brandCompleteness: brandScore,
+    contentItemCount,
+    benchmarkMedian,
+  });
+
+  let scoreLabel = "Critical";
+  if (total >= 90) scoreLabel = "Excellent";
+  else if (total >= 70) scoreLabel = "Strong";
+  else if (total >= 50) scoreLabel = "Needs work";
+
+  insights.unshift({ insightType: "presence_score", title: `Presence Score: ${total}/100`, description: `Overall digital presence is "${scoreLabel}". Content Quality: ${breakdown.contentQuality}, Posting Consistency: ${breakdown.postingConsistency}, Engagement: ${breakdown.engagementRate}, SEO: ${breakdown.seoHealth}, Brand Voice: ${breakdown.brandVoiceConsistency}, Competitor Gap: ${breakdown.competitorGap}. Benchmark median: ${benchmarkMedian}.`, platform: "overall", confidence: 1.0 });
+
+  // --- Persist insights ---
+  await prisma.clientInsight.deleteMany({
+    where: {
+      clientId,
+      insightType: {
+        in: [
+          "presence_score",
+          "seo_gap",
+          "social_gap",
+          "social_discovered",
+          "brand_gap",
+          "brand_asset_found",
+          "competitor_gap",
+        ],
+      },
+    },
+  });
+  if (insights.length > 0) {
+    await prisma.clientInsight.createMany({ data: insights.map((i) => ({ clientId, ...i })) });
+  }
+
+  // --- Build detailed pulse report ---
+  const site = await prisma.clientSiteAnalysis.findFirst({ where: { clientId }, orderBy: { crawledAt: "desc" } });
+  const siteNotes = (site?.seoNotes as { hasTitle?: boolean; hasMetaDesc?: boolean; hasOgImage?: boolean; titleLength?: number; metaLength?: number }) ?? {};
+  const reportWins = insights.filter((i) => ["social_discovered", "brand_asset_found"].includes(i.insightType));
+  const reportGaps = insights.filter((i) => ["seo_gap", "social_gap", "brand_gap"].includes(i.insightType));
+
+  // Strengths — what's working well
+  const strengths: {
+    website: Array<{ title: string; description: string }>;
+    social: Array<{ platform?: string; title: string; description: string }>;
+    brand: Array<{ title: string; description: string }>;
+  } = { website: [], social: [], brand: [] };
+
+  if (client.websiteUrl && websiteScore > 0) {
+    strengths.website.push({ title: "Website reachable", description: "Your website is accessible and has been successfully crawled for analysis." });
+    if (site?.title) strengths.website.push({ title: "Page title present", description: `Your page has a title tag set, which helps search engines understand your page. Current length: ${siteNotes.titleLength ?? site.title.length} characters.` });
+    if (site?.metaDescription) strengths.website.push({ title: "Meta description present", description: `Your page has a meta description for search results. Length: ${siteNotes.metaLength ?? site.metaDescription.length} characters — helps with click-through rates.` });
+    if (site?.ogImage) strengths.website.push({ title: "Open Graph image set", description: "When your link is shared on social media, it displays a preview image — improving engagement and brand visibility." });
+    if (assetsCrawled.length > 0) strengths.website.push({ title: "Brand assets found", description: `${assetsCrawled.length} brand asset(s) (favicon, logo, og:image) were extracted from your website and stored in the Brand Vault.` });
+  }
+  for (const w of reportWins) {
+    if (w.insightType === "brand_asset_found") strengths.brand.push({ title: w.title, description: w.description });
+    else strengths.social.push({ platform: w.platform, title: w.title, description: w.description });
+  }
+  if (allHandles.length > 0) strengths.social.push({ title: "Social presence linked", description: `${allHandles.length} social platform(s) connected or discovered. This establishes your brand across multiple channels.` });
+  if (brandAssetCount > 0) strengths.brand.push({ title: "Brand assets in vault", description: `${brandAssetCount} brand asset(s) stored in Brand Vault — logos and visual identity are ready for content creation.` });
+
+  // Weaknesses — what's lacking or problematic
+  const weaknesses: {
+    website: Array<{ title: string; description: string }>;
+    social: Array<{ platform?: string; title: string; description: string }>;
+    brand: Array<{ title: string; description: string }>;
+  } = { website: [], social: [], brand: [] };
+
+  for (const g of reportGaps) {
+    const item = { title: g.title, description: g.description };
+    if (g.platform === "website") weaknesses.website.push(item);
+    else if (g.platform === "brand") weaknesses.brand.push(item);
+    else weaknesses.social.push({ platform: g.platform, ...item });
+  }
+
+  // Improvements with recommendations
+  const improvements: {
+    website: Array<{ area: string; detail: string; recommendation: string; priority: "high" | "medium" | "low" }>;
+    social: Array<{ area: string; detail: string; recommendation: string; platform?: string; priority: "high" | "medium" | "low" }>;
+    brand: Array<{ area: string; detail: string; recommendation: string; priority: "high" | "medium" | "low" }>;
+  } = { website: [], social: [], brand: [] };
+
+  const improvementRecs: Record<string, { detail: string; recommendation: string; priority: "high" | "medium" | "low" }> = {
+    "Missing page title": { detail: "No <title> tag found in the page HTML.", recommendation: "Add a unique, descriptive title (30–60 characters) to every page. Include your brand name and a relevant keyword. Example: \"Acme Co | Best Widgets in Mumbai\".", priority: "high" },
+    "Missing meta description": { detail: "No meta description tag found.", recommendation: "Add a meta description (120–160 characters) that summarizes the page and includes a call-to-action. This appears in search results and affects click-through rates.", priority: "high" },
+    "No Open Graph image": { detail: "og:image meta tag is missing.", recommendation: "Add an Open Graph image (1200×630px recommended) so your links display a rich preview when shared on Facebook, LinkedIn, Twitter, etc.", priority: "high" },
+    "Title length not ideal": { detail: `Current title is ${siteNotes.titleLength ?? 0} characters.`, recommendation: "Keep titles between 30–60 characters for optimal display in search results. Shorten or expand as needed.", priority: "medium" },
+    "Website returned error": { detail: "The website returned an HTTP error when accessed.", recommendation: "Fix the server error or check your hosting. Search engines may not index pages that return errors.", priority: "high" },
+    "Website unreachable": { detail: "Could not connect to the website URL.", recommendation: "Verify the URL is correct, the site is online, and not blocking automated requests. Ensure SSL certificate is valid.", priority: "high" },
+    "No website URL": { detail: "No website URL has been added for this brand.", recommendation: "Add the brand's website URL in profile settings to enable full presence analysis and SEO checks.", priority: "medium" },
+    "No Instagram presence": { detail: "No Instagram account linked.", recommendation: "Create an Instagram business account and connect it. Instagram is essential for visual brands and B2C engagement.", priority: "medium" },
+    "No Facebook presence": { detail: "No Facebook page linked.", recommendation: "Create a Facebook business page and connect it. Facebook offers broad reach and targeted advertising.", priority: "medium" },
+    "No LinkedIn presence": { detail: "No LinkedIn company page linked.", recommendation: "Create a LinkedIn company page for B2B credibility and professional networking.", priority: "medium" },
+    "No Twitter presence": { detail: "No X (Twitter) account linked.", recommendation: "Consider a Twitter/X presence for real-time updates and industry conversations.", priority: "low" },
+    "No TikTok presence": { detail: "No TikTok account linked.", recommendation: "TikTok can reach younger demographics — consider if it fits your target audience.", priority: "low" },
+    "No YouTube presence": { detail: "No YouTube channel linked.", recommendation: "YouTube is ideal for video content and tutorials — add if relevant to your content strategy.", priority: "medium" },
+    "No brand assets": { detail: "No logos or brand assets in the Brand Vault.", recommendation: "Upload your logo (PNG with transparency), brand guidelines, and key visual assets. This enables consistent branding across all content.", priority: "high" },
+  };
+
+  for (const g of reportGaps) {
+    const rec = improvementRecs[g.title] ?? { detail: g.description, recommendation: `Address this gap: ${g.title}. Review the analysis above for context.`, priority: "medium" as const };
+    const item = { area: g.title, detail: rec.detail, recommendation: rec.recommendation, priority: rec.priority };
+    if (g.platform === "website") improvements.website.push(item);
+    else if (g.platform === "brand") improvements.brand.push(item);
+    else improvements.social.push({ ...item, platform: g.platform });
+  }
+
+  // Legacy inPlace for backwards compatibility
+  const inPlace: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  for (const s of strengths.website) inPlace.website.push(s.title);
+  for (const s of strengths.social) inPlace.social.push(s.title);
+  for (const s of strengths.brand) inPlace.brand.push(s.title);
+  const legacyImprovements: { website: string[]; social: string[]; brand: string[] } = { website: [], social: [], brand: [] };
+  for (const i of improvements.website) legacyImprovements.website.push(i.area);
+  for (const i of improvements.social) legacyImprovements.social.push(i.area);
+  for (const i of improvements.brand) legacyImprovements.brand.push(i.area);
+
+  const market = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+  const regionalContext = await getRegionalContext(market, client.industry).catch(() => ({}));
+
+  // --- AI-powered Pulse Narrative ---
+  const refreshedHandles = await prisma.clientSocialHandle.findMany({ where: { clientId } });
+
+  let narrative: PulseNarrative = {
+    executiveSummary: "",
+    contentFlaws: [],
+    areasToStrengthen: [],
+  };
+  try {
+    narrative = await generatePulseNarrative(client.agencyId, {
+      businessName: client.businessName,
+      industry: client.industry,
+      websiteUrl: client.websiteUrl,
+      score: total,
+      scoreLabel,
+      breakdown,
+      siteTitle: site?.title,
+      siteDescription: site?.metaDescription,
+      ogImage: site?.ogImage,
+      seoNotes: siteNotes,
+      socialHandles: refreshedHandles.map((h) => ({ platform: h.platform, handle: h.handle, followers: h.followers })),
+      strengths: { website: strengths.website.map((s) => s.title), social: strengths.social.map((s) => s.title), brand: strengths.brand.map((s) => s.title) },
+      weaknesses: { website: weaknesses.website.map((w) => w.title), social: weaknesses.social.map((w) => w.title), brand: weaknesses.brand.map((w) => w.title) },
+      improvements: { website: improvements.website.map((i) => i.area), social: improvements.social.map((i) => i.area), brand: improvements.brand.map((i) => i.area) },
+      discoverySummary,
+      competitorDigest,
+      onlineFootprintDigest,
+    });
+  } catch (err) {
+    console.warn("[pulse] Narrative generation failed:", err);
+  }
+
+  // --- Social profiles with follower data ---
+  const socialProfiles = refreshedHandles.map((h) => ({
+    platform: h.platform,
+    handle: h.handle,
+    profileUrl: h.profileUrl,
+    followers: h.followers,
+    followersUpdatedAt: h.followersUpdatedAt?.toISOString() ?? null,
+  }));
+
+  const scanCoverage = [
+    {
+      id: "website",
+      label: "Primary website HTML & SEO meta crawl",
+      completed: Boolean(client.websiteUrl),
+      detail: client.websiteUrl ? normalizeUrl(client.websiteUrl) : undefined,
+    },
+    {
+      id: "social_registry",
+      label: "Social profiles linked to this brand",
+      completed: allHandles.length > 0,
+      detail: `${allHandles.length} profile(s)`,
+    },
+    {
+      id: "social_reach_estimates",
+      label: "Public follower / subscriber estimates",
+      completed: followerResults.some((f) => f.followers != null),
+      detail: `${followerResults.filter((f) => f.followers != null).length} platform(s) with data`,
+    },
+    {
+      id: "competitor_sites",
+      label: "Competitor website analysis",
+      completed: competitorUrls.length > 0,
+      detail: `${competitorAnalysis.filter((c) => c.crawlOk).length} of ${Math.max(competitorUrls.length, 1)} competitor site${competitorUrls.length !== 1 ? "s" : ""} crawled`,
+    },
+    {
+      id: "competitor_social",
+      label: "Competitor social media profiles",
+      completed: socialDiscoveries.length > 0,
+      detail: `${toFetchComp.length} profile${toFetchComp.length !== 1 ? "s" : ""} sampled for audience comparison`,
+    },
+    {
+      id: "discovery_qa",
+      label: "Discovery session Q&A context",
+      completed: Boolean(discoverySummary),
+      detail: discoverySummary
+        ? discoverySummary.length > 180
+          ? `${discoverySummary.slice(0, 180)}…`
+          : discoverySummary
+        : undefined,
+    },
+    {
+      id: "market_benchmarks",
+      label: "Regional & industry benchmarks",
+      completed: true,
+      detail: `Median presence score in your category: ${benchmarkMedian}`,
+    },
+    {
+      id: "footprint_wikipedia",
+      label: "Wikipedia presence check",
+      completed: footprintChannels.some((c) => c.id === "wikipedia" && c.status === "ok"),
+      detail: (() => {
+        const w = footprintChannels.find((c) => c.id === "wikipedia");
+        if (w?.status === "ok" && w.count != null) return `${w.count} article title match${w.count !== 1 ? "es" : ""}`;
+        if (w?.status === "error") return "Lookup failed — will retry next scan";
+        return "Checks English Wikipedia for brand mentions";
+      })(),
+    },
+    {
+      id: "footprint_google_cse",
+      label: "Google web search mentions",
+      completed: footprintIntegrations.googleCse && footprintChannels.some((c) => c.provider === "google_cse" && c.status === "ok"),
+      detail: footprintIntegrations.googleCse
+        ? (() => {
+            const okCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "ok").length;
+            const errCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "error").length;
+            if (errCount > 0 && okCount === 0) return "Search queries failed — check API key configuration";
+            return `${okCount} search quer${okCount !== 1 ? "ies" : "y"} returned results`;
+          })()
+        : "Not enabled — configure in server settings to expand coverage",
+    },
+    {
+      id: "footprint_newsapi",
+      label: "News article coverage",
+      completed: footprintIntegrations.newsApi && footprintChannels.some((c) => c.id === "newsapi_everything" && c.status === "ok"),
+      detail: footprintIntegrations.newsApi
+        ? (() => {
+            const nch = footprintChannels.find((c) => c.id === "newsapi_everything");
+            if (nch?.status === "ok" && nch.count != null) return `${nch.count} article${nch.count !== 1 ? "s" : ""} found in recent news`;
+            if (nch?.status === "error") return "News lookup failed — check API key";
+            return "News article search active";
+          })()
+        : "Not enabled — configure in server settings for news monitoring",
+    },
+    {
+      id: "footprint_youtube_data",
+      label: "YouTube video mentions",
+      completed: footprintIntegrations.youtubeDataApi && footprintChannels.some((c) => c.id === "youtube_data_api" && c.status === "ok"),
+      detail: footprintIntegrations.youtubeDataApi
+        ? (() => {
+            const ych = footprintChannels.find((c) => c.id === "youtube_data_api");
+            if (ych?.status === "ok" && ych.count != null) return `~${ych.count.toLocaleString()} video${ych.count !== 1 ? "s" : ""} found`;
+            if (ych?.status === "error") return "Video search failed — check API key";
+            return "YouTube video search active";
+          })()
+        : "Not enabled — configure in server settings for video monitoring",
+    },
+  ];
+
+  const pulseReport = {
+    generatedAt: new Date().toISOString(),
+    score: total,
+    scoreLabel,
+    trend,
+    breakdown,
+    rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore },
+    benchmarkMedian,
+    clientName: client.businessName,
+    websiteUrl: client.websiteUrl ?? undefined,
+    market,
+    strengths,
+    weaknesses,
+    improvements,
+    inPlace,
+    improvementsLegacy: legacyImprovements,
+    assetsCrawled,
+    regionalContext,
+    // New narrative fields
+    narrative: narrative.executiveSummary,
+    contentFlaws: narrative.contentFlaws,
+    areasToStrengthen: narrative.areasToStrengthen,
+    socialProfiles,
+    totalFollowers,
+    discoverySummary: discoverySummary ?? undefined,
+    competitorAnalysis,
+    onlineFootprint: {
+      generatedAt: new Date().toISOString(),
+      channels: footprintChannels,
+      activeIntegrations: footprintIntegrations,
+    },
+    scanCoverage,
+  };
+
+  const mergedExtras =
+    client.discoveryExtras && typeof client.discoveryExtras === "object" && !Array.isArray(client.discoveryExtras)
+      ? { ...(client.discoveryExtras as Record<string, unknown>) }
+      : {};
+  if (mode === "user") {
+    mergedExtras.pulseDailyLimit = { date: dayKey, count: runsToday + 1 };
+  }
+
+  // --- Update client ---
+  const updated = await prisma.client.update({
+    where: { id: clientId },
+    data: {
+      presenceScore: total,
+      presenceBreakdown: { ...breakdown, rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore } } as Prisma.InputJsonValue,
+      pulseGeneratedAt: new Date(),
+      onboardingStatus: "pulse_ready",
+      pulseReport: pulseReport as unknown as Prisma.InputJsonValue,
+      discoveryExtras: mergedExtras as Prisma.InputJsonValue,
+    },
+    include: { insights: { orderBy: { createdAt: "desc" }, take: 30 }, socialHandles: true, siteAnalyses: { orderBy: { crawledAt: "desc" } } },
+  });
+
+  return updated;
+}

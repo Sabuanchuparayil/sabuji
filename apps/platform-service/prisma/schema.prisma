@@ -48,6 +48,10 @@ model Agency {
   commissionModel  String?     // "revenue_share" | "per_client" | "flat_fee"
   onboardedAt      DateTime?
   partnerStatus    String?     @default("active") // active | pending | suspended | inactive
+  /** Purchased add-on: stakeholder Brand Portal + invites (agency-level). */
+  clientPortalAddOn Boolean @default(false)
+  /** Pre–client-portal-gating partners retain access (migration sets true for all existing rows). */
+  clientPortalGrandfathered Boolean @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -84,6 +88,8 @@ model PlanLimit {
   prioritySupport        Boolean  @default(false)
   marketplace            Boolean  @default(false)
   webhooks               Boolean  @default(false)
+  /** Stakeholder Brand Portal (invites + /portal); enterprise plan includes; others via add-on or grandfather. */
+  clientPortal           Boolean  @default(false)
   isActive               Boolean  @default(true)
   sortOrder              Int      @default(0)
   createdAt              DateTime @default(now())

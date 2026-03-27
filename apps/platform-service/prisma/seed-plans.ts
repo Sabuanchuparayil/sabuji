@@ -30,6 +30,7 @@ const DEFAULT_PLANS = [
     prioritySupport: false,
     marketplace: false,
     webhooks: false,
+    clientPortal: false,
     sortOrder: 0,
   },
   {
@@ -52,6 +53,7 @@ const DEFAULT_PLANS = [
     prioritySupport: false,
     marketplace: false,
     webhooks: false,
+    clientPortal: false,
     sortOrder: 1,
   },
   {
@@ -74,6 +76,7 @@ const DEFAULT_PLANS = [
     prioritySupport: false,
     marketplace: true,
     webhooks: true,
+    clientPortal: false,
     sortOrder: 2,
   },
   {
@@ -96,6 +99,7 @@ const DEFAULT_PLANS = [
     prioritySupport: true,
     marketplace: true,
     webhooks: true,
+    clientPortal: true,
     sortOrder: 3,
   },
 ];
@@ -124,6 +128,7 @@ async function main() {
         prioritySupport: p.prioritySupport,
         marketplace: p.marketplace,
         webhooks: p.webhooks,
+        clientPortal: p.clientPortal,
         sortOrder: p.sortOrder,
       },
     });

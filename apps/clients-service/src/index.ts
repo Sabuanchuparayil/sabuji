@@ -2,6 +2,7 @@ import path from "path";
 import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
+import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -22,6 +23,16 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 const port = process.env.PORT ?? 4003;
+
+const sentryDsn = process.env.SENTRY_DSN?.trim();
+if (sentryDsn) {
+  Sentry.init({
+    dsn: sentryDsn,
+    environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
+    tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? "0.05"),
+    integrations: [Sentry.expressIntegration()],
+  });
+}
 
 app.use(helmet());
 app.use(cors({
@@ -54,8 +65,12 @@ app.get("/health", (_req, res) => {
   });
 });
 
+if (sentryDsn) {
+  Sentry.setupExpressErrorHandler(app);
+}
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
+  if (res.headersSent) return;
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 

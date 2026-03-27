@@ -1,3 +1,9 @@
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   ENCRYPTION_KEY  — 64 hex chars (openssl rand -hex 32). Recommended on main; workflow uses a test fallback if unset.
+#   E2E_USER_EMAIL, E2E_USER_PASSWORD — optional; enable dashboard login E2E
+#
+# Production secrets live on your host (Railway/Vercel/etc.); see docs/PRODUCTION_RUNBOOK.md
+
 name: CI
 
 on:
@@ -53,6 +59,19 @@ jobs:
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
       AUTH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_auth
@@ -69,6 +88,14 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
+      - name: Create PostgreSQL databases
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          export PGPASSWORD=postgres
+          for db in sabuji sabuji_auth sabuji_platform sabuji_clients sabuji_social sabuji_marketplace; do
+            psql -h localhost -U postgres -tc "SELECT 1 FROM pg_database WHERE datname = '$db'" | grep -q 1 \
+              || psql -h localhost -U postgres -c "CREATE DATABASE \"$db\";"
+          done
       - run: pnpm install --frozen-lockfile
       - run: pnpm run db:generate
       - name: Run tests
@@ -79,10 +106,55 @@ jobs:
         if: always()
         run: echo "Test run completed — see output above for pass/fail details"
 
+  e2e-smoke:
+    name: E2E smoke (Playwright)
+    runs-on: ubuntu-latest
+    needs: [lint-and-typecheck]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
+      - name: Build Next.js BFF
+        run: pnpm exec next build
+        env:
+          NEXTAUTH_URL: https://example.com
+          AUTH_SERVICE_URL: https://example.com
+          PLATFORM_SERVICE_URL: https://example.com
+          CLIENTS_SERVICE_URL: https://example.com
+          SOCIAL_SERVICE_URL: https://example.com
+          INTELLIGENCE_SERVICE_URL: https://example.com
+          MARKETPLACE_SERVICE_URL: https://example.com
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run E2E tests
+        run: pnpm exec playwright test e2e/
+        env:
+          CI: true
+          # Avoid outbound TLS to dummy platform URL; /api/plans returns [] (see src/app/api/plans/route.ts).
+          E2E_MOCK_PLANS: "1"
+          # Optional: set repo secrets E2E_USER_EMAIL + E2E_USER_PASSWORD to run dashboard-auth.spec.ts
+          E2E_USER_EMAIL: ${{ secrets.E2E_USER_EMAIL }}
+          E2E_USER_PASSWORD: ${{ secrets.E2E_USER_PASSWORD }}
+          # next start runs with NODE_ENV=production; getServiceBaseUrl requires non-localhost URLs
+          NEXTAUTH_URL: https://example.com
+          AUTH_SERVICE_URL: https://example.com
+          PLATFORM_SERVICE_URL: https://example.com
+          CLIENTS_SERVICE_URL: https://example.com
+          SOCIAL_SERVICE_URL: https://example.com
+          INTELLIGENCE_SERVICE_URL: https://example.com
+          MARKETPLACE_SERVICE_URL: https://example.com
+
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, test]
+    needs: [lint-and-typecheck, test, e2e-smoke]
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
       AUTH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_auth

@@ -205,7 +205,7 @@ router.get("/campaigns/:id/insights", async (req, res) => {
   if (!campaign.platformCampaignId) {
     return res.json({ ...fromCache, message: "Campaign not linked to platform yet" });
   }
-  const adapter = getAdapter(campaign.platform);
+  const adapter = campaign.platform ? getAdapter(campaign.platform) : null;
   if (adapter?.getCampaignInsights) {
     try {
       const conn = connectionForAdapter(campaign.connection);

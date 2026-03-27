@@ -42,7 +42,11 @@ interface ApiUsageRow {
 const PROVIDERS: Record<string, { displayName: string; defaultModel: string; models: string[] }> = {
   anthropic: { displayName: "Anthropic (Claude)", defaultModel: "claude-sonnet-4-20250514", models: ["claude-sonnet-4-20250514", "claude-3-5-sonnet-20241022", "claude-3-haiku-20240307"] },
   openai: { displayName: "OpenAI (GPT)", defaultModel: "gpt-4o-mini", models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"] },
-  google: { displayName: "Google (Gemini)", defaultModel: "gemini-2.0-flash", models: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"] },
+  google: {
+    displayName: "Google (Gemini)",
+    defaultModel: "gemini-2.5-flash",
+    models: ["gemini-2.5-flash", "gemini-2.5-pro"],
+  },
   groq: { displayName: "Groq", defaultModel: "llama-3.3-70b-versatile", models: ["llama-3.3-70b-versatile", "mixtral-8x7b-32768"] },
 };
 

@@ -5,6 +5,9 @@ import { getServiceUrl } from "../lib/env";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { resolveSetting, invalidateSettingsCache } from "../lib/platform-settings";
 import { canRunPulseCheck } from "../lib/pulse-prerequisites";
+import { runScheduledReportEmails } from "../lib/scheduled-reports";
+import { runTrendRefreshCron } from "../lib/trend-refresh-cron";
+import { runPulseRefreshCron } from "../lib/pulse-refresh-cron";
 
 const router = Router();
 
@@ -430,6 +433,51 @@ router.post("/competitor-intelligence", async (req, res) => {
   } catch (e) {
     console.error("Competitor intelligence processing failed:", e);
     return res.status(500).json({ error: "Processing failed" });
+  }
+});
+
+/**
+ * POST /internal/cron/scheduled-reports
+ * Run from Railway Cron / external scheduler daily (e.g. 09:00 UTC). Requires INTERNAL_SERVICE_TOKEN.
+ * Sends HTML performance reports by email for clients with discoveryExtras.reportSchedule.
+ */
+router.post("/cron/scheduled-reports", async (_req, res) => {
+  try {
+    const result = await runScheduledReportEmails();
+    return res.json(result);
+  } catch (e) {
+    console.error("[cron/scheduled-reports]", e);
+    return res.status(500).json({ error: "scheduled-reports cron failed" });
+  }
+});
+
+/**
+ * POST /internal/cron/trend-refresh
+ * Daily: enqueue AI trend reports for agencies with trend_intelligence (via social-service BullMQ).
+ * Set TREND_CRON_MAX_CLIENTS (default 50). Requires SOCIAL_SERVICE_URL, PLATFORM_SERVICE_URL, INTERNAL_SERVICE_TOKEN.
+ */
+router.post("/cron/trend-refresh", async (_req, res) => {
+  try {
+    const result = await runTrendRefreshCron();
+    return res.json(result);
+  } catch (e) {
+    console.error("[cron/trend-refresh]", e);
+    return res.status(500).json({ error: "trend-refresh cron failed" });
+  }
+});
+
+/**
+ * POST /internal/cron/pulse-refresh
+ * Scheduled full Pulse scans for eligible brands (stale by PULSE_CRON_MIN_HOURS_BETWEEN, default 168h).
+ * Does not use manual daily quota. Set PULSE_CRON_MAX_CLIENTS (default 15). Requires INTERNAL_SERVICE_TOKEN.
+ */
+router.post("/cron/pulse-refresh", async (_req, res) => {
+  try {
+    const result = await runPulseRefreshCron();
+    return res.json(result);
+  } catch (e) {
+    console.error("[cron/pulse-refresh]", e);
+    return res.status(500).json({ error: "pulse-refresh cron failed" });
   }
 });
 

@@ -29,6 +29,7 @@ interface PlanLimit {
   prioritySupport: boolean;
   marketplace: boolean;
   webhooks: boolean;
+  clientPortal: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -46,7 +47,56 @@ const BOOL_FIELDS = [
   "prioritySupport",
   "marketplace",
   "webhooks",
+  "clientPortal",
 ] as const;
+
+type NumericFieldKey = (typeof NUM_FIELDS)[number];
+type BoolFieldKey = (typeof BOOL_FIELDS)[number];
+
+/** Create-plan form: numeric limits as string inputs, flags as booleans */
+type PlanFormCreateInput = {
+  plan: string;
+  displayName: string;
+  description: string;
+  stripePriceIdMonthly: string;
+  stripePriceIdAnnual: string;
+} & Record<NumericFieldKey, string> & Record<BoolFieldKey, boolean>;
+
+function emptyNewPlan(): PlanFormCreateInput {
+  return {
+    plan: "",
+    displayName: "",
+    description: "",
+    stripePriceIdMonthly: "",
+    stripePriceIdAnnual: "",
+    maxClients: "",
+    maxContentPerMonth: "",
+    maxCampaigns: "",
+    maxTeamMembers: "",
+    maxPlatformConnections: "",
+    maxApiCallsPerMonth: "",
+    priceMonthlyCents: "",
+    priceAnnualCents: "",
+    adManagement: false,
+    trendIntelligence: false,
+    ownApiKeys: false,
+    apiAccess: false,
+    whiteLabel: false,
+    prioritySupport: false,
+    marketplace: false,
+    webhooks: false,
+    clientPortal: false,
+  };
+}
+
+type PlanEditFormState = {
+  displayName: string;
+  description: string;
+  stripePriceIdMonthly: string;
+  stripePriceIdAnnual: string;
+  isActive: boolean;
+  sortOrder: number;
+} & Record<NumericFieldKey, string | number> & Record<BoolFieldKey, boolean>;
 
 export default function AdminPlansPage() {
   const token = useAdminToken();
@@ -54,16 +104,7 @@ export default function AdminPlansPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [newPlan, setNewPlan] = useState({
-    plan: "", displayName: "", description: "",
-    maxClients: "", maxContentPerMonth: "", maxCampaigns: "", maxTeamMembers: "",
-    maxPlatformConnections: "", maxApiCallsPerMonth: "",
-    priceMonthlyCents: "", priceAnnualCents: "",
-    stripePriceIdMonthly: "", stripePriceIdAnnual: "",
-    adManagement: false, trendIntelligence: false, ownApiKeys: false,
-    apiAccess: false, whiteLabel: false, prioritySupport: false,
-    marketplace: false, webhooks: false,
-  });
+  const [newPlan, setNewPlan] = useState<PlanFormCreateInput>(emptyNewPlan);
   const [creating, setCreating] = useState(false);
   const router = useRouter();
 
@@ -100,7 +141,7 @@ export default function AdminPlansPage() {
     fetchPlans();
   }, [fetchPlans]);
 
-  const toPayload = (form: Record<string, string | boolean>) => {
+  const toPayload = (form: PlanFormCreateInput) => {
     const p: Record<string, unknown> = {
       plan: form.plan?.toString().trim().toLowerCase(),
       displayName: form.displayName?.toString().trim(),
@@ -123,7 +164,7 @@ export default function AdminPlansPage() {
     if (!newPlan.plan.trim() || !newPlan.displayName.trim()) return;
     setCreating(true);
     try {
-      const payload = toPayload(newPlan as any);
+      const payload = toPayload(newPlan);
       const res = await apiFetch("/api/admin/plans", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -133,16 +174,7 @@ export default function AdminPlansPage() {
         toast.error(messageFromApi(res.status, data?.error));
         return;
       }
-      setNewPlan({
-        plan: "", displayName: "", description: "",
-        maxClients: "", maxContentPerMonth: "", maxCampaigns: "", maxTeamMembers: "",
-        maxPlatformConnections: "", maxApiCallsPerMonth: "",
-        priceMonthlyCents: "", priceAnnualCents: "",
-        stripePriceIdMonthly: "", stripePriceIdAnnual: "",
-        adManagement: false, trendIntelligence: false, ownApiKeys: false,
-        apiAccess: false, whiteLabel: false, prioritySupport: false,
-        marketplace: false, webhooks: false,
-      });
+      setNewPlan(emptyNewPlan());
       fetchPlans();
     } catch {
       toast.error("Request failed");
@@ -245,7 +277,7 @@ export default function AdminPlansPage() {
                   <input
                     type="number"
                     min={0}
-                    value={(newPlan as any)[f]}
+                    value={newPlan[f]}
                     onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.value }))}
                     placeholder="∞"
                     className="border border-slate-300 rounded-lg px-2 py-1.5 w-full text-sm"
@@ -280,7 +312,7 @@ export default function AdminPlansPage() {
                 <label key={f} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={(newPlan as any)[f]}
+                    checked={newPlan[f]}
                     onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.checked }))}
                   />
                   <span className="text-sm text-slate-700">{f.replace(/([A-Z])/g, " $1").trim()}</span>
@@ -332,6 +364,7 @@ export default function AdminPlansPage() {
                           {p.trendIntelligence && <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">Trends</span>}
                           {p.apiAccess && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">API</span>}
                           {p.whiteLabel && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 text-xs rounded">White-label</span>}
+                          {p.clientPortal && <span className="px-1.5 py-0.5 bg-teal-100 text-teal-800 text-xs rounded">Client portal</span>}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -373,7 +406,7 @@ function PlanEditForm({
   onSave: (data: Partial<PlanLimit>) => void;
   onCancel: () => void;
 }) {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<PlanEditFormState>({
     displayName: plan.displayName,
     description: plan.description ?? "",
     maxClients: plan.maxClients ?? "",
@@ -394,6 +427,7 @@ function PlanEditForm({
     prioritySupport: plan.prioritySupport,
     marketplace: plan.marketplace ?? false,
     webhooks: plan.webhooks ?? false,
+    clientPortal: plan.clientPortal ?? false,
     isActive: plan.isActive,
     sortOrder: plan.sortOrder,
   });
@@ -427,6 +461,7 @@ function PlanEditForm({
       prioritySupport: form.prioritySupport,
       marketplace: form.marketplace,
       webhooks: form.webhooks,
+      clientPortal: form.clientPortal,
       isActive: form.isActive,
       sortOrder: Number(form.sortOrder) || 0,
     };
@@ -462,7 +497,7 @@ function PlanEditForm({
             <input
               type="number"
               min={0}
-              value={(form as any)[f]}
+              value={form[f] === "" || form[f] === undefined ? "" : String(form[f])}
               onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.value }))}
               placeholder="∞"
               className="border rounded px-2 py-1 w-full text-sm"
@@ -495,7 +530,7 @@ function PlanEditForm({
           <label key={f} className="flex items-center gap-2 text-sm cursor-pointer">
             <input
               type="checkbox"
-              checked={(form as any)[f]}
+              checked={form[f]}
               onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.checked }))}
             />
             {f.replace(/([A-Z])/g, " $1").trim()}

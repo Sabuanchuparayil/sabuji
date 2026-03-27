@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
+import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 
 /**
  * Proxy a Next.js request to the Social service.
@@ -11,6 +12,7 @@ export async function proxyToSocial(
   request: NextRequest,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
   const base = getServiceBaseUrl("social");
   const path =
     pathSegments && pathSegments.length > 0
@@ -22,7 +24,10 @@ export async function proxyToSocial(
   const isOAuthCallback = pathSegments?.[0] === "connections" && pathSegments?.[1] === "callback";
   if (!token && !isOAuthCallback) {
     console.error("[proxy-to-social] No sabuji_token cookie found. Path:", path, "Method:", request.method);
-    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Session expired. Please sign in again.", code: "NO_TOKEN" },
+      { status: 401, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   const secret = process.env.JWT_SECRET;
@@ -44,7 +49,7 @@ export async function proxyToSocial(
     } catch {
       return NextResponse.json(
         { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
-        { status: 401 }
+        { status: 401, headers: { "x-correlation-id": correlationId } }
       );
     }
   }
@@ -71,12 +76,16 @@ export async function proxyToSocial(
       headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
     }
   }
+  headers["x-correlation-id"] = correlationId;
   let body: string | undefined;
   try {
     body = await request.text();
   } catch (err) {
     console.error("Social proxy: failed to read request body", err);
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: { "x-correlation-id": correlationId } }
+    );
   }
   let res: Response;
   try {
@@ -90,7 +99,7 @@ export async function proxyToSocial(
   } catch (err) {
     return NextResponse.json(
       { error: "Social service unavailable", code: "SERVICE_UNREACHABLE" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
 
@@ -99,26 +108,27 @@ export async function proxyToSocial(
     const out = new NextResponse(null, { status: res.status, statusText: res.statusText });
     if (location) out.headers.set("Location", location);
     out.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    out.headers.set("x-correlation-id", res.headers.get("x-correlation-id")?.trim() || correlationId);
     return out;
   }
 
   const data = await res.text();
   const contentType = res.headers.get("content-type") ?? "application/json";
-  const outHeaders = new Headers();
-  outHeaders.set("Content-Type", contentType);
-  outHeaders.set("Cache-Control", "no-store");
 
   if (res.status === 401 && payload) {
     console.warn("[proxy-to-social] upstream 401 despite valid BFF token — treating as 502.");
     return NextResponse.json(
       { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
-      { status: 502 }
+      { status: 502, headers: mergeCorrelationResponseHeaders(correlationId, res, {}) }
     );
   }
 
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
-    headers: outHeaders,
+    headers: mergeCorrelationResponseHeaders(correlationId, res, {
+      "Content-Type": contentType,
+      "Cache-Control": "no-store",
+    }),
   });
 }

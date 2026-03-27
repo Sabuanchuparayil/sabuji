@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import jwt from "jsonwebtoken";
+import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 
 export async function proxyToMarketplace(
   request: NextRequest,
   pathPrefix: string,
   pathSegments: string[] | undefined
 ): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
   let base: string;
   try {
     base = getServiceBaseUrl("marketplace");
@@ -15,7 +17,7 @@ export async function proxyToMarketplace(
     console.error("[proxy-to-marketplace] MARKETPLACE_SERVICE_URL missing:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Marketplace service unavailable", code: "SERVICE_CONFIG_MISSING" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
 
@@ -28,7 +30,10 @@ export async function proxyToMarketplace(
 
   const token = extractToken(request);
   if (!token) {
-    return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Session expired. Please sign in again.", code: "NO_TOKEN" },
+      { status: 401, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   const secret = process.env.JWT_SECRET;
@@ -39,7 +44,10 @@ export async function proxyToMarketplace(
     try {
       payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
     } catch {
-      return NextResponse.json({ error: "Session expired or invalid.", code: "TOKEN_INVALID" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Session expired or invalid.", code: "TOKEN_INVALID" },
+        { status: 401, headers: { "x-correlation-id": correlationId } }
+      );
     }
   }
 
@@ -59,12 +67,16 @@ export async function proxyToMarketplace(
     headers["x-agency-role"] = payload.agencyRole ?? "";
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
   }
+  headers["x-correlation-id"] = correlationId;
 
   let body: string | undefined;
   try {
     body = await request.text();
   } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   let res: Response;
@@ -79,7 +91,7 @@ export async function proxyToMarketplace(
     console.error("[proxy-to-marketplace] fetch failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "Marketplace service unavailable", code: "SERVICE_UNREACHABLE" },
-      { status: 503 }
+      { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
 
@@ -87,22 +99,32 @@ export async function proxyToMarketplace(
   try {
     data = await res.text();
   } catch {
-    return NextResponse.json({ error: "Invalid response from marketplace service" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Invalid response from marketplace service" },
+      { status: 502, headers: { "x-correlation-id": correlationId } }
+    );
   }
 
   const contentType = res.headers.get("content-type") ?? "application/json";
+
+  if (res.status === 404) {
+    console.warn(
+      "[proxy-to-marketplace] upstream 404 — check MARKETPLACE_SERVICE_URL is marketplace-service root (no extra path) and routes exist. Proxied path:",
+      path
+    );
+  }
 
   if (res.status === 401 && payload) {
     console.warn("[proxy-to-marketplace] upstream 401 despite valid BFF token — treating as 502. Path:", path);
     return NextResponse.json(
       { error: "Service authentication mismatch.", code: "UPSTREAM_AUTH_MISMATCH" },
-      { status: 502 }
+      { status: 502, headers: mergeCorrelationResponseHeaders(correlationId, res, {}) }
     );
   }
 
   return new NextResponse(data, {
     status: res.status,
     statusText: res.statusText,
-    headers: { "Content-Type": contentType },
+    headers: mergeCorrelationResponseHeaders(correlationId, res, { "Content-Type": contentType }),
   });
 }

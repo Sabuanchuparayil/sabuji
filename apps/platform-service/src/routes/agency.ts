@@ -7,6 +7,7 @@ import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendAgencyInviteEmail } from "../lib/email";
 import { getPlanLimitsForAgency } from "../lib/plan-limits";
+import { hasClientPortalAccess } from "../lib/client-portal-access";
 import { testProviderConnection } from "../lib/test-provider";
 
 const router = Router();
@@ -114,12 +115,28 @@ router.get("/users", async (req: any, res) => {
 /** GET /agency/me - returns agency info only; BFF merges with user from JWT */
 router.get("/me", async (req: any, res) => {
   const agencyId = req.user.agencyId;
-  let agency = null;
+  let agency: Record<string, unknown> | null = null;
   if (agencyId) {
-    agency = await prisma.agency.findUnique({
+    const row = await prisma.agency.findUnique({
       where: { id: agencyId },
-      select: { id: true, name: true, slug: true, plan: true, credits: true, creditExempt: true, whiteLabelConfig: true, partnerType: true, partnerStatus: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        plan: true,
+        credits: true,
+        creditExempt: true,
+        whiteLabelConfig: true,
+        partnerType: true,
+        partnerStatus: true,
+        clientPortalAddOn: true,
+        clientPortalGrandfathered: true,
+      },
     });
+    if (row) {
+      const clientPortalEnabled = await hasClientPortalAccess(agencyId);
+      agency = { ...row, clientPortalEnabled };
+    }
   }
   return res.json({
     email: req.user.email ?? null,

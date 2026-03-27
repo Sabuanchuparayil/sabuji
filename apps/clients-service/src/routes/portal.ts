@@ -5,6 +5,7 @@ import { prisma } from "../lib/db";
 import { getStakeholderRole, canEditRequirements, canEditSocialHandles, canEditBrandAssets, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
 const router = Router({ mergeParams: true });
 function getAuthUrl(): string {
@@ -16,6 +17,43 @@ function getBaseUrl(): string {
 
 router.use(requireAuth);
 
+function portalSubPath(req: any): string {
+  const raw = (req.originalUrl || req.url || "").split("?")[0];
+  if (raw.startsWith("/portal")) return raw.slice("/portal".length) || "/";
+  return raw || "/";
+}
+
+router.use(async (req: any, res, next) => {
+  const path = portalSubPath(req);
+  let clientId: string | null = null;
+  const m = path.match(/^\/clients\/([^/]+)/);
+  if (m) clientId = m[1];
+  else if (path === "/clients" || path === "/clients/") {
+    const sc = (req.user?.stakeholderClients ?? []) as { clientId: string }[];
+    if (sc.length) clientId = sc[0].clientId;
+  }
+  if (!clientId) return next();
+  try {
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+      select: { agencyId: true },
+    });
+    if (!client) return res.status(404).json({ error: "Client not found" });
+    const enabled = await clientPortalEnabledForAgencyId(client.agencyId);
+    if (!enabled) {
+      return res.status(403).json({
+        error:
+          "Brand portal is not enabled for this partner. Ask your agency to upgrade or add the Client Portal add-on.",
+        code: "CLIENT_PORTAL_DISABLED",
+      });
+    }
+    return next();
+  } catch (e) {
+    console.error("client portal gate:", e);
+    return res.status(500).json({ error: "Failed to verify portal access" });
+  }
+});
+
 async function portalRole(req: any): Promise<string | null> {
   const role = getStakeholderRole(req.user, req.params.clientId);
   if (!role) return null;
@@ -23,6 +61,61 @@ async function portalRole(req: any): Promise<string | null> {
     where: { clientId: req.params.clientId, userId: req.user?.sub },
   });
   return membership ? membership.role : null;
+}
+
+type WhiteLabelConfigShape = {
+  brandName?: string;
+  logoUrl?: string;
+  primaryColor?: string;
+  domain?: string;
+  discoveryBotName?: string;
+};
+
+/** Partner + client context for branded stakeholder portal (agency white-label + brand kit accents). */
+async function buildPortalBranding(
+  agencyId: string,
+  client: { businessName: string; brandKit: unknown },
+): Promise<{
+  partnerLabel: string;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  portalDomain: string | null;
+  clientBusinessName: string;
+  agencyId: string;
+}> {
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002").replace(/\/$/, "");
+  let agencyName: string | null = null;
+  let wlRaw: unknown = null;
+  try {
+    const res = await internalFetch(`${platformUrl}/internal/agency/${agencyId}/portal-branding`);
+    if (res.ok) {
+      const j = (await res.json()) as { agencyName?: string; whiteLabelConfig?: unknown };
+      agencyName = typeof j.agencyName === "string" ? j.agencyName : null;
+      wlRaw = j.whiteLabelConfig ?? null;
+    }
+  } catch {
+    /* partner unavailable — fall back to neutral copy */
+  }
+  const wl = wlRaw && typeof wlRaw === "object" ? (wlRaw as WhiteLabelConfigShape) : {};
+  const kit =
+    client.brandKit && typeof client.brandKit === "object" ? (client.brandKit as Record<string, unknown>) : {};
+  const partnerLabel =
+    (typeof wl.brandName === "string" && wl.brandName.trim()) || agencyName || "Your growth partner";
+  const logoUrl = (typeof wl.logoUrl === "string" && wl.logoUrl.trim()) || null;
+  const primaryColor =
+    (typeof wl.primaryColor === "string" && wl.primaryColor.trim()) ||
+    (typeof kit.primaryColor === "string" && kit.primaryColor.trim()) ||
+    null;
+  const portalDomain = typeof wl.domain === "string" && wl.domain.trim() ? wl.domain.trim() : null;
+
+  return {
+    partnerLabel,
+    logoUrl,
+    primaryColor,
+    portalDomain,
+    clientBusinessName: client.businessName,
+    agencyId,
+  };
 }
 
 /** GET /portal/clients — list clients for stakeholder (from JWT stakeholderClients) */
@@ -45,14 +138,30 @@ router.get("/clients/:clientId/overview", async (req: any, res) => {
   const [client, requirements, socialHandles, brandAssets] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
-      select: { id: true, businessName: true, lifecycleStatus: true },
+      select: { id: true, agencyId: true, businessName: true, lifecycleStatus: true, brandKit: true },
     }),
     prisma.clientRequirement.findUnique({ where: { clientId } }),
     prisma.clientSocialHandle.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
     prisma.clientBrandAsset.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
   ]);
   if (!client) return res.status(404).json({ error: "Client not found" });
-  return res.json({ client, requirements, socialHandles, brandAssets, role });
+  const portalBranding = await buildPortalBranding(client.agencyId, {
+    businessName: client.businessName,
+    brandKit: client.brandKit,
+  });
+  const clientOut = {
+    id: client.id,
+    businessName: client.businessName,
+    lifecycleStatus: client.lifecycleStatus,
+  };
+  return res.json({
+    client: clientOut,
+    requirements,
+    socialHandles,
+    brandAssets,
+    role,
+    portalBranding,
+  });
 });
 
 /** GET /portal/clients/:clientId/requirements */

@@ -113,7 +113,7 @@ All client requests go to the **BFF** (Next.js) at `/api/*`. The BFF proxies to 
 | Method | BFF path | Service path | Description |
 |--------|----------|--------------|-------------|
 | GET | /api/portal/clients | GET /portal/clients | List clients for stakeholder (from JWT stakeholderClients) |
-| GET | /api/portal/clients/:clientId/overview | GET /portal/clients/:clientId/overview | Client + requirements + socialHandles + brandAssets + role for dashboard |
+| GET | /api/portal/clients/:clientId/overview | GET /portal/clients/:clientId/overview | Client + requirements + socialHandles + brandAssets + role + **portalBranding** (agency white-label + client name for stakeholder UI) |
 | GET | /api/portal/clients/:clientId/requirements | GET /portal/clients/:clientId/requirements | Get requirements |
 | PUT | /api/portal/clients/:clientId/requirements | PUT /portal/clients/:clientId/requirements | Upsert requirements |
 | GET | /api/portal/clients/:clientId/social-handles | GET /portal/clients/:clientId/social-handles | List social handles |

@@ -34,7 +34,15 @@ router.get("/", async (req: any, res) => {
     where: where as any,
     orderBy: { updatedAt: "desc" },
   });
-  return res.json({ connections });
+  const safe = connections.map(({ credentials, ...rest }) => {
+    const cred = credentials && typeof credentials === "object" ? (credentials as Record<string, unknown>) : null;
+    const hasCredentials = cred != null && Object.keys(cred).some((k) => {
+      const v = cred[k];
+      return v != null && String(v).trim() !== "";
+    });
+    return { ...rest, hasCredentials };
+  });
+  return res.json({ connections: safe });
 });
 
 /** POST /connectors — create/register a marketplace connection */
@@ -86,16 +94,24 @@ router.post("/:connectionId/test", async (req: any, res) => {
   }
 
   const adapter = getMarketplaceAdapter(connection.marketplace);
-  const credentials = (req.body.credentials ?? connection.credentials ?? {}) as Record<string, string>;
-
-  if (req.body.credentials) {
+  const prev = (connection.credentials && typeof connection.credentials === "object"
+    ? (connection.credentials as Record<string, string>)
+    : {}) as Record<string, string>;
+  const incomingRaw = (req.body.credentials && typeof req.body.credentials === "object"
+    ? (req.body.credentials as Record<string, string>)
+    : {}) as Record<string, string>;
+  const incoming = Object.fromEntries(
+    Object.entries(incomingRaw).filter(([, v]) => v != null && String(v).trim() !== ""),
+  ) as Record<string, string>;
+  const merged: Record<string, string> = { ...prev, ...incoming };
+  if (Object.keys(incoming).length > 0) {
     await prisma.marketplaceConnection.update({
       where: { id: connection.id },
-      data: { credentials: req.body.credentials },
+      data: { credentials: merged },
     });
   }
 
-  const result = await adapter.testConnection(credentials);
+  const result = await adapter.testConnection(merged);
 
   await prisma.marketplaceConnection.update({
     where: { id: connection.id },
