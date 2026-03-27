@@ -56,7 +56,7 @@ export default function AnalyticsPage() {
   const predictions = client.marketingStrategy?.predictions ?? [];
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_40%,_#ffffff_100%)] p-6">
+    <div className="min-h-screen bg-dashboard-gradient p-6">
       <div className="max-w-7xl mx-auto space-y-8">
         <AnalyticsPageHeader
           clientId={clientId}

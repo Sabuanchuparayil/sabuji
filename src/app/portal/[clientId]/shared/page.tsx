@@ -42,7 +42,7 @@ export default function PortalSharedPage() {
   useEffect(() => {
     const id = setInterval(() => {
       if (document.visibilityState === "visible") loadShares(true);
-    }, 28_000);
+    }, 30_000);
     const onVis = () => {
       if (document.visibilityState === "visible") loadShares(true);
     };

@@ -92,7 +92,7 @@ export default async function Home() {
   }));
 
   return (
-    <main className="relative min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_35%,_#ffffff_100%)]">
+    <main className="relative min-h-screen bg-dashboard-gradient">
       <div className="pointer-events-none absolute -top-24 -start-24 h-80 w-80 rounded-full bg-fuchsia-200/40 blur-3xl animate-float" />
       <div className="pointer-events-none absolute top-1/3 -end-24 h-96 w-96 rounded-full bg-cyan-200/40 blur-3xl animate-float" style={{ animationDelay: "1.2s" }} />
       <div className="pointer-events-none absolute bottom-12 start-1/4 h-72 w-72 rounded-full bg-indigo-200/40 blur-3xl animate-float" style={{ animationDelay: "2.2s" }} />

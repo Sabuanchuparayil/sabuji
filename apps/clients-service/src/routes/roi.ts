@@ -9,7 +9,7 @@ import { getServiceUrl } from "../lib/env";
 const router = Router({ mergeParams: true });
 
 function getIntelligenceServiceUrl(): string {
-  return getServiceUrl("INTELLIGENCE_SERVICE_URL", "http://localhost:4005");
+  return getServiceUrl("INTELLIGENCE_SERVICE_URL", "http://localhost:4007");
 }
 
 async function ensureAgencyRead(req: any, res: any, next: () => void) {

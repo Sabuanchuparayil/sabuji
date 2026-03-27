@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .bg-dashboard-gradient {
+    background: radial-gradient(circle at top, #eef2ff 0%, #f8fafc 38%, #ffffff 100%);
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

@@ -15,7 +15,7 @@ export function PortalLiveRefresh({ clientId }: { clientId: string }) {
         router.refresh();
       }
     };
-    const interval = setInterval(refresh, 28_000);
+    const interval = setInterval(refresh, 30_000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);

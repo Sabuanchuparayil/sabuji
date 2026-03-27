@@ -189,7 +189,7 @@ export default function ClientsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_40%,_#ffffff_100%)] p-6 md:p-8">
+    <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">

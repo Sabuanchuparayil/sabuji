@@ -80,7 +80,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)]">
+      <div className="min-h-screen flex items-center justify-center bg-dashboard-gradient">
         <div className="flex items-center gap-3 text-slate-400">
           <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
           <span className="font-medium">Loading dashboard...</span>
@@ -117,7 +117,7 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)] p-6 md:p-8">
+    <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8 rounded-3xl border border-indigo-100 bg-white/80 p-6 shadow-sm backdrop-blur">

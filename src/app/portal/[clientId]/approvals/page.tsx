@@ -46,7 +46,7 @@ export default function PortalApprovalsPage() {
   useEffect(() => {
     const id = setInterval(() => {
       if (document.visibilityState === "visible") loadApprovals(true);
-    }, 25_000);
+    }, 30_000);
     const onVis = () => {
       if (document.visibilityState === "visible") loadApprovals(true);
     };

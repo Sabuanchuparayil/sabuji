@@ -273,7 +273,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_40%,_#ffffff_100%)] p-6 md:p-8">
+    <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-4xl mx-auto">
       <div className="mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">
         <h1 className="text-2xl font-bold text-slate-900">Settings</h1>

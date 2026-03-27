@@ -813,7 +813,7 @@ export default function ClientDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eef2ff_0%,_#f8fafc_38%,_#ffffff_100%)]">
+    <div className="min-h-screen bg-dashboard-gradient">
       {client.lifecycleStatus === 'archived' && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-950 text-sm">
           <div className="max-w-7xl mx-auto px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">

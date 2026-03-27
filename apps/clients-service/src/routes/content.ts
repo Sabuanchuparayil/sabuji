@@ -238,7 +238,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       let commerceLinks: Array<{ productId: string; url: string; utmSource: string; utmMedium: string; utmCampaign: string }> | null = null;
       if (Array.isArray(body.productIds) && body.productIds.length > 0) {
         try {
-          const marketplaceUrl = getServiceUrl("MARKETPLACE_SERVICE_URL", "http://localhost:4006");
+          const marketplaceUrl = getServiceUrl("MARKETPLACE_SERVICE_URL", "http://localhost:4008");
           const productRes = await internalFetch(`${marketplaceUrl}/internal/products?ids=${body.productIds.join(",")}`);
           if (productRes.ok) {
             const products = (await productRes.json()) as Array<{ id: string; name: string; url?: string }>;
