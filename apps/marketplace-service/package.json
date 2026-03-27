@@ -19,6 +19,7 @@
     "@prisma/client": "^7.4.1",
     "@sabuji/regional-data": "workspace:*",
     "@sabuji/shared": "workspace:*",
+    "@sabuji/types": "workspace:*",
     "cors": "^2.8.5",
     "express": "^4.21.0",
     "helmet": "^8.1.0",
