@@ -184,7 +184,7 @@ export function StrategyDisplay({
 
   const platformStrategies =
     strategy.platformStrategies && typeof strategy.platformStrategies === 'object'
-      ? (strategy.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string }>)
+      ? (strategy.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string; postsPerWeek?: number }>)
       : {};
   const budgetAllocation =
     strategy.budgetAllocation && typeof strategy.budgetAllocation === 'object'
@@ -306,6 +306,9 @@ export function StrategyDisplay({
                     )}
                     {data?.frequency && (
                       <p className="text-sm text-gray-600">Frequency: {data.frequency}</p>
+                    )}
+                    {typeof data?.postsPerWeek === 'number' && data.postsPerWeek > 0 && (
+                      <p className="text-sm text-indigo-600 font-medium">{data.postsPerWeek} post{data.postsPerWeek !== 1 ? 's' : ''}/week</p>
                     )}
                     {data?.bestTimes && (
                       <p className="text-sm text-gray-600">Best times: {data.bestTimes}</p>

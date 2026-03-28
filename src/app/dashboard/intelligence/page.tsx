@@ -235,7 +235,7 @@ export default function IntelligenceDashboardPage() {
           </div>
           <h1 className="text-xl font-semibold text-slate-900">Market intelligence</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Regional benchmarks, calendars, live trend context, and AI analysis are available on Pro and Enterprise plans.
+            Regional benchmarks, calendars, market trend context, and AI analysis are available on Pro and Enterprise plans.
           </p>
           <Link
             href="/dashboard/usage"
@@ -260,7 +260,7 @@ export default function IntelligenceDashboardPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Market intelligence</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Regional benchmarks, calendars, live trend context, and AI analysis. Select a brand to pre-fill market and industry.
+          Regional benchmarks, calendars, market trend context, and AI analysis. Select a brand to pre-fill market and industry.
         </p>
       </div>
 
@@ -499,7 +499,12 @@ export default function IntelligenceDashboardPage() {
 
       <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-800">Live trends bundle</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">Market trends bundle</h2>
+            <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+              Cultural calendar, regional benchmarks, and platform insights for your market.
+            </p>
+          </div>
           {trends && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               {typeof trends.cachedAt === "string" && <span>Cached: {new Date(trends.cachedAt).toLocaleString()}</span>}

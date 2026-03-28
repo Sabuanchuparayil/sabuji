@@ -46,6 +46,7 @@ export default function MarketplaceProductsPage() {
   const [cCurr, setCCurr] = useState("AED");
   const [creating, setCreating] = useState(false);
   const [listHint, setListHint] = useState<string | null>(null);
+  const [listingsNote, setListingsNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!features.loaded || !features.marketplace) {
@@ -75,6 +76,7 @@ export default function MarketplaceProductsPage() {
     if (!res.ok) {
       setItems([]);
       setTotal(0);
+      setListingsNote(null);
       const hint = hintForMarketplaceProxyFailure(res.status);
       setListHint(hint);
       toast.error(hint, { id: "marketplace-proxy", duration: 10_000 });
@@ -84,6 +86,8 @@ export default function MarketplaceProductsPage() {
     const data = await res.json();
     setItems(Array.isArray(data.items) ? data.items : []);
     setTotal(typeof data.total === "number" ? data.total : 0);
+    if (typeof data.note === "string" && data.note.trim()) setListingsNote(data.note.trim());
+    else setListingsNote(null);
   }, [apiFetch, clientId, page, status]);
 
   useEffect(() => {
@@ -196,6 +200,25 @@ export default function MarketplaceProductsPage() {
             type="button"
             onClick={() => setListHint(null)}
             className="shrink-0 text-xs font-medium text-rose-800 underline decoration-rose-400 hover:text-rose-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {listingsNote && (
+        <div
+          role="status"
+          className="rounded-xl border border-sky-200 bg-sky-50/95 px-4 py-3 text-sm text-sky-950 flex flex-wrap items-start justify-between gap-3"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed">
+            <span className="font-semibold text-sky-900">Listings: </span>
+            {listingsNote}
+          </p>
+          <button
+            type="button"
+            onClick={() => setListingsNote(null)}
+            className="shrink-0 text-xs font-medium text-sky-800 underline decoration-sky-400 hover:text-sky-950"
           >
             Dismiss
           </button>

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canEditAsAgency } from "../middleware/tenant";
+import { getListingsSyncNoteForMarketplace } from "../lib/marketplace-adapters";
 
 const router = Router();
 
@@ -29,7 +30,26 @@ router.get("/", async (req: any, res) => {
     prisma.product.count({ where: where as any }),
   ]);
 
-  return res.json({ items, total });
+  let note: string | undefined;
+  if (clientId) {
+    const connections = await prisma.marketplaceConnection.findMany({
+      where: { agencyId, clientId },
+      select: { marketplace: true },
+    });
+    const marketplacesSeen = new Set<string>();
+    const seenNotes = new Set<string>();
+    for (const { marketplace } of connections) {
+      if (marketplacesSeen.has(marketplace)) continue;
+      marketplacesSeen.add(marketplace);
+      const n = getListingsSyncNoteForMarketplace(marketplace);
+      if (n) seenNotes.add(n);
+    }
+    if (seenNotes.size > 0) {
+      note = [...seenNotes].join(" ");
+    }
+  }
+
+  return res.json({ items, total, ...(note ? { note } : {}) });
 });
 
 /** GET /products/:productId */

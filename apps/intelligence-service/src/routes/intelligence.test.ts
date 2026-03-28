@@ -294,7 +294,7 @@ describe("intelligence routes", () => {
     });
   });
 
-  // --- GET /live-trends/:market ---
+  // --- GET /live-trends/:market (market trend bundle; path kept for backward compatibility) ---
 
   describe("GET /live-trends/:market", () => {
     it("returns trends for a known market", () => {

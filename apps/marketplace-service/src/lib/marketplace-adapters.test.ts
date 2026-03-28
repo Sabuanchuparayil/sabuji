@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { getMarketplaceAdapter } from "./marketplace-adapters";
+import {
+  getMarketplaceAdapter,
+  getListingsSyncNoteForMarketplace,
+  AMAZON_LISTINGS_SYNC_NOTE,
+  GENERIC_LISTINGS_SYNC_NOTE,
+} from "./marketplace-adapters";
 
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
@@ -33,6 +38,19 @@ describe("Marketplace Adapters", () => {
     it("returns generic adapter for flipkart", () => {
       const adapter = getMarketplaceAdapter("flipkart");
       expect(adapter.marketplace).toBe("generic");
+    });
+  });
+
+  describe("getListingsSyncNoteForMarketplace", () => {
+    it("returns Amazon note for amazon_ae", () => {
+      expect(getListingsSyncNoteForMarketplace("amazon_ae")).toBe(AMAZON_LISTINGS_SYNC_NOTE);
+    });
+    it("returns generic note for flipkart", () => {
+      expect(getListingsSyncNoteForMarketplace("flipkart")).toBe(GENERIC_LISTINGS_SYNC_NOTE);
+    });
+    it("returns undefined for shopify and noon", () => {
+      expect(getListingsSyncNoteForMarketplace("shopify")).toBeUndefined();
+      expect(getListingsSyncNoteForMarketplace("noon")).toBeUndefined();
     });
   });
 
@@ -133,6 +151,7 @@ describe("Marketplace Adapters", () => {
         const result = await adapter.testConnection({ sellerId: "A1234567890", mwsAuthToken: "amzn1.xxx" });
         expect(result.success).toBe(true);
         expect(result.storeName).toContain("Amazon Seller");
+        expect(result.note).toMatch(/not available|coming soon|SP-API|listing/i);
       });
     });
 
@@ -141,6 +160,7 @@ describe("Marketplace Adapters", () => {
         const result = await adapter.fetchListings({ sellerId: "A123", mwsAuthToken: "x" });
         expect(result.listings).toHaveLength(0);
         expect(result.hasMore).toBe(false);
+        expect(result.note).toMatch(/not yet available|Amazon/i);
       });
     });
   });
@@ -216,6 +236,7 @@ describe("Marketplace Adapters", () => {
       it("returns empty (generic stub)", async () => {
         const result = await adapter.fetchListings({});
         expect(result.listings).toHaveLength(0);
+        expect(result.note).toMatch(/not yet available/i);
       });
     });
   });

@@ -128,6 +128,7 @@ router.post("/:connectionId/test", async (req: any, res) => {
     status: result.success ? "connected" : "error",
     storeName: result.storeName,
     error: result.error,
+    note: result.note,
   });
 });
 
@@ -205,7 +206,7 @@ router.post("/:connectionId/sync", async (req: any, res) => {
       data: { lastSyncedAt: new Date() },
     });
 
-    return res.json({ synced, hasMore: result.hasMore, total: result.total });
+    return res.json({ synced, hasMore: result.hasMore, total: result.total, note: result.note });
   } catch (e) {
     return res.status(500).json({ error: `Sync failed: ${(e as Error).message}` });
   }

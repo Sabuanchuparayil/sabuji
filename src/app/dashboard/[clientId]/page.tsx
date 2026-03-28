@@ -127,6 +127,7 @@ interface Client {
       error?: string;
       socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
       vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
+      followerComparison?: Array<{ platform: string; yours: number; theirs: number; delta: number }>;
     }>;
     onlineFootprint?: {
       generatedAt?: string;
@@ -1292,6 +1293,18 @@ export default function ClientDetailPage() {
                               {' '}(Δ {c.vsYourWebsite.delta >= 0 ? '+' : ''}{c.vsYourWebsite.delta})
                             </p>
                           )}
+                          {c.followerComparison && c.followerComparison.length > 0 && (
+                            <p className="text-xs text-slate-700 mt-2">
+                              <span className="font-medium text-slate-800">Follower comparison</span>
+                              {' '}(your handles in discovery vs their linked profiles):{' '}
+                              {c.followerComparison.map((f, fi) => (
+                                <span key={`${f.platform}-${fi}`}>
+                                  {fi > 0 ? ' · ' : ''}
+                                  <span className="capitalize">{f.platform}</span>: you ~{fmtFollowers(f.yours)} vs them ~{fmtFollowers(f.theirs)}
+                                </span>
+                              ))}
+                            </p>
+                          )}
                           {c.socialProfiles && c.socialProfiles.length > 0 && (
                             <div className="mt-2 pt-2 border-t border-amber-200/80">
                               <p className="text-xs font-medium text-slate-700 mb-1">Social discovered on their site</p>
@@ -1834,6 +1847,7 @@ export default function ClientDetailPage() {
                   canEdit={canEdit}
                   languages={client.languages}
                   defaultLanguage={client.languages?.[0]}
+                  platformStrategies={client.marketingStrategy?.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string; postsPerWeek?: number }> | null}
                 />
               </>
             )}

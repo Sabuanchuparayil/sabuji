@@ -34,7 +34,7 @@ export interface ChainOutput {
   contentThemes: string[];
   contentPillars: ContentPillar[];
   keyMessages: string[];
-  platformStrategies: Record<string, unknown>;
+  platformStrategies: Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string; postsPerWeek?: number }>;
   budgetAllocation: Record<string, unknown>;
   expectedResults: Record<string, unknown>;
   implementationTimeline: string;
@@ -126,21 +126,51 @@ Return ONLY valid JSON: {
   );
 }
 
-/** Step 4: Platform-specific tactics */
+/** Best-effort parse of free-text frequency into numeric posts-per-week. */
+function parsePostsPerWeek(frequency?: string): number {
+  if (!frequency) return 3;
+  const f = frequency.toLowerCase();
+  if (f.includes("daily") || f.includes("every day")) return 7;
+  if (f.includes("twice a day") || f.includes("2x daily") || f.includes("2 times a day")) return 14;
+
+  const perWeek = f.match(/(\d+)\s*(?:times?\s*(?:per|a|\/)\s*week|x?\s*\/?\s*week|posts?\s*(?:per|a|\/)\s*week)/i);
+  if (perWeek) return Math.max(1, Math.min(14, parseInt(perWeek[1], 10)));
+
+  const perDay = f.match(/(\d+)\s*(?:times?\s*(?:per|a|\/)\s*day|x?\s*\/?\s*day|posts?\s*(?:per|a|\/)\s*day)/i);
+  if (perDay) return Math.max(1, Math.min(14, parseInt(perDay[1], 10) * 7));
+
+  const perMonth = f.match(/(\d+)\s*(?:times?\s*(?:per|a|\/)\s*month|x?\s*\/?\s*month|posts?\s*(?:per|a|\/)\s*month)/i);
+  if (perMonth) return Math.max(1, Math.min(14, Math.round(parseInt(perMonth[1], 10) / 4)));
+
+  const simpleNum = f.match(/^(\d+)/);
+  if (simpleNum) return Math.max(1, Math.min(14, parseInt(simpleNum[1], 10)));
+
+  return 3;
+}
+
+/** Step 4: Platform-specific tactics (now includes structured postsPerWeek) */
 async function step4Platforms(
   anthropic: AnthropicClient,
   model: string,
   data: StrategyRequest,
   step3: { contentPillars: ContentPillar[]; contentThemes: string[] }
 ) {
-  return aiJson<{ platformStrategies: Record<string, { tactics: string[]; contentTypes: string[]; frequency: string; bestTimes: string }> }>(
+  const raw = await aiJson<{ platformStrategies: Record<string, { tactics: string[]; contentTypes: string[]; frequency: string; bestTimes: string; postsPerWeek?: number }> }>(
     anthropic,
     model,
     `Create platform-specific tactics. Platforms: ${data.platforms.join(", ")}.
 Content pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}. Themes: ${step3.contentThemes.join(", ")}.
 Business: ${data.businessName}. Tone: ${data.tone}.
-Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "", "bestTimes": "" }, ... for each platform } }`
+Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "3 times per week", "bestTimes": "9am, 12pm", "postsPerWeek": 3 }, ... for each platform } }
+IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform.`
   );
+
+  for (const [, strat] of Object.entries(raw.platformStrategies ?? {})) {
+    if (typeof strat.postsPerWeek !== "number" || strat.postsPerWeek < 1) {
+      strat.postsPerWeek = parsePostsPerWeek(strat.frequency);
+    }
+  }
+  return raw;
 }
 
 /** Step 5: Budget, timeline, milestones */

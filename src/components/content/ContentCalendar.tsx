@@ -30,16 +30,33 @@ const LANGUAGE_LABELS: Record<string, string> = {
   zh: 'Chinese',
 };
 
+type GenMode = 'recommended' | 'custom';
+
+interface PlatformStrategy {
+  tactics?: string[];
+  contentTypes?: string[];
+  frequency?: string;
+  bestTimes?: string;
+  postsPerWeek?: number;
+}
+
+interface SlotOverride {
+  platform: string;
+  postsPerWeek: number;
+}
+
 function GenerateContentButton({
   clientId,
   onCreated,
   languages,
   defaultLanguage,
+  platformStrategies,
 }: {
   clientId: string;
   onCreated: () => void;
   languages?: string[];
   defaultLanguage?: string;
+  platformStrategies?: Record<string, PlatformStrategy> | null;
 }) {
   const apiFetch = useDashboardFetch();
   const [loading, setLoading] = useState(false);
@@ -47,7 +64,40 @@ function GenerateContentButton({
   const [error, setError] = useState('');
   const [platform, setPlatform] = useState<string>('instagram');
 
-  /** Only languages saved on the brand (discovery / profile). Fallback to English if none set. */
+  const hasStrategy = !!(platformStrategies && Object.keys(platformStrategies).length > 0);
+  const [mode, setMode] = useState<GenMode>(hasStrategy ? 'recommended' : 'custom');
+  const [spreadDays, setSpreadDays] = useState<7 | 30>(7);
+
+  const defaultSlots = useMemo<SlotOverride[]>(() => {
+    if (!platformStrategies) return [];
+    return Object.entries(platformStrategies)
+      .filter(([, v]) => v && typeof v.postsPerWeek === 'number' && v.postsPerWeek > 0)
+      .map(([p, v]) => ({ platform: p, postsPerWeek: v.postsPerWeek! }));
+  }, [platformStrategies]);
+
+  const [slots, setSlots] = useState<SlotOverride[]>(defaultSlots);
+  useEffect(() => { setSlots(defaultSlots); }, [defaultSlots]);
+
+  const totalPosts = useMemo(() => {
+    if (mode !== 'recommended') return 0;
+    const weeks = Math.max(1, Math.ceil(spreadDays / 7));
+    return slots.reduce((sum, s) => sum + s.postsPerWeek * weeks, 0);
+  }, [mode, slots, spreadDays]);
+
+  const updateSlotCount = (idx: number, val: number) => {
+    setSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, postsPerWeek: Math.max(1, Math.min(14, val)) } : s)));
+  };
+
+  const addCustomSlot = () => {
+    const used = new Set(slots.map((s) => s.platform));
+    const next = GEN_PLATFORMS.find((p) => !used.has(p));
+    if (next) setSlots((prev) => [...prev, { platform: next, postsPerWeek: 3 }]);
+  };
+
+  const removeSlot = (idx: number) => {
+    setSlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const langOptions = useMemo(() => {
     if (languages?.length) return [...languages];
     return ['en'];
@@ -82,17 +132,26 @@ function GenerateContentButton({
       setLoading(false);
     }
   };
-  const handleGenerateWeek = async () => {
+
+  const handleBatchGenerate = async (days: number) => {
     setBatchLoading(true);
     setError('');
     try {
+      let payload: Record<string, unknown>;
+      if (mode === 'recommended' && slots.length > 0) {
+        payload = { slots, spreadDays: days, useStrategy: true, language };
+      } else {
+        const weeks = Math.max(1, Math.ceil(days / 7));
+        payload = { platform, count: 7 * weeks, spreadDays: days, language };
+      }
       const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count: 7, spreadDays: 7, platform, language }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         onCreated();
+        toast.success('Content batch generated');
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -101,91 +160,174 @@ function GenerateContentButton({
       setBatchLoading(false);
     }
   };
-  const handleGenerate30 = async () => {
-    setBatchLoading(true);
-    setError('');
-    try {
-      const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count: 30, spreadDays: 30, platform, language }),
-      });
-      if (res.ok) {
-        onCreated();
-        return;
-      }
-      const data = await res.json().catch(() => ({}));
-      setError(parseApiError(res, data));
-    } finally {
-      setBatchLoading(false);
-    }
-  };
+
   return (
     <div className="flex flex-col gap-3 w-full rounded-xl border border-slate-200 bg-slate-50/80 p-4">
-      <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">AI content generation</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Platform</label>
-          <select
-            value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
-          >
-            {GEN_PLATFORMS.map((p) => (
-              <option key={p} value={p}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
-              </option>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">AI content generation</p>
+        {hasStrategy && (
+          <div className="flex rounded-lg border border-slate-300 text-xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setMode('recommended')}
+              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'recommended' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+            >
+              Recommended
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('custom')}
+              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'custom' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+            >
+              Custom
+            </button>
+          </div>
+        )}
+      </div>
+
+      {mode === 'recommended' && slots.length > 0 ? (
+        <>
+          <p className="text-xs text-slate-500">
+            Based on your marketing strategy. Adjust posts per week for each platform or switch to Custom mode.
+          </p>
+          <div className="space-y-2">
+            {slots.map((s, i) => (
+              <div key={`${s.platform}-${i}`} className="flex items-center gap-3 bg-white rounded-lg border border-slate-200 px-3 py-2">
+                <span className="text-sm font-medium text-slate-800 capitalize w-24">{s.platform}</span>
+                {platformStrategies?.[s.platform]?.frequency && (
+                  <span className="text-[11px] text-slate-400 hidden sm:inline">({platformStrategies[s.platform].frequency})</span>
+                )}
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => updateSlotCount(i, s.postsPerWeek - 1)}
+                    disabled={s.postsPerWeek <= 1}
+                    className="w-6 h-6 rounded bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-30 text-xs font-bold"
+                  >−</button>
+                  <span className="text-sm font-semibold text-slate-800 w-8 text-center">{s.postsPerWeek}</span>
+                  <button
+                    type="button"
+                    onClick={() => updateSlotCount(i, s.postsPerWeek + 1)}
+                    disabled={s.postsPerWeek >= 14}
+                    className="w-6 h-6 rounded bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-30 text-xs font-bold"
+                  >+</button>
+                  <span className="text-[11px] text-slate-400">/wk</span>
+                </div>
+                <button type="button" onClick={() => removeSlot(i)} className="text-slate-400 hover:text-red-500 text-xs ml-1">✕</button>
+              </div>
             ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
-          >
-            {langOptions.map((code) => (
-              <option key={code} value={code}>
-                {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
-              </option>
-            ))}
-          </select>
-          {languages?.length ? (
-            <p className="text-[11px] text-slate-500 mt-1">Languages from brand profile / discovery only.</p>
-          ) : (
-            <p className="text-[11px] text-amber-700 mt-1">No languages set on this brand — defaulting to English. Edit brand profile to add more.</p>
+          </div>
+          {slots.length < GEN_PLATFORMS.length && (
+            <button type="button" onClick={addCustomSlot} className="text-xs text-indigo-600 hover:underline self-start">
+              + Add platform
+            </button>
           )}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={handleGenerate}
-          disabled={loading || batchLoading}
-          className="text-sm text-blue-600 hover:underline disabled:opacity-50"
-        >
-          {loading ? 'Generating...' : 'Generate 1 post'}
-        </button>
-        <span className="text-gray-300">|</span>
-        <button
-          type="button"
-          onClick={handleGenerateWeek}
-          disabled={loading || batchLoading}
-          className="text-sm text-indigo-600 hover:underline disabled:opacity-50 font-medium"
-        >
-          {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
-        </button>
-        <span className="text-gray-300">|</span>
-        <button
-          type="button"
-          onClick={handleGenerate30}
-          disabled={loading || batchLoading}
-          className="text-sm text-violet-700 hover:underline disabled:opacity-50 font-medium"
-        >
-          {batchLoading ? 'Generating 30 days...' : 'Generate 30 days'}
-        </button>
-      </div>
+          <div className="flex items-center gap-3 pt-1">
+            <label className="text-xs font-medium text-slate-600">Window</label>
+            <div className="flex rounded-lg border border-slate-300 text-xs overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSpreadDays(7)}
+                className={`px-3 py-1.5 ${spreadDays === 7 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+              >1 week</button>
+              <button
+                type="button"
+                onClick={() => setSpreadDays(30)}
+                className={`px-3 py-1.5 ${spreadDays === 30 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+              >30 days</button>
+            </div>
+            <span className="text-xs text-slate-500 ml-auto">{totalPosts} post{totalPosts !== 1 ? 's' : ''} total</span>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+            >
+              {langOptions.map((code) => (
+                <option key={code} value={code}>
+                  {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleBatchGenerate(spreadDays)}
+            disabled={batchLoading || slots.length === 0}
+            className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+          >
+            {batchLoading ? 'Generating…' : `Generate ${totalPosts} posts across ${slots.length} platform${slots.length !== 1 ? 's' : ''}`}
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Platform</label>
+              <select
+                value={platform}
+                onChange={(e) => setPlatform(e.target.value)}
+                className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+              >
+                {GEN_PLATFORMS.map((p) => (
+                  <option key={p} value={p}>
+                    {p.charAt(0).toUpperCase() + p.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+              >
+                {langOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
+                  </option>
+                ))}
+              </select>
+              {languages?.length ? (
+                <p className="text-[11px] text-slate-500 mt-1">Languages from brand profile / discovery only.</p>
+              ) : (
+                <p className="text-[11px] text-amber-700 mt-1">No languages set on this brand — defaulting to English. Edit brand profile to add more.</p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={loading || batchLoading}
+              className="text-sm text-blue-600 hover:underline disabled:opacity-50"
+            >
+              {loading ? 'Generating...' : 'Generate 1 post'}
+            </button>
+            <span className="text-gray-300">|</span>
+            <button
+              type="button"
+              onClick={() => handleBatchGenerate(7)}
+              disabled={loading || batchLoading}
+              className="text-sm text-indigo-600 hover:underline disabled:opacity-50 font-medium"
+            >
+              {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
+            </button>
+            <span className="text-gray-300">|</span>
+            <button
+              type="button"
+              onClick={() => handleBatchGenerate(30)}
+              disabled={loading || batchLoading}
+              className="text-sm text-violet-700 hover:underline disabled:opacity-50 font-medium"
+            >
+              {batchLoading ? 'Generating 30 days...' : 'Generate 30 days'}
+            </button>
+          </div>
+        </>
+      )}
       {error && (
         <p className="w-full mt-1 text-sm text-amber-700">
           {error}{' '}
@@ -218,6 +360,7 @@ interface ContentCalendarProps {
   canEdit?: boolean;
   languages?: string[];
   defaultLanguage?: string;
+  platformStrategies?: Record<string, PlatformStrategy> | null;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -287,6 +430,7 @@ export function ContentCalendar({
   canEdit = true,
   languages,
   defaultLanguage,
+  platformStrategies,
 }: ContentCalendarProps) {
   const apiFetch = useDashboardFetch();
   const [viewMode, setViewMode] = useState<ViewMode>('week');
@@ -577,6 +721,7 @@ export function ContentCalendar({
               onCreated={() => onContentUpdated?.()}
               languages={languages}
               defaultLanguage={defaultLanguage}
+              platformStrategies={platformStrategies}
             />
           )}
         </div>
@@ -591,6 +736,7 @@ export function ContentCalendar({
               onCreated={() => onContentUpdated?.()}
               languages={languages}
               defaultLanguage={defaultLanguage}
+              platformStrategies={platformStrategies}
             />
           )}
         </div>

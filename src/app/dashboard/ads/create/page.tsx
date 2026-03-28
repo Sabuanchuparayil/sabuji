@@ -18,7 +18,7 @@ interface Connection {
   accountName: string;
 }
 
-const AD_PLATFORMS = ["meta", "facebook", "instagram"];
+const AD_PLATFORMS = ["meta", "facebook", "instagram", "twitter", "linkedin", "tiktok"];
 
 export default function AdCreateWizardPage() {
   const apiFetch = useDashboardFetch();
@@ -56,7 +56,9 @@ export default function AdCreateWizardPage() {
     }
     const data = await res.json();
     const raw = Array.isArray(data) ? data : data.items ?? [];
-    const filtered = raw.filter((c: Connection) => AD_PLATFORMS.includes(String(c.platform).toLowerCase()));
+    const filtered = raw.filter((c: Connection) =>
+      AD_PLATFORMS.includes(String(c.platform).toLowerCase())
+    );
     setConnections(filtered);
     setConnectionId(filtered[0]?.id ?? "");
   }, [apiFetch, clientId]);

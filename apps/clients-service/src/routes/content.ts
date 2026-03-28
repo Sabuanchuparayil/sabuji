@@ -310,7 +310,67 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
   }
 });
 
-/** POST /clients/:clientId/content/batch — agency only */
+/**
+ * Build a flat slot list from the strategy-driven multi-platform plan.
+ *
+ * Accepts EITHER:
+ *   Legacy:  { platform, count, spreadDays }          → single-platform batch
+ *   New:     { slots: [{ platform, postsPerWeek },...], spreadDays, useStrategy } → multi-platform
+ *
+ * Returns an ordered array of { platform, dayOffset, theme } ready for generation.
+ */
+function buildSlots(
+  body: Record<string, unknown>,
+  platformStrategies: Record<string, { postsPerWeek?: number }> | null,
+  themes: string[],
+  spreadDays: number,
+): { platform: string; dayOffset: number; theme: string }[] {
+  type SlotDef = { platform: string; postsPerWeek: number };
+
+  let slotDefs: SlotDef[];
+
+  if (Array.isArray(body.slots) && body.slots.length > 0) {
+    slotDefs = (body.slots as { platform?: string; postsPerWeek?: number }[])
+      .filter((s) => typeof s.platform === "string" && s.platform)
+      .map((s) => ({
+        platform: s.platform as string,
+        postsPerWeek: Math.max(1, Math.min(14, Number(s.postsPerWeek) || 3)),
+      }));
+  } else if (body.useStrategy && platformStrategies) {
+    slotDefs = Object.entries(platformStrategies)
+      .filter(([, v]) => typeof v.postsPerWeek === "number" && v.postsPerWeek > 0)
+      .map(([p, v]) => ({ platform: p, postsPerWeek: v.postsPerWeek! }));
+  } else {
+    const platform = typeof body.platform === "string" ? body.platform : "instagram";
+    const count = Math.min(Math.max(Number(body.count) || 5, 1), 30);
+    slotDefs = [{ platform, postsPerWeek: count }];
+  }
+
+  if (slotDefs.length === 0) slotDefs = [{ platform: "instagram", postsPerWeek: 3 }];
+
+  const weeks = Math.max(1, Math.ceil(spreadDays / 7));
+  const slots: { platform: string; dayOffset: number; theme: string }[] = [];
+
+  let themeIdx = 0;
+  for (const { platform, postsPerWeek } of slotDefs) {
+    for (let w = 0; w < weeks; w++) {
+      for (let p = 0; p < postsPerWeek; p++) {
+        const dayInWeek = postsPerWeek >= 7
+          ? p % 7
+          : Math.round((p / Math.max(postsPerWeek - 1, 1)) * 6);
+        const dayOffset = w * 7 + dayInWeek;
+        if (dayOffset >= spreadDays) continue;
+        slots.push({ platform, dayOffset, theme: themes[themeIdx % themes.length] });
+        themeIdx++;
+      }
+    }
+  }
+
+  slots.sort((a, b) => a.dayOffset - b.dayOffset || a.platform.localeCompare(b.platform));
+  return slots;
+}
+
+/** POST /clients/:clientId/content/batch — agency only; supports multi-platform strategy-driven generation */
 router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate batch content" });
   try {
@@ -324,34 +384,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     if (!client) return res.status(404).json({ error: "Client not found" });
 
     const body = req.body ?? {};
-    const count = Math.min(Math.max(Number(body.count) || 5, 1), 30);
-    const platform = body.platform ?? "instagram";
-    const spreadDays = body.spreadDays ?? 7;
-
-    const agencyId = req.user.agencyId;
-    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-    if (agencyId) {
-      const now = new Date();
-      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-      const contentThisMonth = await prisma.contentItem.count({
-        where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
-      });
-      const limitCheck = await checkContentLimit(agencyId, contentThisMonth + count);
-      if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
-      const checkRes = await internalFetch(`${url}/internal/credits/check`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, required: count }),
-      });
-      const checkData = await checkRes.json();
-      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
-      const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: count }),
-      });
-      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
-    }
+    const spreadDays = Math.max(1, Math.min(90, Number(body.spreadDays) || 7));
 
     const themes = Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
       ? client.marketingStrategy!.contentThemes
@@ -362,23 +395,46 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     const batchBrandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
     const batchVoiceDna = (batchBrandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
+    const platformStrategies = (client.marketingStrategy?.platformStrategies &&
+      typeof client.marketingStrategy.platformStrategies === "object")
+      ? client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number }>
+      : null;
+
+    const slots = buildSlots(body, platformStrategies, themes, spreadDays);
+    const totalCount = Math.min(slots.length, 60);
+
+    const agencyId = req.user.agencyId;
+    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    if (agencyId) {
+      const now = new Date();
+      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const contentThisMonth = await prisma.contentItem.count({
+        where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+      });
+      const limitCheck = await checkContentLimit(agencyId, contentThisMonth + totalCount);
+      if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
+      const checkRes = await internalFetch(`${url}/internal/credits/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, required: totalCount }),
+      });
+      const checkData = await checkRes.json();
+      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: totalCount }),
+      });
+      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
+    }
+
     const created: Awaited<ReturnType<typeof prisma.contentItem.create>>[] = [];
     const startDate = new Date();
     startDate.setHours(10, 0, 0, 0);
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < totalCount; i++) {
+      const { platform, dayOffset, theme } = slots[i];
       try {
-        const theme = themes[i % themes.length];
-        let dayOffset = 0;
-        if (spreadDays > 0 && count > 0) {
-          if (spreadDays >= count) {
-            dayOffset = i;
-          } else if (count === 1) {
-            dayOffset = 0;
-          } else {
-            dayOffset = Math.round((i / (count - 1)) * (spreadDays - 1));
-          }
-        }
         const scheduledFor = new Date(startDate);
         scheduledFor.setDate(startDate.getDate() + dayOffset);
         const generated = await generateContent({
@@ -411,7 +467,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
         });
         created.push(item);
       } catch (itemErr) {
-        console.error(`Batch item ${i + 1}/${count} failed:`, itemErr);
+        console.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);
         break;
       }
     }
@@ -421,14 +477,14 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
         await internalFetch(`${url}/internal/credits/refund`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agencyId, amount: count }),
+          body: JSON.stringify({ agencyId, amount: totalCount }),
         }).catch(() => {});
       }
       return res.status(500).json({ error: "Failed to generate any content" });
     }
 
-    if (agencyId && created.length < count) {
-      const refundAmount = count - created.length;
+    if (agencyId && created.length < totalCount) {
+      const refundAmount = totalCount - created.length;
       await internalFetch(`${url}/internal/credits/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

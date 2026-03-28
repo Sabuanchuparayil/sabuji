@@ -675,6 +675,7 @@ export async function executePulseScan(
     error?: string;
     socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
     vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
+    followerComparison?: Array<{ platform: string; yours: number; theirs: number; delta: number }>;
   };
 
   type ScanOut = { base: Omit<CompetitorPulseRow, "socialProfiles">; links: string[] };
@@ -846,6 +847,44 @@ export async function executePulseScan(
     }
   }
 
+  const brandFollowersByPlatform = new Map<string, number>();
+  for (const h of client.socialHandles) {
+    const pl = h.platform.toLowerCase();
+    const f = h.followers;
+    if (f == null || f < 0) continue;
+    const prev = brandFollowersByPlatform.get(pl);
+    if (prev == null || f > prev) brandFollowersByPlatform.set(pl, f);
+  }
+
+  for (const c of competitorAnalysis) {
+    const followerComparison: Array<{ platform: string; yours: number; theirs: number; delta: number }> = [];
+    for (const sp of c.socialProfiles) {
+      const pl = sp.platform.toLowerCase();
+      const yours = brandFollowersByPlatform.get(pl);
+      const theirs = sp.followers;
+      if (yours == null || theirs == null) continue;
+      followerComparison.push({ platform: sp.platform, yours, theirs, delta: yours - theirs });
+      if (theirs > yours) {
+        insights.push({
+          insightType: "social_gap",
+          title: `Competitor ${c.host} has more ${sp.platform} followers`,
+          description: `They show ~${theirs.toLocaleString()} followers vs your ~${yours.toLocaleString()} on ${sp.platform}.`,
+          platform: pl,
+          confidence: 0.72,
+        });
+      } else if (yours > theirs) {
+        insights.push({
+          insightType: "social_discovered",
+          title: `You lead ${c.host} on ${sp.platform}`,
+          description: `You have ~${yours.toLocaleString()} followers vs their ~${theirs.toLocaleString()}.`,
+          platform: pl,
+          confidence: 0.68,
+        });
+      }
+    }
+    if (followerComparison.length) c.followerComparison = followerComparison;
+  }
+
   const competitorDigest =
     competitorAnalysis.length === 0
       ? "No competitor websites listed in discovery."
@@ -862,6 +901,13 @@ export async function executePulseScan(
               parts.push(
                 `social discovered on their site: ${c.socialProfiles
                   .map((s) => `${s.platform} @${s.handle}${s.followers != null ? ` (~${s.followers} followers)` : ""}`)
+                  .join("; ")}`
+              );
+            }
+            if (c.followerComparison?.length) {
+              parts.push(
+                `follower vs your configured handles: ${c.followerComparison
+                  .map((f) => `${f.platform} you ~${f.yours.toLocaleString()} vs them ~${f.theirs.toLocaleString()}`)
                   .join("; ")}`
               );
             }

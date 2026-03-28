@@ -554,9 +554,72 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
                 ? ["whatsapp_business_management", "whatsapp_business_messaging"]
                 : platform === "google_business" || platform === "gbp"
                   ? ["https://www.googleapis.com/auth/business.manage"]
-                  : [];
+                  : platform === "threads"
+                    ? []
+                    : [];
   const url = adapter.getAuthUrl(state, scopes, redirectUri);
   res.json({ url, state });
+});
+
+/** POST /connections/bluesky — connect with Bluesky handle + app password (editors only) */
+router.post("/bluesky", requireWriteAccess, async (req, res) => {
+  const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : "";
+  const identifier = typeof req.body?.identifier === "string" ? req.body.identifier.trim() : "";
+  const appPassword = typeof req.body?.appPassword === "string" ? req.body.appPassword.trim() : "";
+  if (!clientId || !identifier || !appPassword) {
+    return res.status(400).json({ error: "clientId, identifier, and appPassword are required" });
+  }
+  const allowed = await verifyClientAccess(req.user!, clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const adapter = getAdapter("bluesky");
+  if (!adapter) return res.status(400).json({ error: "Bluesky adapter unavailable" });
+
+  const agencyId = req.user!.agencyId ?? "platform";
+  let tokens: Awaited<ReturnType<typeof adapter.exchangeCode>>;
+  try {
+    tokens = await adapter.exchangeCode("", "", `${identifier}::${appPassword}`);
+  } catch (e) {
+    console.error("[connections] Bluesky session error:", e);
+    return res.status(502).json({ error: e instanceof Error ? e.message : "Bluesky login failed" });
+  }
+
+  const accessEnc = encrypt(tokens.accessToken);
+  const refreshEnc = tokens.refreshToken ? encrypt(tokens.refreshToken) : null;
+  const did = tokens.platformUserId ?? "unknown";
+  const handle = tokens.accountHandle ?? identifier;
+
+  const conn = await prisma.platformConnection.upsert({
+    where: {
+      clientId_platform_platformUserId: {
+        clientId,
+        platform: "bluesky",
+        platformUserId: did,
+      },
+    },
+    create: {
+      clientId,
+      agencyId,
+      platform: "bluesky",
+      accountName: handle,
+      accountHandle: handle,
+      platformUserId: did,
+      accessToken: accessEnc,
+      refreshToken: refreshEnc,
+      tokenExpiresAt: null,
+      scopes: [],
+      metadata: {},
+    },
+    update: {
+      accountName: handle,
+      accountHandle: handle,
+      accessToken: accessEnc,
+      refreshToken: refreshEnc,
+      isActive: true,
+    },
+  });
+  addInsightsJob(conn.id, clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  return res.json({ ok: true, connectionId: conn.id });
 });
 
 /** DELETE /connections/:id — disconnect (editors only) */

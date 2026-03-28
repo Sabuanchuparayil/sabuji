@@ -95,7 +95,7 @@ export default function AnalyticsPage() {
           onClear={() => void clearSchedule()}
         />
 
-        <StoredMetricsSection metrics={metrics} />
+        <StoredMetricsSection metrics={metrics} clientId={clientId} />
 
         <PredictionsSection predictions={predictions} />
       </div>

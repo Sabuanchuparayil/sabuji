@@ -14,13 +14,18 @@ interface Connection {
   createdAt: string;
 }
 
-const PLATFORMS = [
+type ConnectMode = 'oauth' | 'bluesky';
+
+const PLATFORMS: Array<{ id: string; label: string; supported: boolean; connectMode?: ConnectMode }> = [
   { id: 'facebook', label: 'Facebook', supported: true },
   { id: 'instagram', label: 'Instagram', supported: true },
-  { id: 'twitter', label: 'Twitter/X', supported: false },
-  { id: 'linkedin', label: 'LinkedIn', supported: false },
-  { id: 'tiktok', label: 'TikTok', supported: false },
+  { id: 'twitter', label: 'Twitter / X', supported: true },
+  { id: 'linkedin', label: 'LinkedIn', supported: true },
+  { id: 'tiktok', label: 'TikTok', supported: true },
   { id: 'youtube', label: 'YouTube', supported: true },
+  { id: 'threads', label: 'Threads', supported: true },
+  { id: 'bluesky', label: 'Bluesky', supported: true, connectMode: 'bluesky' },
+  { id: 'google_business', label: 'Google Business', supported: true },
 ];
 
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
@@ -30,6 +35,10 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  const [blueskyOpen, setBlueskyOpen] = useState(false);
+  const [bskyIdentifier, setBskyIdentifier] = useState('');
+  const [bskyAppPassword, setBskyAppPassword] = useState('');
+  const [bskyBusy, setBskyBusy] = useState(false);
 
   useEffect(() => {
     setLoadError(null);
@@ -65,7 +74,18 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
 
-  const handleConnect = async (platform: string) => {
+  const reloadConnections = () =>
+    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => {
+      if (r.ok) setConnections(await r.json());
+    });
+
+  const handleConnect = async (platform: string, connectMode?: ConnectMode) => {
+    if (connectMode === 'bluesky') {
+      setBskyIdentifier('');
+      setBskyAppPassword('');
+      setBlueskyOpen(true);
+      return;
+    }
     try {
       const res = await apiFetch(`/api/social/connections/auth-url?platform=${platform}&clientId=${encodeURIComponent(clientId)}`);
       if (!res.ok) {
@@ -80,14 +100,42 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     }
   };
 
+  const submitBluesky = async () => {
+    const identifier = bskyIdentifier.trim();
+    const appPassword = bskyAppPassword.trim();
+    if (!identifier || !appPassword) {
+      toast.error('Enter your Bluesky handle and app password');
+      return;
+    }
+    setBskyBusy(true);
+    try {
+      const res = await apiFetch('/api/social/connections/bluesky', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, identifier, appPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast.success('Bluesky connected');
+        setBlueskyOpen(false);
+        await reloadConnections();
+      } else {
+        toastApiError(res.status, typeof data?.error === 'string' ? data.error : null);
+      }
+    } catch {
+      toast.error('Network error connecting Bluesky');
+    } finally {
+      setBskyBusy(false);
+    }
+  };
+
   const handleRefresh = async (id: string) => {
     setRefreshing(id);
     try {
       const res = await apiFetch(`/api/social/connections/${id}/refresh`, { method: 'POST' });
       if (res.ok) {
         toast.success('Connection refreshed');
-        const listRes = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
-        if (listRes.ok) setConnections(await listRes.json());
+        await reloadConnections();
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
@@ -156,6 +204,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       <h2 className="text-lg font-semibold text-gray-900 mb-2">Platform connections</h2>
       <p className="text-sm text-gray-500 mb-6">
         Connect accounts to schedule and publish content. Connect Facebook to get both Facebook Pages and linked Instagram accounts. You can connect multiple accounts per platform when needed.
+        Bluesky uses an app password (create one in Bluesky settings — never your main account password).
       </p>
       <div className="space-y-4">
         {PLATFORMS.map((p) => {
@@ -170,7 +219,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                 {p.supported && canEdit && (
                   <button
                     type="button"
-                    onClick={() => handleConnect(p.id)}
+                    onClick={() => handleConnect(p.id, p.connectMode)}
                     className="text-sm text-blue-600 hover:underline font-medium"
                   >
                     {conns.length ? 'Add another' : 'Connect'}
@@ -231,6 +280,57 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
           );
         })}
       </div>
+
+      {blueskyOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="dialog" aria-modal="true" aria-labelledby="bluesky-dialog-title">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <h3 id="bluesky-dialog-title" className="text-lg font-semibold text-gray-900">Connect Bluesky</h3>
+            <p className="text-sm text-gray-600">
+              Use your handle (e.g. <code className="text-xs bg-gray-100 px-1 rounded">you.bsky.social</code>) and an{' '}
+              <strong>app password</strong> from Bluesky settings. Credentials are sent securely to create a session.
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Handle</label>
+              <input
+                value={bskyIdentifier}
+                onChange={(e) => setBskyIdentifier(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                placeholder="handle.bsky.social"
+                autoComplete="username"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">App password</label>
+              <input
+                type="password"
+                value={bskyAppPassword}
+                onChange={(e) => setBskyAppPassword(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                placeholder="xxxx-xxxx-xxxx-xxxx"
+                autoComplete="current-password"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setBlueskyOpen(false)}
+                className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+                disabled={bskyBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void submitBluesky()}
+                disabled={bskyBusy}
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50"
+              >
+                {bskyBusy ? 'Connecting…' : 'Connect'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

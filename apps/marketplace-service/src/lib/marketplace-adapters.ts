@@ -1,6 +1,17 @@
+/** Shown on product list when this marketplace type cannot sync listings yet */
+export const AMAZON_LISTINGS_SYNC_NOTE =
+  "Listing sync is not yet available for Amazon — connect to prepare for upcoming catalog import.";
+
+export const GENERIC_LISTINGS_SYNC_NOTE = "Listing sync is not yet available for this marketplace.";
+
 export interface MarketplaceAdapter {
   readonly marketplace: string;
-  testConnection(credentials: Record<string, string>): Promise<{ success: boolean; storeName?: string; error?: string }>;
+  testConnection(credentials: Record<string, string>): Promise<{
+    success: boolean;
+    storeName?: string;
+    error?: string;
+    note?: string;
+  }>;
   fetchListings(credentials: Record<string, string>, page?: number): Promise<{
     listings: Array<{
       externalId: string;
@@ -13,6 +24,8 @@ export interface MarketplaceAdapter {
     }>;
     hasMore: boolean;
     total?: number;
+    /** Shown in dashboard when listing sync is limited or unavailable */
+    note?: string;
   }>;
 }
 
@@ -80,12 +93,18 @@ const amazonAdapter: MarketplaceAdapter = {
     if (sellerId.length < 10) return { success: false, error: "Invalid sellerId format" };
     return {
       success: true,
-      storeName: `Amazon Seller ${sellerId.slice(0, 6)}...`,
+      storeName: `Amazon Seller ${sellerId.slice(0, 6)}… (listings sync coming soon)`,
+      note: "Credentials look valid for your seller ID. Full product listing sync via Amazon SP-API is not available yet — this connection is for future catalog sync.",
     };
   },
   async fetchListings() {
     // Amazon SP-API requires AWS Signature V4 — not yet implemented
-    return { listings: [], hasMore: false, total: 0 };
+    return {
+      listings: [],
+      hasMore: false,
+      total: 0,
+      note: AMAZON_LISTINGS_SYNC_NOTE,
+    };
   },
 };
 
@@ -157,7 +176,11 @@ const genericAdapter: MarketplaceAdapter = {
     }
   },
   async fetchListings() {
-    return { listings: [], hasMore: false };
+    return {
+      listings: [],
+      hasMore: false,
+      note: GENERIC_LISTINGS_SYNC_NOTE,
+    };
   },
 };
 
@@ -173,5 +196,13 @@ const adapters: Record<string, MarketplaceAdapter> = {
 };
 
 export function getMarketplaceAdapter(marketplace: string): MarketplaceAdapter {
-  return adapters[marketplace] ?? genericAdapter;
+  return adapters[marketplace.toLowerCase()] ?? genericAdapter;
+}
+
+/** Best-effort note for dashboard product list (no network); aligns with adapter `fetchListings` notes. */
+export function getListingsSyncNoteForMarketplace(marketplace: string): string | undefined {
+  const adapter = getMarketplaceAdapter(marketplace);
+  if (adapter.marketplace === "amazon") return AMAZON_LISTINGS_SYNC_NOTE;
+  if (adapter.marketplace === "generic") return GENERIC_LISTINGS_SYNC_NOTE;
+  return undefined;
 }

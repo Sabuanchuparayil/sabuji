@@ -89,7 +89,7 @@ router.get("/languages/:code", (req, res) => {
   return res.json(config);
 });
 
-/** GET /intelligence/live-trends/:market — fetch live trending data */
+/** GET /intelligence/live-trends/:market — market trend bundle (calendar, benchmarks, platform penetration); path kept for backward compatibility */
 router.get("/live-trends/:market", (req, res) => {
   const market = (req.params.market ?? "").toUpperCase();
   const marketData = getMarketData(market);

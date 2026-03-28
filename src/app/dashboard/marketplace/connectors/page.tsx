@@ -55,6 +55,7 @@ export default function MarketplaceConnectorsPage() {
   const [storeUrl, setStoreUrl] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [catalogHint, setCatalogHint] = useState<string | null>(null);
+  const [listingSyncNote, setListingSyncNote] = useState<string | null>(null);
   /** Local credential form values per connection (never pre-filled from server). */
   const [credentialInputs, setCredentialInputs] = useState<Record<string, Record<string, string>>>({});
 
@@ -192,6 +193,8 @@ export default function MarketplaceConnectorsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (typeof data.note === "string" && data.note.trim()) setListingSyncNote(data.note.trim());
+        else setListingSyncNote(null);
         if (data.status === "connected") toast.success("Connection OK");
         else toast.error(typeof data.error === "string" ? data.error : "Connection test failed");
       } else {
@@ -208,8 +211,13 @@ export default function MarketplaceConnectorsPage() {
     try {
       const res = await apiFetch(`/api/marketplace/connectors/${encodeURIComponent(id)}/sync`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) toast.success("Sync started / completed");
-      else toast.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
+      if (res.ok) {
+        if (typeof data.note === "string" && data.note.trim()) setListingSyncNote(data.note.trim());
+        else setListingSyncNote(null);
+        toast.success("Sync completed");
+      } else {
+        toast.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
+      }
       loadConnections();
     } finally {
       setBusyId(null);
@@ -272,6 +280,25 @@ export default function MarketplaceConnectorsPage() {
             type="button"
             onClick={() => setCatalogHint(null)}
             className="shrink-0 text-xs font-medium text-rose-800 underline decoration-rose-400 hover:text-rose-950"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {listingSyncNote && (
+        <div
+          role="status"
+          className="rounded-xl border border-sky-200 bg-sky-50/95 px-4 py-3 text-sm text-sky-950 flex flex-wrap items-start justify-between gap-3"
+        >
+          <p className="min-w-0 flex-1 leading-relaxed">
+            <span className="font-semibold text-sky-900">Marketplace listing sync: </span>
+            {listingSyncNote}
+          </p>
+          <button
+            type="button"
+            onClick={() => setListingSyncNote(null)}
+            className="shrink-0 text-xs font-medium text-sky-800 underline decoration-sky-400 hover:text-sky-950"
           >
             Dismiss
           </button>
