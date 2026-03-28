@@ -1,44 +1,3 @@
-export const MARKETING_PAGE_SLUGS = [
-  "about",
-  "pulse-check",
-  "strategy-engine",
-  "content-studio",
-  "marketplace",
-  "analytics",
-  "api-docs",
-  "partner-programme",
-] as const;
-
-export type MarketingPageSlug = (typeof MARKETING_PAGE_SLUGS)[number];
-
-export interface MarketingStubPageCms {
-  eyebrow: string;
-  heading: string;
-  description: string;
-}
-
-export type MarketingPlanFeature = { t: string; y: boolean };
-
-export type MarketingPlanCms =
-  | {
-      tier: string;
-      isFree: true;
-      desc: string;
-      f: MarketingPlanFeature[];
-      cta: string;
-      featured?: boolean;
-    }
-  | {
-      tier: string;
-      isFree?: false;
-      m: number;
-      a: number;
-      desc: string;
-      f: MarketingPlanFeature[];
-      cta: string;
-      featured?: boolean;
-    };
-
 export interface MarketingHomepageCms {
   hero: {
     badge: string;
@@ -123,14 +82,7 @@ export interface MarketingHomepageCms {
     eyebrow: string;
     heading: string;
     description: string;
-    saveBadge: string;
-    monthlyLabel: string;
-    annualLabel: string;
-    topUps: Array<{ credits: string; price: string }>;
-    creditsFooterTitle: string;
-    creditsFooterSubtitle: string;
   };
-  plans: MarketingPlanCms[];
   closingCta: {
     headingLine1: string;
     headingLine2: string;
@@ -145,5 +97,4 @@ export interface MarketingHomepageCms {
 
 export interface MarketingCmsContent {
   homepage: MarketingHomepageCms;
-  pages: Record<MarketingPageSlug, MarketingStubPageCms>;
 }

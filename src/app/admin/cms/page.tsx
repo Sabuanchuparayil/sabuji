@@ -6,26 +6,7 @@ import { useAdminToken } from "../AdminTokenProvider";
 import type {
   MarketingCmsContent,
   MarketingHomepageCms,
-  MarketingStubPageCms,
-  MarketingPlanCms,
-  MarketingPageSlug,
 } from "@/lib/cms/marketing.types";
-import { MARKETING_PAGE_SLUGS } from "@/lib/cms/marketing.types";
-
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                           */
-/* ------------------------------------------------------------------ */
-
-const SLUG_LABELS: Record<MarketingPageSlug, string> = {
-  about: "About",
-  "pulse-check": "Pulse Check",
-  "strategy-engine": "Strategy Engine",
-  "content-studio": "Content Studio",
-  marketplace: "Marketplace",
-  analytics: "Analytics",
-  "api-docs": "API Docs",
-  "partner-programme": "Partner Programme",
-};
 
 function Card({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -118,9 +99,6 @@ export default function WebsiteCmsPage() {
 
   const setH = (updater: (prev: MarketingHomepageCms) => MarketingHomepageCms) =>
     setCms((prev) => prev ? { ...prev, homepage: updater(prev.homepage) } : prev);
-
-  const setPage = (slug: MarketingPageSlug, partial: Partial<MarketingStubPageCms>) =>
-    setCms((prev) => prev ? { ...prev, pages: { ...prev.pages, [slug]: { ...prev.pages[slug], ...partial } } } : prev);
 
   return (
     <div className="p-6 md:p-8 max-w-4xl mx-auto pb-28">
@@ -321,60 +299,12 @@ export default function WebsiteCmsPage() {
           <AddBtn label="Add testimonial" onClick={() => setH((p) => ({ ...p, testimonials: [...p.testimonials, { text: "", name: "", role: "", init: "", grad: "linear-gradient(135deg,#6c47ff,#a896ff)" }] }))} />
         </Card>
 
-        {/* ─── Pricing ─── */}
-        <Card title="Pricing">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Eyebrow" value={h.pricing.eyebrow} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, eyebrow: v } }))} />
-            <Input label="Heading" value={h.pricing.heading} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, heading: v } }))} />
-          </div>
+        {/* ─── Pricing Section Header ─── */}
+        <Card title="Pricing Section">
+          <p className="text-xs text-slate-400 mb-3">Edit the section header text. Plans and pricing are managed from <a href="/admin/plans" className="text-indigo-600 hover:underline">Admin → Plans</a>.</p>
+          <Input label="Eyebrow" value={h.pricing.eyebrow} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, eyebrow: v } }))} />
+          <Input label="Heading" value={h.pricing.heading} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, heading: v } }))} />
           <Input label="Description" value={h.pricing.description} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, description: v } }))} />
-          <div className="grid grid-cols-3 gap-3">
-            <Input label="Monthly label" value={h.pricing.monthlyLabel} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, monthlyLabel: v } }))} />
-            <Input label="Annual label" value={h.pricing.annualLabel} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, annualLabel: v } }))} />
-            <Input label="Save badge" value={h.pricing.saveBadge} onChange={(v) => setH((p) => ({ ...p, pricing: { ...p.pricing, saveBadge: v } }))} />
-          </div>
-          <span className="text-xs font-medium text-slate-500 block">Plans</span>
-          {h.plans.map((plan, i) => (
-            <div key={i} className="border-t border-slate-100 pt-3 space-y-2">
-              <div className="flex gap-2 items-end">
-                <div className="flex-1"><Input label="Tier" value={plan.tier} onChange={(v) => { const arr = [...h.plans]; arr[i] = { ...arr[i], tier: v } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} /></div>
-                <div className="flex-1"><Input label="Description" value={plan.desc} onChange={(v) => { const arr = [...h.plans]; arr[i] = { ...arr[i], desc: v } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} /></div>
-                <div className="flex-1"><Input label="CTA" value={plan.cta} onChange={(v) => { const arr = [...h.plans]; arr[i] = { ...arr[i], cta: v } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} /></div>
-                {!plan.isFree && (
-                  <>
-                    <div className="w-20"><Input label="Monthly $" value={(plan as { m: number }).m} type="number" onChange={(v) => { const arr = [...h.plans]; arr[i] = { ...arr[i], m: Number(v) || 0 } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} /></div>
-                    <div className="w-20"><Input label="Annual $" value={(plan as { a: number }).a} type="number" onChange={(v) => { const arr = [...h.plans]; arr[i] = { ...arr[i], a: Number(v) || 0 } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} /></div>
-                  </>
-                )}
-              </div>
-              <span className="text-xs text-slate-400 block">Features</span>
-              {plan.f.map((feat, fi) => (
-                <div key={fi} className="flex gap-2 items-center">
-                  <input className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm" value={feat.t} onChange={(e) => {
-                    const arr = [...h.plans]; const fs = [...arr[i].f]; fs[fi] = { ...fs[fi], t: e.target.value }; arr[i] = { ...arr[i], f: fs } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr }));
-                  }} />
-                  <label className="flex items-center gap-1 text-xs text-slate-500">
-                    <input type="checkbox" checked={feat.y} onChange={(e) => {
-                      const arr = [...h.plans]; const fs = [...arr[i].f]; fs[fi] = { ...fs[fi], y: e.target.checked }; arr[i] = { ...arr[i], f: fs } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr }));
-                    }} /> Included
-                  </label>
-                  <RemoveBtn onClick={() => { const arr = [...h.plans]; arr[i] = { ...arr[i], f: arr[i].f.filter((_, j) => j !== fi) } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} />
-                </div>
-              ))}
-              <AddBtn label="Add feature" onClick={() => { const arr = [...h.plans]; arr[i] = { ...arr[i], f: [...arr[i].f, { t: "", y: true }] } as MarketingPlanCms; setH((p) => ({ ...p, plans: arr })); }} />
-            </div>
-          ))}
-          <div className="border-t border-slate-100 pt-3">
-            <span className="text-xs font-medium text-slate-500 block mb-2">Credit top-ups</span>
-            {h.pricing.topUps.map((tu, i) => (
-              <div key={i} className="flex gap-2 items-end mb-1">
-                <div className="flex-1"><Input label="Credits" value={tu.credits} onChange={(v) => { const arr = [...h.pricing.topUps]; arr[i] = { ...arr[i], credits: v }; setH((p) => ({ ...p, pricing: { ...p.pricing, topUps: arr } })); }} /></div>
-                <div className="w-24"><Input label="Price" value={tu.price} onChange={(v) => { const arr = [...h.pricing.topUps]; arr[i] = { ...arr[i], price: v }; setH((p) => ({ ...p, pricing: { ...p.pricing, topUps: arr } })); }} /></div>
-                <RemoveBtn onClick={() => setH((p) => ({ ...p, pricing: { ...p.pricing, topUps: p.pricing.topUps.filter((_, j) => j !== i) } }))} />
-              </div>
-            ))}
-            <AddBtn label="Add top-up" onClick={() => setH((p) => ({ ...p, pricing: { ...p.pricing, topUps: [...p.pricing.topUps, { credits: "", price: "" }] } }))} />
-          </div>
         </Card>
 
         {/* ─── Closing CTA ─── */}
@@ -405,21 +335,6 @@ export default function WebsiteCmsPage() {
             ))}
             <AddBtn label="Add item" onClick={() => setH((p) => ({ ...p, closingCta: { ...p.closingCta, footItems: [...p.closingCta.footItems, ""] } }))} />
           </div>
-        </Card>
-
-        {/* ─── Sub-pages ─── */}
-        <Card title="Sub-Pages">
-          {MARKETING_PAGE_SLUGS.map((slug) => {
-            const p = cms.pages[slug];
-            return (
-              <div key={slug} className="border-t border-slate-100 pt-3 space-y-2 first:border-0 first:pt-0">
-                <span className="text-xs font-semibold text-indigo-600">{SLUG_LABELS[slug]}</span>
-                <Input label="Eyebrow" value={p.eyebrow} onChange={(v) => setPage(slug, { eyebrow: v })} />
-                <Input label="Heading" value={p.heading} onChange={(v) => setPage(slug, { heading: v })} />
-                <Input label="Description" value={p.description} onChange={(v) => setPage(slug, { description: v })} multiline />
-              </div>
-            );
-          })}
         </Card>
 
       </div>

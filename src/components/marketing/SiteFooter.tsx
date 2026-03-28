@@ -3,25 +3,15 @@ import { SabujiLogo } from "@/components/ui/SabujiLogo";
 
 const FOOTER_LINKS = {
   Product: [
-    { label: "Pulse Check", href: "/pulse-check" },
-    { label: "Strategy Engine", href: "/strategy-engine" },
-    { label: "Content Studio", href: "/content-studio" },
-    { label: "Marketplace", href: "/marketplace" },
-    { label: "Analytics", href: "/analytics" },
-    { label: "Pricing", href: "/pricing" },
-  ],
-  Solutions: [
-    { label: "For Agencies", href: "/partner-programme" },
-    { label: "For SMEs & Retailers", href: "#" },
-    { label: "For Enterprise", href: "#" },
-    { label: "For D2C Brands", href: "#" },
-    { label: "For Marketplaces", href: "#" },
+    { label: "How It Works", href: "/#pulse" },
+    { label: "Features", href: "/#features" },
+    { label: "Marketplace", href: "/#marketplace" },
+    { label: "Pricing", href: "/#pricing" },
+    { label: "Regions", href: "/#regions" },
   ],
   Company: [
-    { label: "About Futureglob", href: "/about" },
-    { label: "Partner programme", href: "/partner-programme" },
-    { label: "API docs", href: "/api-docs" },
     { label: "Sign in", href: "/auth/login" },
+    { label: "Start free", href: "/auth/signup" },
   ],
 } as const;
 
@@ -43,7 +33,7 @@ export function SiteFooter() {
       }}
     >
       <div className="mkt-container">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-9 mb-11">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-9 mb-11">
           <div>
             <Link
               href="/"
@@ -108,28 +98,32 @@ export function SiteFooter() {
                 {title}
               </div>
               <div className="flex flex-col gap-2.5">
-                {links.map(({ label, href }) => (
-                  <Link
-                    key={label}
-                    href={href}
-                    style={{
-                      fontSize: "14px",
-                      color: "var(--subtle-foreground)",
-                      textDecoration: "none",
-                      transition: "color .2s",
-                    }}
-                    className="hover:!text-[var(--muted-foreground)]"
-                  >
-                    {label}
-                  </Link>
-                ))}
+                {links.map(({ label, href }) => {
+                  const isAnchor = href.startsWith("/#");
+                  const Tag = isAnchor ? "a" : Link;
+                  return (
+                    <Tag
+                      key={label}
+                      href={href}
+                      style={{
+                        fontSize: "14px",
+                        color: "var(--subtle-foreground)",
+                        textDecoration: "none",
+                        transition: "color .2s",
+                      }}
+                      className="hover:!text-[var(--muted-foreground)]"
+                    >
+                      {label}
+                    </Tag>
+                  );
+                })}
               </div>
             </div>
           ))}
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4">
-          <span>© 2026 Futureglob · All rights reserved</span>
+          <span>© {new Date().getFullYear()} Futureglob · All rights reserved</span>
           <div className="flex gap-4">
             {["Privacy", "Terms"].map((item) => (
               <Link

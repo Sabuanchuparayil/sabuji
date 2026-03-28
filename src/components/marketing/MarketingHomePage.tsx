@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, useId } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState, useId } from "react";
 import Link from "next/link";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
-import type { MarketingHomepageCms, MarketingPlanCms } from "@/lib/cms/marketing.types";
+import { PricingContent } from "@/app/(marketing)/pricing/PricingContent";
+import type { MarketingHomepageCms } from "@/lib/cms/marketing.types";
 
 function SabujiInline({ id }: { id: string }) {
   return (
@@ -207,194 +208,6 @@ function SectionEyebrow({ children }: { children: React.ReactNode }) {
   );
 }
 
-/* ─── Pricing Card ─────────────────────────────────────────── */
-function PricingCard({ plan, annual }: { plan: MarketingPlanCms; annual: boolean }) {
-  const isFree = plan.isFree === true;
-  const price = isFree ? null : annual ? (plan as { a: number }).a : (plan as { m: number }).m;
-  const billing = isFree
-    ? "Forever free · no card required"
-    : annual
-    ? "Billed annually · save 20%"
-    : "Billed monthly · cancel anytime";
-
-  return (
-    <div
-      style={{
-        background: "var(--background-card)",
-        border: `1px solid ${plan.featured ? "var(--primary)" : "var(--border)"}`,
-        borderRadius: 22,
-        padding: 26,
-        position: "relative",
-        overflow: "hidden",
-        boxShadow: plan.featured
-          ? "0 0 40px rgba(108,71,255,0.15)"
-          : undefined,
-        transition: "all .25s",
-      }}
-    >
-      {plan.featured && (
-        <div
-          style={{
-            position: "absolute",
-            top: 16,
-            right: -30,
-            padding: "4px 40px",
-            background: "var(--primary)",
-            color: "#fff",
-            fontSize: 10,
-            fontWeight: 700,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            transform: "rotate(45deg)",
-            width: 120,
-            textAlign: "center",
-          }}
-        >
-          Most popular
-        </div>
-      )}
-
-      <div
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          color: "var(--subtle-foreground)",
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
-          marginBottom: 7,
-        }}
-      >
-        {plan.tier}
-      </div>
-
-      {isFree ? (
-        <div
-          style={{
-            fontFamily: "var(--font-display)",
-            fontSize: 30,
-            fontWeight: 700,
-            color: "var(--primary-alt)",
-            lineHeight: 1,
-            marginBottom: 5,
-          }}
-        >
-          Free
-        </div>
-      ) : (
-        <div
-          style={{
-            fontFamily: "var(--font-display)",
-            fontSize: 36,
-            fontWeight: 700,
-            color: "var(--foreground)",
-            letterSpacing: "-1.5px",
-            lineHeight: 1,
-            marginBottom: 5,
-          }}
-        >
-          <sup style={{ fontSize: 17, fontWeight: 600 }}>$</sup>
-          {price}
-          <sub
-            style={{
-              fontSize: 13,
-              fontWeight: 400,
-              color: "var(--subtle-foreground)",
-            }}
-          >
-            /mo
-          </sub>
-        </div>
-      )}
-
-      <div
-        style={{
-          fontSize: 12,
-          color: "var(--subtle-foreground)",
-          marginBottom: 18,
-          lineHeight: 1.5,
-        }}
-      >
-        {plan.desc}
-      </div>
-      <div
-        style={{
-          fontSize: 11,
-          color: "var(--subtle-foreground)",
-          fontFamily: "var(--font-mono)",
-          marginBottom: 18,
-        }}
-      >
-        {billing}
-      </div>
-
-      <div
-        style={{
-          height: 1,
-          background: "var(--border)",
-          marginBottom: 16,
-        }}
-      />
-
-      <div className="flex flex-col gap-2 mb-[22px]">
-        {plan.f.map((feat) => (
-          <div
-            key={feat.t}
-            className="flex items-center gap-2.5"
-            style={{
-              fontSize: 12,
-              color: feat.y
-                ? "var(--muted-foreground)"
-                : "var(--subtle-foreground)",
-            }}
-          >
-            <div
-              className="w-[15px] h-[15px] rounded-full flex items-center justify-center shrink-0"
-              style={{
-                background: feat.y
-                  ? "rgba(0,229,160,0.15)"
-                  : "rgba(255,255,255,0.04)",
-                fontSize: 9,
-                color: feat.y
-                  ? "var(--primary-alt)"
-                  : "var(--subtle-foreground)",
-              }}
-            >
-              {feat.y ? "✓" : "✕"}
-            </div>
-            {feat.t}
-          </div>
-        ))}
-      </div>
-
-      <Link
-        href="/auth/signup"
-        className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
-        style={
-          plan.featured
-            ? {
-                background: "var(--primary)",
-                color: "#fff",
-                boxShadow: "0 0 20px rgba(108,71,255,0.3)",
-              }
-            : isFree
-            ? {
-                background: "rgba(0,229,160,0.1)",
-                color: "var(--primary-alt)",
-                border: "1px solid rgba(0,229,160,0.25)",
-              }
-            : {
-                background: "transparent",
-                color: "var(--muted-foreground)",
-                border: "1px solid var(--border)",
-              }
-        }
-      >
-        {plan.cta}
-      </Link>
-    </div>
-  );
-}
-
 const iconColorMap: Record<string, { bg: string; color: string }> = {
   purple: { bg: "rgba(108,71,255,0.15)", color: "#a896ff" },
   green: { bg: "rgba(0,229,160,0.12)", color: "#00e5a0" },
@@ -413,7 +226,6 @@ const tagStyleMap: Record<string, React.CSSProperties> = {
 /* ─── Page ─────────────────────────────────────────────────── */
 
 export function MarketingHomePage({ content }: { content: MarketingHomepageCms }) {
-  const [annual, setAnnual] = useState(true);
   const [activeStep, setActiveStep] = useState(0);
   const heroRef = useFadeUp();
   const si1 = useId();
@@ -859,36 +671,10 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
             <SectionEyebrow>{content.pricing.eyebrow}</SectionEyebrow>
             <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(30px, 4vw, 48px)", fontWeight: 700, letterSpacing: "-1.5px", color: "var(--foreground)", lineHeight: 1.1, marginBottom: 14 }}>{content.pricing.heading}</h2>
             <p style={{ fontSize: 17, color: "var(--muted-foreground)", marginBottom: 40 }}>{content.pricing.description}</p>
-            <div className="flex items-center justify-center gap-3 mb-11">
-              <span className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>{content.pricing.monthlyLabel}</span>
-              <button aria-label="Toggle billing period" onClick={() => setAnnual((a) => !a)} className="relative w-11 h-6 rounded-xl border-none cursor-pointer" style={{ background: "var(--primary)" }}>
-                <span className="absolute w-[18px] h-[18px] rounded-full bg-white top-[3px] transition-transform duration-200" style={{ transform: annual ? "translateX(23px)" : "translateX(3px)" }} />
-              </button>
-              <span className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>{content.pricing.annualLabel}</span>
-              <span className="py-[2px] px-2 rounded-full text-[10px] font-bold uppercase tracking-wide" style={{ background: "rgba(0,229,160,0.12)", color: "var(--primary-alt)" }}>{content.pricing.saveBadge}</span>
-            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 max-w-[1100px] mx-auto">
-            {content.plans.map((plan) => (
-              <PricingCard key={plan.tier} plan={plan} annual={annual} />
-            ))}
-          </div>
-          <div className="max-w-[1100px] mx-auto mt-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-[22px_28px] rounded-[18px]" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
-            <div>
-              <div className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>{content.pricing.creditsFooterTitle}</div>
-              <div className="text-xs" style={{ color: "var(--subtle-foreground)" }}>{content.pricing.creditsFooterSubtitle}</div>
-            </div>
-            <div className="flex gap-2.5 flex-wrap">
-              {content.pricing.topUps.map(({ credits, price }) => (
-                <div key={credits} className="flex items-center gap-2.5 py-2.5 px-[18px] rounded-xl cursor-pointer transition-all duration-200" style={{ background: "var(--background-tertiary)", border: "1px solid var(--border)" }}>
-                  <span className="text-[15px] font-medium" style={{ fontFamily: "var(--font-mono)", color: "var(--foreground)" }}>{credits}</span>
-                  <div className="w-px h-[18px]" style={{ background: "var(--border)" }} />
-                  <span className="text-xs" style={{ color: "var(--subtle-foreground)" }}>{price}</span>
-                  <span className="text-xs font-semibold" style={{ color: "var(--primary)" }}>Add →</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <Suspense fallback={<div className="text-center py-16" style={{ color: "var(--muted-foreground)" }}>Loading plans…</div>}>
+            <PricingContent variant="embedded" />
+          </Suspense>
         </div>
       </section>
 

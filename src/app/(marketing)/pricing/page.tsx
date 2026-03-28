@@ -1,0 +1,45 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { PricingContent } from "./PricingContent";
+
+export const metadata: Metadata = {
+  title: "Plans & Pricing",
+  description: "Choose the plan that fits your growth. Self-service subscriptions, no long-term contracts.",
+};
+
+export default function PricingPage() {
+  return (
+    <section
+      style={{
+        paddingTop: 120,
+        paddingBottom: 80,
+        minHeight: "100vh",
+        background: "var(--background)",
+      }}
+    >
+      <div className="mkt-container">
+        <div className="text-center mb-12">
+          <h1
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "clamp(30px, 4vw, 48px)",
+              fontWeight: 800,
+              letterSpacing: "-1.5px",
+              color: "var(--foreground)",
+              lineHeight: 1.1,
+              marginBottom: 14,
+            }}
+          >
+            Plans &amp; Pricing
+          </h1>
+          <p style={{ fontSize: 17, color: "var(--muted-foreground)" }}>
+            Choose the plan that fits your growth. Self-service subscriptions, no long-term contracts.
+          </p>
+        </div>
+        <Suspense fallback={<div className="text-center py-16" style={{ color: "var(--muted-foreground)" }}>Loading plans…</div>}>
+          <PricingContent variant="embedded" />
+        </Suspense>
+      </div>
+    </section>
+  );
+}

@@ -1,28 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { MarketingThemeToggle } from "@/components/ui/MarketingThemeToggle";
 
 const NAV_LINKS = [
-  { label: "Pulse Check", href: "/pulse-check" },
-  { label: "Strategy", href: "/strategy-engine" },
-  { label: "Content", href: "/content-studio" },
-  { label: "Marketplace", href: "/marketplace" },
-  { label: "Pricing", href: "/pricing" },
+  { label: "How It Works", href: "/#pulse" },
+  { label: "Features", href: "/#features" },
+  { label: "Marketplace", href: "/#marketplace" },
+  { label: "Pricing", href: "/#pricing" },
 ] as const;
 
 export function SiteNav() {
-  const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState("");
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+
+    const sectionIds = NAV_LINKS.map((l) => l.href.replace("/#", ""));
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveHash(entry.target.id);
+          }
+        }
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+    for (const id of sectionIds) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
   }, []);
 
   return (
@@ -49,10 +66,10 @@ export function SiteNav() {
 
       <div className="hidden md:flex items-center gap-8">
         {NAV_LINKS.map(({ label, href }) => {
-          const active =
-            pathname === href || pathname.startsWith(href + "/");
+          const hash = href.replace("/#", "");
+          const active = activeHash === hash;
           return (
-            <Link
+            <a
               key={href}
               href={href}
               className={[
@@ -64,7 +81,7 @@ export function SiteNav() {
               ].join(" ")}
             >
               {label}
-            </Link>
+            </a>
           );
         })}
       </div>
@@ -106,14 +123,14 @@ export function SiteNav() {
         <div className="md:hidden absolute top-full left-0 right-0 bg-[var(--background)]/95 backdrop-blur-xl border-b border-[var(--border)] shadow-lg z-40">
           <div className="px-5 py-4 flex flex-col gap-1">
             {NAV_LINKS.map(({ label, href }) => (
-              <Link
+              <a
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
                 className="text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors"
               >
                 {label}
-              </Link>
+              </a>
             ))}
             <hr className="border-[var(--border)] my-2" />
             <div className="flex gap-3 py-1">
