@@ -647,6 +647,7 @@ export default function ClientDetailPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [staleBannerDismissed, setStaleBannerDismissed] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/auth/session")
@@ -807,6 +808,15 @@ export default function ClientDetailPage() {
   const isProceeding = !!client.marketingStrategy || ['discovery', 'active'].includes(client.onboardingStatus ?? '');
   const showSocialPrompt = canEdit && socialGaps.length > 0 && isProceeding;
 
+  const scanCov = client.pulseReport?.scanCoverage ?? [];
+  const failedScanItems = scanCov.filter((s) => !s.completed);
+  const pulseAge = client.pulseGeneratedAt ? Date.now() - new Date(client.pulseGeneratedAt).getTime() : Infinity;
+  const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+  const scanIsStale = pulseAge > SEVEN_DAYS;
+  const scanHasFailures = failedScanItems.length > 0;
+  const neverScanned = score === 0 && !client.pulseGeneratedAt;
+  const showRescanBanner = canEdit && pulseAllowed && !staleBannerDismissed && !runningPulse && (neverScanned || scanIsStale || scanHasFailures);
+
   const goToChannels = () => {
     setActiveSection('channels');
     setSubTab('connections');
@@ -827,6 +837,47 @@ export default function ClientDetailPage() {
                 Restore brand
               </button>
             )}
+          </div>
+        </div>
+      )}
+      {/* Re-scan prompt banner */}
+      {showRescanBanner && (
+        <div className="bg-indigo-50 border-b border-indigo-200">
+          <div className="max-w-7xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 shrink-0">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+              </span>
+              <div className="text-sm text-indigo-900">
+                {neverScanned ? (
+                  <span><strong>No scan yet.</strong> Run your first Pulse Check to analyse this brand&apos;s digital presence.</span>
+                ) : scanIsStale && scanHasFailures ? (
+                  <span><strong>Scan is outdated</strong> (last run {Math.floor(pulseAge / (24 * 60 * 60 * 1000))}d ago) and <strong>{failedScanItems.length} source{failedScanItems.length > 1 ? 's' : ''} failed</strong>. Re-scan for fresh results.</span>
+                ) : scanIsStale ? (
+                  <span><strong>Scan is outdated</strong> — last run {Math.floor(pulseAge / (24 * 60 * 60 * 1000))} days ago. Re-scan to refresh your Presence Score.</span>
+                ) : (
+                  <span><strong>{failedScanItems.length} scan source{failedScanItems.length > 1 ? 's' : ''} failed</strong> (e.g. {failedScanItems[0]?.label}). API keys may have been updated — re-scan to pick up the fix.</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleRunPulse}
+                disabled={runningPulse}
+                className="px-4 py-1.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              >
+                {neverScanned ? 'Run Pulse Check' : 'Re-scan now'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaleBannerDismissed(true)}
+                className="p-1.5 text-indigo-400 hover:text-indigo-700 transition-colors rounded-lg"
+                aria-label="Dismiss"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1105,20 +1156,37 @@ export default function ClientDetailPage() {
 
                 {/* Scan coverage — sources included in this pulse */}
                 {client.pulseReport.scanCoverage && client.pulseReport.scanCoverage.length > 0 && (
-                  <div className="mb-8 p-5 rounded-2xl bg-white border border-slate-200/90 shadow-sm border-l-4 border-l-emerald-400">
-                    <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
-                      </span>
-                      Scan coverage
-                    </h4>
+                  <div className={`mb-8 p-5 rounded-2xl bg-white border shadow-sm border-l-4 ${failedScanItems.length > 0 ? 'border-slate-200/90 border-l-amber-400' : 'border-slate-200/90 border-l-emerald-400'}`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <span className={`flex h-8 w-8 items-center justify-center rounded-lg ring-1 ${failedScanItems.length > 0 ? 'bg-amber-50 text-amber-600 ring-amber-100' : 'bg-emerald-50 text-emerald-600 ring-emerald-100'}`}>
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
+                        </span>
+                        Scan coverage
+                        {failedScanItems.length > 0 && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                            {failedScanItems.length} incomplete
+                          </span>
+                        )}
+                      </h4>
+                      {canEdit && failedScanItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleRunPulse}
+                          disabled={runningPulse}
+                          className="px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg disabled:opacity-50 transition-colors"
+                        >
+                          {runningPulse ? 'Scanning...' : 'Re-scan'}
+                        </button>
+                      )}
+                    </div>
                     <ul className="space-y-2.5 text-sm text-slate-600">
                       {client.pulseReport.scanCoverage.map((step) => (
                         <li key={step.id} className="flex gap-2">
-                          <span className={step.completed ? 'text-emerald-600 shrink-0' : 'text-slate-400 shrink-0'}>{step.completed ? '✓' : '○'}</span>
+                          <span className={step.completed ? 'text-emerald-600 shrink-0' : 'text-amber-500 shrink-0'}>{step.completed ? '✓' : '○'}</span>
                           <span>
-                            <span className="font-medium text-slate-800">{step.label}</span>
-                            {step.detail && <span className="text-slate-500"> — {step.detail}</span>}
+                            <span className={`font-medium ${step.completed ? 'text-slate-800' : 'text-amber-800'}`}>{step.label}</span>
+                            {step.detail && <span className={step.completed ? 'text-slate-500' : 'text-amber-600'}> — {step.detail}</span>}
                           </span>
                         </li>
                       ))}
