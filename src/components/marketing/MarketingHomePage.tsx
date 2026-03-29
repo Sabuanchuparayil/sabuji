@@ -704,9 +704,14 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
           </p>
           <div className="flex items-center max-w-[520px] mx-auto mb-[22px] rounded-[11px] px-[5px_5px_5px_18px] transition-all duration-200" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
             <input type="text" placeholder={content.closingCta.inputPlaceholder} className="flex-1 bg-transparent border-none outline-none text-sm py-3 pl-3" style={{ color: "var(--foreground)", fontFamily: "var(--font-body)" }} />
-            <Link href={content.closingCta.buttonHref} className="py-2.5 px-[18px] rounded-lg text-[13px] font-semibold no-underline whitespace-nowrap transition-all duration-200" style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)" }}>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("open-pulse-chatbot"))}
+              className="py-2.5 px-[18px] rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all duration-200 border-0 cursor-pointer"
+              style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)" }}
+            >
               {content.closingCta.buttonLabel}
-            </Link>
+            </button>
           </div>
           <div className="flex items-center justify-center gap-[22px] text-xs flex-wrap" style={{ color: "var(--subtle-foreground)" }}>
             {content.closingCta.footItems.map((item) => (

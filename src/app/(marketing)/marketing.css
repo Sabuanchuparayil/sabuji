@@ -230,15 +230,18 @@ html.light .marketing-theme .hero-canvas {
   }
 }
 
-.marketing-theme .animate-pulse-dot {
+.marketing-theme .animate-pulse-dot,
+.marketing-theme .animate-mkt-pulse-dot {
   animation: mkt-pulse-dot 2s ease-in-out infinite;
 }
 
-.marketing-theme .animate-float-card {
+.marketing-theme .animate-float-card,
+.marketing-theme .animate-mkt-float-card {
   animation: mkt-float-card 6s ease-in-out infinite;
 }
 
-.marketing-theme .animate-float {
+.marketing-theme .animate-float,
+.marketing-theme .animate-mkt-float {
   animation: mkt-float 5s ease-in-out infinite;
 }
 
@@ -291,8 +294,11 @@ html.light .marketing-theme .hero-canvas {
 @media (prefers-reduced-motion: reduce) {
   .marketing-theme .fade-up,
   .marketing-theme .animate-pulse-dot,
+  .marketing-theme .animate-mkt-pulse-dot,
   .marketing-theme .animate-float-card,
-  .marketing-theme .animate-float {
+  .marketing-theme .animate-mkt-float-card,
+  .marketing-theme .animate-float,
+  .marketing-theme .animate-mkt-float {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;
