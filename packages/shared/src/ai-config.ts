@@ -1,6 +1,11 @@
 import { DEFAULT_GEMINI_API_MODEL, normalizeGeminiModelId } from "./gemini-model";
 
-export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis";
+export type AiAction =
+  | "strategy"
+  | "content"
+  | "discovery"
+  | "trend_analysis"
+  | "pulse_chat";
 
 export interface AiConfig {
   apiKey: string;

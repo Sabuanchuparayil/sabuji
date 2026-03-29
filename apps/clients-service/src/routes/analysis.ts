@@ -2,8 +2,50 @@ import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
+import dns from "dns/promises";
+import net from "net";
 
 const router = Router({ mergeParams: true });
+
+function isPrivateIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts[0] === 10) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 127) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 0) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase().replace(/\s/g, "");
+    if (lower === "::1" || lower === "::") return true;
+    if (lower.startsWith("fe80:")) return true;
+    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
+    if (lower.startsWith("::ffff:")) {
+      const mapped = lower.slice(7);
+      if (net.isIPv4(mapped)) return isPrivateIp(mapped);
+    }
+    if (lower.startsWith("100:") && lower.includes("::")) return true;
+    return false;
+  }
+  return true;
+}
+
+async function isSafeUrl(url: string): Promise<boolean> {
+  try {
+    const parsed = new URL(url);
+    if (!["http:", "https:"].includes(parsed.protocol)) return false;
+    const hostname = parsed.hostname;
+    if (net.isIP(hostname)) return !isPrivateIp(hostname);
+    const results = await dns.lookup(hostname, { all: true });
+    if (results.length === 0) return false;
+    return results.every((r) => !isPrivateIp(r.address));
+  } catch {
+    return false;
+  }
+}
 
 function normalizeUrl(url: string): string {
   let u = url.trim();
@@ -78,6 +120,11 @@ router.post("/crawl", ensureAgencyWrite, async (req: any, res) => {
   if (!rawUrl.trim()) return res.status(400).json({ error: "url is required" });
 
   const url = normalizeUrl(rawUrl);
+
+  if (!(await isSafeUrl(url))) {
+    return res.status(400).json({ error: "URL points to a private or disallowed network address" });
+  }
+
   let statusCode: number | null = null;
   let title: string | null = null;
   let metaDescription: string | null = null;
@@ -111,7 +158,7 @@ router.post("/crawl", ensureAgencyWrite, async (req: any, res) => {
     ogImage = meta.ogImage ?? null;
   } catch (e: any) {
     console.error("Crawl error:", e?.message || e);
-    return res.status(502).json({ error: "Could not fetch URL: " + (e?.message || "Unknown error") });
+    return res.status(502).json({ error: "Could not fetch URL" });
   }
 
   const { score, notes } = computeSeoScore({ title: title ?? undefined, metaDescription: metaDescription ?? undefined, ogImage: ogImage ?? undefined });

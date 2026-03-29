@@ -25,6 +25,11 @@ const AI_ACTIONS = [
   { id: "content", label: "Content generation", desc: "Captions, hashtags, posts" },
   { id: "discovery", label: "Discovery / follow-ups", desc: "Brand onboarding questions" },
   { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends insights" },
+  {
+    id: "pulse_chat",
+    label: "Pulse (marketing chatbot)",
+    desc: "Post-confirm Q&A on sabuji.com — same fallback idea as Content (e.g. Gemini 1, Groq 2)",
+  },
 ] as const;
 
 type AiAssignments = Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
@@ -90,9 +95,38 @@ function AiActionAssignments({
       if (res.ok) {
         setEditing(null);
         onSave();
+        toast.success("AI provider chain saved");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const syncPulseFromContent = async () => {
+    const content = assignments.content ?? [];
+    const configIds = content.map((c) => c.configId);
+    if (configIds.length === 0) {
+      toast.error("Configure the Content chain first, or add providers manually for Pulse.");
+      return;
+    }
+    try {
+      const res = await apiFetch("/api/admin/ai-actions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pulse_chat", configIds }),
+      });
+      if (res.ok) {
+        toast.success("Pulse chat now uses the same provider order as Content");
+        onSave();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } catch {
+      toast.error("Request failed");
     }
   };
 
@@ -159,6 +193,16 @@ function AiActionAssignments({
                     >
                       Edit
                     </button>
+                    {action.id === "pulse_chat" && (
+                      <button
+                        type="button"
+                        onClick={() => void syncPulseFromContent()}
+                        className="text-xs text-slate-600 hover:text-indigo-600 underline decoration-dotted"
+                        title="Copy the same Gemini / Groq (or any) order as Content"
+                      >
+                        Sync with Content
+                      </button>
+                    )}
                   </>
                 ) : (
                   <button
@@ -279,7 +323,122 @@ const EMPTY_AI_ASSIGNMENTS: AiAssignments = {
   content: [],
   discovery: [],
   trend_analysis: [],
+  pulse_chat: [],
 };
+
+function PulseChatbotAgentsPanel({
+  apiFetch,
+}: {
+  apiFetch: (url: string, opts?: RequestInit) => Promise<Response>;
+}) {
+  const [names, setNames] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch("/api/admin/pulse-chatbot");
+      if (res.ok) {
+        const data = (await res.json()) as { agentNames?: string[] };
+        if (Array.isArray(data.agentNames) && data.agentNames.length > 0) {
+          setNames(data.agentNames);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [apiFetch]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const add = () => {
+    const t = draft.trim();
+    if (!t) return;
+    setNames((n) => [...n, t]);
+    setDraft("");
+  };
+
+  const save = async () => {
+    if (names.length === 0) {
+      toast.error("Add at least one name.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiFetch("/api/admin/pulse-chatbot", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentNames: names }),
+      });
+      if (res.ok) {
+        toast.success("Agent names saved");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-5 mt-8">
+      <h2 className="text-lg font-semibold text-slate-900 mb-1">Pulse chatbot — agent names</h2>
+      <p className="text-sm text-slate-500 mb-4">
+        Random names shown when a visitor opens the free Pulse chat. Provider keys and fallbacks use the &quot;Pulse (marketing chatbot)&quot; row above.
+      </p>
+      {loading ? (
+        <p className="text-sm text-slate-500">Loading…</p>
+      ) : (
+        <>
+          <ul className="space-y-2 mb-4">
+            {names.map((n, i) => (
+              <li key={`${i}-${n}`} className="flex items-center gap-2">
+                <span className="text-sm text-slate-800 flex-1">{n}</span>
+                <button
+                  type="button"
+                  className="text-xs text-red-600 hover:underline"
+                  onClick={() => setNames((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2 mb-4">
+            <input
+              className="border rounded-lg px-3 py-1.5 text-sm flex-1 min-w-[160px]"
+              placeholder="Add name"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+            />
+            <button type="button" className="px-3 py-1.5 bg-slate-100 rounded-lg text-sm hover:bg-slate-200" onClick={add}>
+              Add
+            </button>
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void save()}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save names"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function ApiSettingsPage() {
   const token = useAdminToken();
@@ -1085,7 +1244,8 @@ export default function ApiSettingsPage() {
       <div className="mt-10 mb-8">
         <h2 className="text-lg font-semibold text-slate-900 mb-2">AI Action Assignments</h2>
         <p className="text-sm text-slate-500 mb-4">
-          Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried.
+          Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried. For the marketing Pulse chatbot, use{" "}
+          <strong>Pulse (marketing chatbot)</strong> or click <strong>Sync with Content</strong> to match your Content chain (e.g. Gemini Flash first, Groq second — as on Railway).
         </p>
         <AiActionAssignments
           configs={configs.filter((c) => c.isActive)}
@@ -1093,6 +1253,7 @@ export default function ApiSettingsPage() {
           onSave={fetchConfigs}
           apiFetch={apiFetch}
         />
+        <PulseChatbotAgentsPanel apiFetch={apiFetch} />
       </div>
 
       {/* Strategy guide */}

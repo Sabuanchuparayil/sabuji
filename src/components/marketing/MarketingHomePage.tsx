@@ -285,10 +285,22 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
               </p>
 
               <div className="flex items-center gap-4 mb-12 flex-wrap">
-                <Link href={content.hero.primaryCta.href} className="inline-flex items-center gap-2.5 py-3.5 px-7 rounded-[10px] text-[15px] font-semibold no-underline transition-all duration-200" style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 40px rgba(108,71,255,0.4)" }}>
-                  {content.hero.primaryCta.label}
-                  <span className="w-5 h-5 rounded-full flex items-center justify-center text-xs" style={{ background: "rgba(255,255,255,0.2)" }}>→</span>
-                </Link>
+                {content.hero.primaryCta.href === "/auth/signup" || content.hero.primaryCta.href === "#pulse-chat" ? (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent("open-pulse-chatbot"))}
+                    className="inline-flex items-center gap-2.5 py-3.5 px-7 rounded-[10px] text-[15px] font-semibold no-underline transition-all duration-200 cursor-pointer border-0"
+                    style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 40px rgba(108,71,255,0.4)" }}
+                  >
+                    {content.hero.primaryCta.label}
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-xs" style={{ background: "rgba(255,255,255,0.2)" }}>→</span>
+                  </button>
+                ) : (
+                  <Link href={content.hero.primaryCta.href} className="inline-flex items-center gap-2.5 py-3.5 px-7 rounded-[10px] text-[15px] font-semibold no-underline transition-all duration-200" style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 40px rgba(108,71,255,0.4)" }}>
+                    {content.hero.primaryCta.label}
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-xs" style={{ background: "rgba(255,255,255,0.2)" }}>→</span>
+                  </Link>
+                )}
                 <a href={content.hero.secondaryCta.href} className="inline-flex items-center gap-2 text-sm no-underline py-3.5" style={{ color: "var(--muted-foreground)" }}>
                   {content.hero.secondaryCta.label}
                 </a>

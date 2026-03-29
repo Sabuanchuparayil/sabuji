@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { timingSafeEqual } from "crypto";
 
 interface AuthPayload {
   sub?: string;
@@ -21,7 +22,9 @@ export function requireAuth(req: Request & { user?: AuthPayload }, res: Response
   if (INTERNAL_TOKEN) {
     const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = req.headers["x-user-id"] as string | undefined;
-    if (internalToken && internalToken === INTERNAL_TOKEN && userId) {
+    const tokenMatch = internalToken && internalToken.length === INTERNAL_TOKEN.length &&
+      timingSafeEqual(Buffer.from(internalToken, "utf8"), Buffer.from(INTERNAL_TOKEN, "utf8"));
+    if (tokenMatch && userId) {
       req.user = {
         sub: userId,
         email: (req.headers["x-user-email"] as string) || "",
@@ -33,7 +36,7 @@ export function requireAuth(req: Request & { user?: AuthPayload }, res: Response
       return next();
     }
     if (internalToken) {
-      console.warn("[requireAuth] internal-token present but mismatch. provided-len:", internalToken.length, "expected-len:", INTERNAL_TOKEN.length, "match:", internalToken === INTERNAL_TOKEN, "userId:", !!userId);
+      console.warn("[requireAuth] internal-token present but mismatch");
     }
   }
 

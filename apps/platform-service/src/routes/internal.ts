@@ -322,6 +322,73 @@ router.get("/agency/:agencyId/feature/:feature", async (req, res) => {
   return res.json({ enabled: false });
 });
 
+/** Admin-level provider chain: action assignments, then global configs (same as agency fallback). */
+async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: string; model: string; provider: string }[]> {
+  const assignments = await prisma.aiActionAssignment.findMany({
+    where: { action },
+    orderBy: { priority: "asc" },
+    include: {
+      config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
+    },
+  });
+  const providers: { apiKey: string; model: string; provider: string }[] = [];
+  for (const a of assignments) {
+    if (!a.config || !a.config.isActive) continue;
+    try {
+      const apiKey = decrypt(a.config.apiKey);
+      providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
+    } catch (decErr) {
+      console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+    }
+  }
+  if (providers.length > 0) return providers;
+  const globalConfigs = await prisma.apiProviderConfig.findMany({
+    where: { isActive: true },
+    orderBy: { priority: "asc" },
+  });
+  const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
+  for (const c of globalConfigs) {
+    try {
+      const apiKey = decrypt(c.apiKey);
+      globalProviders.push({ apiKey, model: c.model, provider: c.provider });
+    } catch {
+      /* skip */
+    }
+  }
+  return globalProviders;
+}
+
+const DEFAULT_PULSE_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
+
+/** GET /internal/system/ai-config — platform-wide AI chain (no agency). Used by marketing Pulse chatbot. Query: ?action=pulse_chat */
+router.get("/system/ai-config", async (req, res) => {
+  const action = (req.query.action as string) || "pulse_chat";
+  const providers = await getAdminLevelAiProviders(action);
+  if (providers.length > 0) {
+    console.log(`[system-ai-config] action=${action} providers=${providers.length}`);
+    return res.json({ useSystemApi: true, providers });
+  }
+  return res.json({ useSystemApi: true });
+});
+
+/** GET /internal/pulse-chatbot-public — agent display names for marketing chatbot (no secrets). */
+router.get("/pulse-chatbot-public", async (_req, res) => {
+  const row = await prisma.platformSetting.findUnique({ where: { key: "pulse_chatbot_agent_names" } });
+  if (!row?.value) {
+    return res.json({ agentNames: DEFAULT_PULSE_AGENT_NAMES });
+  }
+  try {
+    const raw = decrypt(row.value);
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string" && String(x).trim().length > 0)) {
+      return res.json({ agentNames: parsed.map((s) => String(s).trim()).filter(Boolean).slice(0, 50) });
+    }
+  } catch {
+    /* fall through */
+  }
+  return res.json({ agentNames: DEFAULT_PULSE_AGENT_NAMES });
+});
+
 /** GET /internal/agency/:agencyId/ai-config - for AI key resolution. Query: ?action=strategy|content|discovery|trend_analysis */
 router.get("/agency/:agencyId/ai-config", async (req, res) => {
   const { agencyId } = req.params;
@@ -366,44 +433,11 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
   }
 
   // Admin-level: action-specific assignments first, then global provider configs
-  const assignments = await prisma.aiActionAssignment.findMany({
-    where: { action },
-    orderBy: { priority: "asc" },
-    include: {
-      config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
-    },
-  });
-  const providers: { apiKey: string; model: string; provider: string }[] = [];
-  for (const a of assignments) {
-    if (!a.config || !a.config.isActive) continue;
-    try {
-      const apiKey = decrypt(a.config.apiKey);
-      providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
-    } catch (decErr) {
-      console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
-    }
-  }
-  console.log(`[ai-config] action assignments found: ${assignments.length}, active providers: ${providers.length}`);
+  const providers = await getAdminLevelAiProviders(action);
+  console.log(`[ai-config] action=${action} admin-level providers: ${providers.length}`);
   if (providers.length > 0) {
-    console.log(`[ai-config] returning ${providers.length} providers: ${providers.map(p => p.provider).join(", ")}`);
+    console.log(`[ai-config] returning ${providers.length} providers: ${providers.map((p) => p.provider).join(", ")}`);
     return res.json({ useSystemApi: true, providers });
-  }
-  const globalConfigs = await prisma.apiProviderConfig.findMany({
-    where: { isActive: true },
-    orderBy: { priority: "asc" },
-  });
-  const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
-  for (const c of globalConfigs) {
-    try {
-      const apiKey = decrypt(c.apiKey);
-      globalProviders.push({ apiKey, model: c.model, provider: c.provider });
-    } catch {
-      /* skip */
-    }
-  }
-  if (globalProviders.length > 0) {
-    console.log(`[ai-config] returning ${globalProviders.length} global providers: ${globalProviders.map(p => p.provider).join(", ")}`);
-    return res.json({ useSystemApi: true, providers: globalProviders });
   }
   return res.json({ useSystemApi: true });
 });

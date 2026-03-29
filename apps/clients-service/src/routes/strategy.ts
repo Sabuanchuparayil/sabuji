@@ -157,7 +157,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     let lastErr: unknown = null;
     for (let i = 0; i < configsToTry.length; i++) {
       const { apiKey, model, provider } = configsToTry[i];
-      console.log(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}, keyPrefix: ${apiKey?.slice(0, 8)}...`);
+      console.log(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}`);
       const aiClient = createAiClient(apiKey, provider);
       try {
         strategy = await generateStrategyChain(aiClient as any, model, strategyData, trends);

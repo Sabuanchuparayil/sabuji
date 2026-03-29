@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { timingSafeEqual } from "crypto";
 import type { JwtPayload } from "@sabuji/types";
 
 function getJwtSecret(): string {
@@ -13,7 +14,9 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
   if (INTERNAL_TOKEN) {
     const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = req.headers["x-user-id"] as string | undefined;
-    if (internalToken === INTERNAL_TOKEN && userId) {
+    const tokenMatch = internalToken && internalToken.length === INTERNAL_TOKEN.length &&
+      timingSafeEqual(Buffer.from(internalToken, "utf8"), Buffer.from(INTERNAL_TOKEN, "utf8"));
+    if (tokenMatch && userId) {
       let stakeholderClients: { clientId: string; role: string }[] = [];
       try {
         const raw = req.headers["x-stakeholder-clients"] as string | undefined;

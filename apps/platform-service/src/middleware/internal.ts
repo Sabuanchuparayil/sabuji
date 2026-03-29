@@ -10,12 +10,8 @@ export function requireInternalToken(req: Request, res: Response, next: NextFunc
   const expected = process.env.INTERNAL_SERVICE_TOKEN?.trim();
 
   if (!expected) {
-    if (process.env.NODE_ENV === "production") {
-      res.status(503).json({ error: "Internal routes unavailable: INTERNAL_SERVICE_TOKEN not configured" });
-      return;
-    }
-    console.warn("INTERNAL_SERVICE_TOKEN is not set. Internal routes are UNPROTECTED. Set this variable before deploying.");
-    return next();
+    res.status(503).json({ error: "Internal routes unavailable: INTERNAL_SERVICE_TOKEN not configured" });
+    return;
   }
 
   const provided = (req.headers["x-internal-token"] as string | undefined)?.trim();

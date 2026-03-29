@@ -536,7 +536,7 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   const state = jwt.sign(
     { clientId, userId: req.user!.sub, agencyId, platform },
     getJwtSecret(),
-    { expiresIn: STATE_EXPIRY }
+    { algorithm: "HS256", expiresIn: STATE_EXPIRY }
   );
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
   const scopes =
@@ -581,7 +581,7 @@ router.post("/bluesky", requireWriteAccess, async (req, res) => {
     tokens = await adapter.exchangeCode("", "", `${identifier}::${appPassword}`);
   } catch (e) {
     console.error("[connections] Bluesky session error:", e);
-    return res.status(502).json({ error: e instanceof Error ? e.message : "Bluesky login failed" });
+    return res.status(502).json({ error: "Bluesky login failed" });
   }
 
   const accessEnc = encrypt(tokens.accessToken);

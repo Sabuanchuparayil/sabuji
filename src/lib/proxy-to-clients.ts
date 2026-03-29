@@ -42,7 +42,7 @@ export async function proxyToClients(
 
   const secret = bffJwtSecret();
   const internalToken = bffInternalServiceToken();
-  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[] };
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
@@ -72,6 +72,9 @@ export async function proxyToClients(
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
     if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
       headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+    if (payload.permissions && Array.isArray(payload.permissions)) {
+      headers["x-user-permissions"] = JSON.stringify(payload.permissions);
     }
   }
   headers["x-correlation-id"] = correlationId;
@@ -156,7 +159,7 @@ export async function postToClientsService(
   }
   const secret = bffJwtSecret();
   const internalToken = bffInternalServiceToken();
-  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[] };
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
@@ -180,6 +183,9 @@ export async function postToClientsService(
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
     if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
       headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+    if (payload.permissions && Array.isArray(payload.permissions)) {
+      headers["x-user-permissions"] = JSON.stringify(payload.permissions);
     }
   }
   return fetch(url, {

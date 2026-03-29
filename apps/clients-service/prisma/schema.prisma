@@ -651,3 +651,35 @@ model WebhookEndpoint {
   @@index([agencyId, isActive])
   @@schema("clients")
 }
+
+// --- Public marketing: free Pulse Check lead capture (chatbot) ---
+model PulseLead {
+  id             String    @id @default(cuid())
+  name           String
+  email          String
+  phone          String
+  phoneConfirmed Boolean   @default(false)
+  businessName   String
+  websiteUrl     String?
+  socialUrl      String?
+  industry       String
+  country        String
+  countryCode    String    @default("")
+  status         String    @default("pending")
+  agentName      String
+  sessionId      String    @unique
+  confirmCode    String?
+  confirmCodeExp DateTime?
+  magicToken     String?   @unique
+  magicLinkSentAt DateTime?
+  adminNotes     String?   @db.Text
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  source         String    @default("chatbot")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+  @@schema("clients")
+}

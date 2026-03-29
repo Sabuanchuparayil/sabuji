@@ -607,4 +607,47 @@ router.patch("/webhooks/:endpointId/admin-disable", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** POST /internal/pulse-leads/confirm — called by social-service when WhatsApp message matches SABUJI-XXXX */
+router.post("/pulse-leads/confirm", async (req, res) => {
+  const phoneRaw = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+  const codeRaw = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!phoneRaw || !codeRaw) return res.status(400).json({ error: "phone and code required" });
+
+  const digits = (s: string) => s.replace(/\D/g, "");
+  const incoming = digits(phoneRaw);
+
+  const normalizedMsg = codeRaw.toUpperCase().replace(/\s+/g, "");
+  const m = normalizedMsg.match(/SABUJI[-]?([A-Z0-9]{4,8})/i);
+  const short = m ? m[1].toUpperCase() : normalizedMsg.replace(/^SABUJI-?/i, "").replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  if (!short || short.length < 4) return res.status(400).json({ error: "Invalid code format" });
+
+  const candidates = await prisma.pulseLead.findMany({
+    where: {
+      phoneConfirmed: false,
+      confirmCode: { not: null },
+      confirmCodeExp: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+
+  const now = new Date();
+  const match = candidates.find((row) => {
+    const rc = (row.confirmCode ?? "").toUpperCase();
+    const okCode = rc === `SABUJI-${short}` || rc === `SABUJI${short}` || rc.endsWith(short);
+    if (!okCode) return false;
+    const leadDigits = digits(row.phone);
+    if (incoming.length < 7 || leadDigits.length < 7) return false;
+    return incoming === leadDigits;
+  });
+
+  if (!match) return res.status(404).json({ error: "No matching lead" });
+
+  await prisma.pulseLead.update({
+    where: { id: match.id },
+    data: { phoneConfirmed: true, status: "confirmed", confirmCode: null, confirmCodeExp: null, updatedAt: now },
+  });
+  return res.json({ ok: true, sessionId: match.sessionId });
+});
+
 export { router as internalRoutes };

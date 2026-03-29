@@ -10,9 +10,14 @@ import { PrismaClient } from "../src/generated/auth-client/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 
-const EMAIL = process.env.SEED_EMAIL || "admin@sabuji.com";
-const PASSWORD = process.env.SEED_PASSWORD || "Admin@1234";
+const EMAIL = process.env.SEED_EMAIL;
+const PASSWORD = process.env.SEED_PASSWORD;
 const NAME = process.env.SEED_NAME || "Platform Admin";
+
+if (!EMAIL || !PASSWORD) {
+  console.error("SEED_EMAIL and SEED_PASSWORD environment variables are required.");
+  process.exit(1);
+}
 
 async function main() {
   const connectionString = process.env.AUTH_DATABASE_URL ?? "";
@@ -24,7 +29,7 @@ async function main() {
     process.exit(0);
     return;
   }
-  const hashed = await bcrypt.hash(PASSWORD, 10);
+  const hashed = await bcrypt.hash(PASSWORD!, 12);
   const user = await prisma.user.create({
     data: {
       name: NAME,
@@ -35,7 +40,6 @@ async function main() {
     },
   });
   console.log(`Created platform admin: ${user.email}`);
-  console.log(`Login at /auth/login with: ${EMAIL} / ${PASSWORD}`);
   await prisma.$disconnect();
 }
 

@@ -19,8 +19,18 @@ function windowMs(): number {
 
 function getIp(req: Request): string {
   const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string") return forwarded.split(",")[0].trim();
-  if (Array.isArray(forwarded)) return forwarded[0]?.trim() ?? "unknown";
+  if (typeof forwarded === "string") {
+    const parts = forwarded.split(",").map((s) => s.trim()).filter(Boolean);
+    const trustedProxyCount = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+    const idx = Math.max(0, parts.length - trustedProxyCount);
+    return parts[idx] || req.socket?.remoteAddress || "unknown";
+  }
+  if (Array.isArray(forwarded)) {
+    const parts = forwarded.map((s) => s.trim()).filter(Boolean);
+    const trustedProxyCount = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+    const idx = Math.max(0, parts.length - trustedProxyCount);
+    return parts[idx] || req.socket?.remoteAddress || "unknown";
+  }
   return req.socket?.remoteAddress ?? "unknown";
 }
 

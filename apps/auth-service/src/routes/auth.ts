@@ -94,7 +94,6 @@ router.post("/login", loginRateLimit, async (req, res) => {
     ]);
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
     const perms = resolvePermissions(user.agencyRole, {
-      isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,
     });
     const token = signToken({
@@ -103,7 +102,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
       name: user.name,
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
-      isPlatformAdmin: user.agencyId === null,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
       permissions: [...perms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
@@ -143,7 +142,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
       });
     }
 
-    const hashed = await bcrypt.hash(String(password), 10);
+    const hashed = await bcrypt.hash(String(password), 12);
     const user = await prisma.user.create({
       data: {
         name: String(name).trim(),
@@ -176,7 +175,6 @@ router.post("/refresh", async (req, res) => {
     const memberships = await getStakeholderMemberships(user.id);
     const customPerms = await getCustomRolePermissions(user.customRoleId);
     const refreshPerms = resolvePermissions(user.agencyRole, {
-      isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,
     });
     const newToken = signToken({
@@ -185,7 +183,7 @@ router.post("/refresh", async (req, res) => {
       name: user.name,
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
-      isPlatformAdmin: user.agencyId === null,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
       permissions: [...refreshPerms],
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
@@ -218,7 +216,7 @@ router.post("/forgot-password", loginRateLimit, async (req, res) => {
     /** Fragment keeps token off server request logs & most Referer headers (client reads hash only). */
     const resetLink = `${baseUrl}/auth/reset-password#token=${encodeURIComponent(resetToken)}`;
     if (process.env.NODE_ENV !== "production") {
-      return res.json({ message: msg, resetLink });
+      console.log(`[dev] Password reset link for ${user.email}: ${resetLink}`);
     }
     const sent = await sendPasswordResetEmail(user.email, resetLink);
     if (!sent) {
@@ -251,7 +249,7 @@ router.post("/reset-password", loginRateLimit, async (req, res) => {
     if (!record || record.expiresAt < new Date()) {
       return res.status(400).json({ error: "Invalid or expired reset link" });
     }
-    const hashed = await bcrypt.hash(newPassword, 10);
+    const hashed = await bcrypt.hash(newPassword, 12);
     await prisma.$transaction([
       prisma.user.update({ where: { email: record.email }, data: { password: hashed } }),
       prisma.passwordResetToken.delete({ where: { id: record.id } }),
@@ -270,7 +268,7 @@ function requireAuth(
   next: express.NextFunction
 ): void {
   const auth = req.headers.authorization;
-  const token = auth?.replace(/^Bearer\s+/i, "") ?? req.body?.token;
+  const token = auth?.replace(/^Bearer\s+/i, "");
   if (!token) {
     res.status(401).json({ error: "Unauthorized" });
     return;
@@ -314,7 +312,7 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
 
   const deletedEmail = `deleted-${user.id}@deleted.local`;
   const deletedName = "Deleted User";
-  const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+  const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12);
   await prisma.user.update({
     where: { id: user.id },
     data: {
@@ -407,7 +405,7 @@ router.get("/me", requireAuth as any, async (req: any, res) => {
   const { password: _p, ...rest } = user;
   return res.json({
     ...rest,
-    isPlatformAdmin: user.agencyId === null,
+    isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
     emailVerified: user.emailVerified !== false,
     needsPasswordSetup,
   });
@@ -432,11 +430,11 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
     if (!user) return res.status(404).json({ error: "User not found" });
     const noPassword = !user.password || user.password.length === 0;
     if (noPassword) {
-      updates.password = await bcrypt.hash(newPassword, 10);
+      updates.password = await bcrypt.hash(newPassword, 12);
     } else if (currentPassword != null) {
       const match = await bcrypt.compare(String(currentPassword), user.password);
       if (!match) return res.status(400).json({ error: "Current password is incorrect" });
-      updates.password = await bcrypt.hash(newPassword, 10);
+      updates.password = await bcrypt.hash(newPassword, 12);
     } else {
       return res.status(400).json({ error: "Current password is required to change your password" });
     }
@@ -532,8 +530,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       body: tokenParams,
     });
     if (!tokenRes.ok) {
-      const err = await tokenRes.text();
-      console.error("Google token exchange failed:", err);
+      console.error("Google token exchange failed: HTTP", tokenRes.status);
       return res.status(401).json({ error: "Google authentication failed" });
     }
     const tokens = (await tokenRes.json()) as { access_token: string; refresh_token?: string; id_token?: string };
@@ -595,7 +592,6 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
 
     const perms = resolvePermissions(user.agencyRole, {
-      isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,
     });
     const token = signToken({
@@ -604,7 +600,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       name: user.name,
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
-      isPlatformAdmin: user.agencyId === null,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
       permissions: [...perms],
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
@@ -752,7 +748,6 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
 
     const perms = resolvePermissions(user.agencyRole, {
-      isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,
     });
     const token = signToken({
@@ -761,7 +756,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
       name: user.name,
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
-      isPlatformAdmin: user.agencyId === null,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
       permissions: [...perms],
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
@@ -806,9 +801,8 @@ router.post("/magic-link/send", loginRateLimit, async (req, res) => {
 
     const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
     const loginLink = `${baseUrl}/auth/magic-link?token=${magicToken}`;
-
     if (process.env.NODE_ENV !== "production") {
-      return res.json({ message: genericMsg, loginLink });
+      console.log(`[dev] Magic login link for ${normalizedEmail}: ${loginLink}`);
     }
 
     const { sendMagicLinkEmail } = await import("../lib/email");
@@ -850,7 +844,6 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
 
     const perms = resolvePermissions(user.agencyRole, {
-      isPlatformAdmin: user.agencyId === null,
       customPermissions: customPerms,
     });
     const jwtToken = signToken({
@@ -859,7 +852,7 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
       name: user.name,
       agencyId: user.agencyId,
       agencyRole: user.agencyRole,
-      isPlatformAdmin: user.agencyId === null,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
       permissions: [...perms],
       stakeholderClients: memberships as any,
       emailVerified: user.emailVerified !== false,

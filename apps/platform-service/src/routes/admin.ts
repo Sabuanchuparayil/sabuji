@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
 import { prisma } from "../lib/db";
@@ -14,7 +14,7 @@ const router = Router();
 router.use(requireAuth);
 router.use(requirePlatformAdmin);
 
-const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis"] as const;
+const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis", "pulse_chat"] as const;
 
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 
@@ -287,6 +287,48 @@ router.post("/users/:userId/set-password", async (req: any, res) => {
   if (!pwRes.ok) return res.status(pwRes.status).json(data);
   await logAdminAction(req.user.sub, "user.password.reset", "User", userId, {});
   return res.json({ ok: true });
+});
+
+/** Proxy to auth-service — platform staff users (auth requires JWT role PLATFORM_ADMIN). */
+async function proxyAuthPlatformUsers(req: Request, res: Response, method: string, pathSuffix: string) {
+  const u = (req as Request & { user?: { agencyId?: string | null; agencyRole?: string } }).user;
+  if (!u || u.agencyId != null || u.agencyRole !== "PLATFORM_ADMIN") {
+    return res.status(403).json({ error: "Platform administrator only" });
+  }
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const authHeader = req.headers.authorization ?? "";
+  const url = `${authUrl}/admin/users${pathSuffix}`;
+  const init: RequestInit = { method, headers: { Authorization: authHeader } };
+  if (method === "POST" || method === "PATCH") {
+    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+    init.body = JSON.stringify(req.body ?? {});
+  }
+  const r = await fetch(url, init);
+  const data = await r.json().catch(() => ({}));
+  return res.status(r.status).json(data);
+}
+
+/** GET /admin/platform-staff */
+router.get("/platform-staff", async (req, res) => proxyAuthPlatformUsers(req, res, "GET", ""));
+
+/** POST /admin/platform-staff */
+router.post("/platform-staff", async (req, res) => proxyAuthPlatformUsers(req, res, "POST", ""));
+
+/** PATCH /admin/platform-staff/:id */
+router.patch("/platform-staff/:id", async (req, res) => {
+  const u = (req as Request & { user?: { agencyId?: string | null; agencyRole?: string } }).user;
+  if (!u || u.agencyId != null || u.agencyRole !== "PLATFORM_ADMIN") {
+    return res.status(403).json({ error: "Platform administrator only" });
+  }
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const authHeader = req.headers.authorization ?? "";
+  const r = await fetch(`${authUrl}/admin/users/${encodeURIComponent(req.params.id)}`, {
+    method: "PATCH",
+    headers: { Authorization: authHeader, "Content-Type": "application/json" },
+    body: JSON.stringify(req.body ?? {}),
+  });
+  const data = await r.json().catch(() => ({}));
+  return res.status(r.status).json(data);
 });
 
 /** GET /admin/audit-logs */
@@ -664,6 +706,54 @@ router.put("/ai-actions", async (req: any, res) => {
   return res.json(assignments);
 });
 
+const DEFAULT_PULSE_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
+
+/** GET /admin/pulse-chatbot — display names for marketing Pulse chatbot (editable list) */
+router.get("/pulse-chatbot", async (_req, res) => {
+  const row = await prisma.platformSetting.findUnique({ where: { key: "pulse_chatbot_agent_names" } });
+  if (!row?.value) {
+    return res.json({ agentNames: DEFAULT_PULSE_AGENT_NAMES });
+  }
+  try {
+    const raw = decrypt(row.value);
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string" && String(x).trim().length > 0)) {
+      return res.json({ agentNames: parsed.map((s) => String(s).trim()).filter(Boolean).slice(0, 50) });
+    }
+  } catch {
+    /* fall through */
+  }
+  return res.json({ agentNames: DEFAULT_PULSE_AGENT_NAMES });
+});
+
+/** PUT /admin/pulse-chatbot — save agent names */
+router.put("/pulse-chatbot", async (req: any, res) => {
+  const names = req.body?.agentNames;
+  if (!Array.isArray(names) || names.length === 0 || !names.every((n: unknown) => typeof n === "string" && String(n).trim().length > 0)) {
+    return res.status(400).json({ error: "agentNames must be a non-empty array of non-empty strings" });
+  }
+  const cleaned = names.map((n: string) => String(n).trim()).filter(Boolean).slice(0, 50);
+  const encrypted = encrypt(JSON.stringify(cleaned));
+  await prisma.platformSetting.upsert({
+    where: { key: "pulse_chatbot_agent_names" },
+    update: {
+      value: encrypted,
+      label: "Pulse chatbot agent names",
+      category: "marketing",
+      updatedBy: req.user?.sub ?? null,
+    },
+    create: {
+      key: "pulse_chatbot_agent_names",
+      value: encrypted,
+      label: "Pulse chatbot agent names",
+      category: "marketing",
+      updatedBy: req.user?.sub ?? null,
+    },
+  });
+  await logAdminAction(req.user.sub, "pulse_chatbot.agents", "PlatformSetting", "pulse_chatbot_agent_names", { count: cleaned.length });
+  return res.json({ agentNames: cleaned });
+});
+
 /** GET /admin/roles - list custom roles */
 router.get("/roles", async (_req, res) => {
   const roles = await prisma.customRole.findMany({
@@ -844,7 +934,7 @@ router.post("/integrations/test", async (req, res) => {
         });
         results.push({ name: "Email (Resend)", status: r.ok ? "ok" : "error", message: r.ok ? undefined : `HTTP ${r.status}` });
       } catch (e) {
-        results.push({ name: "Email (Resend)", status: "error", message: e instanceof Error ? e.message : "Failed" });
+        results.push({ name: "Email (Resend)", status: "error", message: "Connection failed" });
       }
     }
   }
@@ -861,7 +951,7 @@ router.post("/integrations/test", async (req, res) => {
         });
         results.push({ name: "Billing (Stripe)", status: r.ok ? "ok" : "error", message: r.ok ? undefined : `HTTP ${r.status}` });
       } catch (e) {
-        results.push({ name: "Billing (Stripe)", status: "error", message: e instanceof Error ? e.message : "Failed" });
+        results.push({ name: "Billing (Stripe)", status: "error", message: "Connection failed" });
       }
     }
   }
@@ -884,7 +974,7 @@ router.post("/integrations/test", async (req, res) => {
           results.push({ name: integration, status: "error", message: "Service unavailable" });
         }
       } catch (e) {
-        results.push({ name: integration, status: "error", message: e instanceof Error ? e.message : "Failed" });
+        results.push({ name: integration, status: "error", message: "Connection failed" });
       }
     } else {
       results.push({ name: integration, status: "not_configured", message: "Clients service URL not set" });
@@ -1013,7 +1103,7 @@ router.get("/queue-status", async (_req, res) => {
     const data = await r.json().catch(() => ({ error: "Invalid response" }));
     return res.status(r.status).json(data);
   } catch (e) {
-    return res.status(502).json({ error: e instanceof Error ? e.message : "Social service unreachable" });
+    return res.status(502).json({ error: "Social service unreachable" });
   }
 });
 
@@ -1025,7 +1115,7 @@ router.get("/worker-health-social", async (_req, res) => {
     const data = await r.json().catch(() => ({ error: "Invalid response" }));
     return res.status(r.status).json(data);
   } catch (e) {
-    return res.status(502).json({ error: e instanceof Error ? e.message : "Social service unreachable" });
+    return res.status(502).json({ error: "Social service unreachable" });
   }
 });
 
@@ -1037,7 +1127,7 @@ router.get("/webhooks", async (_req, res) => {
     const data = await r.json().catch(() => ({ error: "Invalid response" }));
     return res.status(r.status).json(data);
   } catch (e) {
-    return res.status(502).json({ error: e instanceof Error ? e.message : "Clients service unreachable" });
+    return res.status(502).json({ error: "Clients service unreachable" });
   }
 });
 
@@ -1051,7 +1141,7 @@ router.delete("/webhooks/:id", async (req, res) => {
     const data = await r.json().catch(() => ({}));
     return res.status(r.status).json(data);
   } catch (e) {
-    return res.status(502).json({ error: e instanceof Error ? e.message : "Clients service unreachable" });
+    return res.status(502).json({ error: "Clients service unreachable" });
   }
 });
 

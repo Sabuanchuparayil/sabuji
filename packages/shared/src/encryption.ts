@@ -4,6 +4,7 @@ const ALGORITHM = "aes-256-gcm";
 const KEY_LEN = 32;
 const IV_LEN = 16;
 const AUTH_TAG_LEN = 16;
+const KEY_VERSION = 0x01;
 
 function getKey(): Buffer {
   const raw = process.env.ENCRYPTION_KEY;
@@ -26,18 +27,27 @@ export function encrypt(plaintext: string): string {
   const cipher = createCipheriv(ALGORITHM, key, iv);
   const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return Buffer.concat([iv, tag, enc]).toString("base64");
+  const version = Buffer.from([KEY_VERSION]);
+  return Buffer.concat([version, iv, tag, enc]).toString("base64");
 }
 
 export function decrypt(ciphertext: string): string {
   const key = getKey();
   const buf = Buffer.from(ciphertext, "base64");
-  if (buf.length < IV_LEN + AUTH_TAG_LEN) {
+
+  let iv: Buffer, tag: Buffer, enc: Buffer;
+  if (buf.length >= 1 + IV_LEN + AUTH_TAG_LEN && buf[0] === KEY_VERSION) {
+    iv = buf.subarray(1, 1 + IV_LEN);
+    tag = buf.subarray(1 + IV_LEN, 1 + IV_LEN + AUTH_TAG_LEN);
+    enc = buf.subarray(1 + IV_LEN + AUTH_TAG_LEN);
+  } else if (buf.length >= IV_LEN + AUTH_TAG_LEN) {
+    iv = buf.subarray(0, IV_LEN);
+    tag = buf.subarray(IV_LEN, IV_LEN + AUTH_TAG_LEN);
+    enc = buf.subarray(IV_LEN + AUTH_TAG_LEN);
+  } else {
     throw new Error("Invalid ciphertext");
   }
-  const iv = buf.subarray(0, IV_LEN);
-  const tag = buf.subarray(IV_LEN, IV_LEN + AUTH_TAG_LEN);
-  const enc = buf.subarray(IV_LEN + AUTH_TAG_LEN);
+
   const decipher = createDecipheriv(ALGORITHM, key, iv);
   decipher.setAuthTag(tag);
   return decipher.update(enc) + decipher.final("utf8");

@@ -3,6 +3,7 @@
 export type AgencyRole =
   | "PLATFORM_ADMIN"
   | "PLATFORM_SUPPORT"
+  | "PLATFORM_OPERATIONS"
   | "AGENCY_SUPER_ADMIN"
   | "AGENCY_ADMIN"
   | "AGENCY_EDITOR"

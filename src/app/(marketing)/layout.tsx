@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SiteNav } from "@/components/marketing/SiteNav";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
-import { FloatingPulseCTA } from "@/components/marketing/FloatingPulseCTA";
+import { PulseChatbot } from "@/components/marketing/PulseChatbot";
 import { MarketingThemeProvider } from "@/components/ui/MarketingThemeProvider";
 import "./marketing.css";
 
@@ -25,7 +25,7 @@ export default function MarketingLayout({
         <SiteNav />
         <main>{children}</main>
         <SiteFooter />
-        <FloatingPulseCTA />
+        <PulseChatbot />
       </div>
     </MarketingThemeProvider>
   );

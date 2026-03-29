@@ -7,6 +7,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { authRoutes } from "./routes/auth";
+import { adminPlatformUsersRoutes } from "./routes/admin-platform-users";
 import { internalRoutes } from "./routes/internal";
 import { requireInternalToken } from "./middleware/internal";
 
@@ -30,6 +31,7 @@ app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
+app.use("/admin", adminPlatformUsersRoutes);
 app.use("/", authRoutes);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "auth" }));

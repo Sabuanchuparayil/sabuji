@@ -1,7 +1,31 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { prisma } from "../lib/db";
 
 const router = Router();
+
+const teaserHits = new Map<string, number[]>();
+function teaserRateLimitOk(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const max = 30;
+  let arr = teaserHits.get(ip) ?? [];
+  arr = arr.filter((t) => t > now - windowMs);
+  if (arr.length >= max) { teaserHits.set(ip, arr); return false; }
+  arr.push(now);
+  teaserHits.set(ip, arr);
+  return true;
+}
+
+function getTeaserIp(req: Request): string {
+  const xf = req.headers["x-forwarded-for"];
+  if (typeof xf === "string") {
+    const parts = xf.split(",").map((s) => s.trim()).filter(Boolean);
+    const trustedProxyCount = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+    const idx = Math.max(0, parts.length - trustedProxyCount);
+    return parts[idx] || req.socket.remoteAddress || "unknown";
+  }
+  return req.socket.remoteAddress || "unknown";
+}
 
 /**
  * GET /public/pulse/:clientId/teaser
@@ -9,6 +33,9 @@ const router = Router();
  * Returns a limited view of the Pulse report suitable for embedding/sharing.
  */
 router.get("/pulse/:clientId/teaser", async (req, res) => {
+  if (!teaserRateLimitOk(getTeaserIp(req))) {
+    return res.status(429).json({ error: "Too many requests" });
+  }
   const { clientId } = req.params;
   const client = await prisma.client.findUnique({
     where: { id: clientId },

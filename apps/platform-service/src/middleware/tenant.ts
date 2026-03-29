@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { timingSafeEqual } from "crypto";
 import type { JwtPayload } from "@sabuji/types";
 
 function getJwtSecret(): string {
@@ -19,7 +20,9 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
     const internalToken = (req.headers["x-internal-token"] as string | undefined)?.trim();
     const userId = (req.headers["x-user-id"] ?? req.headers["x-admin-user-id"]) as string | undefined;
 
-    if (internalToken === internalServiceToken && userId) {
+    const tokenMatch = internalToken && internalToken.length === internalServiceToken.length &&
+      timingSafeEqual(Buffer.from(internalToken, "utf8"), Buffer.from(internalServiceToken, "utf8"));
+    if (tokenMatch && userId) {
       const isPlatformAdmin =
         (req.headers["x-is-platform-admin"] ?? req.headers["x-admin-is-platform-admin"]) === "true";
 
@@ -85,7 +88,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
 }
 
 export function requirePlatformAdmin(req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void {
-  if (!req.user?.isPlatformAdmin) {
+  if (!req.user?.isPlatformAdmin || req.user.agencyRole !== "PLATFORM_ADMIN") {
     res.status(403).json({ error: "Platform admin only" });
     return;
   }
@@ -96,7 +99,7 @@ export function requirePlatformAdmin(req: Request & { user?: JwtPayload }, res: 
 export function requirePermission(...perms: string[]) {
   return (req: Request & { user?: JwtPayload }, res: Response, next: NextFunction): void => {
     if (!req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
-    if (req.user.isPlatformAdmin) return next();
+    if (req.user.agencyRole === "PLATFORM_ADMIN") return next();
     const userPerms = req.user.permissions ?? [];
     const hasAll = perms.every((p) => userPerms.includes(p));
     if (!hasAll) { res.status(403).json({ error: "Insufficient permissions" }); return; }

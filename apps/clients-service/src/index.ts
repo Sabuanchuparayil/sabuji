@@ -14,6 +14,8 @@ import { invitesRoutes } from "./routes/invites";
 import { publicRoutes } from "./routes/public";
 import { webhookRoutes } from "./routes/webhooks";
 import { culturalEventRoutes } from "./routes/cultural-events";
+import { pulseLeadsPublicRoutes } from "./routes/pulse-leads-public";
+import { pulseLeadsRoutes } from "./routes/pulse-leads";
 import { requireInternalToken } from "./middleware/internal";
 
 if (!process.env.JWT_SECRET?.trim()) {
@@ -58,7 +60,9 @@ app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
 app.use("/public", publicRoutes);
+app.use("/public", pulseLeadsPublicRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
+app.use("/pulse-leads", pulseLeadsRoutes);
 app.use("/clients", clientsRoutes);
 app.use("/portal", portalRoutes);
 app.use("/invites", invitesRoutes);

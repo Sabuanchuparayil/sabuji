@@ -51,6 +51,12 @@ export const PERMISSIONS = {
 
   "creatives.upload": "Upload creative assets",
   "creatives.view": "View creative assets",
+
+  "leads.view": "View pulse leads and prospects",
+  "leads.manage": "Approve, reject, and manage pulse leads",
+
+  "admin.users.view": "View platform admin users",
+  "admin.users.manage": "Create and manage platform admin users",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -81,6 +87,20 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "clients.view", "content.view", "strategy.view",
       "campaigns.view", "marketplace.view", "webhooks.view",
       "analytics.view", "approvals.view", "creatives.view",
+      "leads.view",
+    ],
+  },
+  PLATFORM_OPERATIONS: {
+    label: "Platform Operations",
+    tier: "platform",
+    description: "Manage pulse leads and operational tasks",
+    permissions: [
+      "clients.view", "content.view", "strategy.view",
+      "campaigns.view", "marketplace.view",
+      "analytics.view", "analytics.export",
+      "approvals.view", "approvals.decide",
+      "creatives.view",
+      "leads.view", "leads.manage",
     ],
   },
 
@@ -186,16 +206,17 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
 /**
  * Resolve permissions for a given role. Uses predefined templates.
  * If customPermissions is provided (from a custom role), those take precedence.
+ * Full access is granted only for PLATFORM_ADMIN (not all platform staff with agencyId null).
  */
 export function resolvePermissions(
   agencyRole: string,
   opts?: { customPermissions?: string[]; isPlatformAdmin?: boolean }
 ): Set<Permission> {
-  if (opts?.isPlatformAdmin) {
-    return new Set(ALL_PERMISSIONS);
-  }
-  if (opts?.customPermissions) {
+  if (opts?.customPermissions?.length) {
     return new Set(opts.customPermissions.filter((p): p is Permission => p in PERMISSIONS));
+  }
+  if (agencyRole === "PLATFORM_ADMIN") {
+    return new Set(ALL_PERMISSIONS);
   }
   const template = ROLE_TEMPLATES[agencyRole];
   if (template) {

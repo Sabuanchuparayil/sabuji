@@ -1,0 +1,226 @@
+import { Router, type Request, type Response } from "express";
+import { prisma } from "../lib/db";
+import { isValidEmail, getServiceUrl } from "@sabuji/shared";
+import {
+  isDisposableEmailDomain,
+  validatePhoneForCountry,
+  normalizePhoneDigits,
+  nationalDigitsFromInternational,
+  generateConfirmCode,
+} from "../lib/pulse-lead-validation";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
+import { internalFetch } from "../lib/internal-fetch";
+
+const router = Router();
+
+const DEFAULT_PULSE_AGENTS = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
+
+/** GET /public/pulse-chatbot-config — agent names for UI (proxied from platform). */
+router.get("/pulse-chatbot-config", async (_req: Request, res: Response) => {
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  try {
+    const r = await internalFetch(`${platformUrl}/internal/pulse-chatbot-public`);
+    if (!r.ok) {
+      return res.json({ agentNames: DEFAULT_PULSE_AGENTS });
+    }
+    return res.json(await r.json());
+  } catch {
+    return res.json({ agentNames: DEFAULT_PULSE_AGENTS });
+  }
+});
+
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const RATE_MAX = 5;
+const ipHits = new Map<string, number[]>();
+
+const CHAT_RATE_WINDOW_MS = 60 * 1000;
+const CHAT_RATE_MAX = 10;
+const chatHits = new Map<string, number[]>();
+
+const CONFIRM_RATE_WINDOW_MS = 60 * 1000;
+const CONFIRM_RATE_MAX = 20;
+const confirmHits = new Map<string, number[]>();
+
+function getClientIp(req: Request): string {
+  const xf = req.headers["x-forwarded-for"];
+  if (typeof xf === "string") {
+    const parts = xf.split(",").map((s) => s.trim()).filter(Boolean);
+    const trustedProxyCount = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+    const idx = Math.max(0, parts.length - trustedProxyCount);
+    return parts[idx] || req.socket.remoteAddress || "unknown";
+  }
+  return req.socket.remoteAddress || "unknown";
+}
+
+function slidingWindowCheck(store: Map<string, number[]>, key: string, windowMs: number, max: number): boolean {
+  const now = Date.now();
+  const windowStart = now - windowMs;
+  let arr = store.get(key) ?? [];
+  arr = arr.filter((t) => t > windowStart);
+  if (arr.length >= max) {
+    store.set(key, arr);
+    return false;
+  }
+  arr.push(now);
+  store.set(key, arr);
+  return true;
+}
+
+function rateLimitOk(ip: string): boolean {
+  return slidingWindowCheck(ipHits, ip, RATE_WINDOW_MS, RATE_MAX);
+}
+
+function chatRateLimitOk(ip: string): boolean {
+  return slidingWindowCheck(chatHits, ip, CHAT_RATE_WINDOW_MS, CHAT_RATE_MAX);
+}
+
+function confirmRateLimitOk(ip: string): boolean {
+  return slidingWindowCheck(confirmHits, ip, CONFIRM_RATE_WINDOW_MS, CONFIRM_RATE_MAX);
+}
+
+const KB = `You are a Sabuji assistant. Help users understand the product briefly.
+Sabuji is an AI-powered social media management platform for agencies and client brands.
+Features: multi-client dashboard, AI discovery and strategy, content calendar, Pulse competitive analysis, analytics, team and stakeholders, client portal, marketplace connectors (Shopify, etc.), social connections (Instagram, Facebook, X, LinkedIn, TikTok, YouTube, Threads, Bluesky, Google Business).
+Do NOT quote exact pricing — say pricing is on the website and link to /pricing or homepage sections.
+For broad product overview, point to the homepage (#pulse, #features, #preview).
+After confirmation, give helpful concise answers. Sign with your agent name when provided.
+`;
+
+function chatSystemPrompt(agentName: string, userName: string | null): string {
+  return `${KB}\nYour name is ${agentName}. Address the user as ${userName ?? "there"}.`;
+}
+
+/** POST /public/pulse-leads — create lead (rate-limited) */
+router.post("/pulse-leads", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!rateLimitOk(ip)) {
+    return res.status(429).json({ error: "Too many requests. Try again later." });
+  }
+
+  const body = req.body ?? {};
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
+  const websiteUrl = typeof body.websiteUrl === "string" ? body.websiteUrl.trim() : "";
+  const socialUrl = typeof body.socialUrl === "string" ? body.socialUrl.trim() : "";
+  const industry = typeof body.industry === "string" ? body.industry.trim() : "";
+  const country = typeof body.country === "string" ? body.country.trim() : "";
+  const countryCode = typeof body.countryCode === "string" ? body.countryCode.trim() : "";
+  const agentName = typeof body.agentName === "string" ? body.agentName.trim() : "Assistant";
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+
+  if (!name || !email || !phone || !businessName || !industry || !country || !sessionId) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: "Invalid email" });
+  }
+  if (isDisposableEmailDomain(email)) {
+    return res.status(400).json({ error: "Disposable email addresses are not accepted" });
+  }
+
+  const allDigits = normalizePhoneDigits(phone.replace(/^\+/, ""));
+  const national = nationalDigitsFromInternational(allDigits, countryCode, country);
+  if (!validatePhoneForCountry(country, national)) {
+    return res.status(400).json({ error: "Invalid phone number for selected country" });
+  }
+
+  const ccDigits = normalizePhoneDigits(countryCode.replace(/^\+/, ""));
+  const e164 =
+    country === "OTHER"
+      ? (phone.startsWith("+") ? phone : `+${allDigits}`)
+      : `+${ccDigits}${national}`;
+
+  const existing = await prisma.pulseLead.findUnique({ where: { sessionId } });
+  if (existing) {
+    return res.status(409).json({ error: "Session already registered" });
+  }
+
+  const short = generateConfirmCode();
+  const confirmCode = `SABUJI-${short}`;
+  const confirmCodeExp = new Date(Date.now() + 10 * 60 * 1000);
+
+  const row = await prisma.pulseLead.create({
+    data: {
+      name,
+      email,
+      phone: e164,
+      businessName,
+      websiteUrl: websiteUrl || null,
+      socialUrl: socialUrl || null,
+      industry,
+      country,
+      countryCode,
+      agentName,
+      sessionId,
+      confirmCode,
+      confirmCodeExp,
+      status: "pending",
+    },
+  });
+
+  return res.status(201).json({
+    id: row.id,
+    sessionId: row.sessionId,
+    confirmCode,
+    confirmCodeExp: row.confirmCodeExp?.toISOString(),
+  });
+});
+
+/** GET /public/pulse-leads/confirm-status?sessionId= */
+router.get("/pulse-leads/confirm-status", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!confirmRateLimitOk(ip)) {
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  const sessionId = typeof req.query.sessionId === "string" ? req.query.sessionId : "";
+  if (!sessionId) return res.status(400).json({ error: "sessionId required" });
+  const row = await prisma.pulseLead.findUnique({ where: { sessionId } });
+  if (!row) return res.status(404).json({ error: "Not found" });
+  return res.json({ confirmed: row.phoneConfirmed, status: row.status });
+});
+
+/** POST /public/pulse-leads/chat — AI reply only after phone confirmed */
+router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!chatRateLimitOk(ip)) {
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  const body = req.body ?? {};
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  if (!sessionId || !message) return res.status(400).json({ error: "sessionId and message required" });
+
+  const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
+  if (!lead) return res.status(404).json({ error: "Not found" });
+  if (!lead.phoneConfirmed) {
+    return res.status(403).json({ error: "Confirm your WhatsApp number first" });
+  }
+
+  try {
+    const reply = await runWithAiFallback(null, "pulse_chat", async ({ client, model }) => {
+      const r = await client.messages.create({
+        model,
+        max_tokens: 1024,
+        messages: [
+          {
+            role: "user",
+            content: `${chatSystemPrompt(lead.agentName, lead.name)}\n\nUser message: ${message}`,
+          },
+        ],
+      });
+      const text = r.content?.[0]?.type === "text" ? (r.content[0] as { text: string }).text : "";
+      return text.trim() || "I'm here to help — could you rephrase your question?";
+    });
+    return res.json({ reply });
+  } catch (e) {
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI is not configured" });
+    }
+    console.error("[pulse-leads chat]", e);
+    return res.status(500).json({ error: "Failed to generate reply" });
+  }
+});
+
+export { router as pulseLeadsPublicRoutes };

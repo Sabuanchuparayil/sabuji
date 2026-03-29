@@ -1,5 +1,7 @@
 import { Router, Request, Response } from "express";
 import crypto from "crypto";
+import { getServiceUrl } from "../lib/env";
+import { internalFetch } from "../lib/internal-fetch";
 
 const router = Router();
 
@@ -25,15 +27,16 @@ router.get("/meta", (req, res) => {
   res.status(403).send("Forbidden");
 });
 
-/** POST /webhooks/meta — Meta webhook events (signature verified when META_APP_SECRET set) */
+/** POST /webhooks/meta — Meta webhook events (signature always verified) */
 router.post("/meta", async (req: Request, res: Response) => {
   const secret = process.env.META_APP_SECRET;
+  if (!secret) {
+    return res.status(503).send("Webhook verification not configured");
+  }
   const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body ?? {}));
-  if (secret) {
-    const sig = req.headers["x-hub-signature-256"] as string | undefined;
-    if (!verifyMetaSignature(rawBody, sig, secret)) {
-      return res.status(401).send("Invalid signature");
-    }
+  const sig = req.headers["x-hub-signature-256"] as string | undefined;
+  if (!verifyMetaSignature(rawBody, sig, secret)) {
+    return res.status(401).send("Invalid signature");
   }
   res.status(200).send("OK");
 });
@@ -60,15 +63,16 @@ function verifyTwitterSignature(payload: string | Buffer, signature: string | un
   }
 }
 
-/** POST /webhooks/twitter — Twitter webhook events (signature verified when TWITTER_CONSUMER_SECRET set) */
+/** POST /webhooks/twitter — Twitter webhook events (signature always verified) */
 router.post("/twitter", async (req: Request, res: Response) => {
   const secret = process.env.TWITTER_CONSUMER_SECRET;
+  if (!secret) {
+    return res.status(503).send("Webhook verification not configured");
+  }
   const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body ?? {}));
-  if (secret) {
-    const sig = req.headers["x-twitter-webhooks-signature"] as string | undefined;
-    if (!verifyTwitterSignature(rawBody, sig, secret)) {
-      return res.status(401).send("Invalid signature");
-    }
+  const sig = req.headers["x-twitter-webhooks-signature"] as string | undefined;
+  if (!verifyTwitterSignature(rawBody, sig, secret)) {
+    return res.status(401).send("Invalid signature");
   }
   res.status(200).send("OK");
 });
@@ -88,12 +92,13 @@ router.get("/whatsapp", (req, res) => {
 /** POST /webhooks/whatsapp — WhatsApp delivery/read status callbacks */
 router.post("/whatsapp", async (req: Request, res: Response) => {
   const secret = process.env.META_APP_SECRET;
+  if (!secret) {
+    return res.status(503).send("Webhook verification not configured");
+  }
   const rawBody = typeof (req as any).rawBody === "string" ? (req as any).rawBody : (Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body ?? {}));
-  if (secret) {
-    const sig = req.headers["x-hub-signature-256"] as string | undefined;
-    if (!verifyMetaSignature(rawBody, sig, secret)) {
-      return res.status(401).send("Invalid signature");
-    }
+  const sig = req.headers["x-hub-signature-256"] as string | undefined;
+  if (!verifyMetaSignature(rawBody, sig, secret)) {
+    return res.status(401).send("Invalid signature");
   }
 
   try {
@@ -108,6 +113,28 @@ router.post("/whatsapp", async (req: Request, res: Response) => {
           const statuses = change.value?.statuses ?? [];
           for (const status of statuses) {
             console.log(`[whatsapp-webhook] Message ${status.id}: ${status.status} (recipient: ${status.recipient_id})`);
+          }
+          const messages = change.value?.messages ?? [];
+          const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+          for (const msg of messages) {
+            if (msg?.type !== "text" || !msg?.text?.body) continue;
+            const body = String(msg.text.body);
+            if (!/SABUJI/i.test(body)) continue;
+            const from = typeof msg.from === "string" ? msg.from : "";
+            if (!from) continue;
+            try {
+              const r = await internalFetch(`${clientsUrl}/internal/pulse-leads/confirm`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ phone: from, code: body }),
+              });
+              if (!r.ok) {
+                const err = await r.text();
+                console.warn("[whatsapp-webhook] pulse confirm failed:", r.status, err.slice(0, 200));
+              }
+            } catch (e) {
+              console.warn("[whatsapp-webhook] pulse confirm error:", e);
+            }
           }
         }
       }

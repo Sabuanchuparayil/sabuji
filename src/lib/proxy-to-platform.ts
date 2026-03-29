@@ -39,7 +39,7 @@ export async function proxyToPlatform(
   // Pre-flight: verify token and decode payload
   const secret = bffJwtSecret();
   const internalToken = bffInternalServiceToken();
-  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[] };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[] };
   let payload: PayloadShape | null = null;
 
   if (secret) {
@@ -71,6 +71,9 @@ export async function proxyToPlatform(
     headers["x-agency-role"] = payload.agencyRole ?? "";
     if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
       headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+    if (payload.permissions && Array.isArray(payload.permissions)) {
+      headers["x-user-permissions"] = JSON.stringify(payload.permissions);
     }
   }
   headers["x-correlation-id"] = correlationId;
