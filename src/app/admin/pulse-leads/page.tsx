@@ -21,6 +21,7 @@ type Lead = {
   socialUrl: string | null;
   industry: string;
   country: string;
+  businessType: string;
   status: string;
   agentName: string;
   sessionId: string;
@@ -152,6 +153,7 @@ export default function PulseLeadsAdminPage() {
                 <th className="px-3 py-2">WA</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Industry</th>
+                <th className="px-3 py-2">Type</th>
                 <th className="px-3 py-2">Created</th>
                 {canManage && <th className="px-3 py-2">Actions</th>}
               </tr>
@@ -170,6 +172,7 @@ export default function PulseLeadsAdminPage() {
                   <td className="px-3 py-2">{row.phoneConfirmed ? "Yes" : "No"}</td>
                   <td className="px-3 py-2 font-mono text-xs">{row.status}</td>
                   <td className="px-3 py-2">{row.industry}</td>
+                  <td className="px-3 py-2 text-xs">{row.businessType === "agency" ? "Agency" : row.businessType === "business_owner" ? "Business Owner" : "—"}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">{new Date(row.createdAt).toLocaleString()}</td>
                   {canManage && (
                     <td className="px-3 py-2 space-y-2">

@@ -665,6 +665,7 @@ model PulseLead {
   industry       String
   country        String
   countryCode    String    @default("")
+  businessType   String    @default("")
   status         String    @default("pending")
   agentName      String
   sessionId      String    @unique

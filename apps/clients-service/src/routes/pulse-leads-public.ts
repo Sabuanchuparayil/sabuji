@@ -107,6 +107,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
   const industry = typeof body.industry === "string" ? body.industry.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const countryCode = typeof body.countryCode === "string" ? body.countryCode.trim() : "";
+  const businessType = typeof body.businessType === "string" ? body.businessType.trim() : "";
   const agentName = typeof body.agentName === "string" ? body.agentName.trim() : "Assistant";
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
 
@@ -152,6 +153,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
       industry,
       country,
       countryCode,
+      businessType,
       agentName,
       sessionId,
       confirmCode,

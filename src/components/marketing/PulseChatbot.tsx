@@ -43,6 +43,7 @@ type Step =
   | "industry"
   | "email"
   | "phone"
+  | "businessType"
   | "submitting"
   | "whatsapp"
   | "done";
@@ -88,6 +89,7 @@ export function PulseChatbot() {
   const [country, setCountry] = useState("UAE");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [businessType, setBusinessType] = useState<"agency" | "business_owner" | "">("");
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [chatInput, setChatInput] = useState("");
@@ -166,6 +168,7 @@ export function PulseChatbot() {
         industry,
         country,
         countryCode: countryMeta.code,
+        businessType,
         agentName,
         sessionId,
       }),
@@ -173,7 +176,7 @@ export function PulseChatbot() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(typeof data.error === "string" ? data.error : "Something went wrong");
-      setStep("phone");
+      setStep("businessType");
       return;
     }
     setConfirmCode(typeof data.confirmCode === "string" ? data.confirmCode : null);
@@ -470,8 +473,36 @@ export function PulseChatbot() {
                   return;
                 }
                 setError("");
-                void submitLead();
+                pushBot("One last question — are you a social media marketing agency or a business owner?");
+                setStep("businessType");
               }}
+            >
+              Next
+            </button>
+          </div>
+        )}
+
+        {step === "businessType" && (
+          <div className="space-y-2 mt-2">
+            <button
+              type="button"
+              className={`w-full py-2.5 rounded-lg text-sm font-medium border transition-all ${businessType === "agency" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white/5 text-slate-300 border-slate-600 hover:border-indigo-400"}`}
+              onClick={() => setBusinessType("agency")}
+            >
+              SMM Agency
+            </button>
+            <button
+              type="button"
+              className={`w-full py-2.5 rounded-lg text-sm font-medium border transition-all ${businessType === "business_owner" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white/5 text-slate-300 border-slate-600 hover:border-indigo-400"}`}
+              onClick={() => setBusinessType("business_owner")}
+            >
+              Business Owner
+            </button>
+            <button
+              type="button"
+              className="w-full py-2 rounded-lg bg-indigo-600 text-white text-sm disabled:opacity-50"
+              disabled={!businessType}
+              onClick={() => void submitLead()}
             >
               Submit &amp; confirm on WhatsApp
             </button>

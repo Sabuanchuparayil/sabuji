@@ -51,6 +51,7 @@ router.get("/", async (req: Request & { user?: JwtPayload }, res: Response) => {
           socialUrl: true,
           industry: true,
           country: true,
+          businessType: true,
           status: true,
           agentName: true,
           sessionId: true,
