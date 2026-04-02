@@ -46,8 +46,13 @@ if [[ "$SECRETS_ONLY" != true ]]; then
   echo "Fetching service domains from Railway (if not set)..."
   fetch_domain() {
     local out
-    out=$(railway domain -s "$1" 2>/dev/null | head -1 | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-    if [[ -n "$out" && "$out" == *"railway"* ]]; then
+    # Prefer JSON: first *.up.railway.app domain when present (skip human-readable banner lines).
+    out=$(railway domain -s "$1" --json 2>/dev/null | jq -r '.domains[]? | select(test("\\.up\\.railway\\.app$"))' 2>/dev/null | head -1)
+    if [[ -z "$out" ]]; then
+      out=$(railway domain -s "$1" --json 2>/dev/null | jq -r '.domains[0]? // empty' 2>/dev/null)
+    fi
+    out=$(echo "$out" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    if [[ -n "$out" ]]; then
       [[ "$out" != https://* ]] && out="https://$out"
       echo "$out"
     fi
