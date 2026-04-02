@@ -75,4 +75,62 @@ router.get("/:clientId", async (req, res) => {
   });
 });
 
+/** POST /trends/:clientId/hashtag-analysis — analyze hashtags for reach, relevance, competition */
+router.post("/:clientId/hashtag-analysis", async (req: any, res) => {
+  const clientId = req.params.clientId;
+  const allowed = await verifyClientAccess(req.user!, clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const { hashtags, platform = "instagram" } = req.body ?? {};
+  if (!Array.isArray(hashtags) || hashtags.length === 0) {
+    return res.status(400).json({ error: "hashtags array is required" });
+  }
+  if (hashtags.length > 30) {
+    return res.status(400).json({ error: "Maximum 30 hashtags per analysis" });
+  }
+
+  const cleaned = hashtags
+    .map((h: unknown) => typeof h === "string" ? h.trim().replace(/^#/, "").toLowerCase() : "")
+    .filter(Boolean);
+
+  const analysis = cleaned.map((tag: string) => {
+    const len = tag.length;
+    const isGeneric = len <= 4 || ["love", "life", "happy", "photo", "video", "instagood", "follow", "like"].includes(tag);
+    const isNiche = len > 15 || tag.includes("_") || /\d{4}/.test(tag);
+    const isBranded = tag.includes("brand") || tag.includes("official");
+
+    let category = "industry";
+    if (isGeneric) category = "generic";
+    else if (isNiche) category = "niche";
+    else if (isBranded) category = "branded";
+    else if (tag.includes("sale") || tag.includes("deal") || tag.includes("offer")) category = "promotional";
+
+    let estimatedReach = "medium";
+    let competitiveness = "medium";
+    if (isGeneric) { estimatedReach = "very high"; competitiveness = "very high"; }
+    else if (isNiche) { estimatedReach = "low"; competitiveness = "low"; }
+    else if (isBranded) { estimatedReach = "low"; competitiveness = "low"; }
+
+    const relevance = isGeneric ? "low" : isNiche ? "high" : "medium";
+
+    const suggestedAlternatives: string[] = [];
+    if (isGeneric) {
+      suggestedAlternatives.push(`${tag}${platform}`, `${tag}community`, `${tag}daily`);
+    } else {
+      suggestedAlternatives.push(`${tag}tips`, `${tag}${new Date().getFullYear()}`);
+    }
+
+    return { hashtag: `#${tag}`, category, estimatedReach, competitiveness, relevance, suggestedAlternatives: suggestedAlternatives.map((a) => `#${a}`) };
+  });
+
+  const recommended = analysis
+    .filter((a: { relevance: string }) => a.relevance === "high" || a.relevance === "medium")
+    .map((a: { hashtag: string }) => a.hashtag);
+  const avoid = analysis
+    .filter((a: { competitiveness: string; relevance: string }) => a.competitiveness === "very high" && a.relevance === "low")
+    .map((a: { hashtag: string }) => a.hashtag);
+
+  return res.json({ analysis, recommended, avoid });
+});
+
 export { router as trendsRoutes };

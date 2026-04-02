@@ -124,3 +124,64 @@ model Ad {
 
   @@schema("social")
 }
+
+model FollowerSnapshot {
+  id          String   @id @default(cuid())
+  clientId    String
+  agencyId    String
+  platform    String
+  handle      String
+  followers   Int
+  following   Int?
+  posts       Int?
+  engagement  Float?
+  metadata    Json?
+  snapshotAt  DateTime @default(now())
+
+  @@index([clientId, platform])
+  @@index([snapshotAt])
+  @@schema("social")
+}
+
+model GoogleIntegration {
+  id              String    @id @default(cuid())
+  agencyId        String
+  clientId        String?
+  type            String    // ga4 | gsc | ads
+  propertyId      String?
+  accountId       String?
+  accessToken     String    @db.Text
+  refreshToken    String?   @db.Text
+  tokenExpiresAt  DateTime?
+  email           String?
+  isActive        Boolean   @default(true)
+  metadata        Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([agencyId, type, propertyId])
+  @@schema("social")
+}
+
+model CompetitorAdSnapshot {
+  id            String   @id @default(cuid())
+  agencyId      String
+  clientId      String
+  platform      String
+  advertiser    String
+  adId          String?
+  headline      String?
+  body          String?  @db.Text
+  imageUrl      String?  @db.Text
+  destinationUrl String? @db.Text
+  startDate     DateTime?
+  endDate       DateTime?
+  isActive      Boolean  @default(true)
+  metadata      Json?
+  capturedAt    DateTime @default(now())
+
+  @@unique([clientId, platform, adId])
+  @@index([clientId, platform])
+  @@index([advertiser])
+  @@schema("social")
+}

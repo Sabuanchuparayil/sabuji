@@ -12,6 +12,10 @@ import { trendsRoutes } from "./routes/trends";
 import { adsRoutes } from "./routes/ads";
 import { webhooksRoutes } from "./routes/webhooks";
 import { internalRoutes } from "./routes/internal";
+import { googleIntegrationsRoutes } from "./routes/google-integrations";
+import { googleOAuthCallbackRouter } from "./routes/google-oauth-callback";
+import { growthRoutes } from "./routes/growth";
+import { competitorAdsRoutes } from "./routes/competitor-ads";
 import { requireInternalToken } from "./middleware/internal";
 import { rateLimit } from "./middleware/rate-limit";
 import { redisEnabled } from "./lib/queue";
@@ -23,6 +27,7 @@ import { startAdSyncWorker } from "./workers/adSyncWorker";
 import { startInsightsScheduler } from "./lib/insights-scheduler";
 import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 import { startContentScheduler } from "./lib/content-scheduler";
+import { startFollowerSnapshotScheduler } from "./lib/follower-snapshot-scheduler";
 
 if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -78,6 +83,13 @@ app.use("/trends", trendsRoutes);
 app.use("/ads", rateLimit({ keyPrefix: "ads" }));
 app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
+app.use("/google", googleOAuthCallbackRouter);
+app.use("/google", rateLimit({ keyPrefix: "google" }));
+app.use("/google", googleIntegrationsRoutes);
+app.use("/growth", rateLimit({ keyPrefix: "growth" }));
+app.use("/growth", growthRoutes);
+app.use("/competitor-ads", rateLimit({ keyPrefix: "comp-ads" }));
+app.use("/competitor-ads", competitorAdsRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -100,6 +112,7 @@ if (redisEnabled) {
 startInsightsScheduler();
 startTokenRefreshScheduler();
 startContentScheduler();
+startFollowerSnapshotScheduler();
 
 app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Social service listening on 0.0.0.0:${port}`);

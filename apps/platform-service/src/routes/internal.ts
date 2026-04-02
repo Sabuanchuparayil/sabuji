@@ -3,6 +3,10 @@ import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
 import { getPlanLimitsForAgency, syncPlanFeatures } from "../lib/plan-limits";
 import { hasClientPortalAccess } from "../lib/client-portal-access";
+import { isFeatureEnabled, getAllFeaturesForAgency } from "../lib/feature-access";
+import { getServiceUrl } from "../lib/env";
+import { internalFetch } from "../lib/internal-fetch";
+import { agencyAddonColumnForParam } from "../lib/agency-addon";
 
 const router = Router();
 
@@ -230,7 +234,7 @@ router.post("/subscription/sync", async (req, res) => {
   const data: Record<string, unknown> = {};
   if (stripeCustomerId !== undefined) data.stripeCustomerId = stripeCustomerId ?? null;
   if (stripeSubscriptionId !== undefined) data.stripeSubscriptionId = stripeSubscriptionId ?? null;
-  if (plan !== undefined) data.plan = plan ?? "free";
+  if (plan !== undefined) data.plan = plan ?? "starter";
   if (Object.keys(data).length === 0) return res.json({ ok: true });
   await prisma.agency.update({
     where: { id: agencyId },
@@ -260,66 +264,79 @@ router.post("/credits/add", async (req, res) => {
   return res.json({ ok: true });
 });
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "marketplace", "webhooks"] as const;
+/** POST /internal/create-agency-with-user — atomic B2B/B2C signup. Creates agency + user in auth-service. */
+router.post("/create-agency-with-user", async (req, res) => {
+  const { name, email, password, mode = "business", profileImage } = req.body ?? {};
+  if (!name || !email) return res.status(400).json({ error: "name and email required" });
 
-const PLAN_FEATURE_COL: Record<string, string> = {
-  own_api: "ownApiKeys",
-  trend_intelligence: "trendIntelligence",
-  ad_management: "adManagement",
-  marketplace: "marketplace",
-  webhooks: "webhooks",
-};
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const slug = normalizedEmail.split("@")[0].replace(/[^a-z0-9-]/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
+  const agencyMode = mode === "agency" ? "AGENCY" : "BUSINESS";
+  const plan = mode === "agency" ? "agency_starter" : "starter";
+  const agencyRole = mode === "agency" ? "AGENCY_SUPER_ADMIN" : "AGENCY_SUPER_ADMIN";
+
+  try {
+    const agency = await prisma.agency.create({
+      data: {
+        name: mode === "agency" ? `${String(name).trim()}'s Agency` : `${String(name).trim()}'s Brand`,
+        slug,
+        plan,
+        mode: agencyMode,
+        credits: 0,
+        creditExempt: false,
+      },
+    });
+
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+    const createUserRes = await internalFetch(`${authUrl}/internal/create-user`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: normalizedEmail,
+        name: String(name).trim(),
+        password: String(password),
+        agencyId: agency.id,
+        agencyRole,
+        profileImage: profileImage ?? null,
+      }),
+    });
+
+    if (!createUserRes.ok) {
+      await prisma.agency.delete({ where: { id: agency.id } }).catch(() => {});
+      const err = await createUserRes.json().catch(() => ({}));
+      return res.status(createUserRes.status).json(err);
+    }
+
+    const userData = await createUserRes.json();
+    return res.status(201).json({ agency: { id: agency.id, name: agency.name, mode: agencyMode }, user: userData });
+  } catch (e) {
+    console.error("[create-agency-with-user] error:", e);
+    return res.status(500).json({ error: "Failed to create account" });
+  }
+});
 
 /** GET /internal/agency/:agencyId/features - returns plan feature booleans */
 router.get("/agency/:agencyId/features", async (req, res) => {
   const { agencyId } = req.params;
-  const rows = await prisma.agencyFeature.findMany({ where: { agencyId } });
-  const map = new Map(rows.map((r) => [r.feature, r.enabled]));
-
-  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
-  const planRow = agency?.plan
-    ? await prisma.planLimit.findUnique({
-        where: { plan: agency.plan.toLowerCase(), isActive: true },
-        select: {
-          ownApiKeys: true,
-          trendIntelligence: true,
-          adManagement: true,
-          marketplace: true,
-          webhooks: true,
-        },
-      })
-    : null;
-
-  const result: Record<string, boolean> = {};
-  for (const f of KNOWN_FEATURES) {
-    const fromDb = map.get(f) ?? false;
-    const planCol = PLAN_FEATURE_COL[f];
-    const fromPlan = planRow ? !!(planRow as Record<string, unknown>)[planCol] : false;
-    result[f] = fromDb || fromPlan;
-  }
+  const result = await getAllFeaturesForAgency(agencyId);
   return res.json(result);
 });
 
 /** GET /internal/agency/:agencyId/feature/:feature - returns { enabled: boolean } */
 router.get("/agency/:agencyId/feature/:feature", async (req, res) => {
   const { agencyId, feature } = req.params;
-  const row = await prisma.agencyFeature.findUnique({
-    where: { agencyId_feature: { agencyId, feature } },
-  });
-  if (row?.enabled) return res.json({ enabled: true });
+  const enabled = await isFeatureEnabled(agencyId, feature);
+  return res.json({ enabled });
+});
 
-  const col = PLAN_FEATURE_COL[feature];
-  if (col) {
-    const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
-    if (agency?.plan) {
-      const planRow = await prisma.planLimit.findUnique({
-        where: { plan: agency.plan.toLowerCase(), isActive: true },
-        select: { [col]: true },
-      });
-      if (planRow && (planRow as Record<string, unknown>)[col]) return res.json({ enabled: true });
-    }
-  }
-  return res.json({ enabled: false });
+/** GET /internal/agency/:agencyId/addon/:addon - returns { enabled: boolean } for purchased add-ons */
+router.get("/agency/:agencyId/addon/:addon", async (req, res) => {
+  const { agencyId, addon } = req.params;
+  const col = agencyAddonColumnForParam(addon);
+  if (!col) return res.json({ enabled: false });
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { [col]: true } });
+  if (!agency) return res.status(404).json({ enabled: false });
+  return res.json({ enabled: !!(agency as Record<string, unknown>)[col] });
 });
 
 /** Admin-level provider chain: action assignments, then global configs (same as agency fallback). */

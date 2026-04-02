@@ -134,7 +134,7 @@ export default function DashboardWebhooksPage() {
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://example.com/webhook"
+          placeholder="https://yourwebsite.com/webhook"
           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
         />
         <div className="flex flex-wrap gap-2">

@@ -1,24 +1,24 @@
 # Railway Variables Checklist
 
-Use this to verify all services have the correct environment variables. Run `railway variable list -s <service> -e production` to inspect. **Marketplace** on Railway is usually named **`market-place`** (not `marketplace-service`).
+Use this to verify all services have the correct environment variables. Run `railway variable list -s <service> -e production` to inspect.
 
 ## Backend Build Fix (Dockerfile)
 
 Backend services (auth, platform, clients, social) use **DOCKERFILE** builder because Railpack with `root_dir=apps/*` only had that folder in context—`cd ../..` failed with `No package.json found in /`. The Dockerfile builds from monorepo root. Remove `RAILPACK_INSTALL_CMD` from backend service variables if present (no longer needed).
 
-**intelligence-service** and **market-place** (marketplace): If `GET /health` returns `"service":"bff"`, the service is still building from the repo root Railpack/Next config. Fix: set **`RAILWAY_DOCKERFILE_PATH`** on that Railway service to `apps/intelligence-service/Dockerfile` or `apps/marketplace-service/Dockerfile`, redeploy (e.g. `railway deployment up -s <service> -e production -c`), then confirm `/health` shows `"service":"intelligence"` or `"service":"marketplace"`. Point the BFF at the service **root** only: `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL`.
+**intelligence-service:** If `GET /health` returns `"service":"bff"`, the service is still building from the repo root Railpack/Next config. Fix: set **`RAILWAY_DOCKERFILE_PATH`** on that Railway service to `apps/intelligence-service/Dockerfile`, redeploy (e.g. `railway deployment up -s <service> -e production -c`), then confirm `/health` shows `"service":"intelligence"`. Point the BFF at the service **root** only: `INTELLIGENCE_SERVICE_URL`.
 
 ## Production verification (CLI snapshot)
 
-Ran `railway variable list -s <service> -e production` (keys only). **bff** has required service URLs (`AUTH_*`, `PLATFORM_*`, `CLIENTS_*`, `SOCIAL_*`, `INTELLIGENCE_*`, `MARKETPLACE_*`), `DATABASE_URL`, `JWT_SECRET`, `NEXTAUTH_*`, `INTERNAL_SERVICE_TOKEN`, `NODE_ENV`. **`REMOVE_BG_API_KEY`** was not set (optional; add when using product photo enhancement). **market-place** service name on Railway lists `MARKETPLACE_DATABASE_URL`, `JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, `PLATFORM_SERVICE_URL`, `PORT`, `CORS_ORIGIN`, `NODE_ENV`. **intelligence-service** in this project exposes a minimal set (`JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, `PORT`, `NODE_ENV`); confirm that matches how you call it (JWT or internal token).
+Ran `railway variable list -s <service> -e production` (keys only). **bff** has required service URLs (`AUTH_*`, `PLATFORM_*`, `CLIENTS_*`, `SOCIAL_*`, optional `INTELLIGENCE_*`), `DATABASE_URL`, `JWT_SECRET`, `NEXTAUTH_*`, `INTERNAL_SERVICE_TOKEN`, `NODE_ENV`. **intelligence-service** in this project exposes a minimal set (`JWT_SECRET`, `INTERNAL_SERVICE_TOKEN`, `PORT`, `NODE_ENV`); confirm that matches how you call it (JWT or internal token).
 
 ## Summary: Issues Found (as of last check)
 
 | Service | Issue | Fix |
 |---------|-------|-----|
 | **bff** | Missing `DATABASE_URL` | Add Postgres reference: `${{Postgres.DATABASE_URL}}` |
-| **bff** | `SOCIAL_SERVICE_URL` uses internal URL | Use public: `https://social-service-production-5ec7.up.railway.app` |
-| **clients-service** | `SOCIAL_SERVICE_URL` is placeholder | Set to `https://social-service-production-5ec7.up.railway.app` |
+| **bff** | `SOCIAL_SERVICE_URL` uses internal URL | Use public: `https://<your-social-service>.up.railway.app` |
+| **clients-service** | `SOCIAL_SERVICE_URL` is placeholder | Set to `https://<your-social-service>.up.railway.app` |
 | **clients-service** | Missing `CLAUDE_API_KEY` | Add Anthropic API key for AI content generation |
 | **auth-service** | Missing `RESEND_API_KEY` | Optional: for password reset emails |
 | **platform-service** | Missing `RESEND_API_KEY` | Optional: for agency invite emails |
@@ -31,21 +31,19 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `DATABASE_URL` | ✅ Yes | BFF Prisma schema. Reference: `${{Postgres.DATABASE_URL}}` |
-| `NEXTAUTH_URL` | ✅ Yes | BFF public URL, e.g. `https://sabuji.up.railway.app` |
+| `NEXTAUTH_URL` | ✅ Yes | BFF public URL, e.g. `https://<your-bff>.up.railway.app` |
 | `NEXTAUTH_SECRET` | ✅ Yes | `openssl rand -hex 32` |
 | `JWT_SECRET` | ✅ Yes | Same value across BFF + all backends |
-| `AUTH_SERVICE_URL` | ✅ Yes | **Public** URL: `https://auth-service-production-4a3d.up.railway.app` |
-| `PLATFORM_SERVICE_URL` | ✅ Yes | **Public** URL: `https://sabujiplatform.up.railway.app` |
-| `CLIENTS_SERVICE_URL` | ✅ Yes | **Public** URL: `https://clients-service-production-eaee.up.railway.app` |
-| `SOCIAL_SERVICE_URL` | ✅ Yes | **Public** URL: `https://social-service-production-5ec7.up.railway.app` |
+| `AUTH_SERVICE_URL` | ✅ Yes | **Public** URL: `https://<your-auth-service>.up.railway.app` |
+| `PLATFORM_SERVICE_URL` | ✅ Yes | **Public** URL: `https://<your-platform-service>.up.railway.app` |
+| `CLIENTS_SERVICE_URL` | ✅ Yes | **Public** URL: `https://<your-clients-service>.up.railway.app` |
+| `SOCIAL_SERVICE_URL` | ✅ Yes | **Public** URL: `https://<your-social-service>.up.railway.app` |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same across BFF + all backends (for billing webhook) |
 | `NODE_ENV` | ✅ Yes | `production` |
 
-**Set when those services are deployed (BFF proxies to them):** `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL` — use each service’s **public** Railway URL (same pattern as other backends). If unset, intelligence/marketplace API routes return 503. `railway-set-variables.sh` sets them when `INTELLIGENCE_URL` / `MARKETPLACE_URL` are available.
+**Set when intelligence-service is deployed:** `INTELLIGENCE_SERVICE_URL` — use the service’s **public** Railway URL (same pattern as other backends). If unset, intelligence API routes return 503. `railway-set-variables.sh` sets it when `INTELLIGENCE_URL` is available.
 
 **Optional:** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (rate limiting)
-
-**Optional (product photos):** `REMOVE_BG_API_KEY` — remove.bg API key for `POST /api/marketplace/products/:id/enhance-photo` (white background + 1024px JPEG). If unset, enhancement returns 503 with `REMOVE_BG_MISSING`.
 
 ---
 
@@ -58,7 +56,7 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | `PORT` | ✅ Yes | `4001` |
 | `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK: `http://platform-service.railway.internal:4002` |
 | `CLIENTS_SERVICE_URL` | ✅ Yes | Internal OK: `http://clients-service.railway.internal:4003` |
-| `BASE_URL` | ✅ Yes | BFF URL: `https://sabuji.up.railway.app` |
+| `BASE_URL` | ✅ Yes | BFF URL: `https://<your-bff>.up.railway.app` |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
 
@@ -93,7 +91,7 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | `JWT_SECRET` | ✅ Yes | Same as BFF |
 | `PORT` | ✅ Yes | `4003` |
 | `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK |
-| `SOCIAL_SERVICE_URL` | ✅ Yes | **Must be real URL** (not placeholder): `https://social-service-production-5ec7.up.railway.app` |
+| `SOCIAL_SERVICE_URL` | ✅ Yes | **Must be real URL** (not placeholder): `https://<your-social-service>.up.railway.app` |
 | `AUTH_SERVICE_URL` | ✅ Yes | Internal OK |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
@@ -186,7 +184,6 @@ PLATFORM_URL=https://platform-xxx.up.railway.app \
 CLIENTS_URL=https://clients-xxx.up.railway.app \
 SOCIAL_URL=https://social-xxx.up.railway.app \
 INTELLIGENCE_URL=https://intelligence-xxx.up.railway.app \
-MARKETPLACE_URL=https://marketplace-xxx.up.railway.app \
 ./scripts/railway-set-variables.sh
 ```
 
@@ -199,12 +196,12 @@ cd /path/to/Sabuji
 railway link
 
 # Fix BFF: SOCIAL_SERVICE_URL (use public URL, not railway.internal)
-railway variable set -s bff SOCIAL_SERVICE_URL="https://social-service-production-5ec7.up.railway.app"
+railway variable set -s bff SOCIAL_SERVICE_URL="https://<your-social-service>.up.railway.app"
 
 # Fix BFF: DATABASE_URL (add in dashboard: Variables → New → DATABASE_URL = ${{Postgres.DATABASE_URL}})
 
 # Fix clients-service: SOCIAL_SERVICE_URL (replace placeholder)
-railway variable set -s clients-service SOCIAL_SERVICE_URL="https://social-service-production-5ec7.up.railway.app"
+railway variable set -s clients-service SOCIAL_SERVICE_URL="https://<your-social-service>.up.railway.app"
 
 # Configure all API keys at once (set env vars then run):
 export CLAUDE_API_KEY="sk-ant-..."
@@ -250,10 +247,10 @@ Run health and key endpoints against local or Railway:
 ./scripts/curl-tests.sh
 
 # Railway (use your deployed service URLs)
-AUTH_URL=https://auth-service-production-4a3d.up.railway.app \
-PLATFORM_URL=https://platform-service-production-xxx.up.railway.app \
-CLIENTS_URL=https://clients-service-production-xxx.up.railway.app \
-SOCIAL_URL=https://social-service-production-5ec7.up.railway.app \
+AUTH_URL=https://<your-auth-service>.up.railway.app \
+PLATFORM_URL=https://<your-platform-service>.up.railway.app \
+CLIENTS_URL=https://<your-clients-service>.up.railway.app \
+SOCIAL_URL=https://<your-social-service>.up.railway.app \
 TEST_EMAIL=admin@sabuji.com \
 TEST_PASSWORD=YourAdminPassword \
 ./scripts/curl-tests.sh

@@ -5,7 +5,6 @@ const FOOTER_LINKS = {
   Product: [
     { label: "How It Works", href: "/#pulse" },
     { label: "Features", href: "/#features" },
-    { label: "Marketplace", href: "/#marketplace" },
     { label: "Pricing", href: "/#pricing" },
     { label: "Regions", href: "/#regions" },
   ],

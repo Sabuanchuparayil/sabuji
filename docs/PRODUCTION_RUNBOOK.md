@@ -46,20 +46,19 @@ openssl rand -hex 32
 | **`PLATFORM_DATABASE_URL`** | platform-service |
 | **`CLIENTS_DATABASE_URL`** | clients-service |
 | **`SOCIAL_DATABASE_URL`** | social-service |
-| **`MARKETPLACE_DATABASE_URL`** | marketplace-service |
 
 ### Downstream service URLs (BFF → backends)
 
 Set on the **BFF** only (unless a backend also calls another service):
 
 - `AUTH_SERVICE_URL`, `PLATFORM_SERVICE_URL`, `CLIENTS_SERVICE_URL`, `SOCIAL_SERVICE_URL`
-- `INTELLIGENCE_SERVICE_URL`, `MARKETPLACE_SERVICE_URL` when those services are deployed
+- `INTELLIGENCE_SERVICE_URL` when intelligence-service is deployed
 
 **Rules (see `src/lib/env.ts`):**
 
 1. **`NODE_ENV=production`**: each URL must be a **valid absolute URL** and **must not use `localhost`** (the BFF throws at startup otherwise).
 2. Use **HTTPS** in production (valid TLS certificate on each host).
-3. Set the **origin only** — no path suffix (e.g. `https://platform-production.up.railway.app`, not `.../api`). The BFF strips paths and logs a warning if you include one.
+3. Set the **origin only** — no path suffix (e.g. `https://<your-service>.up.railway.app`, not `.../api`). The BFF strips paths and logs a warning if you include one.
 
 Full matrix: **`docs/RAILWAY_VARIABLES_CHECKLIST.md`** and **`.env.example`**.
 
@@ -96,7 +95,6 @@ node scripts/verify-deployment-urls.mjs
    export PLATFORM_DATABASE_URL="postgresql://..."
    export CLIENTS_DATABASE_URL="postgresql://..."
    export SOCIAL_DATABASE_URL="postgresql://..."
-   export MARKETPLACE_DATABASE_URL="postgresql://..."
    pnpm run db:generate
    ```
 
@@ -106,7 +104,7 @@ node scripts/verify-deployment-urls.mjs
 
      ```bash
      pnpm exec prisma db push          # BFF (root schema)
-     pnpm run db:push                  # auth, platform, clients, social, marketplace
+     pnpm run db:push                  # auth, platform, clients, social
      ```
 
    - **Migrations (if you use migrate dev / deploy in that service):** from root:
@@ -119,7 +117,7 @@ node scripts/verify-deployment-urls.mjs
 
      Or run the equivalent `prisma migrate deploy` in each `apps/*-service` directory per **`apps/*/prisma/README-Migrate.md`** if your team uses migrate deploy in CI/CD.
 
-4. **Order:** Auth and platform often have fewer cross-DB dependencies; the monorepo `db:push` order is **auth → platform → clients → social → marketplace**. If a service fails, fix that DB first, then rerun from that step.
+4. **Order:** Auth and platform often have fewer cross-DB dependencies; the monorepo `db:push` order is **auth → platform → clients → social**. If a service fails, fix that DB first, then rerun from that step.
 
 5. **After schema changes in a release:** repeat `db:generate` on the build image and run **push/migrate** against production DBs **before** switching traffic to the new revision.
 

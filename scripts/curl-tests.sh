@@ -11,7 +11,7 @@
 #     ./scripts/curl-tests.sh
 #
 #   With login (for protected endpoints): set TEST_EMAIL and TEST_PASSWORD:
-#     TEST_EMAIL=admin@sabuji.com TEST_PASSWORD=Admin@1234 ./scripts/curl-tests.sh
+#     TEST_EMAIL=you@staging.example TEST_PASSWORD='...' ./scripts/curl-tests.sh
 #
 #   Skip auth-dependent tests: SKIP_AUTH=1 ./scripts/curl-tests.sh
 

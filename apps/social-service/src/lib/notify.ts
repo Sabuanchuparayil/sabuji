@@ -1,12 +1,10 @@
 /**
  * Notification helpers (email via Resend when configured).
  */
+import { defaultTransactionalFromHeader } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
-const NEUTRAL_DEFAULT_FROM =
-  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
-  process.env.DEFAULT_EMAIL_FROM?.trim() ||
-  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 

@@ -14,12 +14,3 @@ export function hintForIntelligenceProxyFailure(statuses: number[]): string {
   return "Some intelligence data could not be loaded. Use Refresh or try again later.";
 }
 
-export function hintForMarketplaceProxyFailure(status: number): string {
-  if (status === 404) {
-    return "Marketplace API returned 404. Set BFF MARKETPLACE_SERVICE_URL to the marketplace-service root only (no path after the host). Confirm marketplace-service is deployed and healthy at GET /health.";
-  }
-  if (status === 502 || status === 503) {
-    return "The marketplace service is unreachable. Check Railway logs and MARKETPLACE_SERVICE_URL on the BFF.";
-  }
-  return "Could not load marketplace data. Try again later.";
-}

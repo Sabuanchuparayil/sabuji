@@ -269,7 +269,7 @@ export default function UsagePage() {
   }
 
   const { agency, usageTypes, byClient, totals } = data;
-  const currentPlan = agency?.plan ?? "free";
+  const currentPlan = agency?.plan ?? "starter";
 
   return (
     <div className="min-h-screen bg-slate-50 p-8">
@@ -534,7 +534,7 @@ function PlanPickerModal({
               const isCurrent = p.plan === currentPlan;
               const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
               const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
-              const canSelect = isPlatformAdmin || hasStripe || (price === 0 && p.plan === "free");
+              const canSelect = isPlatformAdmin || hasStripe || (price === 0 && p.plan === "starter");
               return (
                 <div
                   key={p.plan}

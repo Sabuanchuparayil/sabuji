@@ -98,14 +98,12 @@ async function getRouteHandler(method: string, pathPattern: string) {
 describe("agency routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (prisma.agency.findUnique as any).mockResolvedValue({ id: "a1", plan: "free" });
+    (prisma.agency.findUnique as any).mockResolvedValue({ id: "a1", plan: "starter" });
     (prisma.planLimit.findUnique as any).mockResolvedValue({
       ownApiKeys: false,
       trendIntelligence: false,
       adManagement: false,
-      marketplace: false,
       webhooks: false,
-      apiAccess: false,
     });
   });
 
@@ -134,7 +132,7 @@ describe("agency routes", () => {
       (prisma.agency.findUnique as any).mockResolvedValue({
         id: "a1",
         name: "Test Agency",
-        plan: "pro",
+        plan: "agency_scale",
         credits: 100,
         creditExempt: false,
         whiteLabelConfig: null,
@@ -163,7 +161,7 @@ describe("agency routes", () => {
       (prisma.agency.findUnique as any).mockResolvedValue({
         id: "a1",
         name: "Test",
-        plan: "free",
+        plan: "starter",
         credits: 0,
         creditExempt: false,
         whiteLabelConfig: null,
@@ -198,7 +196,7 @@ describe("agency routes", () => {
         id: "a1",
         name: "My Agency",
         slug: "my-agency",
-        plan: "pro",
+        plan: "agency_scale",
         credits: 200,
         creditExempt: false,
         whiteLabelConfig: null,
@@ -226,7 +224,6 @@ describe("agency routes", () => {
         own_api: false,
         trend_intelligence: false,
         ad_management: false,
-        marketplace: false,
         webhooks: false,
       });
     });
@@ -243,7 +240,6 @@ describe("agency routes", () => {
         own_api: true,
         trend_intelligence: false,
         ad_management: false,
-        marketplace: false,
         webhooks: false,
       });
     });

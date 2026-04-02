@@ -51,11 +51,12 @@ app.get("/plans", async (_req, res) => {
         priceMonthlyCents: true, priceAnnualCents: true,
         stripePriceIdMonthly: true, stripePriceIdAnnual: true,
         maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
-        adManagement: true, trendIntelligence: true, apiAccess: true, whiteLabel: true,
+        adManagement: true, trendIntelligence: true, ownApiKeys: true, whiteLabel: true,
         prioritySupport: true, clientPortal: true,
       },
     });
-    return res.json(plans);
+    const mapped = plans.map(({ ownApiKeys, ...rest }) => ({ ...rest, apiAccess: ownApiKeys }));
+    return res.json(mapped);
   } catch (err) {
     console.error("[GET /plans]", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to load plans" });

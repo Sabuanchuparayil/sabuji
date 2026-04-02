@@ -14,7 +14,7 @@ export function getBaseUrl(): string {
   return "http://localhost:3000";
 }
 
-export type ServiceName = "auth" | "platform" | "clients" | "social" | "intelligence" | "marketplace";
+export type ServiceName = "auth" | "platform" | "clients" | "social" | "intelligence";
 
 const SERVICE_ENV_KEYS: Record<ServiceName, string> = {
   auth: "AUTH_SERVICE_URL",
@@ -22,7 +22,6 @@ const SERVICE_ENV_KEYS: Record<ServiceName, string> = {
   clients: "CLIENTS_SERVICE_URL",
   social: "SOCIAL_SERVICE_URL",
   intelligence: "INTELLIGENCE_SERVICE_URL",
-  marketplace: "MARKETPLACE_SERVICE_URL",
 };
 
 const DEV_DEFAULTS: Record<ServiceName, string> = {
@@ -31,7 +30,6 @@ const DEV_DEFAULTS: Record<ServiceName, string> = {
   clients: "http://localhost:4003",
   social: "http://localhost:4004",
   intelligence: "http://localhost:4007",
-  marketplace: "http://localhost:4008",
 };
 
 /**

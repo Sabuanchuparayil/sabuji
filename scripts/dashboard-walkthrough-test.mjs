@@ -18,24 +18,31 @@
  * 13. Public homepage
  * 14. Sign out
  *
- * Run:
+ * Run (required env: BASE_URL, TEST_EMAIL, TEST_PASSWORD):
  *   npx playwright install chromium
- *   node scripts/dashboard-walkthrough-test.mjs
+ *   BASE_URL=http://localhost:3000 TEST_EMAIL=... TEST_PASSWORD=... node scripts/dashboard-walkthrough-test.mjs
  */
 
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 
-const BASE = process.env.BASE_URL || 'https://sabuji.up.railway.app';
-const EMAIL = process.env.TEST_EMAIL || 'seeglobcare@gmail.com';
-const PASSWORD = process.env.TEST_PASSWORD || 'Admin@1234';
+const BASE = process.env.BASE_URL?.trim();
+const EMAIL = process.env.TEST_EMAIL?.trim();
+const PASSWORD = process.env.TEST_PASSWORD?.trim();
+
+if (!BASE || !EMAIL || !PASSWORD) {
+  console.error(
+    'Set BASE_URL, TEST_EMAIL, and TEST_PASSWORD (no defaults). Example: BASE_URL=http://localhost:3000 TEST_EMAIL=... TEST_PASSWORD=... node scripts/dashboard-walkthrough-test.mjs'
+  );
+  process.exit(1);
+}
 
 const MOCK = {
   brandName: `E2E-Brand-${Date.now().toString(36)}`,
   industry: 'Technology',
   description: 'AI-powered SaaS platform for enterprise marketing automation',
   location: 'Dubai, UAE',
-  website: 'https://example.com',
+  website: 'https://yourwebsite.com',
   discovery: {
     description: 'We provide AI-powered marketing automation tools for mid-market enterprises in the GCC region',
     audience: 'Marketing directors and CMOs at companies with 50-500 employees in the Middle East',
@@ -50,7 +57,7 @@ const MOCK = {
     languages: 'English, Arabic',
     currency: 'USD',
   },
-  inviteEmail: 'testuser@example.com',
+  inviteEmail: 'invitee@your-staging-domain.test',
 };
 
 const blocks = [];

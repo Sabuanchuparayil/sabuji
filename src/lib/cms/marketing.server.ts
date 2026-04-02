@@ -2,7 +2,7 @@ import "server-only";
 
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import type { MarketingCmsContent, MarketingHomepageCms } from "./marketing.types";
+import type { MarketingCmsContent } from "./marketing.types";
 
 export type { MarketingCmsContent, MarketingHomepageCms } from "./marketing.types";
 
@@ -62,7 +62,6 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "◉", color: "blue", title: "Multilingual Content Studio", desc: "Generate native-quality content in Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, and English — with full RTL support.", tag: "Live · 8 languages", tagClass: "live", span2: true },
         { icon: "▦", color: "red", title: "Content Swipe", desc: "Batch-generate 20 variations and swipe to approve. The fastest content review workflow available.", tag: "Live", tagClass: "live" },
         { icon: "⬡", color: "pink", title: "Agency OS", desc: "Full white-label platform with multi-client workspace, RBAC, approvals, and branded client portals.", tag: "Live", tagClass: "live" },
-        { icon: "◧", color: "purple", title: "AI Product Photography", desc: "Transform phone photos into studio-quality marketplace imagery across all formats in seconds.", tag: "Beta", tagClass: "beta" },
         { icon: "▶", color: "green", title: "UGC Video Engine", desc: "AI-generated testimonial, unboxing, and lifestyle reel videos without real influencers or studios.", tag: "Coming soon", tagClass: "soon" },
       ],
     },
@@ -70,11 +69,11 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
       eyebrow: "Market Intelligence",
       headingLine1: "Every market",
       headingLine2: "has a pulse.",
-      description: "We go deeper than any platform — cultural calendars, native languages, marketplace dynamics, and compliance guidance built in from day one.",
+      description: "We go deeper than any platform — cultural calendars, native languages, and compliance guidance built in from day one.",
       chartTitle: "Internet penetration by market",
       chartSubtitle: "Social + mobile reach",
       cards: [
-        { icon: "🌙", bg: "rgba(108,71,255,0.12)", title: "Islamic calendar engine", desc: "Auto-calculates Ramadan, Eid, and 40+ cultural moments. Dates shift 11 days each year — always accurate." },
+        { icon: "📅", bg: "rgba(108,71,255,0.12)", title: "Cultural moments engine", desc: "Auto-tracks 40+ cultural moments, festivals, and campaign windows across every market — dates that shift yearly are always accurate." },
         { icon: "🗣️", bg: "rgba(0,229,160,0.1)", title: "8 native languages", desc: "Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, English — generated natively, not translated." },
         { icon: "📊", bg: "rgba(255,179,71,0.1)", title: "Industry benchmarks", desc: "See how your Presence Score compares to others in your industry. Know exactly where you lead and where the gap is." },
         { icon: "⚠️", bg: "rgba(255,107,107,0.1)", title: "Compliance intelligence", desc: "NMC, ASCI, PMDA and more — market-specific regulatory flags surface automatically, so you never publish blind." },
@@ -91,8 +90,8 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
       eyebrow: "Platform in motion",
       headingLine1: "The command center",
       headingLine2: "your brand deserves.",
-      description: "Strategy, content, approvals, marketplace, and intelligence — one screen.",
-      sidebarItems: ["Overview", "Pulse", "Strategy", "Content", "Marketplace", "Intelligence", "Analytics", "Clients"],
+      description: "Strategy, content, approvals, campaigns, and intelligence — one screen.",
+      sidebarItems: ["Overview", "Pulse", "Strategy", "Content", "Campaigns", "Intelligence", "Analytics", "Clients"],
       overviewTitle: "Brand Overview",
       overviewBadge: "Live · 3 accounts",
       kpis: [
@@ -102,22 +101,6 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { val: "4.7x", label: "Avg ROI", green: true },
       ],
     },
-    marketplace: {
-      eyebrow: "Commerce enabler",
-      headingLine1: "One catalogue.",
-      headingLine2: "Every marketplace.",
-      description: "From product photo to AI-optimised listing to published on Noon, Amazon, Flipkart, and 10+ more — all from one place.",
-    },
-    marketplaceLogos: [
-      { icon: "🛍️", name: "Noon", region: "UAE/KSA" },
-      { icon: "📦", name: "Amazon", region: "Global" },
-      { icon: "🎯", name: "Flipkart", region: "India" },
-      { icon: "🏪", name: "Meesho", region: "India" },
-      { icon: "🛒", name: "Daraz", region: "Pakistan" },
-      { icon: "🍵", name: "JioMart", region: "India" },
-      { icon: "💄", name: "Namshi", region: "GCC" },
-      { icon: "📱", name: "Chaldal", region: "BD" },
-    ],
     regions: {
       eyebrow: "Market coverage",
       heading: "We read every one.",

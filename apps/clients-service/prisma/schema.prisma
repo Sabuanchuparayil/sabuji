@@ -89,6 +89,7 @@ model Client {
   competitorAlerts    CompetitorAlert[]
   teamTasks           TeamTask[]
   hashtagSets         HashtagSet[]
+  campaignRequirements CampaignRequirement[]
   creditAllocation    ClientCreditAllocation?
 
   @@schema("clients")
@@ -617,6 +618,35 @@ model CulturalEvent {
 
   @@index([agencyId])
   @@index([date])
+  @@schema("clients")
+}
+
+model CampaignRequirement {
+  id               String   @id @default(cuid())
+  clientId         String
+  client           Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId         String
+  name             String
+  objective        String   // lead_generation | brand_awareness | engagement | sales | event_promotion | custom
+  description      String?  @db.Text
+  targetAudience   String?  @db.Text
+  platforms        String[] @default([])
+  startDate        DateTime?
+  endDate          DateTime?
+  budget           Float?
+  culturalEventId  String?
+  hashtags         String[] @default([])
+  tone             String?  // professional | casual | fun | urgent | inspirational
+  contentTypes     String[] @default([])  // image_post | video | story | reel | carousel | text_post
+  frequency        String?  // daily | every_other_day | weekly | bi_weekly | custom
+  generatedContent Json?
+  status           String   @default("draft") // draft | generated | active | paused | completed
+  createdById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([agencyId])
   @@schema("clients")
 }
 

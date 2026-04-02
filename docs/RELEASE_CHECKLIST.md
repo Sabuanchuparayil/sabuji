@@ -1,0 +1,43 @@
+# Release checklist (Sabuji)
+
+Use before promoting a build to staging or production. Adjust owners and URLs for your environment.
+
+## 1. Database
+
+- [ ] Run Prisma migrations in order for **auth**, **platform**, **clients**, and **social** services (`pnpm` scripts per app).
+- [ ] Run any one-off data scripts documented for the release (for example plan slug migrations).
+- [ ] Confirm new tables and constraints exist (e.g. `CampaignRequirement`, `FollowerSnapshot`, `GoogleIntegration`, `CompetitorAdSnapshot`, add-on columns on `Agency`).
+
+## 2. Configuration
+
+- [ ] **Platform:** `INTERNAL_SERVICE_TOKEN` matches across services that call `/internal/*`.
+- [ ] **SEO (optional):** `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` for backlink and keyword APIs; `GOOGLE_PSI_API_KEY` for higher PageSpeed quota.
+- [ ] **Google integrations:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` aligned with Google Cloud OAuth client (redirect must match exactly).
+- [ ] **Meta Ad Library (optional):** `META_AD_LIBRARY_TOKEN` for competitor ad search.
+- [ ] **JWT / CORS:** BFF and service URLs consistent with deployment hostnames.
+
+## 3. Feature flags and billing
+
+- [ ] Agencies that should use **SEO Tools** or **Google Integration** have the correct add-on flags (or Stripe webhook updated them after purchase).
+- [ ] Credit balance behavior verified for at least one non-exempt agency (DataForSEO routes deduct credits when add-on is on).
+
+## 4. Automated tests
+
+- [ ] `pnpm test` (or workspace test script) passes for **clients-service**, **platform-service**, and other services in scope.
+- [ ] Optional: `pnpm test:e2e` against a staging URL with seeded credentials.
+
+## 5. Smoke tests (staging)
+
+- [ ] Sign in, open a brand, run **site-speed** (PageSpeed) once.
+- [ ] With add-on + credits: **backlinks** or **keywords** returns 200, not 402/403/503 unexpectedly.
+- [ ] **Campaign planner:** generate plan, **activate**, confirm draft/scheduled content appears.
+- [ ] **Google:** OAuth completes; GA4 property list and/or GSC site list loads after connect (if using those flows).
+
+## 6. Rollback
+
+- [ ] Note the previous image/git tag and migration state.
+- [ ] If a migration must be reverted, use a down migration or restore DB snapshot per your policy—**do not** assume `prisma migrate reset` on production.
+
+## 7. Post-release
+
+- [ ] Watch error rates and logs for `ADDON_REQUIRED`, `INSUFFICIENT_CREDITS`, `SEO_NOT_CONFIGURED`, and OAuth callback errors in the first hour.

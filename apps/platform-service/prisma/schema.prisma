@@ -31,12 +31,19 @@ enum PartnerType {
   @@schema("platform")
 }
 
+enum AgencyMode {
+  BUSINESS
+  AGENCY
+
+  @@schema("platform")
+}
+
 model Agency {
   id               String   @id @default(cuid())
   name             String
   slug             String   @unique
   logoUrl          String?
-  plan             String   @default("free")
+  plan             String   @default("starter")
   credits          Int?     @default(0)
   creditExempt     Boolean  @default(false)
   suspended        Boolean  @default(false)
@@ -44,6 +51,7 @@ model Agency {
   stripeCustomerId String?
   stripeSubscriptionId String?
   whiteLabelConfig Json?    // { domain?, logoUrl?, brandName?, primaryColor? } for enterprise
+  mode             AgencyMode  @default(AGENCY)
   partnerType      PartnerType @default(AGENCY)
   referredBy       String?
   commissionPercent Float?
@@ -54,6 +62,10 @@ model Agency {
   clientPortalAddOn Boolean @default(false)
   /** Pre–client-portal-gating partners retain access (migration sets true for all existing rows). */
   clientPortalGrandfathered Boolean @default(false)
+  /** Purchased add-on: SEO tools (backlink/keyword analysis, site audits). */
+  seoToolsAddOn Boolean @default(false)
+  /** Purchased add-on: Google Analytics, GSC, and Ads integration. */
+  googleIntegrationAddOn Boolean @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -85,10 +97,8 @@ model PlanLimit {
   adManagement           Boolean  @default(false)
   trendIntelligence      Boolean  @default(false)
   ownApiKeys             Boolean  @default(false)
-  apiAccess              Boolean  @default(false)
   whiteLabel             Boolean  @default(false)
   prioritySupport        Boolean  @default(false)
-  marketplace            Boolean  @default(false)
   webhooks               Boolean  @default(false)
   /** Stakeholder Brand Portal (invites + /portal); enterprise plan includes; others via add-on or grandfather. */
   clientPortal           Boolean  @default(false)

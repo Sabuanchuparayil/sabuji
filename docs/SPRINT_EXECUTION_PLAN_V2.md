@@ -8,7 +8,7 @@ This plan maps the PRD/functional requirements to the current codebase and break
 - Existing BFF/UI: Next.js app in `src/`
 - Existing shared packages: `packages/shared`, `packages/types`
 - Major existing capabilities: auth/RBAC, clients, discovery, strategy, content, approvals, analytics, usage
-- Largest PRD gaps for launch: intelligence service, marketplace service, deeper Pulse, multilingual hardening, cultural calendar, content swipe
+- Largest PRD gaps for launch: intelligence service, deeper Pulse, multilingual hardening, cultural calendar, content swipe *(the former `marketplace-service` app was removed from the monorepo; product no longer includes marketplace integrations.)*
 
 ## Sprint Cadence
 

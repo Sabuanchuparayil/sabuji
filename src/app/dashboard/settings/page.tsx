@@ -18,7 +18,6 @@ interface AgencyMe {
 
 interface AgencyFeatures {
   own_api: boolean;
-  api_access?: boolean;
   trend_intelligence: boolean;
   ad_management: boolean;
 }
@@ -104,12 +103,12 @@ export default function SettingsPage() {
       .catch(() => setMe(null));
     apiFetch("/api/agency/features")
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setFeatures(data ?? { own_api: false, api_access: false, trend_intelligence: false, ad_management: false }))
+      .then((data) => setFeatures(data ?? { own_api: false, trend_intelligence: false, ad_management: false }))
       .catch(() => setFeatures(null));
   }, [apiFetch]);
 
   useEffect(() => {
-    if (!(features?.own_api || features?.api_access)) return;
+    if (!features?.own_api) return;
     apiFetch("/api/agency/api-settings")
       .then((r) => (r.ok ? r.json() : []))
       .then((list: AgencyApiConfigItem[]) => setApiConfigs(Array.isArray(list) ? list : []))
@@ -121,7 +120,7 @@ export default function SettingsPage() {
         setUsageTotal(data.total ?? 0);
       })
       .catch(() => {});
-  }, [features?.own_api, features?.api_access, apiFetch]);
+  }, [features?.own_api, apiFetch]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -396,8 +395,7 @@ export default function SettingsPage() {
               <p className="text-xs text-slate-600 mb-3">
                 Features enabled:{" "}
                 {[
-                  (features.own_api || features.api_access) && "API Access",
-                  features.own_api && "Own API keys",
+                  features.own_api && "Own API Keys",
                   features.trend_intelligence && "Trend Intelligence",
                   features.ad_management && "Ad Management"
                 ]
@@ -408,7 +406,7 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100">
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "free"}</p>
+                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "starter"}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Credits</span>
@@ -430,7 +428,7 @@ export default function SettingsPage() {
           </section>
         )}
 
-        {(features?.own_api || features?.api_access) && (
+        {features?.own_api && (
           <section id="api-config" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-lg font-semibold text-slate-900">AI API Configuration</h2>

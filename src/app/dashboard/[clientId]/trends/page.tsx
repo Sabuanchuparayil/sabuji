@@ -17,6 +17,31 @@ interface TrendData {
   fetchedAt: string | null;
 }
 
+interface HashtagAnalysis {
+  hashtag: string;
+  category: string;
+  estimatedReach: string;
+  competitiveness: string;
+  relevance: string;
+  suggestedAlternatives: string[];
+}
+
+interface HashtagResult {
+  analysis: HashtagAnalysis[];
+  recommended: string[];
+  avoid: string[];
+}
+
+interface HashtagSet {
+  id: string;
+  name: string;
+  hashtags: string[];
+  platform: string | null;
+  category: string | null;
+  usageCount: number;
+  createdAt: string;
+}
+
 export default function TrendsPage() {
   const params = useParams();
   const apiFetch = useDashboardFetch();
@@ -26,6 +51,12 @@ export default function TrendsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [trendEnabled, setTrendEnabled] = useState<boolean | null>(null);
+  const [hashtagInput, setHashtagInput] = useState('');
+  const [hashtagResult, setHashtagResult] = useState<HashtagResult | null>(null);
+  const [analyzingHashtags, setAnalyzingHashtags] = useState(false);
+  const [savedSets, setSavedSets] = useState<HashtagSet[]>([]);
+  const [savingSet, setSavingSet] = useState(false);
+  const [setName, setSetName] = useState('');
 
   useEffect(() => {
     apiFetch('/api/agency/features')
@@ -64,6 +95,74 @@ export default function TrendsPage() {
         console.error('[Trends] refresh error:', err);
       })
       .finally(() => setRefreshing(false));
+  };
+
+  useEffect(() => {
+    if (!clientId) return;
+    apiFetch(`/api/clients/${clientId}/hashtag-sets`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setSavedSets)
+      .catch(() => {});
+  }, [clientId, apiFetch]);
+
+  const analyzeHashtags = async () => {
+    const tags = hashtagInput.split(',').map((h) => h.trim()).filter(Boolean);
+    if (tags.length === 0) { toast.error('Enter at least one hashtag'); return; }
+    setAnalyzingHashtags(true);
+    try {
+      const res = await apiFetch(`/api/social/trends/${clientId}/hashtag-analysis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hashtags: tags, platform }),
+      });
+      if (res.ok) setHashtagResult(await res.json());
+      else toast.error('Analysis failed');
+    } catch { toast.error('Network error'); }
+    finally { setAnalyzingHashtags(false); }
+  };
+
+  const saveHashtagSet = async () => {
+    if (!setName.trim() || !hashtagResult) return;
+    setSavingSet(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/hashtag-sets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: setName.trim(),
+          hashtags: hashtagResult.recommended.length > 0 ? hashtagResult.recommended : hashtagResult.analysis.map((a) => a.hashtag),
+          platform,
+          category: 'analyzed',
+        }),
+      });
+      if (res.ok) {
+        toast.success('Hashtag set saved');
+        setSetName('');
+        const refreshed = await apiFetch(`/api/clients/${clientId}/hashtag-sets`);
+        if (refreshed.ok) setSavedSets(await refreshed.json());
+      } else toast.error('Save failed');
+    } catch { toast.error('Network error'); }
+    finally { setSavingSet(false); }
+  };
+
+  const deleteHashtagSet = async (id: string) => {
+    const res = await apiFetch(`/api/clients/${clientId}/hashtag-sets/${id}`, { method: 'DELETE' });
+    if (res.ok) { toast.success('Deleted'); setSavedSets((s) => s.filter((x) => x.id !== id)); }
+    else toast.error('Delete failed');
+  };
+
+  const REACH_COLORS: Record<string, string> = {
+    'very high': 'bg-purple-100 text-purple-700',
+    high: 'bg-blue-100 text-blue-700',
+    medium: 'bg-green-100 text-green-700',
+    low: 'bg-gray-100 text-gray-600',
+  };
+
+  const COMP_COLORS: Record<string, string> = {
+    'very high': 'bg-red-100 text-red-700',
+    high: 'bg-orange-100 text-orange-700',
+    medium: 'bg-yellow-100 text-yellow-700',
+    low: 'bg-green-100 text-green-700',
   };
 
   return (
@@ -177,6 +276,154 @@ export default function TrendsPage() {
             </div>
           </div>
         ) : null}
+
+        {/* Hashtag Analyzer */}
+        {trendEnabled !== false && (
+          <div className="mt-8 space-y-6">
+            <div className="bg-white rounded-lg shadow p-6">
+              <h2 className="text-lg font-semibold text-gray-900 mb-2">Hashtag Analyzer</h2>
+              <p className="text-sm text-gray-500 mb-4">Analyze hashtags for reach, competition, and relevance on {platform}.</p>
+              <div className="flex gap-3">
+                <input
+                  type="text"
+                  value={hashtagInput}
+                  onChange={(e) => setHashtagInput(e.target.value)}
+                  placeholder="Enter hashtags comma-separated, e.g. fitness, workout, gym"
+                  className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                  onKeyDown={(e) => { if (e.key === 'Enter') analyzeHashtags(); }}
+                />
+                <button
+                  onClick={analyzeHashtags}
+                  disabled={analyzingHashtags || !hashtagInput.trim()}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {analyzingHashtags ? 'Analyzing...' : 'Analyze'}
+                </button>
+              </div>
+            </div>
+
+            {hashtagResult && (
+              <>
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-base font-semibold text-gray-900 mb-3">Analysis Results</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-xs font-medium text-gray-500 border-b">
+                          <th className="pb-2 pr-4">Hashtag</th>
+                          <th className="pb-2 pr-4">Category</th>
+                          <th className="pb-2 pr-4">Est. Reach</th>
+                          <th className="pb-2 pr-4">Competition</th>
+                          <th className="pb-2 pr-4">Relevance</th>
+                          <th className="pb-2">Alternatives</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {hashtagResult.analysis.map((a, i) => (
+                          <tr key={i} className="border-b border-gray-50">
+                            <td className="py-2 pr-4 font-medium text-indigo-700">{a.hashtag}</td>
+                            <td className="py-2 pr-4 capitalize">{a.category}</td>
+                            <td className="py-2 pr-4">
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${REACH_COLORS[a.estimatedReach] || 'bg-gray-100'}`}>
+                                {a.estimatedReach}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-4">
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COMP_COLORS[a.competitiveness] || 'bg-gray-100'}`}>
+                                {a.competitiveness}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-4 capitalize">{a.relevance}</td>
+                            <td className="py-2">
+                              <div className="flex flex-wrap gap-1">
+                                {a.suggestedAlternatives.slice(0, 3).map((alt, j) => (
+                                  <span key={j} className="text-xs text-gray-500">{alt}</span>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {hashtagResult.recommended.length > 0 && (
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-base font-semibold text-green-700 mb-2">Recommended</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {hashtagResult.recommended.map((h, i) => (
+                        <span key={i} className="px-3 py-1 bg-green-50 text-green-700 rounded-full text-sm font-medium">{h}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hashtagResult.avoid.length > 0 && (
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-base font-semibold text-red-700 mb-2">Consider Avoiding</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {hashtagResult.avoid.map((h, i) => (
+                        <span key={i} className="px-3 py-1 bg-red-50 text-red-700 rounded-full text-sm font-medium">{h}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h3 className="text-base font-semibold text-gray-900 mb-3">Save as Hashtag Set</h3>
+                  <div className="flex gap-3">
+                    <input
+                      type="text"
+                      value={setName}
+                      onChange={(e) => setSetName(e.target.value)}
+                      placeholder="Set name, e.g. Fitness Campaign Q2"
+                      className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                    />
+                    <button
+                      onClick={saveHashtagSet}
+                      disabled={savingSet || !setName.trim()}
+                      className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {savingSet ? 'Saving...' : 'Save Set'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {savedSets.length > 0 && (
+              <div className="bg-white rounded-lg shadow p-6">
+                <h3 className="text-base font-semibold text-gray-900 mb-3">Saved Hashtag Sets</h3>
+                <div className="space-y-3">
+                  {savedSets.map((s) => (
+                    <div key={s.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{s.name}</p>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {s.hashtags.slice(0, 8).map((h, i) => (
+                            <span key={i} className="text-xs text-indigo-600">{h.startsWith('#') ? h : `#${h}`}</span>
+                          ))}
+                          {s.hashtags.length > 8 && <span className="text-xs text-gray-400">+{s.hashtags.length - 8} more</span>}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-1">
+                          {s.platform && <span className="capitalize">{s.platform} · </span>}
+                          Used {s.usageCount}x · {new Date(s.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => deleteHashtagSet(s.id)}
+                        className="text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

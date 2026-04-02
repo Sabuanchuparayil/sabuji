@@ -135,24 +135,39 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     if (existing) return res.status(400).json({ error: "Email already exists" });
 
     const count = await prisma.user.count();
-    /** Only the first account may self-register; additional users must use an invite (avoids agency-less limbo). */
-    if (count > 0) {
-      return res.status(403).json({
-        error: "Signup is invite-only. Ask your agency admin for an invite link.",
+    const hashed = await bcrypt.hash(String(password), 12);
+
+    if (count === 0) {
+      const user = await prisma.user.create({
+        data: {
+          name: String(name).trim(),
+          email: String(email).trim().toLowerCase(),
+          password: hashed,
+          agencyId: null,
+          agencyRole: "PLATFORM_ADMIN",
+        },
       });
+      return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
     }
 
-    const hashed = await bcrypt.hash(String(password), 12);
-    const user = await prisma.user.create({
-      data: {
+    const mode = req.body.mode === "agency" ? "agency" : "business";
+    const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         name: String(name).trim(),
         email: String(email).trim().toLowerCase(),
         password: hashed,
-        agencyId: null,
-        agencyRole: "PLATFORM_ADMIN",
-      },
+        mode,
+      }),
     });
-    return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
+    if (!createRes.ok) {
+      const err = await createRes.json().catch(() => ({}));
+      return res.status(createRes.status).json(err);
+    }
+    const result = await createRes.json();
+    return res.status(201).json({ user: result.user });
   } catch (e) {
     console.error("Signup error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -547,19 +562,38 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       const count = await prisma.user.count();
-      if (count > 0) {
-        return res.status(403).json({ error: "Signup is invite-only. Contact your agency admin for an invite." });
+      if (count === 0) {
+        user = await prisma.user.create({
+          data: {
+            name: googleUser.name || normalizedEmail.split("@")[0],
+            email: normalizedEmail,
+            password: "",
+            profileImage: googleUser.picture ?? null,
+            agencyId: null,
+            agencyRole: "PLATFORM_ADMIN",
+          },
+        });
+      } else {
+        const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+        const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: googleUser.name || normalizedEmail.split("@")[0],
+            email: normalizedEmail,
+            password: "",
+            mode: "business",
+            profileImage: googleUser.picture ?? null,
+          }),
+        });
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          return res.status(createRes.status).json(err);
+        }
+        const result = await createRes.json();
+        user = await prisma.user.findUnique({ where: { id: result.user.id } });
+        if (!user) return res.status(500).json({ error: "User creation failed" });
       }
-      user = await prisma.user.create({
-        data: {
-          name: googleUser.name || normalizedEmail.split("@")[0],
-          email: normalizedEmail,
-          password: "",
-          profileImage: googleUser.picture ?? null,
-          agencyId: null,
-          agencyRole: "PLATFORM_ADMIN",
-        },
-      });
     }
 
     await prisma.oAuthAccount.upsert({
@@ -705,19 +739,38 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
       const count = await prisma.user.count();
-      if (count > 0) {
-        return res.status(403).json({ error: "Signup is invite-only. Contact your agency admin for an invite." });
+      if (count === 0) {
+        user = await prisma.user.create({
+          data: {
+            name: ghUser.name || ghUser.login,
+            email: normalizedEmail,
+            password: "",
+            profileImage: ghUser.avatar_url ?? null,
+            agencyId: null,
+            agencyRole: "PLATFORM_ADMIN",
+          },
+        });
+      } else {
+        const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+        const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: ghUser.name || ghUser.login,
+            email: normalizedEmail,
+            password: "",
+            mode: "business",
+            profileImage: ghUser.avatar_url ?? null,
+          }),
+        });
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          return res.status(createRes.status).json(err);
+        }
+        const result = await createRes.json();
+        user = await prisma.user.findUnique({ where: { id: result.user.id } });
+        if (!user) return res.status(500).json({ error: "User creation failed" });
       }
-      user = await prisma.user.create({
-        data: {
-          name: ghUser.name || ghUser.login,
-          email: normalizedEmail,
-          password: "",
-          profileImage: ghUser.avatar_url ?? null,
-          agencyId: null,
-          agencyRole: "PLATFORM_ADMIN",
-        },
-      });
     }
 
     await prisma.oAuthAccount.upsert({

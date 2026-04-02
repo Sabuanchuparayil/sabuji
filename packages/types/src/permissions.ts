@@ -24,11 +24,6 @@ export const PERMISSIONS = {
   "campaigns.edit": "Edit campaign details, ad sets, and creatives",
   "campaigns.view": "View campaign data and insights",
 
-  "marketplace.view": "View marketplace products and listings",
-  "marketplace.create": "Create and publish marketplace products",
-  "marketplace.edit": "Edit products, listings, and connectors",
-  "marketplace.delete": "Delete marketplace products",
-
   "webhooks.view": "View webhook endpoints and delivery logs",
   "webhooks.manage": "Create, update, and delete webhook endpoints",
 
@@ -85,7 +80,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     description: "Read-only access for customer support",
     permissions: [
       "clients.view", "content.view", "strategy.view",
-      "campaigns.view", "marketplace.view", "webhooks.view",
+      "campaigns.view", "webhooks.view",
       "analytics.view", "approvals.view", "creatives.view",
       "leads.view",
     ],
@@ -96,7 +91,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     description: "Manage pulse leads and operational tasks",
     permissions: [
       "clients.view", "content.view", "strategy.view",
-      "campaigns.view", "marketplace.view",
+      "campaigns.view",
       "analytics.view", "analytics.export",
       "approvals.view", "approvals.decide",
       "creatives.view",
@@ -113,7 +108,6 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
       "campaigns.create", "campaigns.launch", "campaigns.edit", "campaigns.view",
-      "marketplace.view", "marketplace.create", "marketplace.edit", "marketplace.delete",
       "webhooks.view", "webhooks.manage",
       "team.invite", "team.manage_roles", "team.remove",
       "settings.api_keys", "settings.billing", "settings.white_label",
@@ -132,7 +126,6 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
       "campaigns.create", "campaigns.launch", "campaigns.edit", "campaigns.view",
-      "marketplace.view", "marketplace.create", "marketplace.edit",
       "webhooks.view", "webhooks.manage",
       "team.invite", "team.manage_roles",
       "analytics.view", "analytics.export",
@@ -144,13 +137,12 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
   AGENCY_EDITOR: {
     label: "Content Manager",
     tier: "partner",
-    description: "Create and manage content, strategies, campaigns, and marketplace products",
+    description: "Create and manage content, strategies, and campaigns",
     permissions: [
       "clients.edit", "clients.view",
       "content.create", "content.edit", "content.publish", "content.view",
       "strategy.generate", "strategy.view",
       "campaigns.create", "campaigns.edit", "campaigns.view",
-      "marketplace.view", "marketplace.create", "marketplace.edit",
       "webhooks.view",
       "analytics.view",
       "approvals.view",
@@ -164,7 +156,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
     description: "Read-only access to partner dashboard",
     permissions: [
       "clients.view", "content.view", "strategy.view",
-      "campaigns.view", "marketplace.view", "webhooks.view",
+      "campaigns.view", "webhooks.view",
       "analytics.view", "approvals.view", "creatives.view",
     ],
   },

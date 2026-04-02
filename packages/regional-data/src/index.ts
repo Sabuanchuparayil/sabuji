@@ -366,10 +366,10 @@ export function getCalendarEntries(filters?: {
 }
 
 /**
- * Placeholder v1 helper.
- * We keep this API stable so we can later replace internals with full Umm al-Qura logic.
+ * Returns all religious and cultural calendar events (Ramadan, Eid, Diwali, Christmas, etc.).
+ * Used by intelligence service and pulse engine for campaign window detection.
  */
-export function getIslamicEvents(_year: number): CulturalCalendarEntry[] {
+export function getReligiousAndCulturalEvents(_year: number): CulturalCalendarEntry[] {
   return CULTURAL_CALENDAR_SEED.filter((entry) => entry.type === "religious");
 }
 

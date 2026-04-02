@@ -31,7 +31,9 @@ export async function proxyToSocial(
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = extractToken(request);
-  const isOAuthCallback = pathSegments?.[0] === "connections" && pathSegments?.[1] === "callback";
+  const isOAuthCallback =
+    (pathSegments?.[0] === "connections" && pathSegments?.[1] === "callback") ||
+    (pathSegments?.[0] === "google" && pathSegments?.[1] === "callback");
   if (!token && !isOAuthCallback) {
     console.error("[proxy-to-social] No sabuji_token cookie found. Path:", path, "Method:", request.method);
     return NextResponse.json(

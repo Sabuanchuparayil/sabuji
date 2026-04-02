@@ -562,69 +562,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
         </div>
       </section>
 
-      {/* ═══ 7. MARKETPLACE ═══ */}
-      <section id="marketplace" style={{ padding: "110px 0", background: "var(--background)" }}>
-        <div className="mkt-container">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-            <div>
-              <SectionEyebrow>{content.marketplace.eyebrow}</SectionEyebrow>
-              <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(34px, 4vw, 54px)", fontWeight: 800, letterSpacing: "-1.5px", color: "var(--foreground)", lineHeight: 1.1, marginBottom: 14 }}>
-                {content.marketplace.headingLine1}<br />{content.marketplace.headingLine2}
-              </h2>
-              <p style={{ fontFamily: "var(--font-display)", fontSize: 17, fontWeight: 400, color: "var(--muted-foreground)", lineHeight: 1.7, maxWidth: 540 }}>
-                {content.marketplace.description}
-              </p>
-              <div className="grid grid-cols-4 gap-2.5 mt-7">
-                {content.marketplaceLogos.map((m) => (
-                  <div key={m.name} className="flex flex-col items-center gap-1.5 py-3.5 px-2.5 rounded-xl text-[10px] uppercase tracking-wide transition-all duration-200 cursor-pointer" style={{ background: "var(--background-card)", border: "1px solid var(--border)", color: "var(--subtle-foreground)" }}>
-                    <span className="text-[19px]">{m.icon}</span>
-                    <span style={{ fontFamily: "var(--font-display)", fontSize: 12, fontWeight: 700, color: "var(--muted-foreground)", textTransform: "none", letterSpacing: "-0.3px" }}>{m.name}</span>
-                    <span>{m.region}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div style={{ background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 22, overflow: "hidden", boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
-              <div className="flex items-center justify-between px-[18px] py-3.5" style={{ borderBottom: "1px solid var(--border)", background: "var(--background-tertiary)" }}>
-                <span className="text-xs font-medium" style={{ color: "var(--foreground)" }}>Active listing · Noon UAE</span>
-                <span className="text-[10px] font-semibold uppercase tracking-wide py-[3px] px-2 rounded-full" style={{ background: "rgba(0,229,160,0.12)", color: "var(--primary-alt)" }}>Optimised</span>
-              </div>
-              <div className="p-[18px]">
-                <div className="flex gap-3 mb-3.5 pb-3.5" style={{ borderBottom: "1px solid var(--border)" }}>
-                  <div className="w-14 h-14 rounded-lg flex items-center justify-center text-[22px] shrink-0" style={{ background: "var(--background-tertiary)", border: "1px solid var(--border)" }}>🧴</div>
-                  <div>
-                    <div className="text-xs font-medium" style={{ color: "var(--foreground)" }}>Premium Argan Oil — 100ml Luxury Set</div>
-                    <div className="text-xs" style={{ fontFamily: "var(--font-mono)", color: "var(--primary-alt)" }}>AED 189.00</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { val: "2,341", lbl: "Views" },
-                    { val: "4.8★", lbl: "Rating", green: true },
-                    { val: "87%", lbl: "Conv rate" },
-                  ].map((m) => (
-                    <div key={m.lbl} className="flex flex-col gap-[2px]">
-                      <div className="text-[13px] font-medium" style={{ fontFamily: "var(--font-mono)", color: m.green ? "var(--primary-alt)" : "var(--foreground)" }}>{m.val}</div>
-                      <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--subtle-foreground)" }}>{m.lbl}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-3.5 pt-3.5" style={{ borderTop: "1px solid var(--border)" }}>
-                  <div className="flex justify-between text-[11px] mb-[7px]" style={{ color: "var(--subtle-foreground)" }}>
-                    <span>Listing optimisation score</span>
-                    <span style={{ color: "var(--primary-alt)", fontFamily: "var(--font-mono)" }}>94 / 100</span>
-                  </div>
-                  <div className="h-1 rounded-[3px] overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
-                    <div className="h-full rounded-[3px]" style={{ width: "94%", background: "linear-gradient(90deg, var(--primary), var(--primary-alt))" }} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══ 8. REGIONS ═══ */}
+      {/* ═══ 7. REGIONS ═══ */}
       <section id="regions" style={{ padding: "110px 0", background: "var(--background-secondary)" }}>
         <div className="mkt-container">
           <div className="text-center mb-[52px]">

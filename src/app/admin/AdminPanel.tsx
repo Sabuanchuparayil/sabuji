@@ -159,7 +159,7 @@ export default function AdminPanel({ token }: { token: string }) {
         body: JSON.stringify({
           name: name.trim(),
           slug: slug.trim(),
-          plan: initialPlan.trim() || "free",
+          plan: initialPlan.trim() || "starter",
           credits: parseInt(initialCredits, 10) || 0,
           adminEmail: adminEmail.trim() || undefined,
           adminName: adminName.trim() || undefined,
@@ -440,7 +440,7 @@ export default function AdminPanel({ token }: { token: string }) {
         method: "PATCH",
         body: JSON.stringify({
           credits: parseInt(editCredits, 10) || 0,
-          plan: editPlan.trim() || "free",
+          plan: editPlan.trim() || "starter",
           creditExempt: editCreditExempt,
           clientPortalAddOn: editClientPortalAddOn,
           suspended: editSuspended,

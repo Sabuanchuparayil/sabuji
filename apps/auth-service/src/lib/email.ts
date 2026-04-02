@@ -1,11 +1,9 @@
+import { defaultTransactionalFromHeader } from "@sabuji/shared";
 import { Resend } from "resend";
 import { resolveSetting } from "./platform-settings";
 
 /** Overridable via NEUTRAL_EMAIL_FROM / DEFAULT_EMAIL_FROM for white-label installs. */
-const NEUTRAL_DEFAULT_FROM =
-  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
-  process.env.DEFAULT_EMAIL_FROM?.trim() ||
-  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
@@ -20,6 +18,10 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
 
   if (!key) {
     if (process.env.NODE_ENV === "production") console.error("RESEND_API_KEY not set; cannot send email");
+    return false;
+  }
+  if (!from?.trim()) {
+    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send email");
     return false;
   }
   try {
@@ -59,6 +61,10 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
 
   if (!key) {
     if (process.env.NODE_ENV === "production") console.error("RESEND_API_KEY not set; cannot send password reset email");
+    return false;
+  }
+  if (!from?.trim()) {
+    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send email");
     return false;
   }
   try {

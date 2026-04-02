@@ -1,24 +1,18 @@
 #!/usr/bin/env node
 import { chromium } from "playwright";
-import { appendFileSync } from "fs";
-import { join } from "path";
 
-// #region agent log
-const DEBUG_INGEST = "http://127.0.0.1:7301/ingest/031de23c-3efa-475c-b982-0a85a9551b26";
-const SID = "1f3147";
-const LOG_PATH = join(process.cwd(), ".cursor", "debug-1f3147.log");
-function debugLog(location, message, data, hypothesisId) {
-  const payload = { sessionId: SID, location, message, data: data || {}, hypothesisId, timestamp: Date.now() };
-  fetch(DEBUG_INGEST, { method: "POST", headers: { "Content-Type": "application/json", "X-Debug-Session-Id": SID }, body: JSON.stringify(payload) }).catch(() => {});
-  try { appendFileSync(LOG_PATH, JSON.stringify(payload) + "\n"); } catch (_) {}
-}
-// #endregion
-
-const BASE = "https://sabuji.up.railway.app";
-const EMAIL = "seeglobcare@gmail.com";
-const PASSWORD = "Admin@1234";
-const BRAND_NAME = "seeglob services LLP";
+const BASE = process.env.BASE_URL || process.env.TEST_BASE_URL;
+const EMAIL = process.env.TEST_EMAIL;
+const PASSWORD = process.env.TEST_PASSWORD;
+const BRAND_NAME = process.env.TEST_BRAND_NAME || "E2E Test Brand";
 const SCREENSHOT_DIR = "test-screenshots";
+
+if (!BASE?.trim() || !EMAIL?.trim() || !PASSWORD?.trim()) {
+  console.error(
+    "Missing required env: BASE_URL (or TEST_BASE_URL), TEST_EMAIL, TEST_PASSWORD (optional: TEST_BRAND_NAME)."
+  );
+  process.exit(1);
+}
 
 const headed = process.argv.includes("--headed") || true;
 
@@ -27,9 +21,6 @@ async function sleep(ms) {
 }
 
 async function run() {
-  // #region agent log
-  debugLog("strategy-test.mjs:run", "Strategy test started", { base: BASE, brand: BRAND_NAME }, "H0");
-  // #endregion
   console.log("=== Strategy Generation Test ===");
   console.log(`Target: ${BASE}`);
   console.log(`Brand: ${BRAND_NAME}\n`);
@@ -44,7 +35,6 @@ async function run() {
   context.setDefaultTimeout(15000);
   const page = await context.newPage();
 
-  // Helper: screenshot with short timeout, non-blocking
   async function screenshot(name) {
     try {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}`, timeout: 5000 });
@@ -54,7 +44,6 @@ async function run() {
   }
 
   try {
-    // Step 1: Login
     console.log("[1] Navigating to login page...");
     await page.goto(`${BASE}/auth/login`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await sleep(2000);
@@ -71,23 +60,18 @@ async function run() {
     console.log("[1] Logged in successfully!");
     await screenshot("strategy-03-dashboard.png");
 
-    // Step 2: Navigate to Brands list and find the brand
     console.log("[2] Navigating to brands list...");
     await page.goto(`${BASE}/dashboard/clients`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await sleep(3000);
     await screenshot("strategy-04-brands-list.png");
 
-    // Find the brand card and navigate to it
     console.log(`[2] Looking for brand: "${BRAND_NAME}"...`);
     await page.waitForTimeout(3000);
 
-    // Brand cards have an invisible <a> overlay with href="/dashboard/{clientId}"
-    // Find the link inside a card that contains our brand name in an h2
     const brandLink = await page.evaluate((brandName) => {
       const headings = document.querySelectorAll("h2");
       for (const h of headings) {
         if (h.textContent && h.textContent.toLowerCase().includes(brandName.toLowerCase())) {
-          // Walk up to find the card container, then find the link inside it
           let el = h.parentElement;
           while (el) {
             const link = el.querySelector('a[href*="/dashboard/"]');
@@ -103,18 +87,16 @@ async function run() {
 
     if (!brandLink) {
       const allH2 = await page.locator("h2").allTextContents();
-      console.log("[2] Available brands:", allH2.filter(t => t.length > 2).join(", "));
+      console.log("[2] Available brands:", allH2.filter((t) => t.length > 2).join(", "));
       throw new Error(`Brand "${BRAND_NAME}" not found in brand list`);
     }
 
     console.log(`[2] Found brand link: ${brandLink}. Navigating to Strategy section...`);
-    // Navigate directly to the brand detail page with strategy section pre-selected
     await page.goto(`${BASE}${brandLink}?section=strategy`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await sleep(5000);
-    
-    // Dismiss any tour/onboarding overlay (driver.js)
+
     await page.evaluate(() => {
-      document.querySelectorAll('.driver-overlay, .driver-popover, .driver-popover-tip').forEach(el => el.remove());
+      document.querySelectorAll(".driver-overlay, .driver-popover, .driver-popover-tip").forEach((el) => el.remove());
     });
     await sleep(500);
 
@@ -122,7 +104,6 @@ async function run() {
     console.log(`[2] On brand detail page: ${brandUrl}`);
     await screenshot("strategy-05-brand-detail.png");
 
-    // Ensure Strategy Plan sub-tab is active
     console.log("[3] Ensuring Strategy Plan tab is active...");
     const planTab = page.locator('button:has-text("Strategy Plan")');
     if (await planTab.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -131,9 +112,12 @@ async function run() {
     }
     await screenshot("strategy-06-strategy-tab.png");
 
-    // Step 4: Check if strategy already exists
-    const hasStrategy = await page.locator('text=Strategy active').isVisible({ timeout: 3000 }).catch(() => false);
-    const hasStrategyTitle = await page.locator('.text-lg.font-semibold, h2').filter({ hasText: /Strategy|Growth/ }).isVisible({ timeout: 2000 }).catch(() => false);
+    const hasStrategy = await page.locator("text=Strategy active").isVisible({ timeout: 3000 }).catch(() => false);
+    const hasStrategyTitle = await page
+      .locator(".text-lg.font-semibold, h2")
+      .filter({ hasText: /Strategy|Growth/ })
+      .isVisible({ timeout: 2000 })
+      .catch(() => false);
 
     if (hasStrategy || hasStrategyTitle) {
       console.log("[4] Strategy already exists!");
@@ -149,9 +133,6 @@ async function run() {
           console.log("[4] Clicking 'Generate strategy'...");
           await genBtn.click({ force: true });
         } else {
-          // #region agent log
-          debugLog("strategy-test.mjs:alreadyExists", "Strategy already present", {}, "H1");
-          // #endregion
           console.log("[4] Strategy exists and is complete.");
           console.log("=== Test Complete (Strategy already present) ===");
           await browser.close();
@@ -161,17 +142,14 @@ async function run() {
     } else {
       console.log("[4] No strategy found. Looking for Generate button...");
 
-      const planTab = page.locator('button:has-text("Strategy Plan")');
-      if (await planTab.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await planTab.click({ force: true });
+      const planTabInner = page.locator('button:has-text("Strategy Plan")');
+      if (await planTabInner.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await planTabInner.click({ force: true });
         await sleep(1000);
       }
 
       const generateBtn = page.locator('button:has-text("Generate strategy")');
       if (await generateBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-        // #region agent log
-        debugLog("strategy-test.mjs:generate", "Clicking Generate strategy", {}, "H1");
-        // #endregion
         console.log("[4] Clicking 'Generate strategy'...");
         await generateBtn.click({ force: true });
       } else {
@@ -185,7 +163,6 @@ async function run() {
       }
     }
 
-    // Step 5: Wait for strategy generation (up to 3 minutes)
     console.log("[5] Strategy generation started. Waiting up to 3 minutes...");
     await screenshot("strategy-08-generating.png");
 
@@ -198,42 +175,39 @@ async function run() {
       await sleep(pollInterval);
       elapsed += pollInterval;
 
-      const strategyTitleVisible = await page.locator('[class*="strategyTitle"], h2, h3')
+      const strategyTitleVisible = await page
+        .locator('[class*="strategyTitle"], h2, h3')
         .filter({ hasText: /Growth Strategy|Marketing Strategy|Strategy Plan|Executive Summary/i })
         .isVisible({ timeout: 1000 })
         .catch(() => false);
 
-      const executiveSummary = await page.locator('text=Executive Summary, text=Content Themes, text=Key Milestones, text=Implementation')
+      const executiveSummary = await page
+        .locator("text=Executive Summary, text=Content Themes, text=Key Milestones, text=Implementation")
         .first()
         .isVisible({ timeout: 1000 })
         .catch(() => false);
 
       if (strategyTitleVisible || executiveSummary) {
-        // #region agent log
-        debugLog("strategy-test.mjs:success", "Strategy generated successfully", { elapsedSec: elapsed / 1000 }, "H1");
-        // #endregion
         console.log(`[5] Strategy generated successfully! (took ~${elapsed / 1000}s)`);
         succeeded = true;
         break;
       }
 
-      const errorBanner = await page.locator('.bg-amber-50, .bg-rose-50, .bg-red-50')
+      const errorBanner = await page
+        .locator(".bg-amber-50, .bg-rose-50, .bg-red-50")
         .filter({ hasText: /failed|error|insufficient|credits/i })
         .isVisible({ timeout: 1000 })
         .catch(() => false);
 
       if (errorBanner) {
-        const errorText = await page.locator('.bg-amber-50, .bg-rose-50, .bg-red-50').first().textContent();
-        // #region agent log
-        debugLog("strategy-test.mjs:errorBanner", "Strategy generation failed (error banner)", { errorSnippet: (errorText || "").slice(0, 120) }, "H2");
-        // #endregion
+        const errorText = await page.locator(".bg-amber-50, .bg-rose-50, .bg-red-50").first().textContent();
         console.error(`[5] Strategy generation FAILED: ${errorText}`);
         await screenshot("strategy-09-error.png");
         throw new Error(`Strategy generation failed: ${errorText}`);
       }
 
       const genBtnBack = await page.locator('button:has-text("Generate strategy")').isVisible({ timeout: 500 }).catch(() => false);
-      const stillGenerating = await page.locator('text=Generating your 90-day strategy').isVisible({ timeout: 500 }).catch(() => false);
+      const stillGenerating = await page.locator("text=Generating your 90-day strategy").isVisible({ timeout: 500 }).catch(() => false);
 
       if (genBtnBack && !stillGenerating) {
         console.log("[5] Generate button reappeared - generation may have failed.");
@@ -253,7 +227,6 @@ async function run() {
       throw new Error("Strategy generation timed out");
     }
 
-    // Step 6: Screenshot the generated strategy
     console.log("[6] Taking screenshots of generated strategy...");
     await screenshot("strategy-10-result-top.png");
     await page.evaluate(() => window.scrollBy(0, 600));
@@ -265,13 +238,9 @@ async function run() {
 
     console.log("\n=== Strategy Generation Test PASSED ===");
     console.log("Screenshots saved in test-screenshots/strategy-*.png");
-
   } catch (err) {
-    // #region agent log
-    debugLog("strategy-test.mjs:catch", "Test failed", { message: (err && err.message) ? String(err.message).slice(0, 200) : "unknown" }, "H2");
-    // #endregion
     console.error("\n=== Test FAILED ===");
-    console.error(err.message);
+    console.error(err instanceof Error ? err.message : err);
     await screenshot("strategy-FAIL.png");
   } finally {
     await browser.close();

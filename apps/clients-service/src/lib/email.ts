@@ -1,3 +1,4 @@
+import { defaultTransactionalFromHeader } from "@sabuji/shared";
 import { Resend } from "resend";
 import { resolveSetting } from "./platform-settings";
 
@@ -9,10 +10,7 @@ function escHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-const NEUTRAL_DEFAULT_FROM =
-  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
-  process.env.DEFAULT_EMAIL_FROM?.trim() ||
-  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
@@ -23,6 +21,17 @@ function ctaLink(appBase: string, path: string): string | null {
   const b = appBase.replace(/\/$/, "");
   if (!b) return null;
   return `${b}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+function canSendTransactionalEmail(key: string | null | undefined, from: string | null | undefined): boolean {
+  if (!key?.trim()) return false;
+  if (!from?.trim()) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send email");
+    }
+    return false;
+  }
+  return true;
 }
 
 function ctaButton(appBase: string, path: string, label: string): string {
@@ -58,9 +67,9 @@ async function emailContext(): Promise<{
 
 export async function sendApprovalRequestEmail(to: string[], clientName: string, contentType: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -81,9 +90,9 @@ export async function sendApprovalRequestEmail(to: string[], clientName: string,
 
 export async function sendStrategyReadyEmail(to: string[], clientName: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -104,12 +113,16 @@ export async function sendStrategyReadyEmail(to: string[], clientName: string): 
 
 export async function sendClientInviteEmail(to: string, inviteLink: string, clientName: string): Promise<boolean> {
   const { key, from, brand } = await emailContext();
-  if (!key) {
+  if (!key?.trim()) {
     if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping client invite email");
     return false;
   }
+  if (!from?.trim()) {
+    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send client invite email");
+    return false;
+  }
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -136,9 +149,9 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
 
 export async function sendContentScheduledEmail(to: string[], clientName: string, contentCount: number, scheduledDate: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -159,9 +172,9 @@ export async function sendContentScheduledEmail(to: string[], clientName: string
 
 export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const label = decision === "approved" ? "Approved" : "Rejected";
     const { error } = await resend.emails.send({
       from,
@@ -183,9 +196,9 @@ export async function sendApprovalDecisionEmail(to: string[], clientName: string
 
 export async function sendCompetitorAlertEmail(to: string[], clientName: string, alertCount: number): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -206,9 +219,9 @@ export async function sendCompetitorAlertEmail(to: string[], clientName: string,
 
 export async function sendCreditLowEmail(to: string[], agencyName: string, creditsRemaining: number): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -229,9 +242,9 @@ export async function sendCreditLowEmail(to: string[], agencyName: string, credi
 
 export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error: sendError } = await resend.emails.send({
       from,
       to,
@@ -253,9 +266,9 @@ export async function sendPublishFailedEmail(to: string[], clientName: string, p
 
 export async function sendWeeklyDigestEmail(to: string[], agencyName: string, stats: { published: number; engagement: number; newAlerts: number; pendingApprovals: number }): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -289,12 +302,12 @@ export async function sendScheduledReportEmail(
   periodEnd: Date
 ): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key || to.length === 0) return false;
+  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   const startStr = periodStart.toLocaleDateString("en-US", { dateStyle: "medium" });
   const endStr = periodEnd.toLocaleDateString("en-US", { dateStyle: "medium" });
   const safeFile = `report-${clientName.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "brand"}.html`;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,
@@ -320,9 +333,9 @@ export async function sendScheduledReportEmail(
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
-  if (!key) return false;
+  if (!canSendTransactionalEmail(key, from)) return false;
   try {
-    const resend = new Resend(key);
+    const resend = new Resend(key!);
     const { error } = await resend.emails.send({
       from,
       to,

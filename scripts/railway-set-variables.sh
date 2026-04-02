@@ -41,7 +41,6 @@ PLATFORM_URL="${PLATFORM_URL:-}"
 CLIENTS_URL="${CLIENTS_URL:-}"
 SOCIAL_URL="${SOCIAL_URL:-}"
 INTELLIGENCE_URL="${INTELLIGENCE_URL:-}"
-MARKETPLACE_URL="${MARKETPLACE_URL:-}"
 
 if [[ "$SECRETS_ONLY" != true ]]; then
   echo "Fetching service domains from Railway (if not set)..."
@@ -59,8 +58,6 @@ if [[ "$SECRETS_ONLY" != true ]]; then
   [[ -z "$CLIENTS_URL" ]] && CLIENTS_URL=$(fetch_domain "clients-service")
   [[ -z "$SOCIAL_URL" ]] && SOCIAL_URL=$(fetch_domain "social-service")
   [[ -z "$INTELLIGENCE_URL" ]] && INTELLIGENCE_URL=$(fetch_domain "intelligence-service")
-  [[ -z "$MARKETPLACE_URL" ]] && MARKETPLACE_URL=$(fetch_domain "marketplace-service")
-  [[ -z "$MARKETPLACE_URL" ]] && MARKETPLACE_URL=$(fetch_domain "market-place")
 fi
 
 echo "Setting variables via Railway CLI..."
@@ -105,7 +102,6 @@ bff_vars=("NODE_ENV=production" "JWT_SECRET=$JWT_SECRET" "NEXTAUTH_SECRET=$NEXTA
 [[ -n "$CLIENTS_URL" ]] && bff_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
 [[ -n "$SOCIAL_URL" ]] && bff_vars+=("SOCIAL_SERVICE_URL=$SOCIAL_URL")
 [[ -n "$INTELLIGENCE_URL" ]] && bff_vars+=("INTELLIGENCE_SERVICE_URL=$INTELLIGENCE_URL")
-[[ -n "$MARKETPLACE_URL" ]] && bff_vars+=("MARKETPLACE_SERVICE_URL=$MARKETPLACE_URL")
 set_var "bff" "${bff_vars[@]}"
 
 # --- Auth service ---
@@ -144,11 +140,6 @@ set_var "social-service" "${social_vars[@]}"
 intel_vars=("NODE_ENV=production" "PORT=4007" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
 set_var "intelligence-service" "${intel_vars[@]}"
 
-# --- Marketplace service (optional) ---
-mkt_vars=("NODE_ENV=production" "PORT=4008" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
-set_var "marketplace-service" "${mkt_vars[@]}"
-# Add MARKETPLACE_DATABASE_URL in dashboard
-
 echo ""
 echo "Done. Next steps:"
 echo "  1. Database URLs: In Railway dashboard add for each service: AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc. = \${{Postgres.DATABASE_URL}}"
@@ -157,5 +148,5 @@ echo "  3. API keys: export CLAUDE_API_KEY=... RESEND_API_KEY=... && ./scripts/r
 echo "     Pulse footprint (optional): export GOOGLE_CSE_API_KEY=... GOOGLE_CSE_CX=... NEWS_API_KEY=... YOUTUBE_DATA_API_KEY=... && ./scripts/railway-set-api-keys.sh"
 echo "  4. If any service URL was missing, get it from dashboard (Settings → Domains) and run:"
 echo "     BFF_URL=https://... AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... \\"
-echo "     INTELLIGENCE_URL=https://... MARKETPLACE_URL=https://... ./scripts/railway-set-variables.sh"
+echo "     INTELLIGENCE_URL=https://... ./scripts/railway-set-variables.sh"
 echo "  5. Verify: ./scripts/railway-verify-config.sh"

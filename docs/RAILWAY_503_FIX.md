@@ -6,11 +6,11 @@ The BFF cannot reach the platform service. This usually happens when:
 - The platform service is not deployed or unhealthy
 
 ## Solution: Use public URLs
-Set service URLs to **public** URLs (e.g. `https://sabujiplatform.up.railway.app`):
+Set service URLs to **public** URLs (e.g. `https://<your-platform-service>.up.railway.app`):
 
 ```bash
-railway link   # ensure linked to sabuji-platform
-railway variable set -s bff -e production PLATFORM_SERVICE_URL="https://sabujiplatform.up.railway.app"
+railway link   # ensure linked to your Railway project
+railway variable set -s bff -e production PLATFORM_SERVICE_URL="https://<your-platform-service>.up.railway.app"
 # Similarly for AUTH_SERVICE_URL, CLIENTS_SERVICE_URL, SOCIAL_SERVICE_URL
 ```
 

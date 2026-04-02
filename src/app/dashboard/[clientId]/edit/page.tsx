@@ -228,7 +228,7 @@ export default function ClientEditPage() {
                   type="url"
                   value={(form.websiteUrl as string) ?? ''}
                   onChange={(e) => updateField('websiteUrl', e.target.value)}
-                  placeholder="https://example.com"
+                  placeholder="https://yourwebsite.com"
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                 />
               </div>

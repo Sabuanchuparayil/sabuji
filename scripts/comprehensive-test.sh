@@ -6,8 +6,10 @@ AUTH_URL="${AUTH_URL:-http://localhost:4001}"
 PLATFORM_URL="${PLATFORM_URL:-http://localhost:4002}"
 CLIENTS_URL="${CLIENTS_URL:-http://localhost:4003}"
 SOCIAL_URL="${SOCIAL_URL:-http://localhost:4004}"
-TEST_EMAIL="${TEST_EMAIL:-admin@sabuji.com}"
-TEST_PASSWORD="${TEST_PASSWORD:-Admin@1234}"
+if [[ -z "${TEST_EMAIL:-}" || -z "${TEST_PASSWORD:-}" ]]; then
+  echo "Set TEST_EMAIL and TEST_PASSWORD (no defaults)."
+  exit 1
+fi
 
 PASS=0
 FAIL=0

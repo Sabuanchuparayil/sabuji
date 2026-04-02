@@ -93,7 +93,7 @@ router.post("/agencies", async (req: any, res) => {
     data: {
       name: String(name).trim(),
       slug: normalized,
-      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "free",
+      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "starter",
       credits: typeof credits === "number" && credits >= 0 ? credits : 0,
     },
   });
@@ -189,7 +189,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   return res.json(updated);
 });
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "marketplace", "webhooks"] as const;
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "webhooks"] as const;
 
 /** GET /admin/agencies/:agencyId/features - list all feature flags for agency */
 router.get("/agencies/:agencyId/features", async (req, res) => {
@@ -213,7 +213,7 @@ router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
   const { enabled } = req.body ?? {};
   if (!KNOWN_FEATURES.includes(feature as any)) {
     return res.status(400).json({
-      error: "Unknown feature. Use: own_api, trend_intelligence, ad_management, marketplace, webhooks",
+      error: "Unknown feature. Use: own_api, trend_intelligence, ad_management, webhooks",
     });
   }
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
@@ -545,7 +545,7 @@ router.post("/plans", async (req: any, res) => {
     plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
     maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
     stripePriceIdMonthly, stripePriceIdAnnual, adManagement, trendIntelligence, ownApiKeys,
-    apiAccess, whiteLabel, prioritySupport, marketplace, webhooks, clientPortal, isActive = true, sortOrder = 0,
+    whiteLabel, prioritySupport, webhooks, clientPortal, isActive = true, sortOrder = 0,
   } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
   const key = String(plan).trim().toLowerCase();
@@ -573,11 +573,9 @@ router.post("/plans", async (req: any, res) => {
       stripePriceIdAnnual: body.stripePriceIdAnnual ? String(body.stripePriceIdAnnual).trim() : null,
       adManagement: !!body.adManagement,
       trendIntelligence: !!body.trendIntelligence,
-      ownApiKeys: !!body.ownApiKeys,
-      apiAccess: !!body.apiAccess,
+      ownApiKeys: !!body.ownApiKeys || !!body.apiAccess,
       whiteLabel: !!body.whiteLabel,
       prioritySupport: !!body.prioritySupport,
-      marketplace: !!body.marketplace,
       webhooks: !!body.webhooks,
       clientPortal: !!clientPortal,
       isActive: !!isActive,
@@ -613,10 +611,9 @@ router.patch("/plans/:id", async (req: any, res) => {
   if (body.adManagement !== undefined) data.adManagement = !!body.adManagement;
   if (body.trendIntelligence !== undefined) data.trendIntelligence = !!body.trendIntelligence;
   if (body.ownApiKeys !== undefined) data.ownApiKeys = !!body.ownApiKeys;
-  if (body.apiAccess !== undefined) data.apiAccess = !!body.apiAccess;
+  if (body.apiAccess !== undefined) data.ownApiKeys = !!body.apiAccess;
   if (body.whiteLabel !== undefined) data.whiteLabel = !!body.whiteLabel;
   if (body.prioritySupport !== undefined) data.prioritySupport = !!body.prioritySupport;
-  if (body.marketplace !== undefined) data.marketplace = !!body.marketplace;
   if (body.webhooks !== undefined) data.webhooks = !!body.webhooks;
   if (body.clientPortal !== undefined) data.clientPortal = !!body.clientPortal;
   if (body.isActive !== undefined) data.isActive = !!body.isActive;
@@ -884,7 +881,6 @@ router.get("/integrations", async (_req, res) => {
     { name: "clients", envKey: "CLIENTS_SERVICE_URL" },
     { name: "social", envKey: "SOCIAL_SERVICE_URL" },
     { name: "intelligence", envKey: "INTELLIGENCE_SERVICE_URL" },
-    { name: "marketplace", envKey: "MARKETPLACE_SERVICE_URL" },
   ];
 
   await Promise.all(

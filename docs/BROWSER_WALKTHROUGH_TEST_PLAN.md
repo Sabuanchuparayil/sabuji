@@ -1,8 +1,8 @@
 # Browser Walkthrough Test Plan — Sabuji Partner Dashboard
 
-**Base URL:** https://sabuji.up.railway.app  
-**Partner login:** https://sabuji.up.railway.app/auth/login  
-**Test account:** `seeglobcare@gmail.com` / `Admin@1234`
+**Base URL:** set your deployed or local app URL (e.g. `http://localhost:3000` or `https://<your-app>.up.railway.app`).  
+**Partner login:** `{BASE_URL}/auth/login`  
+**Test account:** use a dedicated staging user; set `TEST_EMAIL` / `TEST_PASSWORD` when running `scripts/dashboard-walkthrough-test.mjs` (no credentials committed in this doc).
 
 Use this checklist to verify all menus and functions. Mark ✅ or note the issue.
 
@@ -12,8 +12,8 @@ Use this checklist to verify all menus and functions. Mark ✅ or note the issue
 
 | Step | Action | Expected | Result |
 |------|--------|----------|--------|
-| 1.1 | Open https://sabuji.up.railway.app/auth/login | Login page with Email, Password, Sign in | |
-| 1.2 | Enter `seeglobcare@gmail.com`, password `Admin@1234`, click Sign in | Redirect to `/dashboard` (Pulse Dashboard) | |
+| 1.1 | Open `{BASE_URL}/auth/login` | Login page with Email, Password, Sign in | |
+| 1.2 | Enter your test email and password, click Sign in | Redirect to `/dashboard` (Pulse Dashboard) | |
 | 1.3 | Refresh the page (F5) | Stay logged in (no unexpected sign-out) | |
 | 1.4 | Click **Pulse Dashboard** in sidebar | Remain on dashboard (no sign-out) | |
 
@@ -156,7 +156,7 @@ Use this list when walking through the test plan. Fixes that are already in code
 |--------|-----------------|-------------|
 | **React error #31 — “object with keys {brand, social, website}”** | Brand Pulse tab or onboarding “Complete” step | `presenceBreakdown` values were objects rendered as React children. Fixed in `[clientId]/page.tsx` and `clients/new/page.tsx` by extracting numeric `score`. Deploy must include these fixes. |
 | **Images or step numbers not visible on homepage** | Homepage (e.g. Pulse steps 1,2,3) | SVG/Image config and contrast (e.g. text-slate-200 for numbers). Fixed in next.config.js and HomeClient. |
-| **seeglob.com/seegloblogo.png ERR_CERT_COMMON_NAME_INVALID** | Any page that loads client logo from DB | External URL has invalid SSL. Replace logo URL in DB with HTTPS host that has valid cert (or same-origin asset). |
+| **Client logo URL — `ERR_CERT_COMMON_NAME_INVALID`** | Any page that loads client logo from DB | External URL has invalid SSL. Replace logo URL in DB with HTTPS host that has valid cert (or same-origin asset). |
 
 ## 4. Feature-specific
 
@@ -173,13 +173,13 @@ Use this list when walking through the test plan. Fixes that are already in code
 | Problem | Where it shows | Cause / fix |
 |--------|----------------|-------------|
 | **JWT_SECRET / INTERNAL_SERVICE_TOKEN mismatch** | 401s on API calls from BFF to backends | All services that verify BFF requests must use same JWT_SECRET and INTERNAL_SERVICE_TOKEN as BFF. Use Railway dashboard or CLI to sync. |
-| **Intelligence / Marketplace service not found** | Scripts or BFF config | intelligence-service and marketplace-service may not be deployed. BFF and scripts handle “not found” for optional services. |
+| **Intelligence service not found** | Scripts or BFF config | intelligence-service may not be deployed. BFF and scripts handle “not found” for optional services. |
 
 ---
 
 **How to run the test**
 
 - **Automated (Playwright):** From repo root run `pnpm run test:dashboard-walkthrough` (or `node scripts/dashboard-walkthrough-test.mjs` after `npx playwright install chromium`). The script prints a **BLOCKS / PROBLEMS** list and exit code 1 if any blocks were found.
-- **Manual in Cursor browser:** Open Cursor’s built-in browser (e.g. Simple Browser), go to https://sabuji.up.railway.app/auth/login, log in with `seeglobcare@gmail.com` / `Admin@1234`, then follow the test plan above (sections 1–6) and note any step that fails. Compare failures to the “Known problems & blocks” list.
+- **Manual in Cursor browser:** Open Cursor’s built-in browser (e.g. Simple Browser), go to `{BASE_URL}/auth/login`, sign in with your staging credentials, then follow the test plan above (sections 1–6) and note any step that fails. Compare failures to the “Known problems & blocks” list.
 
 *Note: The cursor-ide-browser MCP tools are not always available to the agent; use the Playwright script above for automated walkthrough and BLOCKS report.*

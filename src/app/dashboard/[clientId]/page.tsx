@@ -17,6 +17,7 @@ import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
+import { CampaignRequirementsTab } from '@/components/dashboard/CampaignRequirementsTab';
 import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
 import { IntelligenceBrief } from '@/components/dashboard/IntelligenceBrief';
 import {
@@ -569,6 +570,7 @@ function parseTabQuery(tab: string | null): { section: Section; subTab: SubTab }
   const t = tab.toLowerCase();
   if (t === 'channels' || t === 'connections') return { section: 'channels', subTab: 'connections' };
   if (t === 'campaigns') return { section: 'channels', subTab: 'campaigns' };
+  if (t === 'campaign-planner' || t === 'planner') return { section: 'channels', subTab: 'campaign-planner' };
   if (t === 'analytics') return { section: 'channels', subTab: 'analytics' };
   if (t === 'trends') return { section: 'channels', subTab: 'trends' };
   if (t === 'strategy') return { section: 'strategy', subTab: 'plan' };
@@ -1887,17 +1889,18 @@ export default function ClientDetailPage() {
         {activeSection === 'channels' && (
           <div className="space-y-6">
             <div className="flex flex-wrap gap-2 mb-4">
-              {['connections', 'campaigns', 'analytics', 'trends'].map((t) => (
+              {['connections', 'campaigns', 'campaign-planner', 'analytics', 'trends'].map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
                     (subTab === t || (subTab === 'overview' && t === 'connections')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}>
-                  {t === 'connections' ? 'Connected Platforms' : t === 'campaigns' ? 'Campaigns' : t === 'analytics' ? 'Analytics' : 'Trends'}
+                  {t === 'connections' ? 'Connected Platforms' : t === 'campaigns' ? 'Campaigns' : t === 'campaign-planner' ? 'Campaign Planner' : t === 'analytics' ? 'Analytics' : 'Trends'}
                 </button>
               ))}
             </div>
             {(subTab === 'overview' || subTab === 'connections') && <ConnectionsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'campaigns' && <CampaignsTab clientId={clientId} canEdit={canEdit} />}
+            {subTab === 'campaign-planner' && <CampaignRequirementsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'trends' && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h2 className="text-lg font-semibold text-slate-900 mb-2">Trend intelligence</h2>

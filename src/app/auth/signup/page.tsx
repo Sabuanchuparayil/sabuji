@@ -15,6 +15,7 @@ export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<'business' | 'agency'>('business');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -40,7 +41,7 @@ export default function SignupPage() {
       const response = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, mode }),
       });
 
       if (!response.ok) {
@@ -65,6 +66,38 @@ export default function SignupPage() {
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-6">Create your account</h1>
+
+        <div className="mb-5">
+          <label className="block text-gray-700 font-semibold mb-2">I am a...</label>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setMode('business')}
+              className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
+                mode === 'business'
+                  ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <span className="text-2xl">🏢</span>
+              <span className="text-sm font-semibold text-slate-800">Business Owner</span>
+              <span className="text-xs text-slate-500 text-center">Manage my own brand</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('agency')}
+              className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
+                mode === 'agency'
+                  ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <span className="text-2xl">🏗️</span>
+              <span className="text-sm font-semibold text-slate-800">Agency / Freelancer</span>
+              <span className="text-xs text-slate-500 text-center">Manage multiple brands</span>
+            </button>
+          </div>
+        </div>
 
         {error && (
           <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">

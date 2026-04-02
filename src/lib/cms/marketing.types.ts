@@ -59,13 +59,6 @@ export interface MarketingHomepageCms {
     overviewBadge: string;
     kpis: Array<{ val: string; label: string; green?: boolean }>;
   };
-  marketplace: {
-    eyebrow: string;
-    headingLine1: string;
-    headingLine2: string;
-    description: string;
-  };
-  marketplaceLogos: Array<{ icon: string; name: string; region: string }>;
   regions: {
     eyebrow: string;
     heading: string;

@@ -1,4 +1,5 @@
 export { getServiceUrl, getRequiredEnv } from "./env";
+export { defaultTransactionalFromHeader } from "./transactional-email-from";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
 export {
   getAiConfig,

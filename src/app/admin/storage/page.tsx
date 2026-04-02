@@ -11,7 +11,7 @@ const KEYS: { key: string; label: string; secret: boolean; placeholder?: string 
   { key: "AWS_ACCESS_KEY_ID", label: "AWS access key ID", secret: true, placeholder: "AKIA…" },
   { key: "AWS_SECRET_ACCESS_KEY", label: "AWS secret access key", secret: true, placeholder: "Secret key" },
   { key: "AWS_REGION", label: "AWS region", secret: false, placeholder: "us-east-1" },
-  { key: "AWS_S3_PUBLIC_URL", label: "CDN / public base URL (optional)", secret: false, placeholder: "https://cdn.example.com" },
+  { key: "AWS_S3_PUBLIC_URL", label: "CDN / public base URL (optional)", secret: false, placeholder: "https://cdn.yourdomain.com" },
   { key: "UPLOAD_DIR", label: "Local upload dir (relative to app root)", secret: false, placeholder: "public/uploads" },
 ];
 

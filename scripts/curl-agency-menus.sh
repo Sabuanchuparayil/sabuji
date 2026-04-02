@@ -53,7 +53,7 @@ echo ""
 
 if [[ -z "${TEST_USER_EMAIL:-}" || -z "${TEST_USER_PASSWORD:-}" ]]; then
   echo "Set TEST_USER_EMAIL and TEST_USER_PASSWORD to run authenticated agency menu tests."
-  echo "Example: TEST_USER_EMAIL=agency@example.com TEST_USER_PASSWORD=secret ./scripts/curl-agency-menus.sh https://sabuji.up.railway.app"
+  echo "Example: TEST_USER_EMAIL=agency@example.com TEST_USER_PASSWORD=secret ./scripts/curl-agency-menus.sh https://<your-bff>.up.railway.app"
   exit 0
 fi
 

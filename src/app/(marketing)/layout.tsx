@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s — Sabuji",
   },
   description:
-    "Every market has a pulse. Sabuji knows it. AI-powered growth intelligence for modern brands — strategy, content, marketplace, analytics.",
+    "Every market has a pulse. Sabuji knows it. AI-powered growth intelligence for modern brands — strategy, content, campaigns, and analytics.",
 };
 
 export default function MarketingLayout({

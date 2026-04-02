@@ -246,19 +246,6 @@ export default function WebsiteCmsPage() {
           <AddBtn label="Add market" onClick={() => setH((p) => ({ ...p, marketData: [...p.marketData, { flag: "", name: "", social: 0, score: "0%" }] }))} />
         </Card>
 
-        {/* ─── Marketplace Logos ─── */}
-        <Card title="Marketplace Logos">
-          {h.marketplaceLogos.map((m, i) => (
-            <div key={i} className="flex gap-2 items-end">
-              <div className="w-16"><Input label="Icon" value={m.icon} onChange={(v) => { const arr = [...h.marketplaceLogos]; arr[i] = { ...arr[i], icon: v }; setH((p) => ({ ...p, marketplaceLogos: arr })); }} /></div>
-              <div className="flex-1"><Input label="Name" value={m.name} onChange={(v) => { const arr = [...h.marketplaceLogos]; arr[i] = { ...arr[i], name: v }; setH((p) => ({ ...p, marketplaceLogos: arr })); }} /></div>
-              <div className="w-24"><Input label="Region" value={m.region} onChange={(v) => { const arr = [...h.marketplaceLogos]; arr[i] = { ...arr[i], region: v }; setH((p) => ({ ...p, marketplaceLogos: arr })); }} /></div>
-              <RemoveBtn onClick={() => setH((p) => ({ ...p, marketplaceLogos: p.marketplaceLogos.filter((_, j) => j !== i) }))} />
-            </div>
-          ))}
-          <AddBtn label="Add logo" onClick={() => setH((p) => ({ ...p, marketplaceLogos: [...p.marketplaceLogos, { icon: "", name: "", region: "" }] }))} />
-        </Card>
-
         {/* ─── Regions ─── */}
         <Card title="Regions">
           <Input label="Eyebrow" value={h.regions.eyebrow} onChange={(v) => setH((p) => ({ ...p, regions: { ...p.regions, eyebrow: v } }))} />

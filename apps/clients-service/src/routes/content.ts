@@ -234,26 +234,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
         }
       }
 
-      // Inject commerce links if product IDs provided
-      let commerceLinks: Array<{ productId: string; url: string; utmSource: string; utmMedium: string; utmCampaign: string }> | null = null;
-      if (Array.isArray(body.productIds) && body.productIds.length > 0) {
-        try {
-          const marketplaceUrl = getServiceUrl("MARKETPLACE_SERVICE_URL", "http://localhost:4008");
-          const productRes = await internalFetch(`${marketplaceUrl}/internal/products?ids=${body.productIds.join(",")}`);
-          if (productRes.ok) {
-            const products = (await productRes.json()) as Array<{ id: string; name: string; url?: string }>;
-            commerceLinks = products
-              .map((p) => ({
-              productId: p.id,
-              url: p.url ? `${p.url}?utm_source=${platform}&utm_medium=social&utm_campaign=content_${clientId}` : "",
-              utmSource: platform,
-              utmMedium: "social",
-              utmCampaign: `content_${clientId}`,
-              }))
-              .filter((p) => p.url);
-          }
-        } catch { /* non-fatal: commerce links are optional */ }
-      }
+      const commerceLinks: Array<{ productId: string; url: string; utmSource: string; utmMedium: string; utmCampaign: string }> | null = null;
 
       const scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
       const contentStatus = scheduledFor ? "scheduled" : "draft";

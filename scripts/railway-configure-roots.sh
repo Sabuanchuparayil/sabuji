@@ -45,13 +45,12 @@ declare -A ROOTS=(
   ["clients-service"]=""
   ["social-service"]=""
   ["intelligence-service"]=""
-  ["marketplace-service"]=""
 )
 
 API="https://backboard.railway.com/graphql/v2"
 echo "Configuring root directories (environment: $ENV_ID) ..."
 
-for SVC_NAME in bff auth-service platform-service clients-service social-service intelligence-service marketplace-service; do
+for SVC_NAME in bff auth-service platform-service clients-service social-service intelligence-service; do
   SVC_ID=$(echo "$STATUS_JSON" | node -e "
   const d = JSON.parse(require('fs').readFileSync('/dev/stdin', 'utf8'));
   const edge = d.services?.edges?.find(e => e.node?.name === '$SVC_NAME');

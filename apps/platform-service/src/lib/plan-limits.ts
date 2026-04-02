@@ -11,10 +11,13 @@ export interface PlanLimits {
 }
 
 const DEFAULT_PLAN_LIMITS: Record<string, PlanLimits> = {
-  free: { maxClients: 3, maxContentPerMonth: 10 },
-  starter: { maxClients: 10, maxContentPerMonth: 50 },
-  pro: { maxClients: 50, maxContentPerMonth: 200 },
-  enterprise: {},
+  starter: { maxClients: 1, maxContentPerMonth: 15 },
+  growth: { maxClients: 1, maxContentPerMonth: 60 },
+  business: { maxClients: 3, maxContentPerMonth: 200 },
+  agency_starter: { maxClients: 10, maxContentPerMonth: 50 },
+  agency_scale: { maxClients: 50, maxContentPerMonth: 500 },
+  agency_unlimited: {},
+  free: { maxClients: 1, maxContentPerMonth: 15 },
 };
 
 function parseEnvLimits(): Record<string, PlanLimits> | null {
@@ -46,7 +49,7 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
   if (!agency) return {};
   if (agency.creditExempt) return {};
 
-  const planKey = (agency.plan || "free").toLowerCase();
+  const planKey = (agency.plan || "starter").toLowerCase();
   let base: PlanLimits = {};
 
   const planRow = await prisma.planLimit.findUnique({
@@ -58,7 +61,7 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
       maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
     };
   } else {
-    base = fallbackByPlan[planKey] ?? fallbackByPlan.free ?? {};
+    base = fallbackByPlan[planKey] ?? fallbackByPlan.starter ?? {};
   }
 
   const override = agency.planOverride;
@@ -76,7 +79,7 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
   if (creditExempt) return {};
   if (agencyId) return getPlanLimitsForAgency(agencyId);
 
-  const planKey = (plan || "free").toLowerCase();
+  const planKey = (plan || "starter").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
   });
@@ -86,7 +89,7 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
       maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
     };
   }
-  return fallbackByPlan[planKey] ?? fallbackByPlan.free ?? {};
+  return fallbackByPlan[planKey] ?? fallbackByPlan.starter ?? {};
 }
 
 export function checkClientLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
@@ -109,7 +112,6 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
   ownApiKeys: "own_api",
   trendIntelligence: "trend_intelligence",
   adManagement: "ad_management",
-  marketplace: "marketplace",
   webhooks: "webhooks",
 };
 
@@ -119,14 +121,13 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
  * match the active plan (including disabling features on downgrade).
  */
 export async function syncPlanFeatures(agencyId: string, plan: string): Promise<void> {
-  const planKey = (plan || "free").toLowerCase();
+  const planKey = (plan || "starter").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
     select: {
       ownApiKeys: true,
       trendIntelligence: true,
       adManagement: true,
-      marketplace: true,
       webhooks: true,
     },
   });

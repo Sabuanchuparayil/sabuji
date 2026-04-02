@@ -24,10 +24,8 @@ interface PlanLimit {
   adManagement: boolean;
   trendIntelligence: boolean;
   ownApiKeys: boolean;
-  apiAccess: boolean;
   whiteLabel: boolean;
   prioritySupport: boolean;
-  marketplace: boolean;
   webhooks: boolean;
   clientPortal: boolean;
   isActive: boolean;
@@ -42,10 +40,8 @@ const BOOL_FIELDS = [
   "adManagement",
   "trendIntelligence",
   "ownApiKeys",
-  "apiAccess",
   "whiteLabel",
   "prioritySupport",
-  "marketplace",
   "webhooks",
   "clientPortal",
 ] as const;
@@ -68,10 +64,8 @@ const FEATURE_LABELS: Record<BoolFieldKey, string> = {
   adManagement: "Ad Management",
   trendIntelligence: "Trend Intelligence",
   ownApiKeys: "Own API Keys",
-  apiAccess: "API Access",
   whiteLabel: "White Label",
   prioritySupport: "Priority Support",
-  marketplace: "Marketplace",
   webhooks: "Webhooks",
   clientPortal: "Client Portal",
 };
@@ -103,10 +97,8 @@ function emptyNewPlan(): PlanFormCreateInput {
     adManagement: false,
     trendIntelligence: false,
     ownApiKeys: false,
-    apiAccess: false,
     whiteLabel: false,
     prioritySupport: false,
-    marketplace: false,
     webhooks: false,
     clientPortal: false,
   };
@@ -475,7 +467,7 @@ export default function AdminPlansPage() {
                         <div className="flex gap-1">
                           {p.adManagement && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">Ads</span>}
                           {p.trendIntelligence && <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">Trends</span>}
-                          {p.apiAccess && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">API</span>}
+                          {p.ownApiKeys && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">API</span>}
                           {p.whiteLabel && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 text-xs rounded">White-label</span>}
                           {p.clientPortal && <span className="px-1.5 py-0.5 bg-teal-100 text-teal-800 text-xs rounded">Client portal</span>}
                         </div>
@@ -535,10 +527,8 @@ function PlanEditForm({
     adManagement: plan.adManagement,
     trendIntelligence: plan.trendIntelligence,
     ownApiKeys: plan.ownApiKeys,
-    apiAccess: plan.apiAccess,
     whiteLabel: plan.whiteLabel,
     prioritySupport: plan.prioritySupport,
-    marketplace: plan.marketplace ?? false,
     webhooks: plan.webhooks ?? false,
     clientPortal: plan.clientPortal ?? false,
     isActive: plan.isActive,
@@ -569,10 +559,8 @@ function PlanEditForm({
       adManagement: form.adManagement,
       trendIntelligence: form.trendIntelligence,
       ownApiKeys: form.ownApiKeys,
-      apiAccess: form.apiAccess,
       whiteLabel: form.whiteLabel,
       prioritySupport: form.prioritySupport,
-      marketplace: form.marketplace,
       webhooks: form.webhooks,
       clientPortal: form.clientPortal,
       isActive: form.isActive,

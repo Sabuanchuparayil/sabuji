@@ -496,6 +496,35 @@ router.get("/callback", async (req, res) => {
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
+/** GET /connections/workspace — all connections for JWT agency (or all for platform admin) */
+router.get("/workspace", async (req: any, res) => {
+  const agencyId = req.user?.agencyId;
+  const isPlatformAdmin = req.user?.isPlatformAdmin;
+
+  const where = isPlatformAdmin ? {} : agencyId ? { agencyId } : undefined;
+  if (!where) return res.status(403).json({ error: "Agency context required" });
+
+  const connections = await prisma.platformConnection.findMany({
+    where: { ...where, isActive: true },
+    select: {
+      id: true,
+      clientId: true,
+      platform: true,
+      accountName: true,
+      accountHandle: true,
+      platformUserId: true,
+      isActive: true,
+      scopes: true,
+      tokenExpiresAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: [{ platform: "asc" }, { accountName: "asc" }],
+  });
+
+  return res.json(connections);
+});
+
 /** GET /connections — list connections for client */
 router.get("/", async (req, res) => {
   const clientId = req.query.clientId as string;

@@ -33,7 +33,8 @@ Then send updates with either:
 ## Example update command
 
 ```bash
-curl -X PUT "https://sabuji.up.railway.app/api/cms/homepage" \
+# BFF origin only, e.g. export BASE_URL=https://app.example.com
+curl -X PUT "$BASE_URL/api/cms/homepage" \
   -H "Content-Type: application/json" \
   -H "x-cms-token: $CMS_UPDATE_TOKEN" \
   -d '{

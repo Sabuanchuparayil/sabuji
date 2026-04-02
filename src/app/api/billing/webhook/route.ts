@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
       if (session.mode === "subscription" && session.subscription) {
         const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!.trim());
         const sub = await stripe.subscriptions.retrieve(session.subscription as string);
-        const plan = session.metadata?.plan ?? "free";
+        const plan = session.metadata?.plan ?? "starter";
         let customerId: string | null = null;
         if (typeof session.customer === "string") {
           customerId = session.customer;
@@ -97,10 +97,10 @@ export async function POST(req: NextRequest) {
         await callPlatform("/internal/subscription/sync", {
           agencyId,
           stripeSubscriptionId: null,
-          plan: "free",
+          plan: "starter",
         });
       } else if (sub.status === "active") {
-        const plan = sub.metadata?.plan ?? "free";
+        const plan = sub.metadata?.plan ?? "starter";
         await callPlatform("/internal/subscription/sync", {
           agencyId,
           stripeSubscriptionId: sub.id,

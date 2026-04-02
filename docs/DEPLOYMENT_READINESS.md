@@ -9,7 +9,7 @@
 | ESLint (BFF `src/`) | ✅ Pass |
 | TypeScript (Next.js) | ✅ `tsc --noEmit` |
 | Backend builds (shared, types, auth, platform, clients, social) | ✅ `pnpm run build` |
-| Auth / platform / clients / social / marketplace / shared / regional-data unit tests | ✅ `pnpm test` (run in CI; counts vary by package) |
+| Auth / platform / clients / social / shared / regional-data unit tests | ✅ `pnpm test` (run in CI; counts vary by package) |
 | Playwright (`e2e/`) | ✅ CI job `e2e-smoke` after `next build` |
 
 ## Pre-deploy Commands
@@ -36,7 +36,7 @@ pnpm exec next build
 pnpm exec playwright install chromium
 CI=true NEXTAUTH_URL=https://example.com PLATFORM_SERVICE_URL=https://example.com CLIENTS_SERVICE_URL=https://example.com \
   AUTH_SERVICE_URL=https://example.com SOCIAL_SERVICE_URL=https://example.com INTELLIGENCE_SERVICE_URL=https://example.com \
-  MARKETPLACE_SERVICE_URL=https://example.com pnpm exec playwright test e2e/
+  pnpm exec playwright test e2e/
 # Or locally with dev server on :3000: pnpm run test:e2e
 
 # 7. (Optional) API smoke tests (requires services running)

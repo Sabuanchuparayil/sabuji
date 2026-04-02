@@ -39,9 +39,8 @@ required_platform_service="PLATFORM_DATABASE_URL JWT_SECRET PORT AUTH_SERVICE_UR
 required_clients_service="CLIENTS_DATABASE_URL JWT_SECRET PORT PLATFORM_SERVICE_URL SOCIAL_SERVICE_URL INTERNAL_SERVICE_TOKEN NODE_ENV"
 required_social_service="SOCIAL_DATABASE_URL JWT_SECRET PORT PLATFORM_SERVICE_URL CLIENTS_SERVICE_URL BASE_URL ENCRYPTION_KEY ENCRYPTION_SALT INTERNAL_SERVICE_TOKEN NODE_ENV"
 required_intelligence_service="JWT_SECRET INTERNAL_SERVICE_TOKEN NODE_ENV"
-required_marketplace_service="MARKETPLACE_DATABASE_URL JWT_SECRET PORT INTERNAL_SERVICE_TOKEN NODE_ENV"
 
-SERVICES="bff auth-service platform-service clients-service social-service intelligence-service marketplace-service"
+SERVICES="bff auth-service platform-service clients-service social-service intelligence-service"
 
 for SVC in $SERVICES; do
   echo "--- $SVC ---"
@@ -94,4 +93,4 @@ echo "Set a variable:            railway variable set -s <service> KEY=value"
 echo ""
 echo "Optional (not in required check):"
 echo "  clients-service Pulse footprint: GOOGLE_CSE_API_KEY GOOGLE_CSE_CX NEWS_API_KEY YOUTUBE_DATA_API_KEY"
-echo "  bff when intelligence/marketplace deployed: INTELLIGENCE_SERVICE_URL MARKETPLACE_SERVICE_URL"
+echo "  bff when intelligence deployed: INTELLIGENCE_SERVICE_URL"

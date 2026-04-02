@@ -19,7 +19,6 @@ const serviceKeys = [
   "CLIENTS_SERVICE_URL",
   "SOCIAL_SERVICE_URL",
   "INTELLIGENCE_SERVICE_URL",
-  "MARKETPLACE_SERVICE_URL",
 ];
 
 function checkUrl(name, raw, { allowLocalhost }) {

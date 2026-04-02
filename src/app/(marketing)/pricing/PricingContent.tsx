@@ -7,6 +7,11 @@ import { messageFromApi } from "@/lib/errors";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import { toast } from "sonner";
 
+type Segment = "business" | "agency";
+
+const B2C_PLANS = new Set(["starter", "growth", "business"]);
+const B2B_PLANS = new Set(["agency_starter", "agency_scale", "agency_unlimited"]);
+
 interface Plan {
   plan: string;
   displayName: string;
@@ -35,6 +40,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   const [loading, setLoading] = useState(true);
   const [subscribing, setSubscribing] = useState<string | null>(null);
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [segment, setSegment] = useState<Segment>("business");
   const [hasSession, setHasSession] = useState<boolean | null>(null);
 
   const embedded = variant === "embedded";
@@ -111,83 +117,132 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     );
   }
 
+  const allowedPlans = segment === "business" ? B2C_PLANS : B2B_PLANS;
+  const visiblePlans = plans.filter((p) => allowedPlans.has(p.plan));
+
   const featureList = (p: Plan) => {
     const items: string[] = [];
-    if (p.maxClients != null) items.push(`${p.maxClients === 0 ? "Unlimited" : p.maxClients} brands`);
+    if (p.maxClients != null) {
+      const label = segment === "agency" ? "clients" : "brands";
+      items.push(p.maxClients === 0 ? `Unlimited ${label}` : `${p.maxClients} ${label}`);
+    }
     if (p.maxContentPerMonth != null) items.push(`${p.maxContentPerMonth} content/mo`);
     if (p.maxCampaigns != null && p.maxCampaigns > 0) items.push(`${p.maxCampaigns} campaigns`);
-    if (p.maxTeamMembers != null) items.push(`${p.maxTeamMembers} team members`);
+    if (p.maxTeamMembers != null) items.push(`${p.maxTeamMembers} team member${p.maxTeamMembers === 1 ? "" : "s"}`);
     if (p.adManagement) items.push("Ad management");
     if (p.trendIntelligence) items.push("Trend intelligence");
     if (p.apiAccess) items.push("API access");
-    if (p.whiteLabel) items.push("White-label");
+    if (p.whiteLabel) items.push("White-label reports");
     return items;
+  };
+
+  const segBtnStyle = (active: boolean) => {
+    if (embedded) {
+      return active
+        ? { background: "var(--primary)", color: "#fff" }
+        : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" };
+    }
+    return active
+      ? { background: "#4f46e5", color: "#fff" }
+      : { background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" };
+  };
+
+  const intervalBtnClass = (active: boolean) =>
+    `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+      active
+        ? embedded ? "" : "bg-indigo-600 text-white"
+        : embedded ? "" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+    }`;
+
+  const intervalBtnStyle = (active: boolean) => {
+    if (!embedded) return undefined;
+    return active
+      ? { background: "var(--primary)", color: "#fff" }
+      : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" };
   };
 
   return (
     <div className="space-y-8">
+      {/* Segment Toggle */}
+      <div className="flex flex-col items-center gap-3">
+        <p className="text-sm font-medium" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+          I am a…
+        </p>
+        <div className="inline-flex rounded-xl p-1" style={{ background: embedded ? "var(--background-tertiary)" : "#f1f5f9" }}>
+          <button
+            type="button"
+            onClick={() => setSegment("business")}
+            className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            style={segBtnStyle(segment === "business")}
+          >
+            Business Owner
+          </button>
+          <button
+            type="button"
+            onClick={() => setSegment("agency")}
+            className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            style={segBtnStyle(segment === "agency")}
+          >
+            Agency / Freelancer
+          </button>
+        </div>
+        <p className="text-xs max-w-md text-center" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
+          {segment === "business"
+            ? "Plans designed for entrepreneurs and business owners managing their own brand."
+            : "Plans built for agencies and freelancers managing multiple client brands."}
+        </p>
+      </div>
+
+      {/* Interval Toggle */}
       <div className="flex justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => setInterval("monthly")}
-          className="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-          style={
-            embedded
-              ? interval === "monthly"
-                ? { background: "var(--primary)", color: "#fff" }
-                : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" }
-              : undefined
-          }
-          {...(!embedded && {
-            className: `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              interval === "monthly"
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`,
-          })}
-        >
+        <button type="button" onClick={() => setInterval("monthly")} className={intervalBtnClass(interval === "monthly")} style={intervalBtnStyle(interval === "monthly")}>
           Monthly
         </button>
-        <button
-          type="button"
-          onClick={() => setInterval("annual")}
-          className="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-          style={
-            embedded
-              ? interval === "annual"
-                ? { background: "var(--primary)", color: "#fff" }
-                : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" }
-              : undefined
-          }
-          {...(!embedded && {
-            className: `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              interval === "annual"
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`,
-          })}
-        >
+        <button type="button" onClick={() => setInterval("annual")} className={intervalBtnClass(interval === "annual")} style={intervalBtnStyle(interval === "annual")}>
           Annual (save 20%)
         </button>
       </div>
 
-      <div className={`grid gap-5 max-w-[1100px] mx-auto ${plans.length <= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2 lg:grid-cols-4"}`}>
-        {plans.map((p) => {
+      {/* Plan Cards */}
+      <div className="grid gap-5 max-w-[1000px] mx-auto md:grid-cols-2 lg:grid-cols-3">
+        {visiblePlans.map((p, idx) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
           const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
-          const isFree = price != null && price === 0 && p.plan === "free";
+          const isFree = price != null && price === 0;
+          const isPopular = idx === 1;
           const features = featureList(p);
 
           return (
             <div
               key={p.plan}
-              className="rounded-[20px] p-6 transition-all duration-200 flex flex-col"
+              className="rounded-[20px] p-6 transition-all duration-200 flex flex-col relative"
               style={
                 embedded
-                  ? { background: "var(--background-card)", border: "1px solid var(--border)" }
-                  : { background: "#fff", border: "1px solid #e2e8f0", boxShadow: "0 1px 3px rgba(0,0,0,.06)" }
+                  ? {
+                      background: "var(--background-card)",
+                      border: isPopular ? "2px solid var(--primary)" : "1px solid var(--border)",
+                      boxShadow: isPopular ? "0 0 30px rgba(108,71,255,0.15)" : undefined,
+                    }
+                  : {
+                      background: "#fff",
+                      border: isPopular ? "2px solid #4f46e5" : "1px solid #e2e8f0",
+                      boxShadow: isPopular ? "0 4px 20px rgba(79,70,229,0.12)" : "0 1px 3px rgba(0,0,0,.06)",
+                    }
               }
             >
+              {isPopular && (
+                <div
+                  className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                  style={
+                    embedded
+                      ? { background: "var(--primary)", color: "#fff" }
+                      : { background: "#4f46e5", color: "#fff" }
+                  }
+                >
+                  Most Popular
+                </div>
+              )}
+
               <div
                 className="text-[11px] font-bold tracking-[0.1em] uppercase mb-2"
                 style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}
@@ -258,7 +313,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
               {isFree && (
                 <Link
-                  href="/auth/signup"
+                  href={`/auth/signup?mode=${segment}`}
                   className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
                   style={
                     embedded
@@ -266,7 +321,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                       : { background: "#f1f5f9", color: "#475569" }
                   }
                 >
-                  Get started
+                  Get started free
                 </Link>
               )}
               {hasStripe && (

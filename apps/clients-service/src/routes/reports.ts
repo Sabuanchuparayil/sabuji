@@ -204,4 +204,40 @@ router.delete("/schedule", ensureAgencyRead, async (req: any, res) => {
   return res.json({ success: true });
 });
 
+/** GET /clients/:clientId/reports/white-label — generate branded HTML report with agency branding */
+router.get("/white-label", ensureAgencyRead, aiRateLimit("report_generate"), async (req: any, res) => {
+  const { clientId } = req.params;
+  const range = parseReportDateRange(req.query);
+  if (!range) return res.status(400).json({ error: "Invalid date range." });
+
+  const reportData = await aggregateReportData(clientId, range.startDate, range.endDate);
+  if (!reportData) return res.status(404).json({ error: "Client not found" });
+
+  const agencyName = typeof req.query.agencyName === "string" ? req.query.agencyName : reportData.agencyName;
+  const agencyLogo = typeof req.query.agencyLogo === "string" ? req.query.agencyLogo : reportData.agencyLogo;
+  const primaryColor = typeof req.query.primaryColor === "string" ? req.query.primaryColor : "#4f46e5";
+  const footerText = typeof req.query.footerText === "string" ? req.query.footerText : `Prepared by ${agencyName ?? "Your Agency"}`;
+
+  let aiNarrative: string | undefined;
+  try {
+    const agencyId = req.user.agencyId ?? null;
+    const prompt = `Write a 2-3 paragraph executive summary for a client performance report.
+Client: ${reportData.clientName}. Period: ${reportData.period.start} to ${reportData.period.end}.
+Key metrics: ${reportData.metrics.impressions} impressions, ${reportData.metrics.clicks} clicks, ${reportData.metrics.conversions} conversions, $${reportData.metrics.spend} spend.
+Content published: ${reportData.contentStats.published}.
+Write professionally. Return ONLY narrative text.`;
+    const response = await runWithAiFallback(agencyId, "content", async ({ client, model }) =>
+      client.messages.create({ model, max_tokens: 800, messages: [{ role: "user", content: prompt }] })
+    );
+    const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
+    if (text.trim()) aiNarrative = text.trim();
+  } catch { /* best-effort */ }
+
+  const fullData: ReportData = { ...reportData, agencyName, agencyLogo, aiNarrative };
+  const html = generateReportHtml(fullData, { primaryColor, footerText });
+
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  return res.send(html);
+});
+
 export { router as reportRoutes };

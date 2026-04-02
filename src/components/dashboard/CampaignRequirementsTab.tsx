@@ -1,0 +1,421 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { toast } from "sonner";
+
+interface CampaignRequirement {
+  id: string;
+  name: string;
+  objective: string;
+  description: string | null;
+  targetAudience: string | null;
+  platforms: string[];
+  startDate: string | null;
+  endDate: string | null;
+  budget: number | null;
+  culturalEventId: string | null;
+  hashtags: string[];
+  tone: string | null;
+  contentTypes: string[];
+  frequency: string | null;
+  generatedContent: GeneratedPlan | null;
+  status: string;
+  createdAt: string;
+}
+
+interface GeneratedPlan {
+  summary: string;
+  theme: string;
+  posts: Array<{
+    day: number;
+    date: string;
+    platform: string;
+    contentType: string;
+    caption: string;
+    hashtags: string[];
+    visualDescription: string;
+    bestTime: string;
+  }>;
+  tips: string[];
+}
+
+const OBJECTIVES = [
+  { value: "lead_generation", label: "Lead Generation" },
+  { value: "brand_awareness", label: "Brand Awareness" },
+  { value: "engagement", label: "Engagement" },
+  { value: "sales", label: "Sales" },
+  { value: "event_promotion", label: "Event Promotion" },
+  { value: "custom", label: "Custom" },
+];
+
+const PLATFORMS = ["instagram", "facebook", "tiktok", "linkedin", "x", "youtube"];
+const TONES = ["professional", "casual", "fun", "urgent", "inspirational"];
+const CONTENT_TYPES = ["image_post", "video", "story", "reel", "carousel", "text_post"];
+const FREQUENCIES = [
+  { value: "daily", label: "Daily" },
+  { value: "every_other_day", label: "Every Other Day" },
+  { value: "weekly", label: "Weekly" },
+  { value: "bi_weekly", label: "Bi-weekly" },
+  { value: "custom", label: "Custom" },
+];
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-700",
+  generated: "bg-amber-100 text-amber-700",
+  active: "bg-emerald-100 text-emerald-700",
+  paused: "bg-yellow-100 text-yellow-700",
+  completed: "bg-blue-100 text-blue-700",
+};
+
+export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const apiFetch = useDashboardFetch();
+  const [campaigns, setCampaigns] = useState<CampaignRequirement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<CampaignRequirement | null>(null);
+  const [viewPlan, setViewPlan] = useState<string | null>(null);
+  const [generating, setGenerating] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [form, setForm] = useState({
+    name: "", objective: "brand_awareness", description: "", targetAudience: "",
+    platforms: [] as string[], startDate: "", endDate: "", budget: "",
+    tone: "", contentTypes: [] as string[], frequency: "every_other_day",
+    hashtags: "",
+  });
+
+  const base = `/api/clients/${clientId}/campaign-requirements`;
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const res = await apiFetch(base);
+      if (res.ok) setCampaigns(await res.json());
+    } catch { /* ignore */ } finally { setLoading(false); }
+  }, [apiFetch, base]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const resetForm = () => {
+    setForm({ name: "", objective: "brand_awareness", description: "", targetAudience: "",
+      platforms: [], startDate: "", endDate: "", budget: "", tone: "",
+      contentTypes: [], frequency: "every_other_day", hashtags: "" });
+    setEditing(null);
+  };
+
+  const openCreate = () => { resetForm(); setShowForm(true); };
+  const openEdit = (c: CampaignRequirement) => {
+    setEditing(c);
+    setForm({
+      name: c.name, objective: c.objective, description: c.description ?? "",
+      targetAudience: c.targetAudience ?? "", platforms: c.platforms,
+      startDate: c.startDate ? c.startDate.split("T")[0] : "",
+      endDate: c.endDate ? c.endDate.split("T")[0] : "",
+      budget: c.budget != null ? String(c.budget) : "", tone: c.tone ?? "",
+      contentTypes: c.contentTypes, frequency: c.frequency ?? "every_other_day",
+      hashtags: c.hashtags.join(", "),
+    });
+    setShowForm(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    setSaving(true);
+    const payload = {
+      ...form,
+      budget: form.budget ? parseFloat(form.budget) : null,
+      hashtags: form.hashtags.split(",").map((h) => h.trim()).filter(Boolean),
+      startDate: form.startDate || null,
+      endDate: form.endDate || null,
+      tone: form.tone || null,
+    };
+    try {
+      const res = editing
+        ? await apiFetch(`${base}/${editing.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+        : await apiFetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (res.ok) { toast.success(editing ? "Updated" : "Created"); setShowForm(false); resetForm(); fetchAll(); }
+      else { const d = await res.json().catch(() => ({})); toast.error(d.error || "Failed"); }
+    } catch { toast.error("Request failed"); } finally { setSaving(false); }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Delete this campaign requirement?")) return;
+    const res = await apiFetch(`${base}/${id}`, { method: "DELETE" });
+    if (res.ok) { toast.success("Deleted"); fetchAll(); } else { toast.error("Delete failed"); }
+  };
+
+  const handleGenerate = async (id: string) => {
+    setGenerating(id);
+    try {
+      const res = await apiFetch(`${base}/${id}/generate`, { method: "POST" });
+      if (res.ok) { toast.success("Campaign plan generated"); fetchAll(); }
+      else { const d = await res.json().catch(() => ({})); toast.error(d.error || "Generation failed"); }
+    } catch { toast.error("Request failed"); } finally { setGenerating(null); }
+  };
+
+  const handleActivate = async (id: string) => {
+    const res = await apiFetch(`${base}/${id}/activate`, { method: "POST" });
+    if (res.ok) { toast.success("Campaign activated"); fetchAll(); } else { toast.error("Activation failed"); }
+  };
+
+  const togglePlatform = (p: string) => setForm((f) => ({
+    ...f, platforms: f.platforms.includes(p) ? f.platforms.filter((x) => x !== p) : [...f.platforms, p],
+  }));
+
+  const toggleContentType = (t: string) => setForm((f) => ({
+    ...f, contentTypes: f.contentTypes.includes(t) ? f.contentTypes.filter((x) => x !== t) : [...f.contentTypes, t],
+  }));
+
+  if (loading) return <div className="py-12 text-center text-slate-500">Loading campaigns...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Campaign Planner</h2>
+          <p className="text-sm text-slate-500">Create requirement-based campaigns with AI-generated content plans.</p>
+        </div>
+        {canEdit && (
+          <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition">
+            Create Campaign
+          </button>
+        )}
+      </div>
+
+      {showForm && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+          <h3 className="text-base font-semibold text-slate-800 mb-4">{editing ? "Edit Campaign" : "New Campaign Requirement"}</h3>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Campaign Name *</label>
+                <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm" required />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Objective *</label>
+                <select value={form.objective} onChange={(e) => setForm((f) => ({ ...f, objective: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm">
+                  {OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Description</label>
+              <textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                rows={2} className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm resize-none" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Target Audience</label>
+              <textarea value={form.targetAudience} onChange={(e) => setForm((f) => ({ ...f, targetAudience: e.target.value }))}
+                rows={2} placeholder="e.g. Young professionals aged 25-35 interested in fitness"
+                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm resize-none" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Platforms</label>
+              <div className="flex flex-wrap gap-2">
+                {PLATFORMS.map((p) => (
+                  <button key={p} type="button" onClick={() => togglePlatform(p)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition ${
+                      form.platforms.includes(p) ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}>{p}</button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+                <input type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+                <input type="date" value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Budget ($)</label>
+                <input type="number" value={form.budget} onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))}
+                  placeholder="Optional" className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Tone</label>
+                <select value={form.tone} onChange={(e) => setForm((f) => ({ ...f, tone: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm">
+                  <option value="">Auto (match brand voice)</option>
+                  {TONES.map((t) => <option key={t} value={t} className="capitalize">{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Posting Frequency</label>
+                <select value={form.frequency} onChange={(e) => setForm((f) => ({ ...f, frequency: e.target.value }))}
+                  className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm">
+                  {FREQUENCIES.map((fr) => <option key={fr.value} value={fr.value}>{fr.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Content Types</label>
+              <div className="flex flex-wrap gap-2">
+                {CONTENT_TYPES.map((t) => (
+                  <button key={t} type="button" onClick={() => toggleContentType(t)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                      form.contentTypes.includes(t) ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}>{t.replace(/_/g, " ")}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Hashtags</label>
+              <input value={form.hashtags} onChange={(e) => setForm((f) => ({ ...f, hashtags: e.target.value }))}
+                placeholder="Comma-separated, e.g. #fitness, #motivation"
+                className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm" />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button type="submit" disabled={saving || !form.name.trim()}
+                className="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition">
+                {saving ? "Saving..." : editing ? "Update" : "Create Campaign"}
+              </button>
+              <button type="button" onClick={() => { setShowForm(false); resetForm(); }}
+                className="px-5 py-2 bg-slate-100 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-200 transition">Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {campaigns.length === 0 && !showForm ? (
+        <div className="text-center py-16 bg-white rounded-xl border border-dashed border-slate-200">
+          <p className="text-slate-600 mb-1">No campaign requirements yet</p>
+          <p className="text-sm text-slate-400 mb-4">Create one to start generating targeted content plans with AI.</p>
+          {canEdit && (
+            <button onClick={openCreate} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition">
+              Create your first campaign
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {campaigns.map((c) => (
+            <div key={c.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-3">
+                    <h3 className="font-semibold text-slate-900">{c.name}</h3>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[c.status] ?? "bg-slate-100 text-slate-600"}`}>
+                      {c.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                      {OBJECTIVES.find((o) => o.value === c.objective)?.label ?? c.objective}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {canEdit && c.status === "draft" && (
+                      <button onClick={() => handleGenerate(c.id)} disabled={generating === c.id}
+                        className="px-3 py-1.5 bg-amber-500 text-white rounded-lg text-xs font-medium hover:bg-amber-600 disabled:opacity-50 transition">
+                        {generating === c.id ? "Generating..." : "Generate Plan"}
+                      </button>
+                    )}
+                    {canEdit && c.status === "generated" && (
+                      <>
+                        <button onClick={() => handleGenerate(c.id)} disabled={generating === c.id}
+                          className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-300 disabled:opacity-50 transition">
+                          Regenerate
+                        </button>
+                        <button onClick={() => handleActivate(c.id)}
+                          className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition">
+                          Activate
+                        </button>
+                      </>
+                    )}
+                    {c.generatedContent && (
+                      <button onClick={() => setViewPlan(viewPlan === c.id ? null : c.id)}
+                        className="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100 transition">
+                        {viewPlan === c.id ? "Hide Plan" : "View Plan"}
+                      </button>
+                    )}
+                    {canEdit && (
+                      <>
+                        <button onClick={() => openEdit(c)} className="px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 rounded">Edit</button>
+                        <button onClick={() => handleDelete(c.id)} className="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded">Delete</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+                  {c.platforms.length > 0 && (
+                    <span>Platforms: {c.platforms.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(", ")}</span>
+                  )}
+                  {c.startDate && <span>From {new Date(c.startDate).toLocaleDateString()}</span>}
+                  {c.endDate && <span>to {new Date(c.endDate).toLocaleDateString()}</span>}
+                  {c.budget != null && <span>Budget: ${c.budget}</span>}
+                  {c.frequency && <span>Freq: {c.frequency.replace(/_/g, " ")}</span>}
+                </div>
+                {c.description && <p className="text-sm text-slate-600 mt-2">{c.description}</p>}
+              </div>
+
+              {viewPlan === c.id && c.generatedContent && (
+                <PlanView plan={c.generatedContent} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlanView({ plan }: { plan: GeneratedPlan }) {
+  const [expanded, setExpanded] = useState(true);
+
+  return (
+    <div className="border-t border-slate-100 bg-slate-50/50 p-5">
+      {plan.theme && <p className="text-sm font-medium text-indigo-700 mb-1">Theme: {plan.theme}</p>}
+      {plan.summary && <p className="text-sm text-slate-600 mb-4">{plan.summary}</p>}
+
+      <button onClick={() => setExpanded(!expanded)} className="text-xs font-medium text-indigo-600 mb-3 hover:underline">
+        {expanded ? "Collapse" : "Expand"} content plan ({plan.posts?.length ?? 0} posts)
+      </button>
+
+      {expanded && plan.posts && (
+        <div className="space-y-3">
+          {plan.posts.map((post, i) => (
+            <div key={i} className="bg-white rounded-lg border border-slate-200 p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs font-bold text-slate-400">Day {post.day}</span>
+                <span className="text-xs text-slate-500">{post.date}</span>
+                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 capitalize">{post.platform}</span>
+                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">{post.contentType?.replace(/_/g, " ")}</span>
+                {post.bestTime && <span className="text-xs text-slate-400 ml-auto">{post.bestTime}</span>}
+              </div>
+              <p className="text-sm text-slate-800 whitespace-pre-wrap mb-2">{post.caption}</p>
+              {post.visualDescription && <p className="text-xs text-slate-500 italic mb-1">Visual: {post.visualDescription}</p>}
+              {post.hashtags?.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {post.hashtags.map((h, j) => (
+                    <span key={j} className="text-xs text-indigo-600">#{h.replace(/^#/, "")}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {plan.tips && plan.tips.length > 0 && (
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-slate-700 mb-2">Tips</p>
+          <ul className="space-y-1">
+            {plan.tips.map((tip, i) => (
+              <li key={i} className="text-xs text-slate-600 flex items-start gap-1.5">
+                <span className="text-emerald-500 mt-0.5">•</span> {tip}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

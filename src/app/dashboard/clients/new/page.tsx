@@ -518,7 +518,7 @@ function OnboardingWizardContent() {
                   <p className="text-xs text-slate-500 mb-1.5">Pulse checks need a public website <span className="text-slate-400">or</span> at least one social handle (step 2 or Channels later).</p>
                   <div className="relative">
                     <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent pr-10" placeholder="https://example.com" />
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent pr-10" placeholder="https://yourwebsite.com" />
                     {fetchingSocial && (
                       <div className="absolute right-3 top-1/2 -translate-y-1/2">
                         <div className="w-5 h-5 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
@@ -575,7 +575,7 @@ function OnboardingWizardContent() {
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Business contact email *</label>
                     <input type="email" value={profile.contactEmail} onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@example.com" required />
+                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@yourcompany.com" required />
                     <p className="text-xs text-slate-500 mt-1">Required to continue. Use a monitored inbox for this brand.</p>
                   </div>
                 </div>

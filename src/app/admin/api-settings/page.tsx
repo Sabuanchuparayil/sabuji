@@ -883,8 +883,8 @@ export default function ApiSettingsPage() {
               items: [
                 { settingKey: "EMAIL_FROM", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", placeholder: "e.g. Acme <noreply@yourdomain.com>" },
                 { settingKey: "PLATFORM_NAME", icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4", placeholder: "e.g. Acme Agency Hub" },
-                { settingKey: "APP_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "e.g. https://app.example.com" },
-                { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@example.com" },
+                { settingKey: "APP_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "e.g. https://app.yourdomain.com" },
+                { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@yourcompany.com" },
               ],
             },
             {
@@ -897,8 +897,8 @@ export default function ApiSettingsPage() {
             {
               title: "Visual identity",
               items: [
-                { settingKey: "PLATFORM_LOGO_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.example.com/logo.png" },
-                { settingKey: "PLATFORM_FAVICON_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.example.com/favicon.ico" },
+                { settingKey: "PLATFORM_LOGO_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.yourdomain.com/logo.png" },
+                { settingKey: "PLATFORM_FAVICON_URL", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14", placeholder: "https://cdn.yourdomain.com/favicon.ico" },
                 { settingKey: "PLATFORM_PRIMARY_COLOR", icon: "M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01", placeholder: "e.g. #4f46e5" },
                 { settingKey: "PLATFORM_TAGLINE", icon: "M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z", placeholder: "Short marketing tagline" },
               ],
@@ -910,7 +910,7 @@ export default function ApiSettingsPage() {
                 { settingKey: "AWS_ACCESS_KEY_ID", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z", placeholder: "AKIA…" },
                 { settingKey: "AWS_SECRET_ACCESS_KEY", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", placeholder: "Secret key", sensitive: true },
                 { settingKey: "AWS_REGION", icon: "M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z", placeholder: "e.g. me-central-1" },
-                { settingKey: "AWS_S3_PUBLIC_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "https://cdn.example.com" },
+                { settingKey: "AWS_S3_PUBLIC_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "https://cdn.yourdomain.com" },
                 { settingKey: "UPLOAD_DIR", icon: "M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z", placeholder: "e.g. uploads" },
               ],
             },

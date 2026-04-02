@@ -1,10 +1,8 @@
+import { defaultTransactionalFromHeader } from "@sabuji/shared";
 import { Resend } from "resend";
 import { resolveSetting } from "./resolve-setting";
 
-const NEUTRAL_DEFAULT_FROM =
-  process.env.NEUTRAL_EMAIL_FROM?.trim() ||
-  process.env.DEFAULT_EMAIL_FROM?.trim() ||
-  "Notifications <noreply@example.com>";
+const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
@@ -19,6 +17,10 @@ export async function sendAgencyInviteEmail(to: string, inviteLink: string, agen
 
   if (!key) {
     if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping agency invite email");
+    return false;
+  }
+  if (!from?.trim()) {
+    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send agency invite email");
     return false;
   }
   try {
