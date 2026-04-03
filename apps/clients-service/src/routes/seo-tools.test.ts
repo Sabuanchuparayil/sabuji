@@ -24,6 +24,10 @@ vi.mock("../middleware/ai-rate-limit", () => ({
   aiRateLimit: () => (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 
+vi.mock("../lib/platform-settings", () => ({
+  resolveSetting: vi.fn(async (key: string) => process.env[key]?.trim() ?? null),
+}));
+
 vi.mock("../lib/ai", () => ({
   runWithAiFallback: vi.fn(async (_agencyId: string, _action: string, run: (ctx: unknown) => Promise<unknown>) => {
     const text = JSON.stringify({

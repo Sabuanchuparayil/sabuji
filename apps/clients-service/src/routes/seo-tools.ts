@@ -4,6 +4,7 @@ import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { checkAddonEnabled, checkCreditsAndDeduct } from "../lib/plan-limits-check";
+import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router({ mergeParams: true });
 
@@ -43,7 +44,7 @@ router.post("/site-speed", ensureWrite, async (req: any, res) => {
   if (!rawUrl) return res.status(400).json({ error: "url is required" });
 
   const strategy = req.body.strategy === "desktop" ? "desktop" : "mobile";
-  const apiKey = process.env.GOOGLE_PSI_API_KEY || "";
+  const apiKey = (await resolveSetting("GOOGLE_PSI_API_KEY")) || "";
   const keyParam = apiKey ? `&key=${apiKey}` : "";
 
   try {
@@ -125,8 +126,8 @@ router.post("/site-speed", ensureWrite, async (req: any, res) => {
 });
 
 router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Response) => {
-  const apiKey = process.env.DATAFORSEO_LOGIN;
-  const apiPass = process.env.DATAFORSEO_PASSWORD;
+  const apiKey = await resolveSetting("DATAFORSEO_LOGIN");
+  const apiPass = await resolveSetting("DATAFORSEO_PASSWORD");
   if (!apiKey || !apiPass) return res.status(503).json({ error: "Backlink analysis not configured. DataForSEO credentials required.", code: "SEO_NOT_CONFIGURED" });
 
   const creditCheck = await checkCreditsAndDeduct(req.user.agencyId, SEO_CREDIT_COST);
@@ -174,8 +175,8 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
 });
 
 router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Response) => {
-  const apiKey = process.env.DATAFORSEO_LOGIN;
-  const apiPass = process.env.DATAFORSEO_PASSWORD;
+  const apiKey = await resolveSetting("DATAFORSEO_LOGIN");
+  const apiPass = await resolveSetting("DATAFORSEO_PASSWORD");
   if (!apiKey || !apiPass) return res.status(503).json({ error: "Keyword research not configured.", code: "SEO_NOT_CONFIGURED" });
 
   const creditCheck = await checkCreditsAndDeduct(req.user.agencyId, SEO_CREDIT_COST);

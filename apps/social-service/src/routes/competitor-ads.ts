@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
+import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router();
 router.use(requireAuth);
@@ -21,7 +22,7 @@ router.post("/search", requireWriteAccess, async (req: any, res) => {
   const allowed = await verifyClientAccess(req.user!, clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
 
-  const accessToken = process.env.META_AD_LIBRARY_TOKEN;
+  const accessToken = await resolveSetting("META_AD_LIBRARY_TOKEN");
   if (!accessToken) return res.status(503).json({ error: "Meta Ad Library not configured", code: "ADS_INTEL_NOT_CONFIGURED" });
 
   try {
