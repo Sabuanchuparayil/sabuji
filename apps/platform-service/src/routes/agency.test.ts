@@ -425,7 +425,7 @@ describe("agency routes", () => {
       expect(res.json.mock.calls[0][0]).toHaveLength(1);
     });
 
-    it("returns 400 when no agencyId available", async () => {
+    it("returns empty list when no agencyId available", async () => {
       const handler = await getRouteHandler("GET", "/invites");
       const req = mockReq({
         user: { ...mockReq().user, agencyId: null, isPlatformAdmin: false },
@@ -433,7 +433,7 @@ describe("agency routes", () => {
       });
       const res = mockRes();
       await handler(req, res);
-      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith([]);
     });
   });
 

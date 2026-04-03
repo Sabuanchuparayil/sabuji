@@ -314,8 +314,9 @@ router.get("/invites", async (req: any, res) => {
   if (!canView) {
     return res.status(403).json({ error: "Forbidden" });
   }
-  const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? req.query.agencyId : null);
-  if (!agencyId) return res.status(400).json({ error: "Agency context or agencyId required" });
+  const agencyId = req.user.agencyId ?? (req.user.isPlatformAdmin ? (req.query.agencyId as string | undefined) : null);
+  // No agency workspace (e.g. solo flows): return empty list instead of 400 so dashboards don't spam console errors.
+  if (!agencyId) return res.json([]);
   const invites = await prisma.agencyInvite.findMany({
     where: { agencyId, usedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
