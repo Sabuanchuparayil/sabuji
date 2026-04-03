@@ -4,6 +4,7 @@ import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
+import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 
 export async function proxyToAuth(
   request: NextRequest,
@@ -27,12 +28,7 @@ export async function proxyToAuth(
   const url = new URL(base + path);
   request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
   const token = extractToken(request);
-  const headers: Record<string, string> = {};
-  request.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
-      headers[key] = value;
-    }
-  });
+  const headers = copyIncomingHeadersForUpstream(request);
   if (token) headers["Authorization"] = `Bearer ${token}`;
   headers["x-correlation-id"] = correlationId;
 

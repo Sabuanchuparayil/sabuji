@@ -4,6 +4,7 @@ import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
+import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 
 export async function proxyToPlatform(
   request: NextRequest,
@@ -53,12 +54,7 @@ export async function proxyToPlatform(
     }
   }
 
-  const headers: Record<string, string> = {};
-  request.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
-      headers[key] = value;
-    }
-  });
+  const headers = copyIncomingHeadersForUpstream(request);
   headers["Authorization"] = `Bearer ${token}`;
 
   if (internalToken && payload?.sub) {

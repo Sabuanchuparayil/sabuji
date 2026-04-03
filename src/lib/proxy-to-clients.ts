@@ -4,6 +4,7 @@ import { getServiceBaseUrl } from "@/lib/bff-proxy";
 import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
+import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -55,12 +56,7 @@ export async function proxyToClients(
     }
   }
 
-  const headers: Record<string, string> = {};
-  request.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== "host" && key.toLowerCase() !== "connection") {
-      headers[key] = value;
-    }
-  });
+  const headers = copyIncomingHeadersForUpstream(request);
   headers["Authorization"] = `Bearer ${token}`;
   if (internalToken && payload?.sub) {
     headers["x-internal-token"] = internalToken;

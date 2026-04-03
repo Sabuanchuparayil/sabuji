@@ -39,6 +39,7 @@ export default function PartnerTypesPage() {
   const token = useAdminToken();
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<string>("all");
@@ -60,13 +61,25 @@ export default function PartnerTypesPage() {
   );
 
   const fetchAgencies = useCallback(async () => {
+    setLoadError(null);
     try {
-      const res = await apiFetch("/api/admin/agencies");
-      if (!res.ok) throw new Error("Failed to fetch");
+      const res = await apiFetch("/api/admin/agencies?limit=100");
+      if (!res.ok) {
+        const hint =
+          res.status === 502 || res.status === 503
+            ? "Platform service unreachable from the app (check Railway: bff PLATFORM_SERVICE_URL, platform-service deploy, and shared JWT / INTERNAL_SERVICE_TOKEN)."
+            : `Request failed (${res.status}).`;
+        setLoadError(hint);
+        toast.error("Could not load partners.");
+        setAgencies([]);
+        return;
+      }
       const data = await res.json();
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch {
+      setLoadError("Network error while loading partners.");
       toast.error("Could not load partners.");
+      setAgencies([]);
     } finally {
       setLoading(false);
     }
@@ -154,6 +167,23 @@ export default function PartnerTypesPage() {
           View and manage partner type classifications and statuses
         </p>
       </div>
+
+      {loadError && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p className="font-medium">Could not load partner data</p>
+          <p className="mt-1 text-amber-900/90">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void fetchAgencies();
+            }}
+            className="mt-3 px-3 py-1.5 rounded-lg bg-amber-700 text-white text-xs font-medium hover:bg-amber-800"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Stats cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">

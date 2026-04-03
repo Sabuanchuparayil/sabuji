@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceBaseUrl } from "@/lib/env";
+import { PUBLIC_PLANS_FALLBACK } from "@/lib/plans-public-fallback";
 
 /** Read env at request time (avoid build-time inlining of process.env.*). */
 export const dynamic = "force-dynamic";
@@ -20,15 +21,20 @@ export async function GET() {
     const base = getServiceBaseUrl("platform");
     const res = await fetch(`${base.replace(/\/$/, "")}/plans`, {
       headers: { Accept: "application/json" },
-      next: { revalidate: 60 },
+      cache: "no-store",
     });
     if (!res.ok) {
-      return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
+      console.warn("[GET /api/plans] platform returned", res.status, "— using public fallback");
+      return NextResponse.json(PUBLIC_PLANS_FALLBACK);
     }
     const plans = await res.json();
+    if (!Array.isArray(plans) || plans.length === 0) {
+      console.warn("[GET /api/plans] empty or invalid payload — using public fallback");
+      return NextResponse.json(PUBLIC_PLANS_FALLBACK);
+    }
     return NextResponse.json(plans);
   } catch (e) {
     console.error("Plans fetch failed:", e);
-    return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
+    return NextResponse.json(PUBLIC_PLANS_FALLBACK);
   }
 }

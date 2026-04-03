@@ -59,10 +59,12 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "◎", color: "purple", title: "Presence Score", desc: "One number. All channels. Website, SEO, and every social platform unified into a single scored digital health report.", tag: "Live", tagClass: "live" },
         { icon: "🧬", color: "green", title: "Brand Voice DNA", desc: "AI extracts your exact voice archetype, tone, and vocabulary from existing content — in 8 languages natively.", tag: "Live", tagClass: "live" },
         { icon: "◈", color: "orange", title: "90-Day Strategy Engine", desc: "Conversational AI discovery sessions produce full marketing strategies with content pillars, cadence, and milestones.", tag: "Live", tagClass: "live" },
-        { icon: "◉", color: "blue", title: "Multilingual Content Studio", desc: "Generate native-quality content in Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, and English — with full RTL support.", tag: "Live · 8 languages", tagClass: "live", span2: true },
+        { icon: "◉", color: "blue", title: "Multilingual Content Studio", desc: "Generate native-quality content in Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, and English — with full RTL support.", tag: "Live · 8 languages", tagClass: "live" },
         { icon: "▦", color: "red", title: "Content Swipe", desc: "Batch-generate 20 variations and swipe to approve. The fastest content review workflow available.", tag: "Live", tagClass: "live" },
         { icon: "⬡", color: "pink", title: "Agency OS", desc: "Full white-label platform with multi-client workspace, RBAC, approvals, and branded client portals.", tag: "Live", tagClass: "live" },
         { icon: "▶", color: "green", title: "UGC Video Engine", desc: "AI-generated testimonial, unboxing, and lifestyle reel videos without real influencers or studios.", tag: "Coming soon", tagClass: "soon" },
+        { icon: "◆", color: "purple", title: "ROI & analytics", desc: "Channel performance, attribution-friendly reporting, and exports your clients can trust.", tag: "Live", tagClass: "live" },
+        { icon: "◇", color: "orange", title: "Workflow automation", desc: "Approvals, handoffs, and notifications so nothing ships without the right sign-off.", tag: "Live", tagClass: "live" },
       ],
     },
     intelligence: {

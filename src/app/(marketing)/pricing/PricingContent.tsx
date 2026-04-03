@@ -6,11 +6,9 @@ import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import { toast } from "sonner";
+import { isAgencyPlanSlug, PUBLIC_PLANS_FALLBACK } from "@/lib/plans-public-fallback";
 
 type Segment = "business" | "agency";
-
-const B2C_PLANS = new Set(["starter", "growth", "business"]);
-const B2B_PLANS = new Set(["agency_starter", "agency_scale", "agency_unlimited"]);
 
 interface Plan {
   plan: string;
@@ -47,9 +45,13 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
   useEffect(() => {
     fetch("/api/plans")
-      .then((r) => (r.ok ? r.json() : []))
+      .then(async (r) => {
+        const data = r.ok ? await r.json().catch(() => null) : null;
+        if (Array.isArray(data) && data.length > 0) return data as Plan[];
+        return PUBLIC_PLANS_FALLBACK as Plan[];
+      })
+      .catch(() => PUBLIC_PLANS_FALLBACK as Plan[])
       .then(setPlans)
-      .catch(() => setPlans([]))
       .finally(() => setLoading(false));
   }, []);
 
@@ -117,8 +119,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     );
   }
 
-  const allowedPlans = segment === "business" ? B2C_PLANS : B2B_PLANS;
-  const visiblePlans = plans.filter((p) => allowedPlans.has(p.plan));
+  /** Agency plans use slugs prefixed with `agency_` (see seed-plans). Avoid hard-coded sets so renamed DB slugs still work. */
+  const visiblePlans = plans.filter((p) => (segment === "agency" ? isAgencyPlanSlug(p.plan) : !isAgencyPlanSlug(p.plan)));
+  const segmentMismatch = visiblePlans.length === 0 && plans.length > 0;
+  const plansToShow = segmentMismatch ? plans : visiblePlans;
 
   const featureList = (p: Plan) => {
     const items: string[] = [];
@@ -203,9 +207,15 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
         </button>
       </div>
 
+      {segmentMismatch && (
+        <p className="text-center text-sm max-w-lg mx-auto rounded-xl px-4 py-3" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b", background: embedded ? "var(--background-tertiary)" : "#f8fafc", border: embedded ? "1px solid var(--border)" : "1px solid #e2e8f0" }}>
+          No plans match this audience in the catalog. Showing all available plans below.
+        </p>
+      )}
+
       {/* Plan Cards */}
       <div className="grid gap-5 max-w-[1000px] mx-auto md:grid-cols-2 lg:grid-cols-3">
-        {visiblePlans.map((p, idx) => {
+        {plansToShow.map((p, idx) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
           const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
           const isFree = price != null && price === 0;
