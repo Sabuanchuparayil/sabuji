@@ -583,6 +583,7 @@ function parseTabQuery(tab: string | null): { section: Section; subTab: SubTab }
   if (t === 'team' || t === 'stakeholders') return { section: 'team', subTab: 'stakeholders' };
   if (t === 'analysis') return { section: 'team', subTab: 'analysis' };
   if (t === 'pulse') return { section: 'pulse', subTab: 'overview' };
+  if (t === 'overview') return { section: 'pulse', subTab: 'overview' };
   return { section: 'pulse', subTab: 'overview' };
 }
 
@@ -685,8 +686,9 @@ export default function ClientDetailPage() {
     const tab = searchParams.get('tab') ?? searchParams.get('section');
     if (!tab) return;
     const { section, subTab: st } = parseTabQuery(tab);
-    setActiveSection(section);
-    setSubTab(st);
+    // Sync from URL only — do not call setActiveSection (it rewrites tab= to defaults and fights deep links).
+    setActiveSectionRaw(section);
+    setSubTabRaw(st);
   }, [searchParams]);
 
   const refetchClient = () => {
@@ -928,7 +930,10 @@ export default function ClientDetailPage() {
         <div className="max-w-7xl mx-auto px-6 overflow-x-auto">
           <nav className="flex gap-1 -mb-px min-w-max">
             {SECTIONS.map((s) => (
-              <button key={s.id} onClick={() => { setActiveSection(s.id); setSubTab('overview'); }}
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setActiveSection(s.id)}
                 className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
                   activeSection === s.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
                 }`}>

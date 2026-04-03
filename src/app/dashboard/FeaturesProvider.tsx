@@ -55,11 +55,12 @@ export function FeaturesProvider({
     }
 
     let cancelled = false;
-    Promise.all([
-      apiFetch("/api/agency/features").then((r) => (r.ok ? r.json() : {})),
-      apiFetch("/api/agency/me").then((r) => (r.ok ? r.json() : {})),
-    ])
-      .then(([f, me]: [Record<string, boolean>, Record<string, unknown>]) => {
+    const load = async (attempt: number): Promise<void> => {
+      try {
+        const [f, me] = (await Promise.all([
+          apiFetch("/api/agency/features").then((r) => (r.ok ? r.json() : {})),
+          apiFetch("/api/agency/me").then((r) => (r.ok ? r.json() : {})),
+        ])) as [Record<string, unknown>, Record<string, unknown>];
         if (cancelled) return;
         const agency = (me.agency ?? {}) as Record<string, unknown>;
         const mode = agency.mode === "BUSINESS" ? "BUSINESS" : "AGENCY";
@@ -71,12 +72,16 @@ export function FeaturesProvider({
           agencyMode: mode,
           loaded: true,
         });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setState({ ...defaultFeatures, loaded: true });
+      } catch {
+        if (cancelled) return;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          return load(attempt + 1);
         }
-      });
+        setState({ ...defaultFeatures, loaded: true });
+      }
+    };
+    void load(0);
     return () => {
       cancelled = true;
     };
