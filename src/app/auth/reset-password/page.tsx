@@ -7,6 +7,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
 import { validatePassword } from '@/lib/passwordValidation';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
+import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 
 function parseTokenFromHash(): string {
   if (typeof window === 'undefined') return '';
@@ -141,7 +142,10 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   const brand = useAuthBranding();
-  const logoSrc = brand.logoUrl || "/sabuji-icon.svg";
+  const logoSrc =
+    normalizeExternalImageUrlForDisplay(brand.logoUrl ?? "") ||
+    brand.logoUrl?.trim() ||
+    "/sabuji-icon.svg";
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" prefetch={false} className="flex items-center gap-3 mb-8">

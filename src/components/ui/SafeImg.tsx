@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { normalizeExternalImageUrlForDisplay } from "@/lib/external-image-url";
 
 type Props = Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   src?: string | null;
@@ -22,7 +23,7 @@ export function SafeImg({
   ...rest
 }: Props) {
   const [phase, setPhase] = useState<Phase>("primary");
-  const trimmed = src?.trim() ?? "";
+  const trimmed = normalizeExternalImageUrlForDisplay(src?.trim() ?? "");
 
   useEffect(() => {
     setPhase("primary");

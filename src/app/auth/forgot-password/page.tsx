@@ -4,10 +4,14 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
+import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 
 export default function ForgotPasswordPage() {
   const brand = useAuthBranding();
-  const logoSrc = brand.logoUrl || '/sabuji-icon.svg';
+  const logoSrc =
+    normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
+    brand.logoUrl?.trim() ||
+    '/sabuji-icon.svg';
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');

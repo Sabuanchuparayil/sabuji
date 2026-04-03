@@ -8,10 +8,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { useAuthBranding } from "@/components/providers/AuthBrandingProvider";
+import { normalizeExternalImageUrlForDisplay } from "@/lib/external-image-url";
 
 function AcceptAgencyInviteContent() {
   const brand = useAuthBranding();
-  const logoSrc = brand.logoUrl || "/sabuji-icon.svg";
+  const logoSrc =
+    normalizeExternalImageUrlForDisplay(brand.logoUrl ?? "") ||
+    brand.logoUrl?.trim() ||
+    "/sabuji-icon.svg";
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ClientListSkeleton } from "@/components/ui/Skeleton";
+import { BrandLogoMark } from "@/components/ui/BrandLogoMark";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
@@ -281,24 +282,7 @@ export default function ClientsPage() {
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {client.logoUrl ? (
-                          <img
-                            src={client.logoUrl}
-                            alt=""
-                            className="h-9 w-9 rounded-lg object-contain border border-slate-100 shrink-0 bg-white"
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                              const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
-                              if (fb) fb.style.display = "flex";
-                            }}
-                          />
-                        ) : null}
-                        <span
-                          className="items-center justify-center h-9 w-9 rounded-lg bg-gradient-to-br from-indigo-100 to-violet-100 text-indigo-600 text-sm font-bold shrink-0"
-                          style={{ display: client.logoUrl ? "none" : "flex" }}
-                        >
-                          {client.businessName.charAt(0).toUpperCase()}
-                        </span>
+                        <BrandLogoMark logoUrl={client.logoUrl} businessName={client.businessName} />
                         <div className="min-w-0">
                           <h2 className="text-base font-semibold text-slate-900 truncate group-hover:text-indigo-600 transition-colors">{client.businessName}</h2>
                           <p className="text-xs text-slate-400 mt-0.5">{client.industry}</p>

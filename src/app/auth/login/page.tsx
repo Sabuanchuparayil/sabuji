@@ -13,6 +13,7 @@ import {
 } from '@/lib/loginHelper';
 import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
+import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start sign-in with this provider. Please try again.",
@@ -25,7 +26,10 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 
 function LoginForm() {
   const brand = useAuthBranding();
-  const logoSrc = brand.logoUrl || '/sabuji-icon.svg';
+  const logoSrc =
+    normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
+    brand.logoUrl?.trim() ||
+    '/sabuji-icon.svg';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
