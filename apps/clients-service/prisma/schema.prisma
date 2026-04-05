@@ -6,7 +6,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("CLIENTS_DATABASE_URL")
   schemas  = ["clients"]
 }
 

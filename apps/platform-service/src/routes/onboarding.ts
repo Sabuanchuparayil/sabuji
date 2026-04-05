@@ -95,7 +95,9 @@ router.delete("/links/:linkId", async (req: any, res) => {
   if (!canManage(req.user)) return res.status(403).json({ error: "Insufficient permissions" });
 
   const link = await prisma.onboardingLink.findUnique({ where: { id: req.params.linkId } });
-  if (!link || link.agencyId !== req.user.agencyId) {
+  if (!link) return res.status(404).json({ error: "Link not found" });
+  const isPlatformAdmin = !req.user.agencyId && req.user.agencyRole === "PLATFORM_ADMIN";
+  if (!isPlatformAdmin && link.agencyId !== req.user.agencyId) {
     return res.status(404).json({ error: "Link not found" });
   }
 

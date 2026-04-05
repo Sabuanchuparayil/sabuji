@@ -65,17 +65,32 @@ router.get("/agencies", async (req, res) => {
     const [agencies, total, countMaps] = await Promise.all([
       prisma.agency.findMany({
         orderBy: { createdAt: "desc" },
-        include: { _count: { select: { agencyInvites: true } } },
         take: limit,
         skip,
       }),
       prisma.agency.count(),
       getUserAndClientCountsByAgency(),
     ]);
+    const agencyIds = agencies.map((a) => a.id);
+    let inviteCounts: Record<string, number> = {};
+    if (agencyIds.length > 0) {
+      try {
+        const inviteRows = await prisma.agencyInvite.groupBy({
+          by: ["agencyId"],
+          where: { agencyId: { in: agencyIds } },
+          _count: { id: true },
+        });
+        for (const r of inviteRows) {
+          inviteCounts[r.agencyId] = r._count.id;
+        }
+      } catch {
+        /* adapter may not support this groupBy — fall back to zero */
+      }
+    }
     const withCounts = agencies.map((a) => ({
       ...a,
       _count: {
-        ...a._count,
+        agencyInvites: inviteCounts[a.id] ?? 0,
         users: countMaps.users[a.id] ?? 0,
         clients: countMaps.clients[a.id] ?? 0,
       },
@@ -133,20 +148,27 @@ router.post("/agencies", async (req: any, res) => {
 
 /** GET /admin/agencies/:agencyId */
 router.get("/agencies/:agencyId", async (req, res) => {
-  const agency = await prisma.agency.findUnique({
-    where: { id: req.params.agencyId },
-    include: { _count: { select: { agencyInvites: true } } },
-  });
-  if (!agency) return res.status(404).json({ error: "Agency not found" });
-  const countMaps = await getUserAndClientCountsByAgency();
-  return res.json({
-    ...agency,
-    _count: {
-      ...agency._count,
-      users: countMaps.users[agency.id] ?? 0,
-      clients: countMaps.clients[agency.id] ?? 0,
-    },
-  });
+  try {
+    const agency = await prisma.agency.findUnique({
+      where: { id: req.params.agencyId },
+    });
+    if (!agency) return res.status(404).json({ error: "Agency not found" });
+    const [inviteCount, countMaps] = await Promise.all([
+      prisma.agencyInvite.count({ where: { agencyId: agency.id } }).catch(() => 0),
+      getUserAndClientCountsByAgency(),
+    ]);
+    return res.json({
+      ...agency,
+      _count: {
+        agencyInvites: inviteCount,
+        users: countMaps.users[agency.id] ?? 0,
+        clients: countMaps.clients[agency.id] ?? 0,
+      },
+    });
+  } catch (err) {
+    console.error("[GET /admin/agencies/:id]", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to load agency" });
+  }
 });
 
 /** PATCH /admin/agencies/:agencyId */

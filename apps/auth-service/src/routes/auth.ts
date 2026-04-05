@@ -135,9 +135,9 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     if (existing) return res.status(400).json({ error: "Email already exists" });
 
     const count = await prisma.user.count();
-    const hashed = await bcrypt.hash(String(password), 12);
 
     if (count === 0) {
+      const hashed = await bcrypt.hash(String(password), 12);
       const user = await prisma.user.create({
         data: {
           name: String(name).trim(),
@@ -158,7 +158,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
       body: JSON.stringify({
         name: String(name).trim(),
         email: String(email).trim().toLowerCase(),
-        password: hashed,
+        password: String(password),
         mode,
       }),
     });

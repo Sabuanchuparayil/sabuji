@@ -10,12 +10,15 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../apps/auth-service/src/generated/auth-client/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-if (!process.env.AUTH_DATABASE_URL) {
+const connectionString = process.env.AUTH_DATABASE_URL;
+if (!connectionString) {
   console.error("AUTH_DATABASE_URL is required. Set it in .env or pass as env var.");
   process.exit(1);
 }
-const prisma = new PrismaClient();
+const adapter = new PrismaPg({ connectionString });
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const email = process.argv[2];

@@ -569,18 +569,23 @@ export default function ApiSettingsPage() {
   };
 
   const fetchConfigs = async () => {
-    const res = await apiFetch("/api/admin/api-settings");
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setConfigs(data);
-        setAiAssignments(EMPTY_AI_ASSIGNMENTS);
-      } else {
-        setConfigs(data.configs ?? []);
-        setAiAssignments(data.aiAssignments ?? EMPTY_AI_ASSIGNMENTS);
+    try {
+      const res = await apiFetch("/api/admin/api-settings");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setConfigs(data);
+          setAiAssignments(EMPTY_AI_ASSIGNMENTS);
+        } else {
+          setConfigs(data.configs ?? []);
+          setAiAssignments(data.aiAssignments ?? EMPTY_AI_ASSIGNMENTS);
+        }
       }
+    } catch {
+      /* network error — keep existing state */
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const testApiConnections = async (id?: string) => {

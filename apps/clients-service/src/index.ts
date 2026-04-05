@@ -2,6 +2,11 @@ import path from "path";
 import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection (clients-service):", reason instanceof Error ? reason.message : reason);
+});
+
 import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";

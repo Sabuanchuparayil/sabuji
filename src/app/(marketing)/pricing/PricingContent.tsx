@@ -69,10 +69,11 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   }, [searchParams]);
 
   const handleSubscribe = async (plan: string) => {
-    if (!hasSession) {
+    if (hasSession === false) {
       window.location.href = `/auth/login?next=/pricing&plan=${plan}`;
       return;
     }
+    if (hasSession === null) return;
     setSubscribing(plan);
     try {
       const res = await fetch("/api/billing/subscription-checkout", {
@@ -87,6 +88,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       } else {
         toast.error(messageFromApi(res.status, json?.error));
       }
+    } catch {
+      toast.error("Network error. Please try again.");
     } finally {
       setSubscribing(null);
     }
@@ -338,7 +341,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 <button
                   type="button"
                   onClick={() => handleSubscribe(p.plan)}
-                  disabled={!!subscribing}
+                  disabled={!!subscribing || hasSession === null}
                   className="w-full py-[11px] rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
                   style={
                     embedded

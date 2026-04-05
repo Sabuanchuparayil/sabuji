@@ -149,7 +149,8 @@ router.post("/credits/deduct", async (req, res) => {
     where: { id: agencyId },
     select: { creditExempt: true, credits: true },
   });
-  if (!agency || agency.creditExempt) return res.json({ ok: true });
+  if (!agency) return res.status(404).json({ ok: false, error: "Agency not found" });
+  if (agency.creditExempt) return res.json({ ok: true });
   const balance = agency.credits ?? 0;
   if (balance < amount) {
     return res.status(402).json({ error: "Insufficient credits", allowed: false });
@@ -172,7 +173,8 @@ router.post("/credits/refund", async (req, res) => {
     where: { id: agencyId },
     select: { creditExempt: true },
   });
-  if (!agency || agency.creditExempt) return res.json({ ok: true });
+  if (!agency) return res.status(404).json({ ok: false, error: "Agency not found" });
+  if (agency.creditExempt) return res.json({ ok: true });
   await prisma.agency.update({
     where: { id: agencyId },
     data: { credits: { increment: amount } },

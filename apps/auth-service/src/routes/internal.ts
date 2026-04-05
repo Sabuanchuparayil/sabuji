@@ -16,16 +16,19 @@ function validatePassword(password: unknown): { valid: boolean; message?: string
   return { valid: true };
 }
 
-/** POST /internal/create-user - called by Platform when accepting agency invite */
+/** POST /internal/create-user - called by Platform when accepting agency invite or signup */
 router.post("/create-user", async (req, res) => {
   const body = req.body ?? {};
   const { email, name, password, agencyId, agencyRole } = body;
-  if (!email || !name || !password || !agencyId || !agencyRole) {
-    return res.status(400).json({ error: "email, name, password, agencyId, agencyRole required" });
+  if (!email || !name || !agencyId || !agencyRole) {
+    return res.status(400).json({ error: "email, name, agencyId, agencyRole required" });
   }
-  const pwCheck = validatePassword(password);
-  if (!pwCheck.valid) {
-    return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
+  const hasPassword = typeof password === "string" && password.length > 0;
+  if (hasPassword) {
+    const pwCheck = validatePassword(password);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
+    }
   }
   const existing = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } });
   if (existing) {
@@ -35,7 +38,9 @@ router.post("/create-user", async (req, res) => {
       hint: "Use link-user-to-agency to add existing user to agency",
     });
   }
-  const hashed = await bcrypt.hash(String(password), 10);
+  const hashed = hasPassword
+    ? await bcrypt.hash(String(password), 10)
+    : "";
   const user = await prisma.user.create({
     data: {
       email: String(email).trim().toLowerCase(),

@@ -174,55 +174,71 @@ export function PulseChatbot() {
     ]);
     setStep("submitting");
     setError("");
-    const res = await fetch("/api/public/pulse-leads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: countryMeta.code ? `${countryMeta.code}${phone.replace(/\D/g, "")}` : `+${phone.replace(/\D/g, "")}`,
-        businessName: businessName.trim(),
-        websiteUrl: skippedSite ? "" : websiteUrl.trim(),
-        socialUrl: skippedSite ? socialUrl.trim() : "",
-        industry,
-        country,
-        countryCode: countryMeta.code,
-        businessType,
-        agentName,
-        sessionId,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(typeof data.error === "string" ? data.error : "Something went wrong");
+    try {
+      const res = await fetch("/api/public/pulse-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: countryMeta.code ? `${countryMeta.code}${phone.replace(/\D/g, "")}` : `+${phone.replace(/\D/g, "")}`,
+          businessName: businessName.trim(),
+          websiteUrl: skippedSite ? "" : websiteUrl.trim(),
+          socialUrl: skippedSite ? socialUrl.trim() : "",
+          industry,
+          country,
+          countryCode: countryMeta.code,
+          businessType,
+          agentName,
+          sessionId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Something went wrong");
+        setStep("businessType");
+        return;
+      }
+      const code = typeof data.confirmCode === "string" ? data.confirmCode : null;
+      setConfirmCode(code);
+      if (code && waNumber) {
+        pushBot(
+          `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!`
+        );
+      } else {
+        pushBot(
+          `${name.trim()}, your request has been submitted! Our team will review your details and send you an access link at ${email.trim()} within 48 hours. Thank you!`
+        );
+      }
+      setStep(code ? "whatsapp" : "done");
+    } catch {
+      setError("Network error. Please try again.");
       setStep("businessType");
-      return;
     }
-    setConfirmCode(typeof data.confirmCode === "string" ? data.confirmCode : null);
-    pushBot(
-      `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!`
-    );
-    setStep("whatsapp");
   };
 
   useEffect(() => {
     if (step !== "whatsapp" || !sessionId) return;
     const t = setInterval(async () => {
       if (confirmHandled.current) return;
-      const r = await fetch(`/api/public/pulse-leads/confirm-status?sessionId=${encodeURIComponent(sessionId)}`);
-      if (!r.ok) return;
-      const d = await r.json();
-      if (d.confirmed) {
-        confirmHandled.current = true;
-        clearInterval(t);
-        setChatMessages((m) => [
-          ...m,
-          {
-            role: "bot",
-            text: `You're all set, ${name.trim()}! Our team will review your request. You'll receive an access link at ${email.trim()} within 48 hours. Thank you for choosing Sabuji — we're excited to help ${businessName.trim()} grow!\n\n— ${agentName}, Sabuji`,
-          },
-        ]);
-        setStep("done");
+      try {
+        const r = await fetch(`/api/public/pulse-leads/confirm-status?sessionId=${encodeURIComponent(sessionId)}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        if (d.confirmed) {
+          confirmHandled.current = true;
+          clearInterval(t);
+          setChatMessages((m) => [
+            ...m,
+            {
+              role: "bot",
+              text: `You're all set, ${name.trim()}! Our team will review your request. You'll receive an access link at ${email.trim()} within 48 hours. Thank you for choosing Sabuji — we're excited to help ${businessName.trim()} grow!\n\n— ${agentName}, Sabuji`,
+            },
+          ]);
+          setStep("done");
+        }
+      } catch {
+        /* network error — retry on next interval */
       }
     }, 3000);
     return () => clearInterval(t);
@@ -465,7 +481,12 @@ export function PulseChatbot() {
               type="button"
               className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm"
               onClick={() => {
-                if (isDisposable(email)) {
+                const trimmed = email.trim();
+                if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                  setError("Please enter a valid email address.");
+                  return;
+                }
+                if (isDisposable(trimmed)) {
                   setError("Please use a business or personal email — not a temporary inbox.");
                   return;
                 }
@@ -519,6 +540,7 @@ export function PulseChatbot() {
 
         {step === "businessType" && (
           <div className="space-y-2 mt-2">
+            {error && <p className="text-xs text-amber-400">{error}</p>}
             <button
               type="button"
               className={`w-full py-2.5 rounded-lg text-sm font-medium border transition-all ${businessType === "agency" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white/5 text-slate-300 border-slate-600 hover:border-indigo-400"}`}

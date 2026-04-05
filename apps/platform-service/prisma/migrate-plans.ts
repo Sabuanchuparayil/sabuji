@@ -6,8 +6,11 @@
  */
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/platform-client/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-const prisma = new PrismaClient();
+const connectionString = process.env.PLATFORM_DATABASE_URL ?? "";
+const adapter = new PrismaPg({ connectionString });
+const prisma = new PrismaClient({ adapter });
 
 const PLAN_RENAMES: Record<string, string> = {
   free: "starter",

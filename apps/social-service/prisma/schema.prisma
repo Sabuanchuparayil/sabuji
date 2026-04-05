@@ -6,7 +6,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("SOCIAL_DATABASE_URL")
   schemas  = ["social"]
 }
 

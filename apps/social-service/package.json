@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",
+    "@prisma/adapter-pg": "^7.4.1",
     "@prisma/client": "^7.4.1",
     "@sabuji/shared": "workspace:*",
     "@sabuji/types": "workspace:*",
@@ -23,7 +24,8 @@
     "express": "^4.21.0",
     "helmet": "^8.1.0",
     "ioredis": "^5.9.3",
-    "jsonwebtoken": "^9.0.2"
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.18.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
