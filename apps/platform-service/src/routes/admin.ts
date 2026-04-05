@@ -58,28 +58,33 @@ async function logAdminAction(
 
 /** GET /admin/agencies */
 router.get("/agencies", async (req, res) => {
-  const page = Math.max(1, parseInt(req.query.page as string) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
-  const skip = (page - 1) * limit;
-  const [agencies, total, countMaps] = await Promise.all([
-    prisma.agency.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { _count: { select: { agencyInvites: true } } },
-      take: limit,
-      skip,
-    }),
-    prisma.agency.count(),
-    getUserAndClientCountsByAgency(),
-  ]);
-  const withCounts = agencies.map((a) => ({
-    ...a,
-    _count: {
-      ...a._count,
-      users: countMaps.users[a.id] ?? 0,
-      clients: countMaps.clients[a.id] ?? 0,
-    },
-  }));
-  return res.json({ items: withCounts, total, page, limit });
+  try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const skip = (page - 1) * limit;
+    const [agencies, total, countMaps] = await Promise.all([
+      prisma.agency.findMany({
+        orderBy: { createdAt: "desc" },
+        include: { _count: { select: { agencyInvites: true } } },
+        take: limit,
+        skip,
+      }),
+      prisma.agency.count(),
+      getUserAndClientCountsByAgency(),
+    ]);
+    const withCounts = agencies.map((a) => ({
+      ...a,
+      _count: {
+        ...a._count,
+        users: countMaps.users[a.id] ?? 0,
+        clients: countMaps.clients[a.id] ?? 0,
+      },
+    }));
+    return res.json({ items: withCounts, total, page, limit });
+  } catch (err) {
+    console.error("[GET /admin/agencies]", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to load agencies" });
+  }
 });
 
 /** POST /admin/agencies */

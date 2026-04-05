@@ -96,6 +96,7 @@ export function PulseChatbot() {
   const [chatMessages, setChatMessages] = useState<{ role: "bot" | "user"; text: string }[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const confirmHandled = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const countryMeta = useMemo(() => COUNTRIES.find((c) => c.value === country) ?? COUNTRIES[0]!, [country]);
 
@@ -127,6 +128,17 @@ export function PulseChatbot() {
     setChatMessages((m) => [...m, { role: "bot", text }]);
   }, []);
 
+  /** Show the visitor's answer as a user bubble, then the bot's next line (wizard steps were bot-only before). */
+  const appendExchange = useCallback((userText: string, botText: string) => {
+    const u = userText.trim();
+    setChatMessages((m) => [...m, { role: "user", text: u }, { role: "bot", text: botText }]);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chatMessages, step]);
+
   const canContinueWebsite = (): boolean => {
     if (skippedSite) return socialUrl.trim().length > 0;
     return websiteUrl.trim().length > 0;
@@ -153,6 +165,13 @@ export function PulseChatbot() {
       setError("Add a website URL, or skip and add a social profile link.");
       return;
     }
+    setChatMessages((m) => [
+      ...m,
+      {
+        role: "user",
+        text: businessType === "agency" ? "SMM Agency" : "Business Owner",
+      },
+    ]);
     setStep("submitting");
     setError("");
     const res = await fetch("/api/public/pulse-leads", {
@@ -288,7 +307,7 @@ export function PulseChatbot() {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-sm min-h-0">
         {chatMessages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
@@ -306,14 +325,19 @@ export function PulseChatbot() {
               placeholder="Your name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && name.trim() && (pushBot(`Nice to meet you, ${name.trim()}! What's the name of your business or brand?`), setStep("business"))}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || !name.trim()) return;
+                e.preventDefault();
+                appendExchange(name.trim(), `Nice to meet you, ${name.trim()}! What's the name of your business or brand?`);
+                setStep("business");
+              }}
             />
             <button
               type="button"
               className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm"
               disabled={!name.trim()}
               onClick={() => {
-                pushBot(`Nice to meet you, ${name.trim()}! What's the name of your business or brand?`);
+                appendExchange(name.trim(), `Nice to meet you, ${name.trim()}! What's the name of your business or brand?`);
                 setStep("business");
               }}
             >
@@ -335,7 +359,7 @@ export function PulseChatbot() {
               className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm"
               disabled={!businessName.trim()}
               onClick={() => {
-                pushBot(`Thanks, ${name.trim()}! Share your website URL (or skip if you don't have one).`);
+                appendExchange(businessName.trim(), `Thanks, ${name.trim()}! Share your website URL (or skip if you don't have one).`);
                 setStep("website");
               }}
             >
@@ -359,7 +383,7 @@ export function PulseChatbot() {
                 className="text-xs text-sky-400 underline"
                 onClick={() => {
                   setSkippedSite(true);
-                  pushBot("No problem — share a social profile URL (Instagram, Facebook, or LinkedIn).");
+                  appendExchange("Skip — I don't have a website", "No problem — share a social profile URL (Instagram, Facebook, or LinkedIn).");
                 }}
               >
                 Skip — I don&apos;t have a website
@@ -383,7 +407,8 @@ export function PulseChatbot() {
                   return;
                 }
                 setError("");
-                pushBot("Pick your industry and country.");
+                const link = skippedSite ? socialUrl.trim() : websiteUrl.trim();
+                appendExchange(link, "Pick your industry and country.");
                 setStep("industry");
               }}
             >
@@ -415,7 +440,10 @@ export function PulseChatbot() {
               className="w-full py-2 rounded-lg bg-indigo-600 text-white text-sm"
               disabled={!industry}
               onClick={() => {
-                pushBot(`What's your email, ${name.trim()}? We'll send your access link there.`);
+                appendExchange(
+                  `${industry} · ${countryMeta.label}`,
+                  `What's your email, ${name.trim()}? We'll send your access link there.`
+                );
                 setStep("email");
               }}
             >
@@ -442,7 +470,10 @@ export function PulseChatbot() {
                   return;
                 }
                 setError("");
-                pushBot(`And your mobile number, ${name.trim()}? (${countryMeta.label}, national digits only)`);
+                appendExchange(
+                  email.trim(),
+                  `And your mobile number, ${name.trim()}? (${countryMeta.label}, national digits only)`
+                );
                 setStep("phone");
               }}
             >
@@ -473,7 +504,11 @@ export function PulseChatbot() {
                   return;
                 }
                 setError("");
-                pushBot("One last question — are you a social media marketing agency or a business owner?");
+                const phoneDisplay = `${countryMeta.code ? `${countryMeta.code} ` : ""}${phone.replace(/\D/g, "")}`;
+                appendExchange(
+                  phoneDisplay,
+                  "One last question — are you a social media marketing agency or a business owner?"
+                );
                 setStep("businessType");
               }}
             >

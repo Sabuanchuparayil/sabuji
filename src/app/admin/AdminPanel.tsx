@@ -112,9 +112,19 @@ export default function AdminPanel({ token }: { token: string }) {
         router.push("/auth/login");
         return;
       }
-      if (res.status === 403) { router.push("/dashboard"); return; }
-      if (!res.ok) throw new Error("Failed to fetch");
-      const data = await res.json();
+      if (res.status === 403) {
+        router.push("/dashboard");
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg =
+          typeof data.error === "string" && data.error.trim()
+            ? data.error
+            : `Could not load partners (HTTP ${res.status}).`;
+        toast.error(msg);
+        return;
+      }
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch (e) {
       console.error(e);

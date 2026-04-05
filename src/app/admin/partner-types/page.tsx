@@ -64,17 +64,19 @@ export default function PartnerTypesPage() {
     setLoadError(null);
     try {
       const res = await apiFetch("/api/admin/agencies?limit=100");
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const serverMsg = typeof data.error === "string" && data.error.trim() ? data.error : "";
         const hint =
-          res.status === 502 || res.status === 503
+          serverMsg ||
+          (res.status === 502 || res.status === 503
             ? "Platform service unreachable from the app (check Railway: bff PLATFORM_SERVICE_URL, platform-service deploy, and shared JWT / INTERNAL_SERVICE_TOKEN)."
-            : `Request failed (${res.status}).`;
+            : `Request failed (${res.status}).`);
         setLoadError(hint);
-        toast.error("Could not load partners.");
+        toast.error(serverMsg || "Could not load partners.");
         setAgencies([]);
         return;
       }
-      const data = await res.json();
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch {
       setLoadError("Network error while loading partners.");

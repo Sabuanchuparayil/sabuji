@@ -14,7 +14,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.4.1",
     "@prisma/client": "^7.4.1",
     "@sabuji/shared": "workspace:*",
     "@sabuji/types": "workspace:*",
@@ -24,7 +23,6 @@
     "express": "^4.21.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.18.0",
     "resend": "^6.9.2"
   },
   "devDependencies": {

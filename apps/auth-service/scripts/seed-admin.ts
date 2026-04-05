@@ -7,7 +7,6 @@
  */
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/auth-client/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 
 const EMAIL = process.env.SEED_EMAIL;
@@ -20,9 +19,7 @@ if (!EMAIL || !PASSWORD) {
 }
 
 async function main() {
-  const connectionString = process.env.AUTH_DATABASE_URL ?? "";
-  const adapter = new PrismaPg({ connectionString });
-  const prisma = new PrismaClient({ adapter });
+  const prisma = new PrismaClient();
   const count = await prisma.user.count();
   if (count > 0) {
     console.log(`Users already exist (${count}). Use /auth/signup or login with existing credentials.`);
