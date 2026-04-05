@@ -51,7 +51,7 @@ model Agency {
   stripeCustomerId String?
   stripeSubscriptionId String?
   whiteLabelConfig Json?    // { domain?, logoUrl?, brandName?, primaryColor? } for enterprise
-  mode             AgencyMode  @default(AGENCY)
+  mode             AgencyMode  @default(AGENCY) @map("business_mode")
   partnerType      PartnerType @default(AGENCY)
   referredBy       String?
   commissionPercent Float?

@@ -210,7 +210,7 @@ export function PulseChatbot() {
           `${name.trim()}, your request has been submitted! Our team will review your details and send you an access link at ${email.trim()} within 48 hours. Thank you!`
         );
       }
-      setStep(code ? "whatsapp" : "done");
+      setStep(code && waNumber ? "whatsapp" : "done");
     } catch {
       setError("Network error. Please try again.");
       setStep("businessType");
