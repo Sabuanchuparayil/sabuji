@@ -63,7 +63,7 @@ export default function AdminLoginPage() {
         </div>
         <h1 className="text-2xl font-bold text-white mb-2">Admin sign in</h1>
         <p className="text-slate-400 text-sm mb-6">
-          Glob administrators only. Not an admin?{' '}
+          Platform administrators only. Not an admin?{' '}
           <Link href="/auth/login" className="text-amber-400 hover:underline">
             Partner login
           </Link>

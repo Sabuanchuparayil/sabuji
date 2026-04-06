@@ -1,6 +1,12 @@
 import { prisma } from "./db";
 
-export const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "webhooks"] as const;
+export const KNOWN_FEATURES = [
+  "own_api",
+  "trend_intelligence",
+  "ad_management",
+  "webhooks",
+  "social_listening",
+] as const;
 export type KnownFeature = (typeof KNOWN_FEATURES)[number];
 
 export const PLAN_FEATURE_COL: Record<string, string> = {
@@ -8,6 +14,7 @@ export const PLAN_FEATURE_COL: Record<string, string> = {
   trend_intelligence: "trendIntelligence",
   ad_management: "adManagement",
   webhooks: "webhooks",
+  social_listening: "socialListening",
 };
 
 export async function isFeatureEnabled(agencyId: string, feature: string): Promise<boolean> {
@@ -41,6 +48,7 @@ export async function getAllFeaturesForAgency(agencyId: string): Promise<Record<
           trendIntelligence: true,
           adManagement: true,
           webhooks: true,
+          socialListening: true,
         },
       })
     : null;

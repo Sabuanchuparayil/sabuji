@@ -539,4 +539,20 @@ router.patch("/:contentId", async (req: any, res) => {
   return res.json(item);
 });
 
+/** DELETE /clients/:clientId/content/:contentId — agency editors only */
+router.delete("/:contentId", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can delete content" });
+  const { clientId, contentId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const existing = await prisma.contentItem.findFirst({
+    where: { id: contentId, clientId },
+    select: { id: true },
+  });
+  if (!existing) return res.status(404).json({ error: "Content not found" });
+  await prisma.contentItem.delete({ where: { id: contentId } });
+  return res.json({ success: true });
+});
+
 export { router as contentRoutes };

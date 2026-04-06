@@ -33,6 +33,8 @@ import { adCopyRoutes } from "./ad-copy";
 import { audienceRoutes } from "./audience";
 import { adStrategyRoutes } from "./ad-strategy";
 import { seoToolsRoutes } from "./seo-tools";
+import { listeningRoutes } from "./listening";
+import { pulseHistoryRoutes } from "./pulse-history";
 import { checkClientLimit } from "../lib/plan-limits-check";
 import { fetchSocialHandlesFromWebsiteUrl } from "../lib/website-social-from-url";
 
@@ -222,6 +224,8 @@ router.use("/:clientId/ad-copy", adCopyRoutes);
 router.use("/:clientId/audience", audienceRoutes);
 router.use("/:clientId/ad-strategy", adStrategyRoutes);
 router.use("/:clientId/seo", seoToolsRoutes);
+router.use("/:clientId/listening", listeningRoutes);
+router.use("/:clientId/pulse-history", pulseHistoryRoutes);
 router.use("/:clientId/media", mediaRoutes);
 router.use("/:clientId/credit-allocation", creditAllocationRoutes);
 router.use("/:clientId/ab-tests", abTestRoutes);

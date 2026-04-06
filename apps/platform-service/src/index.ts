@@ -8,6 +8,9 @@ import helmet from "helmet";
 import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
 import { prisma } from "./lib/db";
 import { internalRoutes } from "./routes/internal";
+import { benchmarksPublicRouter } from "./routes/benchmarks";
+import { leaderboardRoutes } from "./routes/leaderboard";
+import { publicPulseRoutes } from "./routes/public-pulse";
 import { adminRoutes } from "./routes/admin";
 import { agencyRoutes } from "./routes/agency";
 import { notificationsRoutes } from "./routes/notifications";
@@ -42,6 +45,10 @@ app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
 
+app.use("/benchmarks", benchmarksPublicRouter);
+app.use("/leaderboard", leaderboardRoutes);
+app.use("/public", publicPulseRoutes);
+
 // Public onboarding endpoints (no JWT required)
 app.use("/onboarding", onboardingPublicRoutes);
 
@@ -55,8 +62,13 @@ app.get("/plans", async (_req, res) => {
         priceMonthlyCents: true, priceAnnualCents: true,
         stripePriceIdMonthly: true, stripePriceIdAnnual: true,
         maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
-        adManagement: true, trendIntelligence: true, ownApiKeys: true, whiteLabel: true,
-        prioritySupport: true, clientPortal: true,
+        adManagement: true,
+        trendIntelligence: true,
+        socialListening: true,
+        ownApiKeys: true,
+        whiteLabel: true,
+        prioritySupport: true,
+        clientPortal: true,
       },
     });
     const mapped = plans.map(({ ownApiKeys, ...rest }) => ({ ...rest, apiAccess: ownApiKeys }));

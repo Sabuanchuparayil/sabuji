@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface TicketMessage {
@@ -148,8 +149,14 @@ export default function SupportPage() {
         setShowCreate(false);
         setForm({ subject: "", description: "", priority: "normal", category: "other" });
         fetchTickets();
+        toast.success("Ticket created");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(typeof data?.error === "string" ? data.error : "Failed to create ticket");
       }
-    } catch { /* network error */ }
+    } catch {
+      toast.error("Network error creating ticket. Please try again.");
+    }
     setCreating(false);
   };
 
@@ -165,8 +172,12 @@ export default function SupportPage() {
       if (res.ok) {
         setReplyText("");
         openTicket(selectedTicket.id);
+      } else {
+        toast.error("Failed to send reply");
       }
-    } catch { /* network error */ }
+    } catch {
+      toast.error("Network error sending reply");
+    }
     setReplying(false);
   };
 

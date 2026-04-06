@@ -22,6 +22,7 @@ interface Agency {
   partnerStatus?: string;
   commissionPercent?: number | null;
   commissionModel?: string | null;
+  pulseBadgeEnabled?: boolean;
   _count: { users: number; clients: number };
 }
 
@@ -68,7 +69,14 @@ export default function AdminPanel({ token }: { token: string }) {
     own_api: boolean;
     trend_intelligence: boolean;
     ad_management: boolean;
-  }>({ own_api: false, trend_intelligence: false, ad_management: false });
+    social_listening: boolean;
+  }>({
+    own_api: false,
+    trend_intelligence: false,
+    ad_management: false,
+    social_listening: false,
+  });
+  const [editPulseBadgeEnabled, setEditPulseBadgeEnabled] = useState(false);
   const [editPlanOverride, setEditPlanOverride] = useState<{ maxClients: string; maxContentPerMonth: string } | null>(null);
   const [planOverrideSaving, setPlanOverrideSaving] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -318,6 +326,7 @@ export default function AdminPanel({ token }: { token: string }) {
     setEditCommissionModel(a.commissionModel ?? "");
     setEditCommissionPercent(a.commissionPercent != null ? String(a.commissionPercent) : "");
     setEditPartnerStatus(a.partnerStatus ?? "active");
+    setEditPulseBadgeEnabled(Boolean(a.pulseBadgeEnabled));
     try {
       const res = await apiFetch(`/api/admin/agencies/${a.id}/features`);
       if (res.ok) {
@@ -330,12 +339,23 @@ export default function AdminPanel({ token }: { token: string }) {
           own_api: !!map.own_api,
           trend_intelligence: !!map.trend_intelligence,
           ad_management: !!map.ad_management,
+          social_listening: !!map.social_listening,
         });
       } else {
-        setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
+        setEditFeatures({
+          own_api: false,
+          trend_intelligence: false,
+          ad_management: false,
+          social_listening: false,
+        });
       }
     } catch {
-      setEditFeatures({ own_api: false, trend_intelligence: false, ad_management: false });
+      setEditFeatures({
+        own_api: false,
+        trend_intelligence: false,
+        ad_management: false,
+        social_listening: false,
+      });
     }
     try {
       const overrideRes = await apiFetch(`/api/admin/agencies/${a.id}/plan-override`);
@@ -454,6 +474,7 @@ export default function AdminPanel({ token }: { token: string }) {
           creditExempt: editCreditExempt,
           clientPortalAddOn: editClientPortalAddOn,
           suspended: editSuspended,
+          pulseBadgeEnabled: editPulseBadgeEnabled,
         }),
       });
       if (!res.ok) {
@@ -1199,6 +1220,45 @@ export default function AdminPanel({ token }: { token: string }) {
                                   />
                                   <span className="text-sm text-slate-700">
                                     Ad management
+                                  </span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editFeatures.social_listening}
+                                    onChange={(e) =>
+                                      handleFeatureToggle(
+                                        a.id,
+                                        "social_listening",
+                                        e.target.checked
+                                      )
+                                    }
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span className="text-sm text-slate-700">
+                                    Social listening
+                                  </span>
+                                </label>
+                              </div>
+
+                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                                Pulse badge
+                              </h3>
+                              <div className="flex flex-wrap gap-4 items-center">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editPulseBadgeEnabled}
+                                    onChange={(e) =>
+                                      setEditPulseBadgeEnabled(e.target.checked)
+                                    }
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span className="text-sm text-slate-700">
+                                    Allow public Pulse badge{" "}
+                                    <span className="text-slate-400">
+                                      (saved with agency changes)
+                                    </span>
                                   </span>
                                 </label>
                               </div>

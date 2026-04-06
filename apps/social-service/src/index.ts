@@ -33,6 +33,7 @@ import { startInsightsScheduler } from "./lib/insights-scheduler";
 import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 import { startContentScheduler } from "./lib/content-scheduler";
 import { startFollowerSnapshotScheduler } from "./lib/follower-snapshot-scheduler";
+import { startMentionPollScheduler } from "./lib/mention-poll-scheduler";
 
 if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -118,6 +119,7 @@ startInsightsScheduler();
 startTokenRefreshScheduler();
 startContentScheduler();
 startFollowerSnapshotScheduler();
+startMentionPollScheduler();
 
 app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Social service listening on 0.0.0.0:${port}`);

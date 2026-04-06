@@ -22,7 +22,7 @@ export function PortalSidebar({
   signOutAction,
   signOutHref,
 }: Props) {
-  const items = [{ href: "/portal", label: "Dashboard", icon: "\uD83D\uDCCA" }];
+  const groups = [{ label: 'Portal', items: [{ href: "/portal", label: "Dashboard", icon: "\uD83D\uDCCA" }] }];
   const subLine = (() => {
     const base = brandSub;
     if (partnerDomainHint?.trim()) {
@@ -33,7 +33,7 @@ export function PortalSidebar({
 
   return (
     <Sidebar
-      items={items}
+      groups={groups}
       brandHref="/portal"
       brandLabel={brandLabel}
       brandLogo={brandLogo}

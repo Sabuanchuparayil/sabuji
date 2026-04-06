@@ -185,7 +185,7 @@ export default function DashboardPage() {
             </Link>
           )}
           {hasPermission('settings.api_keys') && (
-            <Link href="/dashboard/settings#api-config" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
+            <Link href="/dashboard/settings#settings-api-config" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 border border-slate-200 transition-colors">
               API interface
             </Link>
           )}

@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import Link from 'next/link';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
@@ -45,6 +46,12 @@ export default function ClientEditPage() {
   const [success, setSuccess] = useState('');
   const [profile, setProfile] = useState<ClientProfile | null>(null);
   const [form, setForm] = useState<Record<string, unknown>>({});
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestItems, setSuggestItems] = useState<
+    Array<{ name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean }>
+  >([]);
+  const [suggestSelected, setSuggestSelected] = useState<Set<string>>(new Set());
 
   const fetchClient = useCallback(async () => {
     try {
@@ -156,10 +163,16 @@ export default function ClientEditPage() {
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
-          <div>
-            <Link href={`/dashboard/${clientId}`} className="text-sm text-indigo-600 hover:underline mb-1 inline-block">
-              &larr; Back to {profile.businessName}
-            </Link>
+          <div className="space-y-2">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-slate-500">
+              <Link href="/dashboard" className="hover:text-indigo-600 transition-colors">Dashboard</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <Link href="/dashboard/clients" className="hover:text-indigo-600 transition-colors">Brands</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <Link href={`/dashboard/${clientId}`} className="hover:text-indigo-600 transition-colors truncate">{profile.businessName}</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <span className="font-medium text-slate-700">Edit</span>
+            </nav>
             <h1 className="text-2xl font-bold text-gray-900">Edit Client Profile</h1>
           </div>
           <button
@@ -379,12 +392,106 @@ export default function ClientEditPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Competitor Websites</label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <label className="block text-sm font-medium text-gray-700">Competitor Websites</label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setSuggestOpen(true);
+                      setSuggestLoading(true);
+                      try {
+                        const res = await apiFetch(`/api/clients/${clientId}/competitors/suggest`, { method: 'POST' });
+                        const data = await res.json().catch(() => ({}));
+                        const items = Array.isArray(data.suggestions) ? data.suggestions : [];
+                        setSuggestItems(items);
+                        const sel = new Set<string>();
+                        items.slice(0, 5).forEach((it: { websiteUrl: string }) => {
+                          if (it.websiteUrl) sel.add(it.websiteUrl);
+                        });
+                        setSuggestSelected(sel);
+                        if (typeof data.error === 'string' && items.length === 0) {
+                          toast.message(data.error);
+                        }
+                      } catch {
+                        toast.error('Could not load suggestions');
+                      } finally {
+                        setSuggestLoading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition-colors"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                    </svg>
+                    Suggest from my market
+                  </button>
+                </div>
+                {suggestOpen && (
+                  <div className="mb-3 p-4 rounded-xl border border-indigo-100 bg-indigo-50/50 space-y-2">
+                    {suggestLoading ? (
+                      <p className="text-sm text-indigo-800 animate-pulse">Loading suggestions…</p>
+                    ) : suggestItems.length === 0 ? (
+                      <p className="text-sm text-slate-600">No suggestions available. Add URLs manually.</p>
+                    ) : (
+                      suggestItems.map((it) => (
+                        <label key={it.websiteUrl} className="flex items-start gap-2 text-sm cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 rounded border-gray-300 text-indigo-600"
+                            checked={suggestSelected.has(it.websiteUrl)}
+                            onChange={() => {
+                              setSuggestSelected((prev) => {
+                                const n = new Set(prev);
+                                if (n.has(it.websiteUrl)) n.delete(it.websiteUrl);
+                                else n.add(it.websiteUrl);
+                                return n;
+                              });
+                            }}
+                          />
+                          <span>
+                            <span className="font-medium text-gray-900">{it.name}</span>
+                            <span className="block text-xs text-indigo-600 truncate">{it.websiteUrl}</span>
+                          </span>
+                        </label>
+                      ))
+                    )}
+                    {!suggestLoading && suggestItems.length > 0 && (
+                      <div className="flex gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const list = (form.competitorWebsites as string[]) ?? [];
+                            const next = [...list];
+                            for (const url of suggestSelected) {
+                              const norm = url.trim().toLowerCase().replace(/\/+$/, '');
+                              if (norm && !next.some((u) => u.toLowerCase().replace(/\/+$/, '') === norm)) {
+                                next.push(norm.startsWith('http') ? norm : `https://${norm}`);
+                              }
+                            }
+                            updateField('competitorWebsites', next);
+                            toast.success('Added to list — save to apply.');
+                            setSuggestOpen(false);
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                        >
+                          Add selected
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSuggestOpen(false)}
+                          className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2 mb-2">
                   {((form.competitorWebsites as string[]) ?? []).map((url, i) => (
                     <span key={i} className="inline-flex items-center gap-1 px-3 py-1 bg-orange-50 text-orange-700 rounded-full text-sm">
                       {url}
-                      <button onClick={() => removeFromList('competitorWebsites', i)} className="text-orange-400 hover:text-orange-700">&times;</button>
+                      <button type="button" onClick={() => removeFromList('competitorWebsites', i)} className="text-orange-400 hover:text-orange-700">&times;</button>
                     </span>
                   ))}
                 </div>

@@ -179,6 +179,32 @@ router.get("/callback", async (req, res) => {
         },
       });
     }
+    // Discover Meta Ad Account and attach to Facebook connections for ads support
+    try {
+      const adAccountsRes = await fetch(`${graph}/me/adaccounts?fields=id,name,account_status&access_token=${encodeURIComponent(tokens.accessToken)}`);
+      if (adAccountsRes.ok) {
+        const adAccountsData = (await adAccountsRes.json()) as { data?: Array<{ id: string; name: string; account_status: number }> };
+        const activeAdAccounts = (adAccountsData.data ?? []).filter((a) => a.account_status === 1);
+        if (activeAdAccounts.length > 0) {
+          const adAccountId = activeAdAccounts[0].id.replace(/^act_/, "");
+          const fbConnections = await prisma.platformConnection.findMany({
+            where: { clientId: payload.clientId, platform: "facebook", isActive: true },
+            select: { id: true, metadata: true },
+          });
+          for (const conn of fbConnections) {
+            const meta = (conn.metadata && typeof conn.metadata === "object" ? conn.metadata : {}) as Record<string, unknown>;
+            if (!meta.adAccountId) {
+              await prisma.platformConnection.update({
+                where: { id: conn.id },
+                data: { metadata: { ...meta, adAccountId } },
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Ad account discovery failed (non-fatal):", e);
+    }
   } else if (platform === "twitter") {
     const meRes = await fetch("https://api.twitter.com/2/users/me?user.fields=username,name", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },

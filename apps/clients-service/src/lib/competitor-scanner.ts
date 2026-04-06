@@ -19,6 +19,8 @@ export interface CompetitorScanResult {
   snapshot: PageSnapshot;
   /** Social profile URLs discovered in competitor page HTML (same pass as snapshot). */
   socialLinks: string[];
+  responseTimeMs: number;
+  pageSizeKb: number;
 }
 
 export interface PageSnapshot {
@@ -28,9 +30,46 @@ export interface PageSnapshot {
   ogImage: string | null;
   canonicalUrl: string | null;
   techIndicators: string[];
+  estimatedContentCount: number;
+  conversionSignals: string[];
 }
 
 const FETCH_TIMEOUT_MS = 10_000;
+
+/** Merge DB-stored JSON (possibly from older scans) into a full PageSnapshot for diffing. */
+export function coercePageSnapshot(raw: unknown): PageSnapshot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<PageSnapshot>;
+  const e = emptyPageSnapshot();
+  return {
+    ...e,
+    ...r,
+    headings: Array.isArray(r.headings) ? r.headings : e.headings,
+    techIndicators: Array.isArray(r.techIndicators) ? r.techIndicators : e.techIndicators,
+    conversionSignals: Array.isArray(r.conversionSignals) ? r.conversionSignals : e.conversionSignals,
+    estimatedContentCount: typeof r.estimatedContentCount === "number" ? r.estimatedContentCount : e.estimatedContentCount,
+  };
+}
+
+function emptyPageSnapshot(): PageSnapshot {
+  return {
+    title: null,
+    metaDescription: null,
+    headings: [],
+    ogImage: null,
+    canonicalUrl: null,
+    techIndicators: [],
+    estimatedContentCount: 0,
+    conversionSignals: [],
+  };
+}
+
+/** Extract h1–h3 text for keyword diff / Pulse (same rules as parsePageSnapshot). */
+export function extractHeadingsFromHtml(html: string): string[] {
+  return extractAllMatches(html, /<h[1-3][^>]*>([^<]+)<\/h[1-3]>/gi)
+    .map((h) => h.replace(/\s+/g, " "))
+    .slice(0, 30);
+}
 
 /** Extract social profile URLs from raw HTML (mirrors pulse website crawl patterns). */
 export function extractSocialLinksFromHtml(html: string): string[] {
@@ -73,6 +112,49 @@ function extractAllMatches(html: string, regex: RegExp): string[] {
   return results;
 }
 
+function countContentSignals(html: string): number {
+  const articleTags = (html.match(/<article[\s>]/gi) ?? []).length;
+  const classHints = (html.match(/class=["'][^"']*(?:post|blog|article|blog-entry)[^"']*["']/gi) ?? []).length;
+  let ldCount = 0;
+  const scriptBlocks = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
+  for (const block of scriptBlocks) {
+    const inner = block.replace(/^[\s\S]*?>/, "").replace(/<\/script>\s*$/i, "");
+    try {
+      const data = JSON.parse(inner) as unknown;
+      const arr = Array.isArray(data) ? data : [data];
+      for (const item of arr) {
+        if (!item || typeof item !== "object") continue;
+        const t = (item as { "@type"?: unknown })["@type"];
+        const types = Array.isArray(t) ? t : [t];
+        if (types.some((x) => typeof x === "string" && /\b(BlogPosting|Article)\b/i.test(x))) ldCount++;
+      }
+    } catch {
+      /* ignore bad JSON */
+    }
+  }
+  return Math.min(500, articleTags + Math.min(classHints, 20) + ldCount);
+}
+
+function detectConversionSignals(html: string): string[] {
+  const lower = html.toLowerCase();
+  const out: string[] = [];
+  const add = (s: string) => {
+    if (!out.includes(s)) out.push(s);
+  };
+  if (lower.includes("calendly.com") || /\bcalendly\b/i.test(html)) add("calendly");
+  if (lower.includes("typeform.com")) add("typeform");
+  if (lower.includes("hubspot") || lower.includes("hs-script")) add("hubspot");
+  if (lower.includes("intercom") || lower.includes("intercomsettings")) add("intercom");
+  if (lower.includes("drift") || lower.includes("drift.com")) add("drift");
+  if (lower.includes("crisp.chat") || lower.includes("$crisp")) add("crisp");
+  if (lower.includes("tawk.to")) add("tawk");
+  if (/href=["'][^"']*pricing[^"']*["']/i.test(html)) add("pricing-page");
+  if (/href=["'][^"']*\/demo[^"']*["']/i.test(html) || /\bdemo\b/i.test(lower) && /href=/i.test(html)) add("demo-cta");
+  if (/href=["'][^"']*free-trial[^"']*["']/i.test(html)) add("free-trial");
+  if (/<form[^>]*>[\s\S]*<input[^>]*type=["']email["'][\s\S]*<\/form>/i.test(html)) add("newsletter-form");
+  return out;
+}
+
 function parsePageSnapshot(html: string): PageSnapshot {
   const title = extractTag(html, /<title[^>]*>([^<]+)<\/title>/i);
   const metaDescription =
@@ -100,7 +182,19 @@ function parsePageSnapshot(html: string): PageSnapshot {
   if (html.includes("hotjar")) techIndicators.push("hotjar");
   if (html.includes("clarity.ms")) techIndicators.push("microsoft-clarity");
 
-  return { title, metaDescription, headings, ogImage, canonicalUrl, techIndicators };
+  const estimatedContentCount = countContentSignals(html);
+  const conversionSignals = detectConversionSignals(html);
+
+  return {
+    title,
+    metaDescription,
+    headings,
+    ogImage,
+    canonicalUrl,
+    techIndicators,
+    estimatedContentCount,
+    conversionSignals,
+  };
 }
 
 function diffSnapshots(current: PageSnapshot, previous: PageSnapshot): CompetitorChange[] {
@@ -172,8 +266,10 @@ export async function scanCompetitorWebsite(
     return {
       url,
       changes: [],
-      snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] },
+      snapshot: emptyPageSnapshot(),
       socialLinks: [],
+      responseTimeMs: 0,
+      pageSizeKb: 0,
     };
   }
 
@@ -181,7 +277,11 @@ export async function scanCompetitorWebsite(
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   let html: string;
+  let responseTimeMs = 0;
+  let pageSizeKb = 0;
+
   try {
+    const t0 = Date.now();
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
@@ -192,14 +292,19 @@ export async function scanCompetitorWebsite(
     });
     const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
     if (contentLength > 5_000_000) throw new Error("Response too large");
-    html = (await res.text()).slice(0, 5_000_000);
-  } catch (err) {
+    html = await res.text();
+    responseTimeMs = Date.now() - t0;
+    html = html.slice(0, 5_000_000);
+    pageSizeKb = html.length / 1024;
+  } catch {
     clearTimeout(timer);
     return {
       url,
       changes: [],
-      snapshot: { title: null, metaDescription: null, headings: [], ogImage: null, canonicalUrl: null, techIndicators: [] },
+      snapshot: emptyPageSnapshot(),
       socialLinks: [],
+      responseTimeMs: 0,
+      pageSizeKb: 0,
     };
   } finally {
     clearTimeout(timer);
@@ -209,7 +314,7 @@ export async function scanCompetitorWebsite(
   const changes = previousSnapshot ? diffSnapshots(snapshot, previousSnapshot) : [];
   const socialLinks = extractSocialLinksFromHtml(html);
 
-  return { url, changes, snapshot, socialLinks };
+  return { url, changes, snapshot, socialLinks, responseTimeMs, pageSizeKb };
 }
 
 export async function scanCompetitorSocial(

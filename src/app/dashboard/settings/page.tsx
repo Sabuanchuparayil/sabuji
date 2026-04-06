@@ -271,12 +271,38 @@ export default function SettingsPage() {
     setApiConfigs((prev) => prev.filter((c) => c.id !== id));
   };
 
+  const SETTINGS_SECTIONS = [
+    { id: 'profile', label: 'Profile' },
+    { id: 'security', label: 'Security' },
+    ...(me?.agency ? [{ id: 'workspace', label: 'Workspace' }] : []),
+    ...(features?.own_api ? [{ id: 'api-config', label: 'API Keys' }] : []),
+    { id: 'integrations', label: 'Integrations' },
+    { id: 'data-privacy', label: 'Data & Privacy' },
+  ];
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(`settings-${id}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-4xl mx-auto">
       <div className="mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">
         <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
         <p className="text-sm text-slate-500 mt-1">Manage profile, security, API access, and workspace controls.</p>
+        <div className="flex flex-wrap gap-1.5 mt-4 pt-4 border-t border-slate-100">
+          {SETTINGS_SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => scrollToSection(s.id)}
+              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors border border-slate-200 hover:border-indigo-200"
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
         {hasPermission("clients.view") && (
@@ -314,7 +340,7 @@ export default function SettingsPage() {
             </p>
           </div>
         )}
-        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+        <section id="settings-profile" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Profile</h2>
           <p className="text-sm text-slate-600 mb-4">
             {me?.email ?? "—"} · {me?.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}
@@ -337,7 +363,7 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+        <section id="settings-security" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">
             {needsPasswordSetup ? "Set password" : "Change password"}
           </h2>
@@ -382,7 +408,7 @@ export default function SettingsPage() {
         </section>
 
         {me?.agency && (
-          <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+          <section id="settings-workspace" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-slate-900">Workspace</h2>
               {me.agency?.partnerType && me.agency.partnerType !== 'AGENCY' && (
@@ -429,154 +455,25 @@ export default function SettingsPage() {
         )}
 
         {features?.own_api && (
-          <section id="api-config" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+          <section id="settings-api-config" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-lg font-semibold text-slate-900">AI API Configuration</h2>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">BYOK Enabled</span>
             </div>
-            <p className="text-sm text-slate-600 mb-5">
-              Bring your own API keys to control AI costs and model selection. When configured, your keys are used instead of platform defaults.
+            <p className="text-sm text-slate-600 mb-4">
+              Bring your own API keys to control AI costs and model selection.
+              {apiConfigs.length > 0
+                ? ` You have ${apiConfigs.length} provider${apiConfigs.length > 1 ? "s" : ""} configured.`
+                : " No custom API keys configured — using platform defaults."}
             </p>
-
-            {apiConfigs.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-sm font-semibold text-slate-800 mb-3">Active providers</h3>
-                <div className="space-y-2">
-                  {apiConfigs.map((c) => {
-                    const tr = testResult[c.id];
-                    return (
-                      <div key={c.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                        <div className={`w-2 h-2 rounded-full shrink-0 ${c.isActive ? "bg-emerald-500" : "bg-slate-300"}`} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-slate-800">{c.displayName}</p>
-                          <p className="text-xs text-slate-500">{c.model} · Key: {c.apiKey || "****"}</p>
-                        </div>
-                        {tr && (
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            tr.status === "ok" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
-                          }`}>
-                            {tr.status === "ok" ? "Connected" : tr.message || "Error"}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleTestSaved(c.id)}
-                          disabled={testingId === c.id}
-                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-50"
-                        >
-                          {testingId === c.id ? "Testing..." : "Test"}
-                        </button>
-                        <button type="button" onClick={() => handleDeleteApiConfig(c.id)} className="text-xs text-red-500 hover:text-red-700 font-medium">
-                          Remove
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {apiConfigs.length === 0 && (
-              <div className="mb-5 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                <p className="text-sm text-amber-800 font-medium">No custom API keys configured</p>
-                <p className="text-xs text-amber-700 mt-1">AI features are using the platform default. Add a provider below to use your own keys.</p>
-              </div>
-            )}
-
-            <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
-              <h3 className="text-sm font-semibold text-slate-800 mb-3">Add or update provider</h3>
-              <form onSubmit={handleSaveApiConfig} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Provider</label>
-                    <select
-                      value={apiForm.provider}
-                      onChange={(e) => handleProviderChange(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-                    >
-                      {Object.entries(PROVIDERS).map(([k, v]) => (
-                        <option key={k} value={k}>{v.displayName}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Model</label>
-                    <select
-                      value={apiForm.model}
-                      onChange={(e) => setApiForm((f) => ({ ...f, model: e.target.value }))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-                    >
-                      {(PROVIDERS[apiForm.provider]?.models ?? []).map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">API Key</label>
-                  <PasswordInput
-                    value={apiForm.apiKey}
-                    onChange={(e) => { setApiForm((f) => ({ ...f, apiKey: e.target.value })); setTestNewResult(null); }}
-                    placeholder={apiForm.provider === "google" ? "AIza..." : "sk-..."}
-                    className="border-slate-300 text-sm font-mono"
-                  />
-                </div>
-                {testNewResult && (
-                  <div className={`p-2 rounded-lg text-xs font-medium ${
-                    testNewResult.status === "ok"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-red-50 text-red-700 border border-red-200"
-                  }`}>
-                    {testNewResult.status === "ok" ? "Connection successful - key is valid" : `Connection failed: ${testNewResult.message || "Unknown error"}`}
-                  </div>
-                )}
-                {apiError && <p className="text-sm text-red-600">{apiError}</p>}
-                {apiSuccess && <p className="text-sm text-emerald-600">{apiSuccess}</p>}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleTestNew}
-                    disabled={testingNew || !apiForm.apiKey.trim()}
-                    className="px-4 py-2 border border-indigo-300 text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 disabled:opacity-50 text-sm font-medium"
-                  >
-                    {testingNew ? "Testing..." : "Test connection"}
-                  </button>
-                  <button type="submit" disabled={apiSaving || !apiForm.apiKey.trim()} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm font-medium">
-                    {apiSaving ? "Saving..." : "Save provider"}
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {apiUsage.length > 0 && (
-              <div className="mt-6">
-                <h3 className="text-sm font-semibold text-slate-800 mb-3">API Usage ({usageTotal.toLocaleString()} total calls)</h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200">
-                        <th className="text-left py-2 px-2 text-xs font-medium text-slate-500 uppercase">Month</th>
-                        <th className="text-left py-2 px-2 text-xs font-medium text-slate-500 uppercase">Action</th>
-                        <th className="text-right py-2 px-2 text-xs font-medium text-slate-500 uppercase">Calls</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {apiUsage.slice(0, 20).map((r, i) => (
-                        <tr key={i} className="border-b border-slate-100">
-                          <td className="py-1.5 px-2 text-slate-700">{r.month}</td>
-                          <td className="py-1.5 px-2 text-slate-700 capitalize">{r.action.replace(/_/g, " ")}</td>
-                          <td className="py-1.5 px-2 text-right font-mono text-slate-900">{r.count.toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+            <a href="/dashboard/api-settings" className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 text-sm font-medium">
+              Manage API keys
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+            </a>
           </section>
         )}
 
-        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+        <section id="settings-integrations" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Integrations</h2>
           <p className="text-sm text-slate-600 mb-2">
             Connect Facebook and Instagram (and more soon) from each brand&apos;s <strong>Connections</strong> tab to schedule and publish content.
@@ -586,7 +483,7 @@ export default function SettingsPage() {
           </a>
         </section>
 
-        <section className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md">
+        <section id="settings-data-privacy" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Data & privacy</h2>
           <p className="text-sm text-slate-600 mb-4">
             Download a copy of your data (GDPR right to export). Includes profile, partner info, Pulse Alerts, brand memberships, and content you created.

@@ -16,6 +16,7 @@ export type PublicPlan = {
   maxTeamMembers: number | null;
   adManagement: boolean;
   trendIntelligence: boolean;
+  socialListening: boolean;
   apiAccess: boolean;
   whiteLabel: boolean;
 };
@@ -35,6 +36,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: 1,
     adManagement: false,
     trendIntelligence: false,
+    socialListening: false,
     apiAccess: false,
     whiteLabel: false,
   },
@@ -52,6 +54,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: 2,
     adManagement: true,
     trendIntelligence: true,
+    socialListening: true,
     apiAccess: false,
     whiteLabel: false,
   },
@@ -69,6 +72,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: 5,
     adManagement: true,
     trendIntelligence: true,
+    socialListening: true,
     apiAccess: false,
     whiteLabel: false,
   },
@@ -86,6 +90,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: 3,
     adManagement: false,
     trendIntelligence: false,
+    socialListening: false,
     apiAccess: false,
     whiteLabel: false,
   },
@@ -103,6 +108,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: 10,
     adManagement: true,
     trendIntelligence: true,
+    socialListening: true,
     apiAccess: true,
     whiteLabel: false,
   },
@@ -120,6 +126,7 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxTeamMembers: null,
     adManagement: true,
     trendIntelligence: true,
+    socialListening: true,
     apiAccess: true,
     whiteLabel: true,
   },

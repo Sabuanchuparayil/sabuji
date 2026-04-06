@@ -8,7 +8,9 @@ type WebhookEvent =
   | "alert.triggered"
   | "strategy.generated"
   | "content.created"
-  | "content.scheduled";
+  | "content.scheduled"
+  | "crisis.detected"
+  | "pulse.score_dropped";
 
 export async function dispatchWebhook(
   clientIdOrAgencyId: string,

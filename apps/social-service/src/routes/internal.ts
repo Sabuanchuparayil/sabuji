@@ -4,10 +4,26 @@ import { addPublishJob } from "../lib/queue";
 import { addTrendJob } from "../lib/queue";
 import { addAdSyncJob } from "../lib/queue";
 import { monitoringRoutes } from "./monitoring";
+import { runMentionPoll } from "../lib/mention-poller";
 
 const router = Router();
 
 router.use(monitoringRoutes);
+
+/** POST /internal/mentions/poll — body: { keywords: PollKeyword[] } */
+router.post("/mentions/poll", async (req, res) => {
+  const { keywords } = req.body ?? {};
+  if (!Array.isArray(keywords)) {
+    return res.status(400).json({ error: "keywords array required" });
+  }
+  try {
+    const result = await runMentionPoll(keywords);
+    return res.json(result);
+  } catch (e) {
+    console.error("[internal/mentions/poll]", e);
+    return res.status(500).json({ error: "poll failed" });
+  }
+});
 
 /** GET /internal/trends/:clientId — internal: get latest trends for strategy */
 router.get("/trends/:clientId", async (req, res) => {

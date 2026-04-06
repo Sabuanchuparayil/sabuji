@@ -26,6 +26,7 @@ const PLATFORMS: Array<{ id: string; label: string; supported: boolean; connectM
   { id: 'threads', label: 'Threads', supported: true },
   { id: 'bluesky', label: 'Bluesky', supported: true, connectMode: 'bluesky' },
   { id: 'google_business', label: 'Google Business', supported: true },
+  { id: 'whatsapp', label: 'WhatsApp Business', supported: true },
 ];
 
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {

@@ -2,7 +2,12 @@ import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "./db";
 import { fetchFollowerCounts } from "./follower-fetcher";
 import { runWithAiFallback } from "./ai";
-import { scanCompetitorWebsite, type PageSnapshot } from "./competitor-scanner";
+import {
+  scanCompetitorWebsite,
+  type PageSnapshot,
+  extractHeadingsFromHtml,
+  coercePageSnapshot,
+} from "./competitor-scanner";
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
 import { canRunPulseCheck } from "./pulse-prerequisites";
@@ -20,7 +25,7 @@ function inferMarketCode(input?: string | null): string | null {
   return null;
 }
 
-function getClientMarket(client: {
+export function getClientMarket(client: {
   businessLocation?: string | null;
   targetGeographies?: string[];
 }): string {
@@ -78,6 +83,77 @@ interface ExtractedMeta {
   appleTouchIcon?: string;
   logoUrls: string[];
   socialLinks: string[];
+}
+
+const KEYWORD_STOP = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "your",
+  "our",
+  "this",
+  "that",
+  "have",
+  "has",
+  "are",
+  "was",
+  "were",
+  "been",
+  "will",
+  "can",
+  "all",
+  "new",
+  "get",
+  "more",
+  "best",
+  "top",
+  "how",
+  "why",
+  "what",
+  "when",
+  "where",
+  "who",
+  "into",
+  "over",
+  "such",
+  "just",
+  "also",
+  "here",
+  "home",
+  "page",
+  "read",
+  "view",
+  "click",
+  "learn",
+  "about",
+  "services",
+  "welcome",
+]);
+
+function topKeywordsFromHeadings(headings: string[], limit = 24): string[] {
+  const freq = new Map<string, number>();
+  for (const h of headings) {
+    for (const w of h.toLowerCase().split(/\W+/)) {
+      if (w.length < 3 || KEYWORD_STOP.has(w)) continue;
+      freq.set(w, (freq.get(w) ?? 0) + 1);
+    }
+  }
+  return [...freq.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([k]) => k);
+}
+
+function extractTechIndicatorsFromHtml(html: string): string[] {
+  const t: string[] = [];
+  if (html.includes("application/ld+json")) t.push("schema.org");
+  if (html.includes("gtag(") || html.includes("google-analytics")) t.push("google-analytics");
+  if (html.includes("fbq(") || html.includes("facebook-pixel")) t.push("facebook-pixel");
+  if (html.includes("hotjar")) t.push("hotjar");
+  if (html.includes("clarity.ms")) t.push("microsoft-clarity");
+  return t;
 }
 
 function extractMeta(html: string): ExtractedMeta {
@@ -185,16 +261,17 @@ function summarizeDiscoveryExtras(extras: unknown): string | null {
 }
 
 /**
- * PRD-aligned 6-dimension Presence Score (deterministic, auditable).
+ * PRD-aligned 7-dimension Presence Score (deterministic, auditable).
  * Each dimension: 0-100, weighted average.
  */
 const SCORE_WEIGHTS = {
-  contentQuality: 0.25,
-  postingConsistency: 0.15,
-  engagementRate: 0.20,
-  seoHealth: 0.20,
-  brandVoiceConsistency: 0.10,
-  competitorGap: 0.10,
+  contentQuality: 0.2,
+  postingConsistency: 0.1,
+  engagementRate: 0.2,
+  seoHealth: 0.2,
+  brandVoiceConsistency: 0.1,
+  sentimentHealth: 0.1,
+  competitorGap: 0.1,
 };
 
 interface PresenceScoreInput {
@@ -203,6 +280,7 @@ interface PresenceScoreInput {
   brandCompleteness: number;
   contentItemCount: number;
   benchmarkMedian: number;
+  sentimentHealth: number;
 }
 
 function computePresenceScore(input: PresenceScoreInput): {
@@ -213,6 +291,7 @@ function computePresenceScore(input: PresenceScoreInput): {
     engagementRate: number;
     seoHealth: number;
     brandVoiceConsistency: number;
+    sentimentHealth: number;
     competitorGap: number;
   };
   trend: "improving" | "declining" | "stable";
@@ -235,8 +314,10 @@ function computePresenceScore(input: PresenceScoreInput): {
 
   const brandVoiceConsistency = Math.min(100, Math.round(input.brandCompleteness * 0.9));
 
+  const sentimentHealth = Math.min(100, Math.max(0, Math.round(input.sentimentHealth)));
+
   const competitorGap = Math.min(100, Math.max(0, Math.round(
-    50 + (((contentQuality + seoHealth) / 2 - input.benchmarkMedian) / input.benchmarkMedian) * 50
+    50 + (((contentQuality + seoHealth) / 2 - input.benchmarkMedian) / Math.max(1, input.benchmarkMedian)) * 50
   )));
 
   const breakdown = {
@@ -245,6 +326,7 @@ function computePresenceScore(input: PresenceScoreInput): {
     engagementRate,
     seoHealth,
     brandVoiceConsistency,
+    sentimentHealth,
     competitorGap,
   };
 
@@ -254,6 +336,7 @@ function computePresenceScore(input: PresenceScoreInput): {
     breakdown.engagementRate * SCORE_WEIGHTS.engagementRate +
     breakdown.seoHealth * SCORE_WEIGHTS.seoHealth +
     breakdown.brandVoiceConsistency * SCORE_WEIGHTS.brandVoiceConsistency +
+    breakdown.sentimentHealth * SCORE_WEIGHTS.sentimentHealth +
     breakdown.competitorGap * SCORE_WEIGHTS.competitorGap
   )));
 
@@ -512,6 +595,7 @@ export async function executePulseScan(
   let websiteScore = 0;
   let socialScore = 0;
   let brandScore = 0;
+  let clientSiteHeadings: string[] = [];
 
   // --- Website crawl ---
   if (client.websiteUrl) {
@@ -525,13 +609,47 @@ export async function executePulseScan(
       });
       if (response.ok) {
         const html = await response.text();
+        clientSiteHeadings = extractHeadingsFromHtml(html);
         const meta = extractMeta(html);
+        const techIndicators = extractTechIndicatorsFromHtml(html);
         websiteScore = computeSeoScore(meta);
 
         await prisma.clientSiteAnalysis.upsert({
           where: { clientId_url: { clientId, url } },
-          create: { clientId, url, type: "client", title: meta.title ?? null, metaDescription: meta.metaDescription ?? null, ogImage: meta.ogImage ?? null, statusCode: response.status, seoScore: websiteScore, seoNotes: { hasTitle: !!meta.title, hasMetaDesc: !!meta.metaDescription, hasOgImage: !!meta.ogImage, titleLength: meta.title?.length ?? 0, metaLength: meta.metaDescription?.length ?? 0 } as Prisma.InputJsonValue },
-          update: { title: meta.title ?? null, metaDescription: meta.metaDescription ?? null, ogImage: meta.ogImage ?? null, statusCode: response.status, seoScore: websiteScore, seoNotes: { hasTitle: !!meta.title, hasMetaDesc: !!meta.metaDescription, hasOgImage: !!meta.ogImage, titleLength: meta.title?.length ?? 0, metaLength: meta.metaDescription?.length ?? 0 } as Prisma.InputJsonValue, crawledAt: new Date() },
+          create: {
+            clientId,
+            url,
+            type: "client",
+            title: meta.title ?? null,
+            metaDescription: meta.metaDescription ?? null,
+            ogImage: meta.ogImage ?? null,
+            statusCode: response.status,
+            seoScore: websiteScore,
+            seoNotes: {
+              hasTitle: !!meta.title,
+              hasMetaDesc: !!meta.metaDescription,
+              hasOgImage: !!meta.ogImage,
+              titleLength: meta.title?.length ?? 0,
+              metaLength: meta.metaDescription?.length ?? 0,
+              techIndicators,
+            } as Prisma.InputJsonValue,
+          },
+          update: {
+            title: meta.title ?? null,
+            metaDescription: meta.metaDescription ?? null,
+            ogImage: meta.ogImage ?? null,
+            statusCode: response.status,
+            seoScore: websiteScore,
+            seoNotes: {
+              hasTitle: !!meta.title,
+              hasMetaDesc: !!meta.metaDescription,
+              hasOgImage: !!meta.ogImage,
+              titleLength: meta.title?.length ?? 0,
+              metaLength: meta.metaDescription?.length ?? 0,
+              techIndicators,
+            } as Prisma.InputJsonValue,
+            crawledAt: new Date(),
+          },
         });
 
         // Resolve relative URL to absolute
@@ -656,6 +774,11 @@ export async function executePulseScan(
   const MAX_COMPETITOR_SOCIAL_FETCHES = 8;
   const discoverySummary = summarizeDiscoveryExtras(client.discoveryExtras);
 
+  const market = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+
   const ownSiteNorm = client.websiteUrl
     ? normalizeUrl(client.websiteUrl).toLowerCase().replace(/\/+$/, "")
     : null;
@@ -676,6 +799,14 @@ export async function executePulseScan(
     socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
     vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
     followerComparison?: Array<{ platform: string; yours: number; theirs: number; delta: number }>;
+    market?: string;
+    ogImage?: string | null;
+    estimatedContentCount?: number;
+    conversionSignals?: string[];
+    responseTimeMs?: number;
+    pageSizeKb?: number;
+    headingKeywords?: string[];
+    keywordGaps?: string[];
   };
 
   type ScanOut = { base: Omit<CompetitorPulseRow, "socialProfiles">; links: string[] };
@@ -698,6 +829,7 @@ export async function executePulseScan(
           techStack: [],
           crawlOk: false,
           error: validation.error ?? "Invalid URL",
+          market,
         },
         links: [],
       };
@@ -708,7 +840,7 @@ export async function executePulseScan(
         orderBy: { crawledAt: "desc" },
         select: { seoNotes: true },
       });
-      const previousSnapshot = (previousAnalysis?.seoNotes as PageSnapshot | null) ?? null;
+      const previousSnapshot = coercePageSnapshot(previousAnalysis?.seoNotes);
       const result = await scanCompetitorWebsite(rawUrl, previousSnapshot);
       const compScore = computeSeoScoreFromSnapshot(result.snapshot);
 
@@ -741,6 +873,7 @@ export async function executePulseScan(
         !!result.snapshot.metaDescription ||
         result.snapshot.headings.length > 0;
 
+      const headingKeywords = topKeywordsFromHeadings(result.snapshot.headings);
       const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
         url: rawUrl,
         host,
@@ -748,6 +881,13 @@ export async function executePulseScan(
         title: result.snapshot.title,
         techStack: result.snapshot.techIndicators,
         crawlOk,
+        market,
+        ogImage: result.snapshot.ogImage,
+        estimatedContentCount: result.snapshot.estimatedContentCount,
+        conversionSignals: result.snapshot.conversionSignals,
+        responseTimeMs: result.responseTimeMs,
+        pageSizeKb: result.pageSizeKb,
+        headingKeywords,
         vsYourWebsite:
           client.websiteUrl != null && websiteScore >= 0
             ? { yourSeoScore: websiteScore, competitorSeoScore: compScore, delta: websiteScore - compScore }
@@ -764,6 +904,7 @@ export async function executePulseScan(
           techStack: [],
           crawlOk: false,
           error: e instanceof Error ? e.message : "Crawl failed",
+          market,
         },
         links: [],
       };
@@ -824,6 +965,14 @@ export async function executePulseScan(
       .slice(0, 6);
     return { ...out.base, socialProfiles };
   });
+
+  const clientKeywordSet = new Set(topKeywordsFromHeadings(clientSiteHeadings));
+  for (const c of competitorAnalysis) {
+    const hkw = c.headingKeywords ?? [];
+    if (hkw.length > 0 && clientKeywordSet.size > 0) {
+      c.keywordGaps = hkw.filter((kw) => !clientKeywordSet.has(kw)).slice(0, 15);
+    }
+  }
 
   for (const c of competitorAnalysis) {
     if (!c.vsYourWebsite || !c.crawlOk || c.seoScore == null) continue;
@@ -891,7 +1040,7 @@ export async function executePulseScan(
       : competitorAnalysis
           .map((c) => {
             const parts: string[] = [
-              `Competitor ${c.host} (${c.url})`,
+              `Competitor ${c.host} (market: ${c.market ?? market}) (${c.url})`,
               c.crawlOk ? "crawl ok" : `crawl failed${c.error ? `: ${c.error}` : ""}`,
             ];
             if (c.seoScore != null) parts.push(`on-page SEO checklist ~${c.seoScore}/100`);
@@ -945,24 +1094,70 @@ export async function executePulseScan(
   // --- Content item count for posting consistency ---
   const contentItemCount = await prisma.contentItem.count({ where: { clientId } });
 
-  // Fetch benchmark median from intelligence service (best-effort, default 58)
+  // Benchmark median: platform-service first, then intelligence, then default 58
   let benchmarkMedian = 58;
-  const intelligenceBase = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  let benchmarkFromPlatform = false;
+  const platformBase = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
   try {
-    const bmRes = await fetch(`${intelligenceBase}/intelligence/benchmarks?market=${encodeURIComponent(getClientMarket({ businessLocation: client.businessLocation, targetGeographies: client.targetGeographies }))}&industry=${encodeURIComponent(client.industry)}`, { signal: AbortSignal.timeout(4000) });
+    const bmRes = await fetch(
+      `${platformBase}/benchmarks?industry=${encodeURIComponent(client.industry)}&market=${encodeURIComponent(market)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
     if (bmRes.ok) {
-      const bmData = await bmRes.json();
-      benchmarkMedian = bmData?.medianPresenceScore ?? 58;
+      const row = await bmRes.json();
+      const med =
+        typeof row?.median === "number"
+          ? row.median
+          : typeof row?.percentile50 === "number"
+            ? row.percentile50
+            : null;
+      if (med != null) {
+        benchmarkMedian = med;
+        benchmarkFromPlatform = true;
+      }
     }
-  } catch { /* use default */ }
+  } catch {
+    /* use fallback */
+  }
+  if (!benchmarkFromPlatform) {
+    const intelligenceBase = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+    try {
+      const bmRes = await fetch(
+        `${intelligenceBase}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(client.industry)}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      if (bmRes.ok) {
+        const bmData = await bmRes.json();
+        const m = bmData?.medianPresenceScore;
+        if (typeof m === "number") benchmarkMedian = m;
+      }
+    } catch {
+      /* use default */
+    }
+  }
 
-  // --- Compute composite score (6-dimension PRD model) ---
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const mentionAgg = await prisma.brandMention.aggregate({
+    where: { clientId, createdAt: { gte: thirtyDaysAgo } },
+    _avg: { sentimentScore: true },
+    _count: { _all: true },
+  });
+  const mentionCount = mentionAgg._count._all;
+  // Map [-1, 1] → [0, 100], same as GET /internal/listening/sentiment-score/:clientId
+  const sentimentHealth =
+    mentionCount > 0
+      ? Math.round(((mentionAgg._avg.sentimentScore ?? 0) + 1) / 2 * 100)
+      : 50;
+  const sentimentHealthClamped = Math.min(100, Math.max(0, sentimentHealth));
+
+  // --- Compute composite score (7-dimension PRD model) ---
   const { total, breakdown, trend } = computePresenceScore({
     seoScore: websiteScore,
     socialCoverage: socialScore,
     brandCompleteness: brandScore,
     contentItemCount,
     benchmarkMedian,
+    sentimentHealth: sentimentHealthClamped,
   });
 
   let scoreLabel = "Critical";
@@ -970,7 +1165,13 @@ export async function executePulseScan(
   else if (total >= 70) scoreLabel = "Strong";
   else if (total >= 50) scoreLabel = "Needs work";
 
-  insights.unshift({ insightType: "presence_score", title: `Presence Score: ${total}/100`, description: `Overall digital presence is "${scoreLabel}". Content Quality: ${breakdown.contentQuality}, Posting Consistency: ${breakdown.postingConsistency}, Engagement: ${breakdown.engagementRate}, SEO: ${breakdown.seoHealth}, Brand Voice: ${breakdown.brandVoiceConsistency}, Competitor Gap: ${breakdown.competitorGap}. Benchmark median: ${benchmarkMedian}.`, platform: "overall", confidence: 1.0 });
+  insights.unshift({
+    insightType: "presence_score",
+    title: `Presence Score: ${total}/100`,
+    description: `Overall digital presence is "${scoreLabel}". Content Quality: ${breakdown.contentQuality}, Posting Consistency: ${breakdown.postingConsistency}, Engagement: ${breakdown.engagementRate}, SEO: ${breakdown.seoHealth}, Brand Voice: ${breakdown.brandVoiceConsistency}, Sentiment Health: ${breakdown.sentimentHealth}, Competitor Gap: ${breakdown.competitorGap}. Benchmark median: ${benchmarkMedian}.`,
+    platform: "overall",
+    confidence: 1.0,
+  });
 
   // --- Persist insights ---
   await prisma.clientInsight.deleteMany({
@@ -1076,10 +1277,6 @@ export async function executePulseScan(
   for (const i of improvements.social) legacyImprovements.social.push(i.area);
   for (const i of improvements.brand) legacyImprovements.brand.push(i.area);
 
-  const market = getClientMarket({
-    businessLocation: client.businessLocation,
-    targetGeographies: client.targetGeographies,
-  });
   const regionalContext = await getRegionalContext(market, client.industry).catch(() => ({}));
 
   // --- AI-powered Pulse Narrative ---

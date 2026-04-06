@@ -235,6 +235,14 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [showSummary, setShowSummary] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const competitorSuggestFetchedRef = useRef(false);
+
+  const [competitorSuggestions, setCompetitorSuggestions] = useState<
+    Array<{ name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean }>
+  >([]);
+  const [competitorSuggestLoading, setCompetitorSuggestLoading] = useState(false);
+  const [competitorSelected, setCompetitorSelected] = useState<Set<string>>(new Set());
+  const [competitorManual, setCompetitorManual] = useState('');
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
   const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
@@ -252,6 +260,40 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [userInput, currentQuestion?.multiline]);
+
+  useEffect(() => {
+    if (currentQuestion?.id !== 'competitors') {
+      competitorSuggestFetchedRef.current = false;
+    }
+  }, [currentQuestion?.id]);
+
+  useEffect(() => {
+    if (currentQuestion?.id !== 'competitors' || !clientId || competitorSuggestFetchedRef.current) return;
+    competitorSuggestFetchedRef.current = true;
+    setCompetitorSuggestLoading(true);
+    apiFetch(`/api/clients/${clientId}/competitors/suggest`, { method: 'POST' })
+      .then((r) => r.json().catch(() => ({})))
+      .then(
+        (data: {
+          suggestions?: Array<{
+            name: string;
+            websiteUrl: string;
+            reasoning: string;
+            market: string;
+            verified: boolean;
+          }>;
+        }) => {
+        const items = Array.isArray(data?.suggestions) ? data.suggestions : [];
+        setCompetitorSuggestions(items);
+        const sel = new Set<string>();
+        items.slice(0, 5).forEach((it) => {
+          if (it.websiteUrl) sel.add(it.websiteUrl);
+        });
+        setCompetitorSelected(sel);
+      })
+      .catch(() => {})
+      .finally(() => setCompetitorSuggestLoading(false));
+  }, [currentQuestion?.id, clientId, apiFetch]);
 
   useEffect(() => {
     if (redirectCountdown == null) return;
@@ -862,7 +904,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
 
       {!isComplete && !isLoading && !showSummary && (
         <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white px-6 py-4 space-y-3">
-          {currentQuestion?.options && currentQuestion.options.length > 0 && (
+          {currentQuestion?.options && currentQuestion.options.length > 0 && currentQuestion.id !== 'competitors' && (
             <div className="flex flex-wrap gap-2">
               {currentQuestion.options.map((opt) => (
                 <button
@@ -876,38 +918,143 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
               ))}
             </div>
           )}
-          <div className="flex gap-3 items-end">
-            {currentQuestion?.multiline ? (
-              <textarea
-                ref={textareaRef}
-                value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                placeholder="Type your answer..."
-                rows={2}
-                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none min-h-[44px] max-h-[200px]"
-                disabled={isLoading}
-              />
-            ) : (
+          {currentQuestion?.id === 'competitors' && clientId ? (
+            <div className="space-y-3">
+              {competitorSuggestLoading && (
+                <div className="space-y-2 animate-pulse">
+                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100" />
+                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100" />
+                  <p className="text-xs text-slate-500">Finding competitors in your market…</p>
+                </div>
+              )}
+              {!competitorSuggestLoading && competitorSuggestions.length > 0 && (
+                <div className="space-y-2 max-h-[min(60vh,320px)] overflow-y-auto pr-1">
+                  {competitorSuggestions.map((it) => (
+                    <label
+                      key={it.websiteUrl}
+                      className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:border-indigo-200 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-1 rounded border-slate-300 text-indigo-600"
+                        checked={competitorSelected.has(it.websiteUrl)}
+                        onChange={() => {
+                          setCompetitorSelected((prev) => {
+                            const n = new Set(prev);
+                            if (n.has(it.websiteUrl)) n.delete(it.websiteUrl);
+                            else n.add(it.websiteUrl);
+                            return n;
+                          });
+                        }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900">{it.name}</p>
+                        <p className="text-xs text-indigo-600 truncate">{it.websiteUrl}</p>
+                        <p className="text-xs text-slate-500 mt-1">{it.reasoning}</p>
+                        <div className="flex gap-1.5 mt-2 flex-wrap">
+                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                            {it.market}
+                          </span>
+                          {it.verified && (
+                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                              Verified
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+              {!competitorSuggestLoading && competitorSuggestions.length === 0 && (
+                <p className="text-xs text-slate-500">
+                  AI suggestions are unavailable. Enter competitor website URLs (comma-separated) or use Send.
+                </p>
+              )}
               <input
                 type="text"
-                value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                placeholder="Type your answer..."
-                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                disabled={isLoading}
-                autoFocus
+                value={competitorManual}
+                onChange={(e) => setCompetitorManual(e.target.value)}
+                placeholder="Add more URLs manually (comma-separated)"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
               />
-            )}
-            <button
-              type="submit"
-              disabled={!userInput.trim() || isLoading}
-              className="px-6 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-              style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
-            >
-              Send
-            </button>
-          </div>
-          {previewChips.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const parts = [...competitorSelected];
+                  if (competitorManual.trim()) {
+                    parts.push(
+                      ...competitorManual
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                    );
+                  }
+                  const raw = parts.join(', ');
+                  if (!raw.trim()) return;
+                  void submitAnswer(raw);
+                  setCompetitorManual('');
+                }}
+                disabled={isLoading}
+                className="w-full px-6 py-2.5 rounded-lg text-white font-medium transition-colors disabled:opacity-50"
+                style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+              >
+                Confirm selection
+              </button>
+              <p className="text-[11px] text-slate-500 text-center">Or type URLs below and press Send</p>
+              <div className="flex gap-3 items-end pt-2 border-t border-slate-100">
+                <input
+                  type="text"
+                  value={userInput}
+                  onChange={(e) => setUserInput(e.target.value)}
+                  placeholder="https://competitor.com, https://…"
+                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                  disabled={isLoading}
+                />
+                <button
+                  type="submit"
+                  disabled={!userInput.trim() || isLoading}
+                  className="px-6 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                  style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-3 items-end">
+              {currentQuestion?.multiline ? (
+                <textarea
+                  ref={textareaRef}
+                  value={userInput}
+                  onChange={(e) => setUserInput(e.target.value)}
+                  placeholder="Type your answer..."
+                  rows={2}
+                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none min-h-[44px] max-h-[200px]"
+                  disabled={isLoading}
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={userInput}
+                  onChange={(e) => setUserInput(e.target.value)}
+                  placeholder="Type your answer..."
+                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  disabled={isLoading}
+                  autoFocus
+                />
+              )}
+              <button
+                type="submit"
+                disabled={!userInput.trim() || isLoading}
+                className="px-6 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+              >
+                Send
+              </button>
+            </div>
+          )}
+          {previewChips.length > 0 && currentQuestion?.id !== 'competitors' && (
             <div className="flex flex-wrap gap-1.5">
               {previewChips.map((c) => (
                 <span

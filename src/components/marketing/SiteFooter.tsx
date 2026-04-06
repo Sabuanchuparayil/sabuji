@@ -6,6 +6,7 @@ const FOOTER_LINKS = {
     { label: "How It Works", href: "/#pulse" },
     { label: "Features", href: "/#features" },
     { label: "Pricing", href: "/#pricing" },
+    { label: "Free Pulse Check", href: "/pulse-scan" },
     { label: "Regions", href: "/#regions" },
   ],
   Company: [
@@ -124,17 +125,20 @@ export function SiteFooter() {
         <div className="flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4">
           <span>© {new Date().getFullYear()} Futureglob · All rights reserved</span>
           <div className="flex gap-4">
-            {["Privacy", "Terms"].map((item) => (
+            {[
+              { label: "Privacy", href: "/privacy" },
+              { label: "Terms", href: "/terms" },
+            ].map((item) => (
               <Link
-                key={item}
-                href="#"
+                key={item.label}
+                href={item.href}
                 style={{
                   color: "var(--subtle-foreground)",
                   textDecoration: "none",
                   fontSize: "13px",
                 }}
               >
-                {item}
+                {item.label}
               </Link>
             ))}
           </div>

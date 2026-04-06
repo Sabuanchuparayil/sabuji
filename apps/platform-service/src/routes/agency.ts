@@ -9,7 +9,7 @@ import { sendAgencyInviteEmail } from "../lib/email";
 import { getPlanLimitsForAgency } from "../lib/plan-limits";
 import { hasClientPortalAccess } from "../lib/client-portal-access";
 import { testProviderConnection } from "../lib/test-provider";
-import { isFeatureEnabled, getAllFeaturesForAgency, KNOWN_FEATURES } from "../lib/feature-access";
+import { isFeatureEnabled, getAllFeaturesForAgency } from "../lib/feature-access";
 
 const router = Router();
 router.use(requireAuth);
@@ -99,6 +99,7 @@ router.get("/me", async (req: any, res) => {
         partnerStatus: true,
         clientPortalAddOn: true,
         clientPortalGrandfathered: true,
+        pulseBadgeEnabled: true,
       },
     });
     if (row) {
@@ -125,6 +126,7 @@ router.get("/features", async (req: any, res) => {
       trend_intelligence: false,
       ad_management: false,
       webhooks: false,
+      social_listening: false,
     });
   }
   const result = await getAllFeaturesForAgency(agencyId);

@@ -1,0 +1,290 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
+
+export default function PulseScanPage() {
+  const [url, setUrl] = useState("");
+  const [email, setEmail] = useState("");
+  const [stage, setStage] = useState<ScanStage>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    id: string;
+    score: number;
+    breakdown?: { seoScore?: number; socialCoverage?: number; brandCompleteness?: number };
+  } | null>(null);
+
+  const runScan = async () => {
+    setError(null);
+    setResult(null);
+    const trimmed = url.trim();
+    if (!trimmed) {
+      setError("Please enter a website URL.");
+      return;
+    }
+    setStage("seo");
+    const timers = [
+      setTimeout(() => setStage("social"), 900),
+      setTimeout(() => setStage("score"), 1800),
+    ];
+    try {
+      const res = await fetch("/api/public/prospect-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ websiteUrl: trimmed, email: email.trim() || undefined }),
+      });
+      timers.forEach(clearTimeout);
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        timers.forEach(clearTimeout);
+        setError("You've reached the daily scan limit. Sign up for unlimited scans.");
+        setStage("error");
+        return;
+      }
+      if (!res.ok) {
+        timers.forEach(clearTimeout);
+        setError(typeof data.error === "string" ? data.error : "Scan failed. Check the URL and try again.");
+        setStage("error");
+        return;
+      }
+      setResult({
+        id: data.id,
+        score: data.score,
+        breakdown: data.breakdown as Record<string, number>,
+      });
+      setStage("done");
+    } catch {
+      timers.forEach(clearTimeout);
+      setError("Network error. Please try again.");
+      setStage("error");
+    }
+  };
+
+  const b = result?.breakdown ?? {};
+  const seo = typeof b.seoScore === "number" ? b.seoScore : 0;
+  const social = typeof b.socialCoverage === "number" ? b.socialCoverage : 0;
+  const brand = typeof b.brandCompleteness === "number" ? b.brandCompleteness : 0;
+  const score = result?.score ?? 0;
+  const scoreColor = score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-400" : "text-rose-400";
+  const ringColor = score >= 70 ? "stroke-emerald-400" : score >= 40 ? "stroke-amber-400" : "stroke-rose-400";
+
+  const suggestions: string[] = [];
+  if (seo < 50) suggestions.push("Improve page titles, meta descriptions, and social preview tags.");
+  if (social < 50) suggestions.push("Link your social profiles clearly on your homepage.");
+  if (brand < 50) suggestions.push("Add a strong title, meta description, and Open Graph image.");
+
+  const scanSteps = [
+    { key: "seo", label: "Analyzing website", icon: "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" },
+    { key: "social", label: "Detecting social presence", icon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" },
+    { key: "score", label: "Computing score", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
+  ];
+  const isScanning = stage === "seo" || stage === "social" || stage === "score";
+
+  return (
+    <div className="min-h-[80vh] px-4 py-16 sm:py-24">
+      <div className="max-w-2xl mx-auto text-center space-y-8">
+        <div className="space-y-4">
+          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/20 text-xs font-semibold uppercase tracking-[0.15em] text-indigo-400">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+            Free tool
+          </span>
+          <h1 className="text-4xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.1]">
+            Digital Pulse<br />
+            <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-fuchsia-400 bg-clip-text text-transparent">Check</span>
+          </h1>
+          <p className="text-lg text-slate-400 max-w-md mx-auto leading-relaxed">
+            Discover your brand&apos;s online presence score in seconds — no signup required.
+          </p>
+        </div>
+
+        {stage !== "done" && (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm p-6 sm:p-8 text-left space-y-5 shadow-2xl shadow-black/20">
+            {(stage === "idle" || stage === "error") && (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Website URL</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
+                    </span>
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="https://yourbrand.com"
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">
+                    Email <span className="text-slate-500 font-normal">(optional — for detailed report)</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                    </span>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={runScan}
+                  className="w-full rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_auto] py-3.5 text-sm font-semibold text-white hover:bg-right transition-all duration-500 shadow-lg shadow-indigo-500/25 ring-1 ring-white/10"
+                >
+                  Scan now
+                </button>
+              </>
+            )}
+            {isScanning && (
+              <div className="py-8 space-y-6">
+                <div className="flex justify-center">
+                  <div className="relative w-16 h-16">
+                    <div className="absolute inset-0 rounded-full border-2 border-indigo-500/20" />
+                    <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-indigo-400 animate-spin" />
+                    <div className="absolute inset-2 rounded-full border-2 border-transparent border-t-violet-400 animate-spin" style={{ animationDirection: 'reverse', animationDuration: '1.5s' }} />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-3 h-3 rounded-full bg-indigo-400 animate-pulse" />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-3 max-w-xs mx-auto">
+                  {scanSteps.map((s) => {
+                    const stepIdx = scanSteps.findIndex((x) => x.key === s.key);
+                    const activeIdx = scanSteps.findIndex((x) => x.key === stage);
+                    const isDone = stepIdx < activeIdx;
+                    const isActive = stepIdx === activeIdx;
+                    return (
+                      <div key={s.key} className={`flex items-center gap-3 transition-all duration-300 ${isActive ? 'opacity-100' : isDone ? 'opacity-60' : 'opacity-30'}`}>
+                        <div className={`flex h-7 w-7 items-center justify-center rounded-lg shrink-0 transition-colors ${isDone ? 'bg-emerald-500/20 text-emerald-400' : isActive ? 'bg-indigo-500/20 text-indigo-400' : 'bg-white/5 text-slate-600'}`}>
+                          {isDone ? (
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                          ) : (
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={s.icon} /></svg>
+                          )}
+                        </div>
+                        <span className={`text-sm ${isActive ? 'text-white font-medium' : isDone ? 'text-slate-400' : 'text-slate-600'}`}>
+                          {s.label}{isActive ? '...' : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {error && (stage === "idle" || stage === "error") && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+                <p className="text-sm text-rose-400">{error}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {stage === "done" && result && (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm p-8 sm:p-10 space-y-8 shadow-2xl shadow-black/20">
+            <div className="flex flex-col items-center gap-5">
+              <div className="relative w-40 h-40">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="7" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="42"
+                    fill="none"
+                    strokeWidth="7"
+                    strokeLinecap="round"
+                    strokeDasharray={`${(score / 100) * 264} 264`}
+                    stroke={`url(#prospect-grad)`}
+                    style={{ transition: 'stroke-dasharray 1s ease' }}
+                  />
+                  <defs>
+                    <linearGradient id="prospect-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor={score >= 70 ? '#10b981' : score >= 40 ? '#f59e0b' : '#f43f5e'} />
+                      <stop offset="100%" stopColor={score >= 70 ? '#14b8a6' : score >= 40 ? '#f97316' : '#fb923c'} />
+                    </linearGradient>
+                  </defs>
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className={`text-5xl font-extrabold tabular-nums ${scoreColor}`}>{score}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mt-1">/ 100</span>
+                </div>
+              </div>
+              <p className="text-slate-400 text-sm font-medium">Composite presence score</p>
+            </div>
+            <div className="grid gap-5 text-left">
+              {[
+                { label: "SEO", val: seo, icon: "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9", color: "from-blue-400 to-cyan-400" },
+                { label: "Social coverage", val: social, icon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z", color: "from-violet-400 to-purple-400" },
+                { label: "Brand completeness", val: brand, icon: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z", color: "from-fuchsia-400 to-pink-400" },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center gap-4">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 shrink-0">
+                    <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d={row.icon} /></svg>
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex justify-between text-xs mb-1.5">
+                      <span className="text-slate-300 font-medium">{row.label}</span>
+                      <span className="tabular-nums text-white font-bold">{Math.round(row.val)}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${row.color}`}
+                        style={{ width: `${Math.min(100, Math.max(0, row.val))}%`, transition: 'width 0.8s ease' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {suggestions.length > 0 && (
+              <div className="text-left rounded-xl bg-white/[0.04] border border-white/[0.08] p-5">
+                <p className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+                  <svg className="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                  Quick wins
+                </p>
+                <ul className="text-sm text-slate-300 space-y-2.5">
+                  {suggestions.map((s) => (
+                    <li key={s} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-400 shrink-0" />
+                      {s}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="pt-6 border-t border-white/[0.08] space-y-4">
+              <p className="text-slate-300 text-sm font-medium">Want the full Pulse Report with competitor analysis, AI insights, and more?</p>
+              <Link
+                href="/auth/signup"
+                className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3.5 text-sm font-bold hover:bg-slate-100 transition-colors shadow-lg shadow-white/10"
+              >
+                Get started — it&apos;s free
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setStage("idle");
+                  setResult(null);
+                  setError(null);
+                }}
+                className="mt-3 text-sm text-slate-500 hover:text-slate-300 w-full"
+              >
+                Scan another site
+              </button>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}

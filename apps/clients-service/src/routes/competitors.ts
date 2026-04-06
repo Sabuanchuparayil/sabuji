@@ -4,8 +4,12 @@ import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { createNotifications } from "../lib/notify-in-app";
-import { scanCompetitorWebsite, type PageSnapshot, type CompetitorChange } from "../lib/competitor-scanner";
+import { scanCompetitorWebsite, type CompetitorChange, coercePageSnapshot } from "../lib/competitor-scanner";
 import { validateExternalUrl } from "../lib/url-validator";
+import { runWithAiFallback, AiConfigError } from "../lib/ai";
+import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { getClientMarket } from "../lib/pulse-engine";
+import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router({ mergeParams: true });
 
@@ -187,7 +191,7 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
           select: { seoNotes: true },
         });
 
-        const previousSnapshot = (previousAnalysis?.seoNotes as PageSnapshot | null) ?? null;
+        const previousSnapshot = coercePageSnapshot(previousAnalysis?.seoNotes);
         const result = await scanCompetitorWebsite(targetUrl, previousSnapshot);
 
         // Upsert site analysis with current snapshot for next comparison
@@ -247,6 +251,151 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
   })().catch((err) => {
     console.error(`[competitor-scan] Background scan failed for client ${clientId}:`, err);
   });
+});
+
+function normalizeCompetitorUrl(u: string): string {
+  return u.trim().toLowerCase().replace(/\/+$/, "");
+}
+
+async function verifySuggestionWithCse(
+  name: string,
+  industry: string,
+  location: string,
+  websiteUrl: string
+): Promise<boolean> {
+  const key = await resolveSetting("GOOGLE_CSE_API_KEY");
+  const cx = await resolveSetting("GOOGLE_CSE_CX");
+  if (!key?.trim() || !cx?.trim()) return false;
+  let domain: string;
+  try {
+    domain = new URL(websiteUrl).hostname.replace(/^www\./i, "");
+  } catch {
+    return false;
+  }
+  const q = `"${name}" ${industry} ${location}`.slice(0, 200);
+  const url = new URL("https://www.googleapis.com/customsearch/v1");
+  url.searchParams.set("key", key);
+  url.searchParams.set("cx", cx);
+  url.searchParams.set("q", q);
+  url.searchParams.set("num", "5");
+  try {
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { items?: Array<{ link?: string }> };
+    const items = data.items ?? [];
+    return items.some((it) => {
+      const link = it.link ?? "";
+      try {
+        return new URL(link).hostname.replace(/^www\./i, "") === domain;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** POST /clients/:clientId/competitors/suggest — AI geography-aware competitor suggestions */
+router.post("/suggest", ensureAgencyWrite, aiRateLimit("competitor_suggest"), async (req: any, res) => {
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: {
+      agencyId: true,
+      businessName: true,
+      industry: true,
+      businessLocation: true,
+      targetGeographies: true,
+      targetAudience: true,
+      businessDescription: true,
+      competitorWebsites: true,
+    },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const market = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+  const location = client.businessLocation?.trim() || market;
+  const targetGeos = (client.targetGeographies ?? []).join(", ") || market;
+
+  const existing = new Set((client.competitorWebsites ?? []).map(normalizeCompetitorUrl));
+
+  const prompt = `You are a competitive intelligence analyst specializing in ${market} markets.
+
+BRAND: ${client.businessName}
+INDUSTRY: ${client.industry}
+LOCATION: ${location}
+TARGET MARKETS: ${targetGeos}
+TARGET AUDIENCE: ${client.targetAudience ?? "—"}
+DESCRIPTION: ${client.businessDescription?.slice(0, 1200) ?? "—"}
+
+Identify 5–8 real, active competitors that operate in the SAME geographic market(s) as this brand.
+Prioritize: (1) direct competitors in the same city/region, (2) same target audience in the same market, (3) regional players in the same industry across ${targetGeos}.
+Do NOT suggest global brands unless they have a strong local presence in ${location}.
+For each competitor return:
+- name: exact business name
+- websiteUrl: canonical https website URL (must look like a real business site)
+- reasoning: one sentence why they compete
+- market: which target market they primarily operate in (e.g. UAE, KSA)
+
+Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": string, "reasoning": string, "market": string } ] }`;
+
+  try {
+    const aiResponse = await runWithAiFallback(client.agencyId, "discovery", async ({ client: aiClient, model }) =>
+      aiClient.messages.create({
+        model,
+        max_tokens: 2048,
+        system: "You return ONLY valid JSON. No markdown fences or commentary.",
+        messages: [{ role: "user", content: prompt }],
+      })
+    );
+    const text =
+      aiResponse.content?.[0]?.type === "text" ? (aiResponse.content[0] as { text: string }).text : "";
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    const parsed = jsonMatch
+      ? (JSON.parse(jsonMatch[0]) as { competitors?: Array<{ name?: string; websiteUrl?: string; reasoning?: string; market?: string }> })
+      : { competitors: [] };
+    const rawList = Array.isArray(parsed.competitors) ? parsed.competitors : [];
+
+    type SuggestionOut = { name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean };
+    const out: SuggestionOut[] = [];
+
+    for (const row of rawList) {
+      const name = typeof row.name === "string" ? row.name.trim() : "";
+      let websiteUrl = typeof row.websiteUrl === "string" ? row.websiteUrl.trim() : "";
+      if (!name || !websiteUrl) continue;
+      if (!/^https?:\/\//i.test(websiteUrl)) websiteUrl = `https://${websiteUrl}`;
+      const v = validateExternalUrl(websiteUrl);
+      if (!v.valid) continue;
+      const norm = normalizeCompetitorUrl(websiteUrl);
+      if (existing.has(norm)) continue;
+
+      const reasoning = typeof row.reasoning === "string" ? row.reasoning.trim() : "";
+      const mkt = typeof row.market === "string" ? row.market.trim() : market;
+
+      const cseKey = await resolveSetting("GOOGLE_CSE_API_KEY");
+      const cseCx = await resolveSetting("GOOGLE_CSE_CX");
+      let verified = false;
+      if (cseKey?.trim() && cseCx?.trim()) {
+        verified = await verifySuggestionWithCse(name, client.industry, location, websiteUrl);
+      }
+
+      out.push({ name, websiteUrl: norm, reasoning, market: mkt, verified });
+      if (out.length >= 8) break;
+    }
+
+    return res.json({ suggestions: out });
+  } catch (e) {
+    if (e instanceof AiConfigError) {
+      return res.json({ suggestions: [], error: "AI not configured" });
+    }
+    console.error("[competitors/suggest]", e);
+    return res.status(500).json({ error: "Suggest failed", suggestions: [] });
+  }
 });
 
 function changeTypeToAlertType(type: CompetitorChange["type"]): string {

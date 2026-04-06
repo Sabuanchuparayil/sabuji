@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { benchmarksInternalRouter } from "./benchmarks";
 import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
 import { getPlanLimitsForAgency, syncPlanFeatures } from "../lib/plan-limits";
@@ -9,6 +10,8 @@ import { internalFetch } from "../lib/internal-fetch";
 import { agencyAddonColumnForParam } from "../lib/agency-addon";
 
 const router = Router();
+
+router.use("/benchmarks", benchmarksInternalRouter);
 
 /** GET /internal/users/:userId/export-data - GDPR export: agency (if agencyId provided), notifications for user */
 router.get("/users/:userId/export-data", async (req, res) => {

@@ -10,6 +10,7 @@ export type AgencyFeaturesState = {
   trend_intelligence: boolean;
   ad_management: boolean;
   webhooks: boolean;
+  social_listening: boolean;
   agencyMode: AgencyMode;
   loaded: boolean;
 };
@@ -19,6 +20,7 @@ const defaultFeatures: Omit<AgencyFeaturesState, "loaded"> = {
   trend_intelligence: false,
   ad_management: false,
   webhooks: false,
+  social_listening: false,
   agencyMode: "AGENCY",
 };
 
@@ -48,6 +50,7 @@ export function FeaturesProvider({
         trend_intelligence: true,
         ad_management: true,
         webhooks: true,
+        social_listening: true,
         agencyMode: "AGENCY",
         loaded: true,
       });
@@ -69,6 +72,7 @@ export function FeaturesProvider({
           trend_intelligence: !!f.trend_intelligence,
           ad_management: !!f.ad_management,
           webhooks: !!f.webhooks,
+          social_listening: !!f.social_listening,
           agencyMode: mode,
           loaded: true,
         });

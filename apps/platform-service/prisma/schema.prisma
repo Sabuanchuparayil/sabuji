@@ -66,6 +66,8 @@ model Agency {
   seoToolsAddOn Boolean @default(false)
   /** Purchased add-on: Google Analytics, GSC, and Ads integration. */
   googleIntegrationAddOn Boolean @default(false)
+  /** When true, agency may show public Pulse badge (opt-in). */
+  pulseBadgeEnabled Boolean @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -75,6 +77,8 @@ model Agency {
   customRoles      CustomRole[]
   onboardingLinks  OnboardingLink[]
   referralsGiven   Referral[]     @relation("ReferrerAgency")
+  leaderboardOptIn LeaderboardOptIn?
+  prospectScans    ProspectScan[]
 
   @@schema("platform")
 }
@@ -102,6 +106,7 @@ model PlanLimit {
   webhooks               Boolean  @default(false)
   /** Stakeholder Brand Portal (invites + /portal); enterprise plan includes; others via add-on or grandfather. */
   clientPortal           Boolean  @default(false)
+  socialListening        Boolean  @default(false)
   isActive               Boolean  @default(true)
   sortOrder              Int      @default(0)
   createdAt              DateTime @default(now())
@@ -361,5 +366,59 @@ model PlatformSetting {
   updatedBy String?
 
   @@index([category])
+  @@schema("platform")
+}
+
+/// Aggregated Pulse benchmark stats per industry/market (for leaderboard and comparisons).
+model PulseBenchmark {
+  id            String   @id @default(cuid())
+  industry      String
+  market        String
+  avgScore      Float
+  percentile25  Float
+  percentile50  Float
+  percentile75  Float
+  sampleSize    Int
+  snapshotMonth String // YYYY-MM
+  createdAt     DateTime @default(now())
+
+  @@unique([industry, market, snapshotMonth])
+  @@schema("platform")
+}
+
+/// Agency opt-in to public Pulse leaderboard (anonymized rank).
+model LeaderboardOptIn {
+  id       String   @id @default(cuid())
+  agencyId String   @unique
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  optedIn  Boolean  @default(false)
+  optedInAt DateTime?
+  /** Public display label for leaderboard (optional). */
+  displayName String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@schema("platform")
+}
+
+/// Prospect Pulse scan results (free tool lead capture).
+model ProspectScan {
+  id            String    @id @default(cuid())
+  agencyId      String?
+  agency        Agency?   @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  websiteUrl    String    @db.Text
+  email         String?
+  businessName  String?
+  industry      String?
+  market        String?
+  pulseScore    Int?
+  breakdown     Json?
+  status        String    @default("pending") // pending | scanning | complete | failed
+  ipAddress     String?
+  createdAt     DateTime  @default(now())
+
+  @@index([agencyId])
+  @@index([email])
+  @@index([ipAddress, createdAt])
   @@schema("platform")
 }

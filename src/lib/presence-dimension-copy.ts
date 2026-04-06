@@ -8,6 +8,7 @@ export const PULSE_DIMENSION_ORDER = [
   "engagementRate",
   "seoHealth",
   "brandVoiceConsistency",
+  "sentimentHealth",
   "competitorGap",
 ] as const;
 
@@ -20,9 +21,18 @@ export function labelForPulseDimension(key: string): string {
     engagementRate: "Engagement signal",
     seoHealth: "SEO health",
     brandVoiceConsistency: "Brand voice",
+    sentimentHealth: "Sentiment Health",
     competitorGap: "Competitive position",
   };
   return map[key] ?? key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase()).trim();
+}
+
+/** Short dimension description for tooltips / Pulse UI. */
+export function guidanceBlurbForPulseDimension(key: string): string | undefined {
+  const map: Record<string, string> = {
+    sentimentHealth: "How positively your brand is discussed across social media and news.",
+  };
+  return map[key];
 }
 
 /** Pick numeric dimension scores only (excludes rawDimensions, trend, etc.). */
@@ -115,6 +125,20 @@ export function guidanceForPulseDimension(
       high: {
         finding: "Brand assets and description length suggest a usable kit for consistent output.",
         recommendation: "Audit quarterly: ensure new landing pages still match palette, fonts, and tone guidelines.",
+      },
+    },
+    sentimentHealth: {
+      low: {
+        finding: "Listening data suggests more negative or mixed discussion than ideal in the last 30 days.",
+        recommendation: "Respond to issues publicly where appropriate, clarify misinformation, and surface positive customer stories.",
+      },
+      mid: {
+        finding: "Sentiment is mixed—some praise and some friction across social and news mentions.",
+        recommendation: "Track themes in listening alerts; tighten crisis playbooks and amplify advocates.",
+      },
+      high: {
+        finding: "Brand mentions skew positive—discussion tone supports reputation goals.",
+        recommendation: "Keep monitoring; reinforce what people praise and address recurring complaints quickly.",
       },
     },
     competitorGap: {

@@ -23,6 +23,7 @@ interface PlanLimit {
   stripePriceIdAnnual: string | null;
   adManagement: boolean;
   trendIntelligence: boolean;
+  socialListening: boolean;
   ownApiKeys: boolean;
   whiteLabel: boolean;
   prioritySupport: boolean;
@@ -39,6 +40,7 @@ const NUM_FIELDS = [
 const BOOL_FIELDS = [
   "adManagement",
   "trendIntelligence",
+  "socialListening",
   "ownApiKeys",
   "whiteLabel",
   "prioritySupport",
@@ -63,6 +65,7 @@ const FIELD_LABELS: Record<NumericFieldKey, string> = {
 const FEATURE_LABELS: Record<BoolFieldKey, string> = {
   adManagement: "Ad Management",
   trendIntelligence: "Trend Intelligence",
+  socialListening: "Social Listening",
   ownApiKeys: "Own API Keys",
   whiteLabel: "White Label",
   prioritySupport: "Priority Support",
@@ -96,6 +99,7 @@ function emptyNewPlan(): PlanFormCreateInput {
     priceAnnualCents: "",
     adManagement: false,
     trendIntelligence: false,
+    socialListening: false,
     ownApiKeys: false,
     whiteLabel: false,
     prioritySupport: false,
@@ -363,7 +367,7 @@ export default function AdminPlansPage() {
                   )}
                 </div>
                 <div>
-                  <label htmlFor="np-stripe-mo" className="block text-xs font-medium text-slate-500 mb-1">Stripe ID (monthly)</label>
+                  <label htmlFor="np-stripe-mo" className="block text-xs font-medium text-slate-500 mb-1">Stripe Price ID (monthly)</label>
                   <input
                     id="np-stripe-mo"
                     type="text"
@@ -372,9 +376,10 @@ export default function AdminPlansPage() {
                     placeholder="price_xxx"
                     className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
                   />
+                  <p className="text-[10px] text-slate-400 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
                 </div>
                 <div>
-                  <label htmlFor="np-stripe-yr" className="block text-xs font-medium text-slate-500 mb-1">Stripe ID (annual)</label>
+                  <label htmlFor="np-stripe-yr" className="block text-xs font-medium text-slate-500 mb-1">Stripe Price ID (annual)</label>
                   <input
                     id="np-stripe-yr"
                     type="text"
@@ -383,6 +388,7 @@ export default function AdminPlansPage() {
                     placeholder="price_xxx"
                     className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
                   />
+                  <p className="text-[10px] text-slate-400 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
                 </div>
               </div>
             </fieldset>
@@ -467,6 +473,7 @@ export default function AdminPlansPage() {
                         <div className="flex gap-1">
                           {p.adManagement && <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">Ads</span>}
                           {p.trendIntelligence && <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">Trends</span>}
+                          {p.socialListening && <span className="px-1.5 py-0.5 bg-fuchsia-100 text-fuchsia-800 text-xs rounded">Listening</span>}
                           {p.ownApiKeys && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded">API</span>}
                           {p.whiteLabel && <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 text-xs rounded">White-label</span>}
                           {p.clientPortal && <span className="px-1.5 py-0.5 bg-teal-100 text-teal-800 text-xs rounded">Client portal</span>}
@@ -526,6 +533,7 @@ function PlanEditForm({
     stripePriceIdAnnual: plan.stripePriceIdAnnual ?? "",
     adManagement: plan.adManagement,
     trendIntelligence: plan.trendIntelligence,
+    socialListening: plan.socialListening ?? false,
     ownApiKeys: plan.ownApiKeys,
     whiteLabel: plan.whiteLabel,
     prioritySupport: plan.prioritySupport,
@@ -558,6 +566,7 @@ function PlanEditForm({
       stripePriceIdAnnual: form.stripePriceIdAnnual.trim() || null,
       adManagement: form.adManagement,
       trendIntelligence: form.trendIntelligence,
+      socialListening: form.socialListening,
       ownApiKeys: form.ownApiKeys,
       whiteLabel: form.whiteLabel,
       prioritySupport: form.prioritySupport,
@@ -634,7 +643,7 @@ function PlanEditForm({
               checked={form[f]}
               onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.checked }))}
             />
-            {f.replace(/([A-Z])/g, " $1").trim()}
+            {FEATURE_LABELS[f]}
           </label>
         ))}
         <label className="flex items-center gap-2 text-sm cursor-pointer">

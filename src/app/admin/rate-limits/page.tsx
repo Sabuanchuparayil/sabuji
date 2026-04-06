@@ -82,9 +82,14 @@ export default function AdminRateLimitsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Rate limits</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Values are stored in platform settings. Services read <code className="text-xs bg-slate-100 px-1 rounded">process.env.*</code> — sync
-          these keys to your deployment environment or restart services after changing env.
+          Configure rate limit thresholds for each service zone.
         </p>
+        <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <p className="text-xs text-amber-800 font-medium">Important: Changes require service restart</p>
+          <p className="text-xs text-amber-700 mt-1">
+            Values saved here are stored in platform settings, but services read rate limits from <code className="bg-amber-100 px-1 rounded">process.env</code> at startup. After changing values, update the corresponding environment variables in your deployment platform (e.g. Railway) and restart the affected services.
+          </p>
+        </div>
       </div>
       <div className="space-y-3">
         {ZONES.map((z) => {

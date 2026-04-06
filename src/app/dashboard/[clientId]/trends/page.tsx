@@ -209,7 +209,7 @@ export default function TrendsPage() {
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 text-center">
             <p className="text-amber-800 font-medium mb-2">Trend Intelligence is not available</p>
             <p className="text-sm text-amber-700">
-              Contact your Glob administrator to enable this feature for your partner account.
+              Contact your platform administrator to enable this feature for your partner account.
             </p>
             <Link href={`/dashboard/${clientId}`} className="inline-block mt-4 text-sm text-blue-600 hover:underline">
               Back to brand

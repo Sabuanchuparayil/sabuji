@@ -91,6 +91,10 @@ model Client {
   hashtagSets         HashtagSet[]
   campaignRequirements CampaignRequirement[]
   creditAllocation    ClientCreditAllocation?
+  brandMentions       BrandMention[]
+  listeningKeywords   ListeningKeyword[]
+  crisisAlerts        CrisisAlert[]
+  pulseSnapshots      PulseSnapshot[]
 
   @@schema("clients")
 }
@@ -712,5 +716,80 @@ model PulseLead {
 
   @@index([status])
   @@index([createdAt])
+  @@schema("clients")
+}
+
+/// Detected brand mentions from social/news listening (Twitter, Reddit, News, web).
+model BrandMention {
+  id             String   @id @default(cuid())
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId       String
+  source         String // twitter | reddit | news | web
+  platform       String?
+  query          String // keyword that matched
+  title          String?  @db.Text
+  snippet        String   @db.Text
+  url            String?  @db.Text
+  author         String?
+  authorHandle   String?
+  publishedAt    DateTime
+  sentiment      String // positive | neutral | negative
+  sentimentScore Float // -1 to 1
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  @@index([clientId, createdAt])
+  @@index([clientId, sentiment])
+  @@index([clientId, source])
+  @@schema("clients")
+}
+
+/// Per-brand tracked keywords/hashtags for social listening.
+model ListeningKeyword {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  keyword   String
+  type      String // brand | hashtag | competitor | custom
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([clientId, keyword])
+  @@schema("clients")
+}
+
+/// Crisis alerts when negative mention velocity spikes.
+model CrisisAlert {
+  id            String    @id @default(cuid())
+  clientId      String
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId      String
+  severity      String // warning | critical
+  title         String
+  description   String    @db.Text
+  mentionCount  Int
+  windowMinutes Int       @default(60)
+  resolvedAt    DateTime?
+  data          Json      @default("{}")
+  createdAt     DateTime  @default(now())
+
+  @@schema("clients")
+}
+
+/// Monthly Pulse score snapshot for trend tracking and benchmarking.
+model PulseSnapshot {
+  id            String   @id @default(cuid())
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId      String
+  score         Int
+  breakdown     Json
+  industry      String
+  market        String
+  snapshotMonth String // YYYY-MM
+  createdAt     DateTime @default(now())
+
+  @@unique([clientId, snapshotMonth])
   @@schema("clients")
 }

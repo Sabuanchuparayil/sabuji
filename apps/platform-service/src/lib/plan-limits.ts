@@ -113,6 +113,7 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
   trendIntelligence: "trend_intelligence",
   adManagement: "ad_management",
   webhooks: "webhooks",
+  socialListening: "social_listening",
 };
 
 /**
@@ -129,6 +130,7 @@ export async function syncPlanFeatures(agencyId: string, plan: string): Promise<
       trendIntelligence: true,
       adManagement: true,
       webhooks: true,
+      socialListening: true,
     },
   });
 

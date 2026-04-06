@@ -104,6 +104,7 @@ describe("agency routes", () => {
       trendIntelligence: false,
       adManagement: false,
       webhooks: false,
+      socialListening: false,
     });
   });
 
@@ -225,6 +226,7 @@ describe("agency routes", () => {
         trend_intelligence: false,
         ad_management: false,
         webhooks: false,
+        social_listening: false,
       });
     });
 
@@ -241,6 +243,7 @@ describe("agency routes", () => {
         trend_intelligence: false,
         ad_management: false,
         webhooks: false,
+        social_listening: false,
       });
     });
   });

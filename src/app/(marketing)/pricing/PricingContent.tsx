@@ -24,6 +24,7 @@ interface Plan {
   maxTeamMembers: number | null;
   adManagement: boolean;
   trendIntelligence: boolean;
+  socialListening: boolean;
   apiAccess: boolean;
   whiteLabel: boolean;
 }
@@ -138,6 +139,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     if (p.maxTeamMembers != null) items.push(`${p.maxTeamMembers} team member${p.maxTeamMembers === 1 ? "" : "s"}`);
     if (p.adManagement) items.push("Ad management");
     if (p.trendIntelligence) items.push("Trend intelligence");
+    if (p.socialListening) items.push("Social listening");
     if (p.apiAccess) items.push("API access");
     if (p.whiteLabel) items.push("White-label reports");
     return items;

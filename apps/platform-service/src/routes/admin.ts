@@ -177,7 +177,18 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   const body = req.body ?? {};
-  const { name, slug, plan, credits, creditExempt, suspended, whiteLabelConfig, clientPortalAddOn, clientPortalGrandfathered } = body;
+  const {
+    name,
+    slug,
+    plan,
+    credits,
+    creditExempt,
+    suspended,
+    whiteLabelConfig,
+    clientPortalAddOn,
+    clientPortalGrandfathered,
+    pulseBadgeEnabled,
+  } = body;
   const data: Record<string, unknown> = {};
   if (typeof name === "string" && name.trim()) data.name = name.trim();
   if (whiteLabelConfig !== undefined) {
@@ -207,6 +218,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   if (typeof suspended === "boolean") data.suspended = suspended;
   if (typeof clientPortalAddOn === "boolean") data.clientPortalAddOn = clientPortalAddOn;
   if (typeof clientPortalGrandfathered === "boolean") data.clientPortalGrandfathered = clientPortalGrandfathered;
+  if (typeof pulseBadgeEnabled === "boolean") data.pulseBadgeEnabled = pulseBadgeEnabled;
   const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
   const action = data.suspended === true ? "agency.suspend" : data.suspended === false ? "agency.unsuspend" : "agency.update";
   await logAdminAction(req.user.sub, action, "Agency", agencyId, data);
@@ -216,7 +228,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   return res.json(updated);
 });
 
-const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "webhooks"] as const;
+const KNOWN_FEATURES = ["own_api", "trend_intelligence", "ad_management", "webhooks", "social_listening"] as const;
 
 /** GET /admin/agencies/:agencyId/features - list all feature flags for agency */
 router.get("/agencies/:agencyId/features", async (req, res) => {
@@ -240,7 +252,7 @@ router.put("/agencies/:agencyId/features/:feature", async (req: any, res) => {
   const { enabled } = req.body ?? {};
   if (!KNOWN_FEATURES.includes(feature as any)) {
     return res.status(400).json({
-      error: "Unknown feature. Use: own_api, trend_intelligence, ad_management, webhooks",
+      error: "Unknown feature. Use: own_api, trend_intelligence, ad_management, webhooks, social_listening",
     });
   }
   const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
@@ -571,7 +583,12 @@ router.post("/plans", async (req: any, res) => {
   const {
     plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
     maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
-    stripePriceIdMonthly, stripePriceIdAnnual, adManagement, trendIntelligence, ownApiKeys,
+    stripePriceIdMonthly,
+    stripePriceIdAnnual,
+    adManagement,
+    trendIntelligence,
+    ownApiKeys,
+    socialListening,
     whiteLabel, prioritySupport, webhooks, clientPortal, isActive = true, sortOrder = 0,
   } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
@@ -600,6 +617,7 @@ router.post("/plans", async (req: any, res) => {
       stripePriceIdAnnual: body.stripePriceIdAnnual ? String(body.stripePriceIdAnnual).trim() : null,
       adManagement: !!body.adManagement,
       trendIntelligence: !!body.trendIntelligence,
+      socialListening: !!body.socialListening,
       ownApiKeys: !!body.ownApiKeys || !!body.apiAccess,
       whiteLabel: !!body.whiteLabel,
       prioritySupport: !!body.prioritySupport,
@@ -637,6 +655,7 @@ router.patch("/plans/:id", async (req: any, res) => {
   if (body.stripePriceIdAnnual !== undefined) data.stripePriceIdAnnual = body.stripePriceIdAnnual ? String(body.stripePriceIdAnnual).trim() : null;
   if (body.adManagement !== undefined) data.adManagement = !!body.adManagement;
   if (body.trendIntelligence !== undefined) data.trendIntelligence = !!body.trendIntelligence;
+  if (body.socialListening !== undefined) data.socialListening = !!body.socialListening;
   if (body.ownApiKeys !== undefined) data.ownApiKeys = !!body.ownApiKeys;
   if (body.apiAccess !== undefined) data.ownApiKeys = !!body.apiAccess;
   if (body.whiteLabel !== undefined) data.whiteLabel = !!body.whiteLabel;

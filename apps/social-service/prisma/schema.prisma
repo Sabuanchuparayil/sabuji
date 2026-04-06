@@ -185,3 +185,17 @@ model CompetitorAdSnapshot {
   @@index([advertiser])
   @@schema("social")
 }
+
+/// Cursor for incremental mention fetches per client and source (Twitter, Reddit, News, web).
+model MentionFetchState {
+  id           String   @id @default(cuid())
+  clientId     String
+  source       String // twitter | reddit | news | web
+  lastCursor   String?  @db.Text
+  lastFetchedAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([clientId, source])
+  @@schema("social")
+}

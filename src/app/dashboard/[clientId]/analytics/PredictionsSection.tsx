@@ -5,7 +5,14 @@ type Props = {
 };
 
 export function PredictionsSection({ predictions }: Props) {
-  if (predictions.length === 0) return null;
+  if (predictions.length === 0) {
+    return (
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <h2 className="text-lg font-semibold text-slate-900 mb-2">Predicted vs actual</h2>
+        <p className="text-sm text-slate-500">No predictions yet. Predictions appear here once the AI strategy engine generates growth forecasts for this brand.</p>
+      </section>
+    );
+  }
 
   return (
     <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">

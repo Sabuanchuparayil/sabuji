@@ -11,6 +11,7 @@ const AI_LIMITS: Record<string, { max: number; windowMs: number }> = {
   content: { max: 20, windowMs: 15 * 60 * 1000 },
   content_batch: { max: 5, windowMs: 15 * 60 * 1000 },
   discovery_followups: { max: 30, windowMs: 15 * 60 * 1000 },
+  competitor_suggest: { max: 20, windowMs: 15 * 60 * 1000 },
   creatives_generate: { max: 10, windowMs: 15 * 60 * 1000 },
 };
 

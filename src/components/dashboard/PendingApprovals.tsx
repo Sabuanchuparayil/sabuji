@@ -33,7 +33,10 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
         if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
         return r.json();
       })
-      .then((data) => setList(Array.isArray(data) ? data.filter((a: ApprovalRequest) => a.status === 'pending') : []))
+      .then((data) => {
+        const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+        setList(rows.filter((a: ApprovalRequest) => a.status === 'pending'));
+      })
       .catch(() => { toast.error('Network error loading approvals'); setList([]); })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);

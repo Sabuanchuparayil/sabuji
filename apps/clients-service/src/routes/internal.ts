@@ -2,12 +2,16 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { executePulseScan, getClientMarket } from "../lib/pulse-engine";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { resolveSetting, invalidateSettingsCache } from "../lib/platform-settings";
 import { canRunPulseCheck } from "../lib/pulse-prerequisites";
 import { runScheduledReportEmails } from "../lib/scheduled-reports";
 import { runTrendRefreshCron } from "../lib/trend-refresh-cron";
 import { runPulseRefreshCron } from "../lib/pulse-refresh-cron";
+import { getActiveListeningKeywords } from "../lib/listening-active-keywords";
+import { classifySentiment } from "../lib/sentiment-classifier";
+import { checkForCrisis } from "../lib/crisis-detector";
 
 const router = Router();
 
@@ -481,6 +485,265 @@ router.post("/cron/pulse-refresh", async (_req, res) => {
   }
 });
 
+/**
+ * POST /internal/cron/pulse-snapshots
+ * Monthly: upsert PulseSnapshot rows and push anonymized benchmarks to platform-service.
+ */
+router.post("/cron/pulse-snapshots", async (_req, res) => {
+  try {
+    const now = new Date();
+    const snapshotMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const clients = await prisma.client.findMany({
+      where: { presenceScore: { not: null } },
+      select: {
+        id: true,
+        agencyId: true,
+        presenceScore: true,
+        presenceBreakdown: true,
+        industry: true,
+        businessLocation: true,
+        targetGeographies: true,
+      },
+    });
+    const entries: { industry: string; market: string; score: number }[] = [];
+    for (const c of clients) {
+      const market = getClientMarket({
+        businessLocation: c.businessLocation,
+        targetGeographies: c.targetGeographies ?? [],
+      });
+      const score = c.presenceScore!;
+      await prisma.pulseSnapshot.upsert({
+        where: {
+          clientId_snapshotMonth: { clientId: c.id, snapshotMonth },
+        },
+        create: {
+          clientId: c.id,
+          agencyId: c.agencyId,
+          score,
+          breakdown: (c.presenceBreakdown ?? {}) as object,
+          industry: c.industry,
+          market,
+          snapshotMonth,
+        },
+        update: {
+          score,
+          breakdown: (c.presenceBreakdown ?? {}) as object,
+          industry: c.industry,
+          market,
+        },
+      });
+      entries.push({ industry: c.industry, market, score });
+    }
+    const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    let benchmarkPushed = 0;
+    if (entries.length > 0) {
+      const ingestRes = await internalFetch(`${platformUrl}/internal/benchmarks/ingest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries }),
+      });
+      if (ingestRes.ok) {
+        benchmarkPushed = entries.length;
+      } else {
+        console.warn("[cron/pulse-snapshots] benchmark ingest failed", ingestRes.status);
+      }
+    }
+    return res.json({ snapshotCount: clients.length, benchmarkPushed });
+  } catch (e) {
+    console.error("[cron/pulse-snapshots]", e);
+    return res.status(500).json({ error: "pulse-snapshots cron failed" });
+  }
+});
+
+/**
+ * POST /internal/cron/pulse-auto-rescan
+ * Rescan clients whose Pulse is older than 30 days; alert on large drops.
+ */
+router.post("/cron/pulse-auto-rescan", async (_req, res) => {
+  try {
+    const max = parseInt(process.env.PULSE_CRON_MAX_CLIENTS ?? "15", 10) || 15;
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const stale = await prisma.client.findMany({
+      where: {
+        presenceScore: { not: null },
+        pulseGeneratedAt: { lt: thirtyDaysAgo },
+      },
+      select: { id: true, agencyId: true, businessName: true, presenceScore: true },
+      take: max,
+      orderBy: { pulseGeneratedAt: "asc" },
+    });
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+    const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    let alerts = 0;
+    let rescanned = 0;
+    for (const client of stale) {
+      const oldScore = client.presenceScore!;
+      try {
+        await executePulseScan(client.id, client.agencyId, "cron");
+        rescanned += 1;
+      } catch (e) {
+        console.warn("[cron/pulse-auto-rescan] scan failed", client.id, e);
+        continue;
+      }
+      const updated = await prisma.client.findUnique({
+        where: { id: client.id },
+        select: { presenceScore: true },
+      });
+      const newScore = updated?.presenceScore ?? oldScore;
+      if (newScore - oldScore > -5) continue;
+      try {
+        const usersRes = await internalFetch(`${authUrl}/internal/agency/${client.agencyId}/users`);
+        if (usersRes.ok) {
+          const users = (await usersRes.json()) as { id: string }[];
+          const userIds = users.map((u) => u.id);
+          if (userIds.length > 0) {
+            await internalFetch(`${platformUrl}/internal/notifications`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                userIds,
+                agencyId: client.agencyId,
+                type: "pulse_score_drop",
+                title: "Pulse Score dropped",
+                body: `${client.businessName} dropped from ${oldScore} to ${newScore}`,
+                link: `/dashboard/${client.id}?tab=pulse`,
+              }),
+            });
+          }
+        }
+      } catch (e) {
+        console.warn("[cron/pulse-auto-rescan] notify failed", e);
+      }
+      await dispatchWebhook(client.id, "pulse.score_dropped", {
+        clientId: client.id,
+        oldScore,
+        newScore,
+        businessName: client.businessName,
+      });
+      alerts += 1;
+    }
+    return res.json({ rescanned, alerts });
+  } catch (e) {
+    console.error("[cron/pulse-auto-rescan]", e);
+    return res.status(500).json({ error: "pulse-auto-rescan cron failed" });
+  }
+});
+
+/** GET /internal/leaderboard-data — anonymized client scores for opted-in agencies (platform leaderboard). */
+router.get("/leaderboard-data", async (req, res) => {
+  const agencyIdsRaw = req.query.agencyIds as string | undefined;
+  const industry = req.query.industry as string | undefined;
+  const marketFilter = req.query.market as string | undefined;
+  if (!agencyIdsRaw) return res.status(400).json({ error: "agencyIds required" });
+  const agencyIds = agencyIdsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+  if (agencyIds.length === 0) return res.json({ entries: [] });
+  const rows = await prisma.client.findMany({
+    where: {
+      agencyId: { in: agencyIds },
+      presenceScore: { not: null },
+      ...(industry ? { industry } : {}),
+    },
+    select: {
+      id: true,
+      agencyId: true,
+      businessName: true,
+      presenceScore: true,
+      industry: true,
+      businessLocation: true,
+      targetGeographies: true,
+    },
+  });
+  const entries: Array<{
+    clientId: string;
+    agencyId: string;
+    businessName: string;
+    score: number;
+    industry: string;
+    market: string;
+  }> = [];
+  for (const c of rows) {
+    const m = getClientMarket({
+      businessLocation: c.businessLocation,
+      targetGeographies: c.targetGeographies ?? [],
+    });
+    if (marketFilter && m !== marketFilter) continue;
+    entries.push({
+      clientId: c.id,
+      agencyId: c.agencyId,
+      businessName: c.businessName,
+      score: c.presenceScore!,
+      industry: c.industry,
+      market: m,
+    });
+  }
+  return res.json({ entries });
+});
+
+/** GET /internal/agency/:agencyId/pulse-my-rank — industry rank per client (platform /leaderboard/my-rank). */
+router.get("/agency/:agencyId/pulse-my-rank", async (req, res) => {
+  const { agencyId } = req.params;
+  const clients = await prisma.client.findMany({
+    where: { agencyId, presenceScore: { not: null } },
+    select: { id: true, businessName: true, presenceScore: true, industry: true },
+  });
+  const results: Array<{
+    clientId: string;
+    businessName: string;
+    score: number;
+    industryRank: number;
+    industryTotal: number;
+  }> = [];
+  for (const c of clients) {
+    const industryTotal = await prisma.client.count({
+      where: { industry: c.industry, presenceScore: { not: null } },
+    });
+    const higherCount = await prisma.client.count({
+      where: { industry: c.industry, presenceScore: { gt: c.presenceScore! } },
+    });
+    results.push({
+      clientId: c.id,
+      businessName: c.businessName,
+      score: c.presenceScore!,
+      industryRank: higherCount + 1,
+      industryTotal,
+    });
+  }
+  return res.json({ clients: results });
+});
+
+/** POST /internal/pulse-leads/from-prospect-scan — lead capture from public prospect scan (platform-service). */
+router.post("/pulse-leads/from-prospect-scan", async (req, res) => {
+  const { websiteUrl, email, prospectScanId } = req.body ?? {};
+  if (!websiteUrl || typeof websiteUrl !== "string") {
+    return res.status(400).json({ error: "websiteUrl required" });
+  }
+  let host = "Website";
+  try {
+    const u = websiteUrl.startsWith("http") ? websiteUrl : `https://${websiteUrl}`;
+    host = new URL(u).hostname;
+  } catch {
+    /* keep default */
+  }
+  const sid = typeof prospectScanId === "string" && prospectScanId ? prospectScanId : `ps-${Date.now()}`;
+  const safeEmail =
+    typeof email === "string" && email.includes("@") ? email.trim() : `prospect-scan+${sid}@pending.sabuji.local`;
+  await prisma.pulseLead.create({
+    data: {
+      name: "Prospect",
+      email: safeEmail,
+      phone: "",
+      businessName: host,
+      websiteUrl: String(websiteUrl).slice(0, 2048),
+      industry: "General",
+      country: "Unknown",
+      agentName: "prospect-scan",
+      sessionId: `prospect-scan-${sid}`,
+      source: "prospect_scan",
+    },
+  });
+  return res.status(201).json({ ok: true });
+});
+
 /** GET /internal/stats/client-counts-by-agency — { [agencyId]: count } for admin dashboard */
 router.get("/stats/client-counts-by-agency", async (_req, res) => {
   const rows = await prisma.client.findMany({
@@ -648,6 +911,212 @@ router.post("/pulse-leads/confirm", async (req, res) => {
     data: { phoneConfirmed: true, status: "confirmed", confirmCode: null, confirmCodeExp: null, updatedAt: now },
   });
   return res.json({ ok: true, sessionId: match.sessionId });
+});
+
+/** GET /internal/listening/active-keywords — for mention poll (social-service / cron) */
+router.get("/listening/active-keywords", async (_req, res) => {
+  try {
+    const keywords = await getActiveListeningKeywords();
+    return res.json(keywords);
+  } catch (e) {
+    console.error("[listening/active-keywords]", e);
+    return res.status(500).json({ error: "Failed to load keywords" });
+  }
+});
+
+/** POST /internal/cron/mention-poll — fetch keywords and forward to social-service poll */
+router.post("/cron/mention-poll", async (_req, res) => {
+  const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004").replace(/\/$/, "");
+  try {
+    const keywords = await getActiveListeningKeywords();
+    const pollRes = await internalFetch(`${socialUrl}/internal/mentions/poll`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keywords }),
+    });
+    const body = await pollRes.json().catch(() => ({}));
+    return res.status(pollRes.status).json(body);
+  } catch (e) {
+    console.error("[cron/mention-poll]", e);
+    return res.status(500).json({ error: "mention poll failed" });
+  }
+});
+
+/** POST /internal/mentions/ingest */
+router.post("/mentions/ingest", async (req, res) => {
+  try {
+  const { mentions } = req.body ?? {};
+  if (!Array.isArray(mentions) || mentions.length === 0) {
+    return res.status(400).json({ error: "mentions array required" });
+  }
+
+  type InRow = {
+    clientId: string;
+    agencyId: string;
+    source: string;
+    platform?: string | null;
+    query: string;
+    title?: string | null;
+    snippet: string;
+    url?: string | null;
+    author?: string | null;
+    authorHandle?: string | null;
+    publishedAt: string;
+    sentiment?: string;
+    sentimentScore?: number;
+    metadata?: unknown;
+  };
+
+  const normalized: InRow[] = mentions.map((m: Record<string, unknown>) => ({
+    clientId: String(m.clientId ?? ""),
+    agencyId: String(m.agencyId ?? ""),
+    source: String(m.source ?? "web"),
+    platform: m.platform != null ? String(m.platform) : null,
+    query: String(m.query ?? ""),
+    title: m.title != null ? String(m.title) : null,
+    snippet: String(m.snippet ?? ""),
+    url: m.url != null ? String(m.url) : null,
+    author: m.author != null ? String(m.author) : null,
+    authorHandle: m.authorHandle != null ? String(m.authorHandle) : null,
+    publishedAt: String(m.publishedAt ?? new Date().toISOString()),
+    sentiment: m.sentiment != null ? String(m.sentiment) : undefined,
+    sentimentScore: typeof m.sentimentScore === "number" ? m.sentimentScore : undefined,
+    metadata: m.metadata,
+  }));
+
+  const toClassify = normalized.filter((m) => m.sentiment == null || m.sentimentScore == null);
+  let classifiedMap = new Map<number, { sentiment: string; sentimentScore: number }>();
+  if (toClassify.length > 0) {
+    const indices: number[] = [];
+    const payloads: Array<{ title?: string; snippet: string }> = [];
+    for (let i = 0; i < normalized.length; i++) {
+      if (normalized[i].sentiment == null || normalized[i].sentimentScore == null) {
+        indices.push(i);
+        payloads.push({ title: normalized[i].title ?? undefined, snippet: normalized[i].snippet });
+      }
+    }
+    const agencyId = normalized[0]?.agencyId ?? null;
+    const cls = await classifySentiment(payloads, agencyId);
+    for (let k = 0; k < indices.length; k++) {
+      classifiedMap.set(indices[k], cls[k]);
+    }
+  }
+
+  const data: Array<{
+    clientId: string;
+    agencyId: string;
+    source: string;
+    platform: string | null;
+    query: string;
+    title: string | null;
+    snippet: string;
+    url: string | null;
+    author: string | null;
+    authorHandle: string | null;
+    publishedAt: Date;
+    sentiment: string;
+    sentimentScore: number;
+    metadata: object;
+  }> = [];
+  for (let i = 0; i < normalized.length; i++) {
+    const m = normalized[i];
+    const c = classifiedMap.get(i);
+    const sentiment = m.sentiment ?? c?.sentiment ?? "neutral";
+    const sentimentScore = m.sentimentScore ?? c?.sentimentScore ?? 0;
+    const publishedAt = new Date(m.publishedAt);
+    if (isNaN(publishedAt.getTime())) {
+      return res.status(400).json({ error: `Invalid publishedAt at index ${i}` });
+    }
+    data.push({
+      clientId: m.clientId,
+      agencyId: m.agencyId,
+      source: m.source,
+      platform: m.platform ?? null,
+      query: m.query,
+      title: m.title ?? null,
+      snippet: m.snippet,
+      url: m.url ?? null,
+      author: m.author ?? null,
+      authorHandle: m.authorHandle ?? null,
+      publishedAt,
+      sentiment,
+      sentimentScore,
+      metadata: (m.metadata && typeof m.metadata === "object" ? m.metadata : {}) as object,
+    });
+  }
+
+    const result = await prisma.brandMention.createMany({
+      data,
+    });
+    const uniqueClients = [...new Set(normalized.map((m) => m.clientId))];
+    for (const cid of uniqueClients) {
+      const agencyId = normalized.find((m) => m.clientId === cid)?.agencyId;
+      if (agencyId) {
+        await checkForCrisis(cid, agencyId).catch((e) => console.warn("[checkForCrisis]", e));
+      }
+    }
+    return res.json({ inserted: result.count });
+  } catch (e) {
+    console.error("[mentions/ingest]", e);
+    return res.status(500).json({ error: "ingest failed" });
+  }
+});
+
+/** GET /internal/listening/sentiment-score/:clientId */
+router.get("/listening/sentiment-score/:clientId", async (req, res) => {
+  const { clientId } = req.params;
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [agg, bySent] = await Promise.all([
+    prisma.brandMention.aggregate({
+      where: { clientId, createdAt: { gte: thirtyDaysAgo } },
+      _avg: { sentimentScore: true },
+      _count: { _all: true },
+    }),
+    prisma.brandMention.groupBy({
+      by: ["sentiment"],
+      where: { clientId, createdAt: { gte: thirtyDaysAgo } },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const mentionCount = agg._count._all;
+  if (mentionCount === 0) {
+    return res.json({
+      score: 50,
+      mentionCount: 0,
+      breakdown: { positive: 0, neutral: 0, negative: 0 },
+    });
+  }
+
+  const avg = agg._avg.sentimentScore ?? 0;
+  const score = Math.round(((avg + 1) / 2) * 100);
+  const breakdown = { positive: 0, neutral: 0, negative: 0 };
+  for (const g of bySent) {
+    const c = g._count._all;
+    if (g.sentiment === "positive") breakdown.positive = c;
+    else if (g.sentiment === "negative") breakdown.negative = c;
+    else breakdown.neutral += c;
+  }
+
+  return res.json({
+    score: Math.max(0, Math.min(100, score)),
+    mentionCount,
+    breakdown,
+  });
+});
+
+/** GET /internal/clients/:clientId/pulse-badge-data */
+router.get("/clients/:clientId/pulse-badge-data", async (req, res) => {
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { presenceScore: true, agencyId: true },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+  return res.json({
+    score: client.presenceScore,
+    agencyId: client.agencyId,
+  });
 });
 
 export { router as internalRoutes };

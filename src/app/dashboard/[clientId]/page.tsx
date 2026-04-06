@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -16,6 +16,8 @@ import { BrandAssetsTab } from '@/components/dashboard/BrandAssetsTab';
 import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
+import { CompetitiveLandscapeSection } from '@/components/dashboard/CompetitiveLandscapeSection';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
 import { CampaignRequirementsTab } from '@/components/dashboard/CampaignRequirementsTab';
 import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
@@ -27,6 +29,18 @@ import {
 } from '@/lib/presence-dimension-copy';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { clientMayRunPulseUi } from '@/lib/pulse-gate';
+import { inferMarketFromClient } from '@/lib/client-market';
+import { Breadcrumb } from '@/components/navigation/Breadcrumb';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 
 type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'team';
 type SubTab = string;
@@ -49,12 +63,21 @@ interface Client {
   contactName?: string | null;
   legalName?: string | null;
   businessLocation?: string | null;
+  targetGeographies?: string[] | null;
   serviceArea?: string | null;
   currency?: string | null;
   timezone?: string | null;
   languages?: string[];
   insights?: Array<{ id: string; insightType: string; title: string; description: string; platform: string; confidence: number }>;
-  siteAnalyses?: Array<{ id: string; url: string; type: string; seoScore: number | null; title: string | null; crawledAt: string }>;
+  siteAnalyses?: Array<{
+    id: string;
+    url: string;
+    type: string;
+    seoScore: number | null;
+    title: string | null;
+    crawledAt: string;
+    seoNotes?: unknown;
+  }>;
   socialHandles?: Array<{ id: string; platform: string; handle: string | null; profileUrl: string | null; followers?: number | null; followersUpdatedAt?: string | null }>;
   marketingStrategy?: {
     id: string;
@@ -129,6 +152,14 @@ interface Client {
       socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
       vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
       followerComparison?: Array<{ platform: string; yours: number; theirs: number; delta: number }>;
+      market?: string;
+      ogImage?: string | null;
+      estimatedContentCount?: number;
+      conversionSignals?: string[];
+      responseTimeMs?: number;
+      pageSizeKb?: number;
+      headingKeywords?: string[];
+      keywordGaps?: string[];
     }>;
     onlineFootprint?: {
       generatedAt?: string;
@@ -595,20 +626,65 @@ function fmtFollowers(count: number | null | undefined): string {
 }
 
 function ScoreRing({ score, size = 80 }: { score: number; size?: number }) {
-  const r = (size - 12) / 2;
+  const strokeW = size >= 100 ? 7 : 5;
+  const r = (size - strokeW * 2 - 4) / 2;
   const circ = 2 * Math.PI * r;
-  let color = 'text-rose-500';
-  if (score >= 90) color = 'text-emerald-500';
-  else if (score >= 70) color = 'text-indigo-500';
-  else if (score >= 50) color = 'text-amber-500';
+  const filled = (score / 100) * circ;
+
+  let gradFrom = '#f43f5e';
+  let gradTo = '#fb923c';
+  let label = 'Critical';
+  let glowColor = 'rgba(244,63,94,0.25)';
+  if (score >= 90) {
+    gradFrom = '#10b981'; gradTo = '#14b8a6'; label = 'Excellent'; glowColor = 'rgba(16,185,129,0.25)';
+  } else if (score >= 70) {
+    gradFrom = '#6366f1'; gradTo = '#8b5cf6'; label = 'Strong'; glowColor = 'rgba(99,102,241,0.30)';
+  } else if (score >= 50) {
+    gradFrom = '#f59e0b'; gradTo = '#f97316'; label = 'Needs work'; glowColor = 'rgba(245,158,11,0.25)';
+  }
+
+  const gradId = `sr-g-${size}`;
+  const showLabel = size >= 100;
+
   return (
-    <div className="relative" style={{ width: size, height: size }} role="img" aria-label={`Presence score: ${score} out of 100`}>
+    <div
+      className="relative group"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`Presence score: ${score} out of 100`}
+    >
       <svg className="-rotate-90" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#e2e8f0" strokeWidth="5" />
-        <circle cx={size/2} cy={size/2} r={r} fill="none" className={color} stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(score / 100) * circ} ${circ}`} />
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={gradFrom} />
+            <stop offset="100%" stopColor={gradTo} />
+          </linearGradient>
+          <filter id={`sr-glow-${size}`}>
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f1f5f9" strokeWidth={strokeW} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={`url(#${gradId})`}
+          strokeWidth={strokeW}
+          strokeLinecap="round"
+          strokeDasharray={`${filled} ${circ}`}
+          filter={`url(#sr-glow-${size})`}
+          style={{ transition: 'stroke-dasharray 0.8s ease' }}
+        />
       </svg>
+      <div
+        className="absolute inset-0 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+        style={{ boxShadow: `0 0 ${size / 4}px ${glowColor}` }}
+      />
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
-        <span className={`text-lg font-bold ${color}`}>{score}</span>
+        <span className="font-bold tabular-nums" style={{ fontSize: size >= 100 ? 28 : 16, color: gradFrom }}>{score}</span>
+        {showLabel && <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mt-0.5">{label}</span>}
       </div>
     </div>
   );
@@ -652,6 +728,86 @@ export default function ClientDetailPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [staleBannerDismissed, setStaleBannerDismissed] = useState(false);
+  const [pulseHistoryRows, setPulseHistoryRows] = useState<Array<{ snapshotMonth: string; score: number }>>([]);
+  const [pulseDelta, setPulseDelta] = useState<{
+    deltaVsPrevious: number | null;
+    deltaVs3MonthsAgo: number | null;
+    currentScore: number | null;
+  } | null>(null);
+  const [benchmarkMedianLine, setBenchmarkMedianLine] = useState<number | null>(null);
+  const [competitorCardExpanded, setCompetitorCardExpanded] = useState<Set<number>>(new Set());
+  const [suggestState, setSuggestState] = useState<{
+    loading: boolean;
+    items: Array<{ name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean }>;
+    selected: Set<string>;
+    error: string | null;
+  } | null>(null);
+
+  const toggleCompetitorCard = useCallback((idx: number) => {
+    setCompetitorCardExpanded((prev) => {
+      const n = new Set(prev);
+      if (n.has(idx)) n.delete(idx);
+      else n.add(idx);
+      return n;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!clientId || !client) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const market = inferMarketFromClient(client);
+        const [hRes, dRes, bRes] = await Promise.all([
+          apiFetch(`/api/clients/${clientId}/pulse-history`),
+          apiFetch(`/api/clients/${clientId}/pulse-history/delta`),
+          apiFetch(
+            `/api/admin/benchmarks?industry=${encodeURIComponent(client.industry)}&market=${encodeURIComponent(market)}`
+          ),
+        ]);
+        if (cancelled) return;
+        if (hRes.ok) {
+          const rows = await hRes.json();
+          setPulseHistoryRows(
+            Array.isArray(rows)
+              ? rows.map((r: { snapshotMonth: string; score: number }) => ({
+                  snapshotMonth: r.snapshotMonth,
+                  score: r.score,
+                }))
+              : []
+          );
+        } else {
+          setPulseHistoryRows([]);
+        }
+        if (dRes.ok) {
+          setPulseDelta(await dRes.json());
+        } else {
+          setPulseDelta(null);
+        }
+        if (bRes.ok) {
+          const b = await bRes.json();
+          const med =
+            typeof b.median === 'number'
+              ? b.median
+              : typeof b.percentile50 === 'number'
+                ? b.percentile50
+                : null;
+          setBenchmarkMedianLine(med);
+        } else {
+          setBenchmarkMedianLine(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setPulseHistoryRows([]);
+          setPulseDelta(null);
+          setBenchmarkMedianLine(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, client?.id, client?.industry, client?.businessLocation, client?.targetGeographies, apiFetch]);
 
   useEffect(() => {
     apiFetch("/api/auth/session")
@@ -847,11 +1003,15 @@ export default function ClientDetailPage() {
       )}
       {/* Re-scan prompt banner */}
       {showRescanBanner && (
-        <div className="bg-indigo-50 border-b border-indigo-200">
-          <div className="max-w-7xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-gradient-to-r from-indigo-50 via-violet-50 to-indigo-50 border-b border-indigo-200/80">
+          <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 shrink-0">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md shadow-indigo-500/20 shrink-0">
+                {neverScanned ? (
+                  <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                ) : (
+                  <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                )}
               </span>
               <div className="text-sm text-indigo-900">
                 {neverScanned ? (
@@ -870,14 +1030,14 @@ export default function ClientDetailPage() {
                 type="button"
                 onClick={handleRunPulse}
                 disabled={runningPulse}
-                className="px-4 py-1.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                className="px-5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl hover:from-indigo-700 hover:to-violet-700 disabled:opacity-50 transition-all shadow-md shadow-indigo-500/20"
               >
                 {neverScanned ? 'Run Pulse Check' : 'Re-scan now'}
               </button>
               <button
                 type="button"
                 onClick={() => setStaleBannerDismissed(true)}
-                className="p-1.5 text-indigo-400 hover:text-indigo-700 transition-colors rounded-lg"
+                className="p-1.5 text-indigo-400 hover:text-indigo-700 transition-colors rounded-lg hover:bg-indigo-100/60"
                 aria-label="Dismiss"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -888,16 +1048,14 @@ export default function ClientDetailPage() {
       )}
       {/* Header */}
       <div className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+          <div className="mb-2">
+            <Breadcrumb items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Brands', href: '/dashboard/clients' }, { label: client.businessName }]} />
+          </div>
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link href="/dashboard/clients" className="text-slate-400 hover:text-slate-600 transition-colors">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-              </Link>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">{client.businessName}</h1>
+            <div className="min-w-0">
+                <h1 className="text-xl font-bold text-slate-900 truncate">{client.businessName}</h1>
                 <p className="text-sm text-slate-500">{client.industry}</p>
-              </div>
             </div>
             <div className="flex items-center gap-3">
               {score > 0 && <ScoreRing score={score} size={44} />}
@@ -926,21 +1084,46 @@ export default function ClientDetailPage() {
             </div>
           </div>
         </div>
-        {/* Section nav */}
-        <div className="max-w-7xl mx-auto px-6 overflow-x-auto">
+        {/* Section nav with health indicators */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 overflow-x-auto">
           <nav className="flex gap-1 -mb-px min-w-max">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setActiveSection(s.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeSection === s.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                }`}>
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={s.icon} /></svg>
-                {s.label}
-              </button>
-            ))}
+            {SECTIONS.map((s) => {
+              const badge = (() => {
+                if (s.id === 'pulse') {
+                  if (score > 0) return { text: String(score), color: score >= 70 ? 'bg-emerald-100 text-emerald-700' : score >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700' };
+                  return { text: '!', color: 'bg-slate-100 text-slate-500' };
+                }
+                if (s.id === 'strategy') {
+                  return client.marketingStrategy ? { text: '\u2713', color: 'bg-emerald-100 text-emerald-700' } : { text: '!', color: 'bg-amber-100 text-amber-700' };
+                }
+                if (s.id === 'channels') {
+                  const n = client.connectedPlatforms?.length ?? 0;
+                  return n > 0 ? { text: String(n), color: 'bg-emerald-100 text-emerald-700' } : { text: '0', color: 'bg-amber-100 text-amber-700' };
+                }
+                if (s.id === 'studio') {
+                  const n = client._count?.contentCalendar ?? 0;
+                  return n > 0 ? { text: String(n), color: 'bg-indigo-100 text-indigo-700' } : null;
+                }
+                return null;
+              })();
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSection(s.id)}
+                  className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                    activeSection === s.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  }`}>
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={s.icon} /></svg>
+                  {s.label}
+                  {badge && (
+                    <span className={`ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full leading-none ${badge.color}`}>
+                      {badge.text}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
       </div>
@@ -949,10 +1132,49 @@ export default function ClientDetailPage() {
         {/* ─── PULSE ─── */}
         {activeSection === 'pulse' && (
           <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Link
+                href={`/dashboard/${clientId}/listening`}
+                className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-200 hover:shadow-md transition-all"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100">
+                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                  </svg>
+                </div>
+                <div className="min-w-0 text-left">
+                  <p className="text-sm font-semibold text-slate-900">Listening</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Mentions, sentiment &amp; crisis alerts</p>
+                </div>
+                <svg className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+              <Link
+                href={`/dashboard/${clientId}/pulse-benchmark`}
+                className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-200 hover:shadow-md transition-all"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 group-hover:bg-violet-100">
+                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                </div>
+                <div className="min-w-0 text-left">
+                  <p className="text-sm font-semibold text-slate-900">Benchmark</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Compare vs industry &amp; embed badge</p>
+                </div>
+                <svg className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            </div>
             {/* Presence Score */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
+              <div className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600/80 mb-1">Digital presence</p>
                   <h2 className="text-lg font-semibold text-slate-900">Presence Score</h2>
                   {client.pulseGeneratedAt && <p className="text-xs text-slate-400 mt-0.5">Last scan: {new Date(client.pulseGeneratedAt).toLocaleDateString()}</p>}
                 </div>
@@ -961,16 +1183,22 @@ export default function ClientDetailPage() {
                     onClick={handleRunPulse}
                     disabled={runningPulse || !pulseAllowed}
                     title={!pulseAllowed ? 'Add a website or social handle first' : undefined}
-                    className="px-4 py-2 text-sm font-medium bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="px-5 py-2.5 text-sm font-semibold bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl hover:from-indigo-700 hover:to-violet-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-indigo-500/20 ring-1 ring-white/10"
                   >
-                    {runningPulse ? 'Scanning...' : score > 0 ? 'Refresh Pulse' : 'Run Pulse Check'}
+                    {runningPulse ? (
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Scanning...
+                      </span>
+                    ) : score > 0 ? 'Refresh Pulse' : 'Run Pulse Check'}
                   </button>
                 )}
               </div>
               {!pulseAllowed && canEdit && (
-                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mt-3">
-                  Add a <strong>website URL</strong> (Edit Profile) or at least one <strong>social handle</strong> / connected account (Channels) before running Pulse.
-                </p>
+                <div className="flex items-start gap-3 text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mt-3">
+                  <svg className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+                  <span>Add a <strong>website URL</strong> (Edit Profile) or at least one <strong>social handle</strong> / connected account (Channels) before running Pulse.</span>
+                </div>
               )}
               {pulseError && (
                 <div className="mb-4 p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-200 flex items-center justify-between gap-2">
@@ -980,7 +1208,9 @@ export default function ClientDetailPage() {
               )}
               {score > 0 ? (
                 <div className="flex flex-col md:flex-row items-center gap-8">
-                  <ScoreRing score={score} size={120} />
+                  <div className="flex flex-col items-center gap-2 shrink-0">
+                    <ScoreRing score={score} size={140} />
+                  </div>
                   <div className="flex-1 w-full space-y-3">
                     {breakdownEntries.length === 0 ? (
                       <p className="text-sm text-slate-500 text-center md:text-left py-2">
@@ -989,20 +1219,21 @@ export default function ClientDetailPage() {
                     ) : null}
                     {breakdownEntries.map(({ key, val }) => {
                       const { finding, recommendation } = guidanceForPulseDimension(key, val);
+                      const barGrad = val >= 70 ? 'from-emerald-400 to-emerald-500' : val >= 50 ? 'from-amber-400 to-amber-500' : 'from-rose-400 to-rose-500';
                       return (
                         <div
                           key={key}
-                          className="grid md:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-100 bg-slate-50/60"
+                          className="grid md:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-50 hover:border-slate-200/80 transition-colors group"
                         >
                           <div>
                             <div className="flex justify-between items-baseline gap-2 mb-2">
                               <span className="text-sm font-semibold text-slate-800">{labelForPulseDimension(key)}</span>
-                              <span className="text-sm font-bold text-slate-900 tabular-nums">{val}</span>
+                              <span className="text-sm font-bold tabular-nums" style={{ color: val >= 70 ? '#10b981' : val >= 50 ? '#f59e0b' : '#f43f5e' }}>{val}</span>
                             </div>
-                            <div className="w-full bg-slate-200/90 rounded-full h-2">
+                            <div className="w-full bg-slate-200/60 rounded-full h-2 overflow-hidden">
                               <div
-                                className={`h-2 rounded-full transition-all ${val >= 70 ? 'bg-emerald-500' : val >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`}
-                                style={{ width: `${val}%` }}
+                                className={`h-2 rounded-full bg-gradient-to-r ${barGrad}`}
+                                style={{ width: `${val}%`, transition: 'width 0.6s ease' }}
                               />
                             </div>
                           </div>
@@ -1022,15 +1253,90 @@ export default function ClientDetailPage() {
                   </div>
                 </div>
               ) : (
-                <div className="text-center py-8">
-                  <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-400">
-                    <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+                <div className="text-center py-12">
+                  <div className="w-20 h-20 bg-gradient-to-br from-indigo-50 to-violet-50 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-indigo-100/80">
+                    <svg className="w-10 h-10 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
                   </div>
-                  <p className="text-slate-600 font-medium">No pulse data yet</p>
-                  <p className="text-sm text-slate-400 mt-1">Run a Pulse Check to analyze this brand&apos;s digital presence.</p>
+                  <p className="text-slate-700 font-semibold text-base">No pulse data yet</p>
+                  <p className="text-sm text-slate-400 mt-1.5 max-w-sm mx-auto">Run a Pulse Check to analyze this brand&apos;s digital presence across website, social media, and brand assets.</p>
                 </div>
               )}
+              </div>
             </div>
+
+            {pulseHistoryRows.length >= 2 && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="p-6">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 shrink-0 mt-0.5">
+                      <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                    </span>
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900">Pulse Trend</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">Monthly snapshots; dashed line is industry median when available.</p>
+                    </div>
+                  </div>
+                  <Link
+                    href={`/dashboard/${clientId}/pulse-benchmark`}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-1.5 rounded-lg transition-colors shrink-0"
+                  >
+                    Benchmark details
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+                  </Link>
+                </div>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                      data={pulseHistoryRows
+                        .slice()
+                        .sort((a, b) => a.snapshotMonth.localeCompare(b.snapshotMonth))
+                        .map((r) => ({ label: r.snapshotMonth, score: r.score }))}
+                      margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} stroke="#94a3b8" />
+                      <Tooltip />
+                      {benchmarkMedianLine != null && (
+                        <ReferenceLine
+                          y={benchmarkMedianLine}
+                          stroke="#6366f1"
+                          strokeDasharray="5 5"
+                          label={{ value: "Industry median", fill: "#6366f1", fontSize: 11, position: "insideTopRight" }}
+                        />
+                      )}
+                      <Line type="monotone" dataKey="score" stroke="#4f46e5" strokeWidth={2} dot={{ r: 4 }} name="Your score" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                {pulseDelta && (
+                  <div className="flex flex-wrap gap-3 mt-4">
+                    {pulseDelta.deltaVsPrevious != null && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                          pulseDelta.deltaVsPrevious >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+                        }`}
+                      >
+                        {pulseDelta.deltaVsPrevious >= 0 ? "+" : ""}
+                        {pulseDelta.deltaVsPrevious} vs last month
+                      </span>
+                    )}
+                    {pulseDelta.deltaVs3MonthsAgo != null && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                          pulseDelta.deltaVs3MonthsAgo >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+                        }`}
+                      >
+                        {pulseDelta.deltaVs3MonthsAgo >= 0 ? "+" : ""}
+                        {pulseDelta.deltaVs3MonthsAgo} vs 3 months ago
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+              </div>
+            )}
 
             {/* Pulse Report — elaborative with strengths, weaknesses, improvements + downloadable */}
             {client.pulseReport && (
@@ -1102,48 +1408,53 @@ export default function ClientDetailPage() {
                 </div>
 
                 {/* Summary */}
-                <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 border border-slate-200/80 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8">
-                    <div className="flex items-center gap-4">
-                      <div
-                        className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/30 ring-4 ring-white"
-                        aria-hidden
-                      >
-                        <div className="text-center leading-none">
-                          <span className="block text-2xl font-bold tabular-nums">{client.pulseReport.score ?? score}</span>
-                          <span className="text-[10px] font-medium uppercase tracking-wider text-white/80">/ 100</span>
+                <div className="mb-8 rounded-2xl overflow-hidden shadow-md shadow-indigo-500/8 border border-slate-200/60">
+                  <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-950 px-6 sm:px-8 py-6 text-white relative">
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(99,102,241,0.15),transparent_60%)]" aria-hidden />
+                    <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
+                      <div className="flex items-center gap-5">
+                        <div
+                          className="relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-sm ring-2 ring-white/20 shadow-lg"
+                          aria-hidden
+                        >
+                          <div className="text-center leading-none">
+                            <span className="block text-2xl font-bold tabular-nums text-white">{client.pulseReport.score ?? score}</span>
+                            <span className="text-[9px] font-semibold uppercase tracking-widest text-white/60">/ 100</span>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-lg font-semibold text-white leading-tight">
+                            {client.pulseReport.clientName ?? client.businessName}
+                          </p>
+                          {client.pulseReport.websiteUrl && (
+                            <p className="text-sm text-indigo-300/90 truncate max-w-md mt-0.5">{client.pulseReport.websiteUrl}</p>
+                          )}
+                          {client.pulseReport.scoreLabel && (
+                            <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-white/10 text-white/80 border border-white/10">
+                              {client.pulseReport.scoreLabel}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <div>
-                        <p className="text-base font-semibold text-slate-900">
-                          {client.pulseReport.clientName ?? client.businessName}
-                        </p>
-                        {client.pulseReport.websiteUrl && (
-                          <p className="text-sm text-indigo-600/90 truncate max-w-md mt-0.5">{client.pulseReport.websiteUrl}</p>
-                        )}
-                        {client.pulseReport.scoreLabel && (
-                          <p className="text-xs font-medium text-slate-500 mt-1.5">{client.pulseReport.scoreLabel}</p>
-                        )}
-                      </div>
+                      {client.pulseReport.breakdown && (
+                        <div className="flex flex-wrap gap-2 sm:ml-auto">
+                          {[
+                            { label: 'Website', val: typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0, dot: 'bg-emerald-400' },
+                            { label: 'Social', val: typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0, dot: 'bg-sky-400' },
+                            { label: 'Brand', val: typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0, dot: 'bg-violet-400' },
+                          ].map((row) => (
+                            <div
+                              key={row.label}
+                              className="flex items-center gap-2 rounded-xl bg-white/[0.08] backdrop-blur-sm border border-white/10 px-3.5 py-2"
+                            >
+                              <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden />
+                              <span className="text-[11px] font-medium text-white/60">{row.label}</span>
+                              <span className="text-sm font-bold tabular-nums text-white">{row.val}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    {client.pulseReport.breakdown && (
-                      <div className="flex flex-wrap gap-2 sm:ml-auto">
-                        {[
-                          { label: 'Website', val: typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0, dot: 'bg-emerald-500' },
-                          { label: 'Social', val: typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0, dot: 'bg-sky-500' },
-                          { label: 'Brand', val: typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0, dot: 'bg-violet-500' },
-                        ].map((row) => (
-                          <div
-                            key={row.label}
-                            className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2 shadow-sm"
-                          >
-                            <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden />
-                            <span className="text-xs font-medium text-slate-500">{row.label}</span>
-                            <span className="text-sm font-bold tabular-nums text-slate-900">{row.val}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -1269,68 +1580,30 @@ export default function ClientDetailPage() {
                 })()}
 
                 {/* Competitive landscape */}
-                {client.pulseReport.competitorAnalysis && client.pulseReport.competitorAnalysis.length > 0 && (
-                  <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-orange-50/30 border border-amber-100/90 shadow-sm">
-                    <h4 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
-                      </span>
-                      Competitive landscape
-                    </h4>
-                    <p className="text-xs text-slate-500 mb-4 leading-relaxed">From competitor URLs saved in discovery. We crawl their public site, read on-page SEO signals, extract linked social profiles, and estimate audience where possible.</p>
-                    <div className="space-y-3">
-                      {client.pulseReport.competitorAnalysis.map((c, idx) => (
-                        <div key={`${c.url}-${idx}`} className="p-4 bg-white/90 rounded-xl border border-amber-200/60 shadow-sm hover:shadow-md transition-shadow">
-                          <p className="text-sm font-semibold text-slate-900">{c.host}</p>
-                          <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-600 hover:underline break-all">{c.url}</a>
-                          <p className="text-sm text-slate-700 mt-2">
-                            {c.crawlOk ? (
-                              <>On-page SEO checklist (vs your homepage signals): <strong>{c.seoScore ?? '—'}/100</strong></>
-                            ) : (
-                              <span className="text-rose-700">Could not crawl this URL{c.error ? `: ${c.error}` : ''}</span>
-                            )}
-                          </p>
-                          {c.title && <p className="text-xs text-slate-500 mt-1 line-clamp-2">Their title: {c.title}</p>}
-                          {c.techStack && c.techStack.length > 0 && (
-                            <p className="text-xs text-slate-600 mt-2">Tech / analytics hints: {c.techStack.join(', ')}</p>
-                          )}
-                          {c.vsYourWebsite && (
-                            <p className="text-xs text-slate-700 mt-2">
-                              vs your site checklist: you <strong>{c.vsYourWebsite.yourSeoScore}</strong>, them <strong>{c.vsYourWebsite.competitorSeoScore}</strong>
-                              {' '}(Δ {c.vsYourWebsite.delta >= 0 ? '+' : ''}{c.vsYourWebsite.delta})
-                            </p>
-                          )}
-                          {c.followerComparison && c.followerComparison.length > 0 && (
-                            <p className="text-xs text-slate-700 mt-2">
-                              <span className="font-medium text-slate-800">Follower comparison</span>
-                              {' '}(your handles in discovery vs their linked profiles):{' '}
-                              {c.followerComparison.map((f, fi) => (
-                                <span key={`${f.platform}-${fi}`}>
-                                  {fi > 0 ? ' · ' : ''}
-                                  <span className="capitalize">{f.platform}</span>: you ~{fmtFollowers(f.yours)} vs them ~{fmtFollowers(f.theirs)}
-                                </span>
-                              ))}
-                            </p>
-                          )}
-                          {c.socialProfiles && c.socialProfiles.length > 0 && (
-                            <div className="mt-2 pt-2 border-t border-amber-200/80">
-                              <p className="text-xs font-medium text-slate-700 mb-1">Social discovered on their site</p>
-                              <ul className="text-xs text-slate-600 space-y-0.5">
-                                {c.socialProfiles.map((s, si) => (
-                                  <li key={si}>
-                                    <span className="capitalize">{s.platform}</span> @{s.handle}
-                                    {s.followers != null && s.followers > 0 && (
-                                      <span className="text-slate-500"> — ~{fmtFollowers(s.followers)}</span>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                {client.pulseReport && (
+                  <CompetitiveLandscapeSection
+                    clientId={clientId}
+                    competitorAnalysis={client.pulseReport.competitorAnalysis ?? []}
+                    breakdown={{
+                      ...(client.pulseReport.breakdown ?? {}),
+                      ...(client.presenceBreakdown ?? {}),
+                    } as Record<string, number>}
+                    totalFollowers={client.pulseReport.totalFollowers}
+                    siteAnalyses={client.siteAnalyses}
+                    socialHandles={client.socialHandles}
+                    marketClient={{
+                      businessLocation: client.businessLocation,
+                      targetGeographies: client.targetGeographies ?? undefined,
+                    }}
+                    canEdit={canEdit}
+                    competitorCardExpanded={competitorCardExpanded}
+                    toggleCompetitorCard={toggleCompetitorCard}
+                    suggestState={suggestState}
+                    setSuggestState={setSuggestState}
+                    onRefresh={refetchClient}
+                    onRunPulse={handleRunPulse}
+                    apiFetch={apiFetch}
+                  />
                 )}
 
                 {/* Social Reach Summary */}
@@ -1657,6 +1930,11 @@ export default function ClientDetailPage() {
             )}
 
             {/* Attention + Wins side by side */}
+            <CollapsibleSection
+              title="Insights & Actions"
+              subtitle={`${gaps.length} areas need attention, ${wins.length} discoveries`}
+              defaultOpen={gaps.length > 0 || wins.length > 0}
+            >
             <div className="grid md:grid-cols-2 gap-6">
               {gaps.length > 0 && (
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -1708,10 +1986,12 @@ export default function ClientDetailPage() {
                 </div>
               )}
             </div>
+            </CollapsibleSection>
 
             {/* About + KYC */}
+            <CollapsibleSection title="Business Profile & Status" defaultOpen={false}>
             <div className="grid md:grid-cols-2 gap-6">
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <div className="bg-slate-50 rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-sm font-semibold text-slate-900">Business profile</h3>
                   {canEdit && (
@@ -1761,11 +2041,11 @@ export default function ClientDetailPage() {
 
             {/* Site analyses */}
             {(client.siteAnalyses?.length ?? 0) > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <div className="bg-slate-50 rounded-xl p-5">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">Site analyses</h3>
                 <div className="space-y-2">
                   {client.siteAnalyses!.filter((a): a is NonNullable<typeof a> => a != null).slice(0, 5).map((a) => (
-                    <div key={a.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
+                    <div key={a.id} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-100">
                       <div>
                         <p className="text-sm font-medium text-slate-800 truncate max-w-xs">{a?.title ?? a?.url ?? ''}</p>
                         <p className="text-xs text-slate-400">{a.type} &middot; {new Date(a.crawledAt).toLocaleDateString()}</p>
@@ -1778,6 +2058,7 @@ export default function ClientDetailPage() {
                 </div>
               </div>
             )}
+            </CollapsibleSection>
           </div>
         )}
 

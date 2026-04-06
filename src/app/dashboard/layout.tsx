@@ -50,7 +50,7 @@ export default async function DashboardLayout({
             await signOut({ redirectTo: "/" });
           }}
         />
-        <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0">{children}</main>
+        <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0">{children}</main>
         </div>
         </WhiteLabelProvider>
         </FeaturesProvider>
