@@ -5,6 +5,7 @@ Use before promoting a build to staging or production. Adjust owners and URLs fo
 ## 1. Database
 
 - [ ] **Check migration status (CLI):** from repo root, with the correct `*_DATABASE_URL` in each app’s `.env` (or exported), run `pnpm db:migrate:status:all` or `./scripts/migrate-status-all.sh`. On Railway: open a shell on each service (or `railway run`) with the service’s database URL and run `pnpm --filter platform-service run db:migrate:status` (and the same for auth/clients/social). Pending migrations must show **Database schema is up to date**.
+- [ ] **Platform DB:** if admin APIs return **503** with `SCHEMA_DRIFT` or logs show Prisma **P2022** (missing column), apply migrations. Migration `20260407140000_repair_agency_business_mode_if_stuck` fixes a common case where column `mode` was never renamed to `business_mode`.
 - [ ] In Railway **service settings**, clear any custom **Start Command** that runs only `node dist/index.js` — Docker images already run `prisma migrate deploy` before the server; a dashboard override skips migrations.
 - [ ] Run Prisma migrations in order for **auth**, **platform**, **clients**, and **social** services (`pnpm` scripts per app).
 - [ ] Run any one-off data scripts documented for the release (for example plan slug migrations).

@@ -18,6 +18,7 @@ import { onboardingRoutes, onboardingPublicRoutes } from "./routes/onboarding";
 import { referralRoutes } from "./routes/referrals";
 import { supportRoutes } from "./routes/support";
 import { requireInternalToken } from "./middleware/internal";
+import { isSchemaDriftError } from "./lib/prisma-errors";
 
 process.on("unhandledRejection", (reason) => {
   console.error("Unhandled rejection (platform-service):", reason instanceof Error ? reason.message : reason);
@@ -75,6 +76,13 @@ app.get("/plans", async (_req, res) => {
     return res.json(mapped);
   } catch (err) {
     console.error("[GET /plans]", err instanceof Error ? err.message : err);
+    if (isSchemaDriftError(err)) {
+      return res.status(503).json({
+        error:
+          "Database schema is out of date. Redeploy platform-service so Prisma migrations run, or run: pnpm --filter platform-service exec prisma migrate deploy",
+        code: "SCHEMA_DRIFT",
+      });
+    }
     return res.status(500).json({ error: "Failed to load plans" });
   }
 });

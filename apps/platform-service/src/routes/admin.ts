@@ -9,6 +9,7 @@ import { internalFetch } from "../lib/internal-fetch";
 import { ROLE_TEMPLATES, PERMISSIONS, ALL_PERMISSIONS } from "@sabuji/types";
 import { testProviderConnection } from "../lib/test-provider";
 import { syncPlanFeatures } from "../lib/plan-limits";
+import { isSchemaDriftError } from "../lib/prisma-errors";
 
 const router = Router();
 router.use(requireAuth);
@@ -107,6 +108,13 @@ router.get("/agencies", async (req, res) => {
     return res.json({ items: withCounts, total, page, limit });
   } catch (err) {
     logPrismaError("[GET /admin/agencies]", err);
+    if (isSchemaDriftError(err)) {
+      return res.status(503).json({
+        error:
+          "Database schema is out of date. Redeploy platform-service so Prisma migrations run, or run: pnpm --filter platform-service exec prisma migrate deploy",
+        code: "SCHEMA_DRIFT",
+      });
+    }
     return res.status(500).json({ error: "Failed to load agencies" });
   }
 });
@@ -587,6 +595,13 @@ router.get("/plans", async (_req, res) => {
     return res.json(plans);
   } catch (err) {
     logPrismaError("[GET /admin/plans]", err);
+    if (isSchemaDriftError(err)) {
+      return res.status(503).json({
+        error:
+          "Database schema is out of date. Redeploy platform-service so Prisma migrations run, or run: pnpm --filter platform-service exec prisma migrate deploy",
+        code: "SCHEMA_DRIFT",
+      });
+    }
     return res.status(500).json({ error: "Failed to load plans" });
   }
 });
