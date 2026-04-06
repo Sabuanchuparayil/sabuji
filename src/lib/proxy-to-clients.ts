@@ -23,7 +23,11 @@ export async function proxyToClients(
   } catch (err) {
     console.error("[proxy-to-clients] CLIENTS_SERVICE_URL missing or invalid:", err instanceof Error ? err.message : err);
     return NextResponse.json(
-      { error: "Clients service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      {
+        error: "Clients service unavailable",
+        code: "SERVICE_CONFIG_MISSING",
+        hint: "Set CLIENTS_SERVICE_URL on the BFF to your public clients-service HTTPS origin (Railway → bff → Variables).",
+      },
       { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
@@ -98,7 +102,11 @@ export async function proxyToClients(
     const msg = err instanceof Error ? err.message : "Unknown";
     console.error("[proxy-to-clients] fetch failed:", msg, "url:", url.toString());
     return NextResponse.json(
-      { error: "Clients service unavailable", code: "SERVICE_UNREACHABLE" },
+      {
+        error: "Clients service unavailable",
+        code: "SERVICE_UNREACHABLE",
+        hint: "BFF could not connect to clients-service. Check the URL, redeploy, cold start, or service health.",
+      },
       { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }

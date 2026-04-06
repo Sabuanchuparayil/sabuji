@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import { parseApiError } from "@/lib/errors";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 
@@ -126,11 +127,11 @@ export default function ClientListeningPage() {
 
   const loadStats = useCallback(async () => {
     const r = await apiFetch(`${base}/mentions/stats`);
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not load listening stats");
+      toast.error(parseApiError(r, d));
       return;
     }
-    const d = await r.json();
     setStats(d);
   }, [apiFetch, base]);
 
@@ -144,15 +145,15 @@ export default function ClientListeningPage() {
         if (dateFrom) q.set("dateFrom", dateFrom);
         if (dateTo) q.set("dateTo", dateTo);
         const r = await apiFetch(`${base}/mentions?${q}`);
+        const d = (await r.json().catch(() => ({}))) as { items?: unknown[]; total?: number; page?: number; error?: string; code?: string };
         if (!r.ok) {
-          toast.error("Could not load mentions");
+          toast.error(parseApiError(r, d));
           return;
         }
-        const d = (await r.json()) as { items: unknown[]; total: number; page: number };
         setFeed((prev) => ({
-          items: append ? [...prev.items, ...d.items] : d.items,
-          total: d.total,
-          page: d.page,
+          items: append ? [...prev.items, ...(d.items ?? [])] : (d.items ?? []),
+          total: d.total ?? 0,
+          page: d.page ?? page,
         }));
       } finally {
         setFeedLoading(false);
@@ -163,31 +164,31 @@ export default function ClientListeningPage() {
 
   const loadCompetitive = useCallback(async () => {
     const r = await apiFetch(`${base}/competitive`);
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not load competitive data");
+      toast.error(parseApiError(r, d));
       return;
     }
-    const d = await r.json();
     setCompetitive(Array.isArray(d) ? d : []);
   }, [apiFetch, base]);
 
   const loadCrisis = useCallback(async () => {
     const r = await apiFetch(`${base}/crisis-alerts`);
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not load crisis alerts");
+      toast.error(parseApiError(r, d));
       return;
     }
-    const d = await r.json();
     setCrisis(Array.isArray(d) ? d : []);
   }, [apiFetch, base]);
 
   const loadKeywords = useCallback(async () => {
     const r = await apiFetch(`${base}/keywords`);
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not load keywords");
+      toast.error(parseApiError(r, d));
       return;
     }
-    const d = await r.json();
     setKeywords(Array.isArray(d) ? d : []);
   }, [apiFetch, base]);
 
@@ -261,8 +262,9 @@ export default function ClientListeningPage() {
 
   const resolveCrisis = async (id: string) => {
     const r = await apiFetch(`${base}/crisis-alerts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const errBody = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not resolve alert");
+      toast.error(parseApiError(r, errBody));
       return;
     }
     toast.success("Alert resolved");
@@ -279,7 +281,7 @@ export default function ClientListeningPage() {
     });
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
-      toast.error(typeof e.error === "string" ? e.error : "Could not add keyword");
+      toast.error(parseApiError(r, e));
       return;
     }
     setNewKw("");
@@ -289,8 +291,9 @@ export default function ClientListeningPage() {
 
   const removeKeyword = async (id: string) => {
     const r = await apiFetch(`${base}/keywords/${id}`, { method: "DELETE" });
+    const errBody = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error("Could not remove keyword");
+      toast.error(parseApiError(r, errBody));
       return;
     }
     toast.success("Keyword removed");

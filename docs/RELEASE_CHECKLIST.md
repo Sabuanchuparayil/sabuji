@@ -19,7 +19,7 @@ Use before promoting a build to staging or production. Adjust owners and URLs fo
 - [ ] **SEO (optional):** `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` for backlink and keyword APIs; `GOOGLE_PSI_API_KEY` for higher PageSpeed quota.
 - [ ] **Google integrations:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` aligned with Google Cloud OAuth client (redirect must match exactly).
 - [ ] **Meta Ad Library (optional):** `META_AD_LIBRARY_TOKEN` for competitor ad search.
-- [ ] **JWT / CORS:** BFF and service URLs consistent with deployment hostnames.
+- [ ] **JWT / CORS:** BFF and service URLs consistent with deployment hostnames. Set **`NEXTAUTH_URL`** on the BFF to the canonical public origin users see (e.g. `https://www.sabujipro.com`) so OAuth redirects and session cookies match the browser.
 
 ## 3. Feature flags and billing
 

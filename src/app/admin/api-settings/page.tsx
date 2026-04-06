@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import Link from "next/link";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useAdminToken } from "../AdminTokenProvider";
@@ -29,7 +30,7 @@ const AI_ACTIONS = [
   {
     id: "pulse_chat",
     label: "Pulse (marketing chatbot)",
-    desc: "Post-confirm Q&A on sabuji.com — same fallback idea as Content (e.g. Gemini 1, Groq 2)",
+    desc: `Post-confirm Q&A on ${CANONICAL_SITE_ORIGIN} — same fallback idea as Content (e.g. Gemini 1, Groq 2)`,
   },
 ] as const;
 
@@ -902,7 +903,7 @@ export default function ApiSettingsPage() {
               items: [
                 { settingKey: "EMAIL_FROM", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z", placeholder: "e.g. Acme <noreply@yourdomain.com>" },
                 { settingKey: "PLATFORM_NAME", icon: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4", placeholder: "e.g. Acme Agency Hub" },
-                { settingKey: "APP_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: "e.g. https://app.yourdomain.com" },
+                { settingKey: "APP_URL", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1", placeholder: `e.g. ${CANONICAL_SITE_ORIGIN}` },
                 { settingKey: "SALES_CONTACT_EMAIL", icon: "M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207", placeholder: "e.g. sales@yourcompany.com" },
               ],
             },

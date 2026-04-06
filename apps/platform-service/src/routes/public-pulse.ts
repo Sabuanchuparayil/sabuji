@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+
+const PROSPECT_UA = `SabujiPulseProspect/1.0 (+${CANONICAL_SITE_ORIGIN})`;
 
 const router = Router();
 
@@ -122,7 +125,7 @@ router.post("/prospect-scan", async (req, res) => {
   try {
     const pageRes = await fetch(url, {
       signal: AbortSignal.timeout(15000),
-      headers: { "User-Agent": "SabujiPulseProspect/1.0" },
+      headers: { "User-Agent": PROSPECT_UA },
     });
     const html = await pageRes.text();
     const meta = extractMeta(html);

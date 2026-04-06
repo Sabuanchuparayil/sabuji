@@ -2,6 +2,7 @@
 
 import { Fragment, Suspense, useEffect, useRef, useState, useId } from "react";
 import Link from "next/link";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { PricingContent } from "@/app/(marketing)/pricing/PricingContent";
 import type { MarketingHomepageCms } from "@/lib/cms/marketing.types";
@@ -512,7 +513,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#28c840" }} />
-                <div className="flex-1 text-center text-[11px]" style={{ fontFamily: "var(--font-mono)", color: "var(--subtle-foreground)" }}>app.sabuji.ai — Dashboard</div>
+                <div className="flex-1 text-center text-[11px]" style={{ fontFamily: "var(--font-mono)", color: "var(--subtle-foreground)" }}>{new URL(CANONICAL_SITE_ORIGIN).host} — Dashboard</div>
               </div>
               <div className="flex h-[360px]">
                 <div className="hidden md:block w-[190px] shrink-0 py-3.5" style={{ borderRight: "1px solid var(--border)", background: "rgba(255,255,255,0.01)" }}>

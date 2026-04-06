@@ -31,7 +31,7 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `DATABASE_URL` | ✅ Yes | BFF Prisma schema. Reference: `${{Postgres.DATABASE_URL}}` |
-| `NEXTAUTH_URL` | ✅ Yes | BFF public URL, e.g. `https://<your-bff>.up.railway.app` |
+| `NEXTAUTH_URL` | ✅ Yes | BFF public URL, e.g. `https://www.sabujipro.com` (or `https://<your-bff>.up.railway.app` before custom domain) |
 | `NEXTAUTH_SECRET` | ✅ Yes | `openssl rand -hex 32` |
 | `JWT_SECRET` | ✅ Yes | Same value across BFF + all backends |
 | `AUTH_SERVICE_URL` | ✅ Yes | **Public** URL: `https://<your-auth-service>.up.railway.app` |
@@ -222,7 +222,7 @@ export CLAUDE_API_KEY="sk-ant-..."
 
 # Optional: email (password reset, invites)
 export RESEND_API_KEY="re_..."
-export EMAIL_FROM="Sabuji <noreply@yourdomain.com>"
+export EMAIL_FROM="Sabuji <noreply@sabujipro.com>"
 
 # Optional: OpenAI for creatives
 export OPENAI_API_KEY="sk-..."
@@ -251,7 +251,7 @@ AUTH_URL=https://<your-auth-service>.up.railway.app \
 PLATFORM_URL=https://<your-platform-service>.up.railway.app \
 CLIENTS_URL=https://<your-clients-service>.up.railway.app \
 SOCIAL_URL=https://<your-social-service>.up.railway.app \
-TEST_EMAIL=admin@sabuji.com \
+TEST_EMAIL=admin@sabujipro.com \
 TEST_PASSWORD=YourAdminPassword \
 ./scripts/curl-tests.sh
 ```

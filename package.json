@@ -36,6 +36,7 @@
     "verify:deploy-urls": "node scripts/verify-deployment-urls.mjs"
   },
   "dependencies": {
+    "@sabuji/shared": "workspace:*",
     "@anthropic-ai/sdk": "^0.74.0",
     "@aws-sdk/client-s3": "^3.997.0",
     "@prisma/adapter-pg": "^7.4.1",

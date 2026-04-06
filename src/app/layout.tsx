@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
@@ -10,6 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const b = await getServerBranding();
   const subtitle = b.tagline?.trim() || "The Digital Pulse Platform";
   return {
+    metadataBase: new URL(CANONICAL_SITE_ORIGIN),
     title: `${b.name} — ${subtitle}`,
     description:
       b.tagline ||

@@ -10,6 +10,7 @@
  * All configured sources run in parallel where possible.
  */
 
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
 export type FootprintProvider = "free" | "google_cse" | "newsapi" | "youtube_data";
@@ -28,7 +29,8 @@ export type FootprintChannel = {
 };
 
 const CSE_BASE = "https://www.googleapis.com/customsearch/v1";
-const UA = "SabujiBot/2.0 (Pulse; +https://sabuji.com)";
+
+const UA = `SabujiBot/2.0 (Pulse; +${CANONICAL_SITE_ORIGIN})`;
 
 /** Avoid stale responses from any intermediary; Google APIs are still subject to their own index/cache. */
 const NO_STORE_FETCH: RequestInit = {

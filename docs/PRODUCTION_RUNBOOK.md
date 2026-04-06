@@ -32,7 +32,7 @@ openssl rand -hex 32
 |----------|--------|
 | **`JWT_SECRET`** | Same value on BFF and every backend that verifies JWTs (min 32 chars; `openssl rand -hex 32` is fine). |
 | **`INTERNAL_SERVICE_TOKEN`** | Same on BFF + backends for `/internal` and billing webhook. |
-| **`NEXTAUTH_URL`** | **Public canonical URL of the BFF**, e.g. `https://app.yourdomain.com` — **HTTPS**, no trailing slash. Must match what users see in the browser (affects OAuth redirects and cookies). |
+| **`NEXTAUTH_URL`** | **Public canonical URL of the BFF**, e.g. `https://www.sabujipro.com` — **HTTPS**, no trailing slash. Must match what users see in the browser (affects OAuth redirects and cookies). |
 | **`NEXTAUTH_SECRET`** | `openssl rand -hex 32`. |
 | **`ENCRYPTION_KEY`** | Prefer **`openssl rand -hex 32`** (64 hex chars). Required where encryption is used (platform, social per `.env.example`). |
 | **`ENCRYPTION_SALT`** | Required in **production** when `ENCRYPTION_KEY` is **not** 64+ hex (passphrase mode). If you use 64 hex, salt is not used for key derivation; some deploys still set a salt for consistency—see `encryption.ts`. |

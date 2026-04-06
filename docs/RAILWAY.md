@@ -41,7 +41,7 @@ Use Railway’s **Variables** to reference the Postgres and Redis connection str
      - BFF: `npm run dev:bff` or `npx next start` (from root).  
      - Auth: `npm run dev:auth` or `npx tsx src/index.ts` from `apps/auth-service`.  
      - Same idea for platform, clients, social (each from its `apps/*` directory or via root `npm run dev:platform` etc.).
-   - **Variables**: add all env vars from `.env.example` for that service (see below). Use Railway’s **public URL** for the BFF (e.g. `https://your-app.up.railway.app`) and each backend’s **Railway-generated URL** for `AUTH_SERVICE_URL`, `PLATFORM_SERVICE_URL`, etc. on the BFF and between services.
+   - **Variables**: add all env vars from `.env.example` for that service (see below). Use Railway’s **public URL** for the BFF (custom domain e.g. `https://www.sabujipro.com`, or `https://your-app.up.railway.app` until DNS is ready) and each backend’s **Railway-generated URL** for `AUTH_SERVICE_URL`, `PLATFORM_SERVICE_URL`, etc. on the BFF and between services.
 
 3. **Databases**  
    Create PostgreSQL (and Redis if you use it) in Railway. One database per backend (sabuji_auth, sabuji_platform, sabuji_clients, sabuji_social) or one Postgres with multiple databases. Set `AUTH_DATABASE_URL`, `PLATFORM_DATABASE_URL`, etc. from Railway’s connection strings.

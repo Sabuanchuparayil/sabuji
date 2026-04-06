@@ -1,6 +1,19 @@
-# Fixing 503 "Platform service unavailable" and Health Check Failures
+# Fixing 503 from the BFF (platform, clients, listening, etc.)
 
-## Cause
+## `/api/clients/*` and Social Listening (`/listening/*`)
+
+These routes proxy to **clients-service**. A **503** with JSON body `code: "SERVICE_CONFIG_MISSING"` or `"SERVICE_UNREACHABLE"` means the BFF cannot call clients-service:
+
+- **`SERVICE_CONFIG_MISSING`** — `CLIENTS_SERVICE_URL` is unset, empty, or still `localhost` in production on the **bff** service.
+- **`SERVICE_UNREACHABLE`** — the URL is set but the TCP/HTTPS request failed (wrong URL, service sleeping/crashed, DNS, or network).
+
+**Fix:** On Railway, set **bff** → Variables → `CLIENTS_SERVICE_URL` to the **public** HTTPS origin of clients-service only, e.g. `https://<your-clients-service>.up.railway.app` (no path). Redeploy bff after changing. Confirm clients-service: `curl -sS https://<that-host>/health`.
+
+---
+
+## Platform service (`PLATFORM_SERVICE_URL`)
+
+### Cause
 The BFF cannot reach the platform service. This usually happens when:
 - `PLATFORM_SERVICE_URL` uses Railway's internal hostname (`*.railway.internal`) which may not resolve in all environments
 - The platform service is not deployed or unhealthy

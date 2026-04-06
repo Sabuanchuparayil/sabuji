@@ -1,5 +1,6 @@
 "use client";
 
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 
@@ -260,7 +261,13 @@ export function PulseChatbot() {
       if (r.ok && typeof d.reply === "string") {
         setChatMessages((m) => [...m, { role: "bot", text: d.reply }]);
       } else {
-        setChatMessages((m) => [...m, { role: "bot", text: "I couldn't answer that right now. Try again, or visit sabuji.com for details." }]);
+        setChatMessages((m) => [
+          ...m,
+          {
+            role: "bot",
+            text: `I couldn't answer that right now. Try again, or visit ${CANONICAL_SITE_ORIGIN} for details.`,
+          },
+        ]);
       }
     } finally {
       setChatBusy(false);

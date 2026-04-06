@@ -24,6 +24,17 @@ export function messageForStatus(status: number): string {
   return STATUS_MESSAGES[status] ?? 'Something went wrong. Please try again.';
 }
 
+/** BFF proxy errors (see `src/lib/proxy-to-clients.ts`) — surfaced so operators can fix Railway env. */
+function messageForBffProxyCode(code: string | undefined): string | null {
+  if (code === 'SERVICE_CONFIG_MISSING') {
+    return 'Server configuration: CLIENTS_SERVICE_URL is not set on the BFF (or is invalid). In Railway, open the bff service → Variables and set it to your public clients-service HTTPS URL (origin only, no path).';
+  }
+  if (code === 'SERVICE_UNREACHABLE') {
+    return 'Could not reach clients-service from the BFF. Check CLIENTS_SERVICE_URL matches the live clients-service URL, redeploy the BFF, and confirm clients-service is running (GET /health).';
+  }
+  return null;
+}
+
 /**
  * Derive a user-facing error message from an HTTP status and optional response body.
  *
@@ -35,8 +46,13 @@ export function messageForStatus(status: number): string {
 export function messageFromApi(
   status: number,
   bodyError?: string | null,
-  opts?: { retryAfter?: number },
+  opts?: { retryAfter?: number; code?: string },
 ): string {
+  if (status === 503) {
+    const proxyMsg = messageForBffProxyCode(opts?.code);
+    if (proxyMsg) return proxyMsg;
+  }
+
   if (status === 429) {
     const secs = opts?.retryAfter;
     return secs
@@ -65,7 +81,7 @@ export function parseApiError(
   res: Response,
   data?: { error?: string; code?: string; retryAfter?: number } | null,
 ): string {
-  return messageFromApi(res.status, data?.error, { retryAfter: data?.retryAfter });
+  return messageFromApi(res.status, data?.error, { retryAfter: data?.retryAfter, code: data?.code });
 }
 
 /**
@@ -78,7 +94,7 @@ export function parseApiError(
 export function toastApiError(
   status: number,
   bodyError?: string | null,
-  opts?: { retryAfter?: number; description?: string },
+  opts?: { retryAfter?: number; description?: string; code?: string },
 ): void {
   const msg = messageFromApi(status, bodyError, opts);
 
@@ -100,15 +116,17 @@ export function toastApiError(
  *
  * Returns the parsed JSON on success, or null on failure (after showing toast).
  */
+type ApiErrBody = { error?: string; code?: string; retryAfter?: number };
+
 export async function handleApiResponse<T = unknown>(
   res: Response,
   opts?: { silent?: boolean },
 ): Promise<T | null> {
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => ({}))) as ApiErrBody;
   if (res.ok) return data as T;
 
   if (!opts?.silent) {
-    toastApiError(res.status, data?.error, { retryAfter: data?.retryAfter });
+    toastApiError(res.status, data.error, { retryAfter: data.retryAfter, code: data.code });
   }
   return null;
 }

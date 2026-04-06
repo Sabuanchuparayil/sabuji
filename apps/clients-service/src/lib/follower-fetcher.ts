@@ -4,8 +4,11 @@
  * Falls back gracefully — returns null when extraction fails.
  */
 
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+
 const FETCH_TIMEOUT = 5000;
-const USER_AGENT = "Mozilla/5.0 (compatible; SabujiBot/2.0; +https://sabuji.com)";
+
+const USER_AGENT = `Mozilla/5.0 (compatible; SabujiBot/2.0; +${CANONICAL_SITE_ORIGIN})`;
 
 export interface FollowerResult {
   platform: string;
