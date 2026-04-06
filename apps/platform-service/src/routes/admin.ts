@@ -570,11 +570,16 @@ router.get("/ai-actions", async (_req, res) => {
 
 /** GET /admin/plans - list all plan limit templates */
 router.get("/plans", async (_req, res) => {
-  const plans = await prisma.planLimit.findMany({
-    orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
-    take: 50,
-  });
-  return res.json(plans);
+  try {
+    const plans = await prisma.planLimit.findMany({
+      orderBy: [{ sortOrder: "asc" }, { plan: "asc" }],
+      take: 50,
+    });
+    return res.json(plans);
+  } catch (err) {
+    console.error("[GET /admin/plans]", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Failed to load plans" });
+  }
 });
 
 /** POST /admin/plans - create plan template */
