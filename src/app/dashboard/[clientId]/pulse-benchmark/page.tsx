@@ -53,7 +53,8 @@ export default function PulseBenchmarkPage() {
         apiFetch("/api/agency/me"),
       ]);
       if (bRes2.ok) {
-        setBenchmark(await bRes2.json());
+        const b = (await bRes2.json()) as BenchmarkPayload & { noData?: boolean };
+        setBenchmark(b?.noData ? null : b);
       } else {
         setBenchmark(null);
       }

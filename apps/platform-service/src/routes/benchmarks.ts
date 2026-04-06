@@ -4,6 +4,22 @@ import { prisma } from "../lib/db";
 /** Public benchmark stats (no auth). */
 export const benchmarksPublicRouter = Router();
 
+/** When no aggregate rows exist yet, return 200 so BFF/clients don’t surface HTTP 404 in the console. */
+function noBenchmarkPayload(industry: string, market: string | undefined) {
+  return {
+    noData: true as const,
+    industry,
+    market: market ?? null,
+    snapshotMonth: null as string | null,
+    median: null as number | null,
+    percentile25: null as number | null,
+    percentile50: null as number | null,
+    percentile75: null as number | null,
+    avgScore: null as number | null,
+    sampleSize: 0,
+  };
+}
+
 /** Internal ingest only — mounted at /internal/benchmarks */
 export const benchmarksInternalRouter = Router();
 
@@ -76,7 +92,7 @@ benchmarksPublicRouter.get("/", async (req, res) => {
     select: { snapshotMonth: true },
   });
   if (!latestMonthRow?.snapshotMonth) {
-    return res.status(404).json({ error: "Not found" });
+    return res.json(noBenchmarkPayload(industry, market));
   }
   const snap = latestMonthRow.snapshotMonth;
   const candidates = await prisma.pulseBenchmark.findMany({
@@ -97,11 +113,11 @@ benchmarksPublicRouter.get("/", async (req, res) => {
         median: globalRow.percentile50,
       });
     }
-    return res.status(404).json({ error: "Not found" });
+    return res.json(noBenchmarkPayload(industry, market));
   }
   const ordered = [...candidates].sort((a, b) => a.market.localeCompare(b.market));
   const row = ordered[0];
-  if (!row) return res.status(404).json({ error: "Not found" });
+  if (!row) return res.json(noBenchmarkPayload(industry, market));
   return res.json({
     ...row,
     median: row.percentile50,
