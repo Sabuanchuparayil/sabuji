@@ -20,6 +20,7 @@
     "db:migrate:auth": "npm run db:migrate -w auth-service",
     "db:migrate:platform": "npm run db:migrate -w platform-service",
     "db:migrate:clients": "npm run db:migrate -w clients-service",
+    "db:migrate:status:all": "sh scripts/migrate-status-all.sh",
     "db:push": "npm run db:push:auth && npm run db:push:platform && npm run db:push:clients && npm run db:push:social",
     "db:push:auth": "npm run db:push -w auth-service",
     "db:push:platform": "npm run db:push -w platform-service",

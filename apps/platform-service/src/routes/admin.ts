@@ -18,6 +18,15 @@ const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis", "pulse
 
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 
+/** Logs Prisma error code + meta (e.g. missing column) for production debugging. */
+function logPrismaError(route: string, err: unknown): void {
+  const e = err as { code?: string; message?: string; meta?: unknown } | null;
+  const code = e?.code ? `[${e.code}]` : "";
+  const meta = e?.meta !== undefined ? ` meta=${JSON.stringify(e.meta)}` : "";
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(route, code, msg, meta);
+}
+
 function filterAllowedPermissions(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   return input
@@ -97,7 +106,7 @@ router.get("/agencies", async (req, res) => {
     }));
     return res.json({ items: withCounts, total, page, limit });
   } catch (err) {
-    console.error("[GET /admin/agencies]", err instanceof Error ? err.message : err);
+    logPrismaError("[GET /admin/agencies]", err);
     return res.status(500).json({ error: "Failed to load agencies" });
   }
 });
@@ -577,7 +586,7 @@ router.get("/plans", async (_req, res) => {
     });
     return res.json(plans);
   } catch (err) {
-    console.error("[GET /admin/plans]", err instanceof Error ? err.message : err);
+    logPrismaError("[GET /admin/plans]", err);
     return res.status(500).json({ error: "Failed to load plans" });
   }
 });

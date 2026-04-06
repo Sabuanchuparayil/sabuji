@@ -23,4 +23,4 @@ COPY --from=builder /app/apps/clients-service ./apps/clients-service
 ENV NODE_ENV=production
 WORKDIR /app/apps/clients-service
 EXPOSE 4003
-CMD ["sh", "-c", "if /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma; then echo '[migrate] success'; else EC=$?; echo \"[migrate] WARNING: prisma migrate deploy exited with code $EC\"; sleep 2; /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || echo \"[migrate] retry also failed (code $?), starting anyway\"; fi; exec node dist/index.js"]
+CMD ["sh", "-c", "set -e; echo '[migrate] prisma migrate deploy (clients)'; /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma || { echo '[migrate] retry after 2s...'; sleep 2; /app/node_modules/.bin/prisma migrate deploy --schema=prisma/schema.prisma; }; exec node dist/index.js"]
