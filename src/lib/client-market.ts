@@ -24,3 +24,11 @@ export function inferMarketFromClient(c: ClientMarketInput | undefined): string 
 }
 
 export const MARKET_OPTIONS = [...MARKETS];
+
+/** Single industry label for benchmark APIs when `industry` contains comma/semicolon-separated values. */
+export function primaryIndustryForBenchmarks(industry: string): string {
+  const s = industry.trim();
+  if (!s) return s;
+  const first = s.split(/[,;]/)[0]?.trim() ?? s;
+  return first || s;
+}

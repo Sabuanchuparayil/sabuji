@@ -13,6 +13,7 @@ Use before promoting a build to staging or production. Adjust owners and URLs fo
 
 ## 2. Configuration
 
+- [ ] **BFF (Next.js / `bff` service):** set **`CLIENTS_SERVICE_URL`**, **`PLATFORM_SERVICE_URL`**, **`AUTH_SERVICE_URL`**, and other `*_SERVICE_URL` values to each microservice’s **public Railway URL** (origin only, no path). If `/api/clients/*` returns **503** with `SERVICE_CONFIG_MISSING` or `SERVICE_UNREACHABLE`, the BFF cannot reach **clients-service** (wrong URL, service sleeping, or network).
 - [ ] **Platform:** `INTERNAL_SERVICE_TOKEN` matches across services that call `/internal/*`.
 - [ ] **SEO (optional):** `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD` for backlink and keyword APIs; `GOOGLE_PSI_API_KEY` for higher PageSpeed quota.
 - [ ] **Google integrations:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` aligned with Google Cloud OAuth client (redirect must match exactly).

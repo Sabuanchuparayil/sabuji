@@ -4,6 +4,17 @@ import { prisma } from "../lib/db";
 /** Public benchmark stats (no auth). */
 export const benchmarksPublicRouter = Router();
 
+/**
+ * Brands often store multiple industries in one string ("E-commerce, SaaS, ...").
+ * PulseBenchmark rows use a single label; match using the first segment.
+ */
+function normalizeIndustryForBenchmarkQuery(raw: string): string {
+  const s = raw.trim();
+  if (!s) return s;
+  const first = s.split(/[,;]/)[0]?.trim() ?? s;
+  return first || s;
+}
+
 /** When no aggregate rows exist yet, return 200 so BFF/clients don’t surface HTTP 404 in the console. */
 function noBenchmarkPayload(industry: string, market: string | undefined) {
   return {
@@ -82,8 +93,9 @@ benchmarksInternalRouter.post("/ingest", async (req, res) => {
 });
 
 benchmarksPublicRouter.get("/", async (req, res) => {
-  const industry = req.query.industry as string | undefined;
-  if (!industry) return res.status(400).json({ error: "industry required" });
+  const rawIndustry = req.query.industry as string | undefined;
+  if (!rawIndustry?.trim()) return res.status(400).json({ error: "industry required" });
+  const industry = normalizeIndustryForBenchmarkQuery(rawIndustry);
   const market = req.query.market as string | undefined;
 
   const latestMonthRow = await prisma.pulseBenchmark.findFirst({

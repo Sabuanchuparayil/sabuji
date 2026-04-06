@@ -29,7 +29,7 @@ import {
 } from '@/lib/presence-dimension-copy';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { clientMayRunPulseUi } from '@/lib/pulse-gate';
-import { inferMarketFromClient } from '@/lib/client-market';
+import { inferMarketFromClient, primaryIndustryForBenchmarks } from '@/lib/client-market';
 import { Breadcrumb } from '@/components/navigation/Breadcrumb';
 import {
   CartesianGrid,
@@ -758,11 +758,12 @@ export default function ClientDetailPage() {
     (async () => {
       try {
         const market = inferMarketFromClient(client);
+        const industryQ = primaryIndustryForBenchmarks(client.industry);
         const [hRes, dRes, bRes] = await Promise.all([
           apiFetch(`/api/clients/${clientId}/pulse-history`),
           apiFetch(`/api/clients/${clientId}/pulse-history/delta`),
           apiFetch(
-            `/api/admin/benchmarks?industry=${encodeURIComponent(client.industry)}&market=${encodeURIComponent(market)}`
+            `/api/admin/benchmarks?industry=${encodeURIComponent(industryQ)}&market=${encodeURIComponent(market)}`
           ),
         ]);
         if (cancelled) return;

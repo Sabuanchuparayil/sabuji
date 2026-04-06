@@ -7,7 +7,7 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { inferMarketFromClient } from "@/lib/client-market";
+import { inferMarketFromClient, primaryIndustryForBenchmarks } from "@/lib/client-market";
 import { getBaseUrl } from "@/lib/env";
 import { PULSE_DIMENSION_ORDER, labelForPulseDimension } from "@/lib/presence-dimension-copy";
 
@@ -48,8 +48,9 @@ export default function PulseBenchmarkPage() {
       const c = (await cRes.json()) as ClientPayload;
       setClient(c);
       const market = inferMarketFromClient(c);
+      const industryQ = primaryIndustryForBenchmarks(c.industry);
       const [bRes2, meRes] = await Promise.all([
-        apiFetch(`/api/admin/benchmarks?industry=${encodeURIComponent(c.industry)}&market=${encodeURIComponent(market)}`),
+        apiFetch(`/api/admin/benchmarks?industry=${encodeURIComponent(industryQ)}&market=${encodeURIComponent(market)}`),
         apiFetch("/api/agency/me"),
       ]);
       if (bRes2.ok) {
