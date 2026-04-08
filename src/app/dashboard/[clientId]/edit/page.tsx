@@ -32,7 +32,25 @@ interface ClientProfile {
 
 const CURRENCIES = ['USD', 'AED', 'SAR', 'INR', 'PKR', 'BDT', 'GBP', 'EUR'];
 const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube', 'threads', 'whatsapp'];
+/** Saved social profiles (stored `platform` string); labels for the agency edit UI */
+const SOCIAL_PROFILE_PLATFORM_OPTIONS: { value: string; label: string }[] = [
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'facebook', label: 'Facebook' },
+  { value: 'linkedin', label: 'LinkedIn' },
+  { value: 'twitter', label: 'Twitter / X' },
+  { value: 'tiktok', label: 'TikTok' },
+  { value: 'youtube', label: 'YouTube' },
+  { value: 'threads', label: 'Threads' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+];
 const TONES = ['professional', 'casual', 'friendly', 'authoritative', 'playful', 'inspirational', 'witty', 'formal'];
+
+interface ClientSocialHandleRow {
+  id: string;
+  platform: string;
+  handle: string | null;
+  profileUrl: string | null;
+}
 
 export default function ClientEditPage() {
   const params = useParams();
@@ -52,6 +70,36 @@ export default function ClientEditPage() {
     Array<{ name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean }>
   >([]);
   const [suggestSelected, setSuggestSelected] = useState<Set<string>>(new Set());
+
+  const [socialHandles, setSocialHandles] = useState<ClientSocialHandleRow[]>([]);
+  const [socialLoading, setSocialLoading] = useState(true);
+  const [socialBusy, setSocialBusy] = useState(false);
+  const [newSocialPlatform, setNewSocialPlatform] = useState('instagram');
+  const [newSocialHandle, setNewSocialHandle] = useState('');
+  const [newSocialProfileUrl, setNewSocialProfileUrl] = useState('');
+  const [editingSocialId, setEditingSocialId] = useState<string | null>(null);
+  const [editSocialPlatform, setEditSocialPlatform] = useState('');
+  const [editSocialHandle, setEditSocialHandle] = useState('');
+  const [editSocialProfileUrl, setEditSocialProfileUrl] = useState('');
+  const [pulseProfilesHint, setPulseProfilesHint] = useState(false);
+
+  const loadSocialHandles = useCallback(async () => {
+    setSocialLoading(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/social-handles`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setSocialHandles(Array.isArray(data) ? data : []);
+    } catch {
+      /* keep list empty */
+    } finally {
+      setSocialLoading(false);
+    }
+  }, [apiFetch, clientId]);
+
+  useEffect(() => {
+    void loadSocialHandles();
+  }, [loadSocialHandles]);
 
   const fetchClient = useCallback(async () => {
     try {
@@ -256,6 +304,234 @@ export default function ClientEditPage() {
                 />
               </div>
             </div>
+          </section>
+
+          {/* Social media profiles (saved immediately; not part of main Save) */}
+          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-1">Social Media Profiles</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Add or edit handles for this brand. Changes apply right away when you add, save, or remove a profile.
+            </p>
+            {pulseProfilesHint && (
+              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-4">
+                Re-run Pulse to include updated social profiles in your report.
+              </p>
+            )}
+            {socialLoading ? (
+              <p className="text-sm text-gray-500">Loading profiles…</p>
+            ) : (
+              <div className="space-y-4">
+                {socialHandles.length > 0 && (
+                  <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg overflow-hidden">
+                    {socialHandles.map((row) => (
+                      <li key={row.id} className="p-4 bg-gray-50/50">
+                        {editingSocialId === row.id ? (
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Platform</label>
+                              <select
+                                value={editSocialPlatform}
+                                onChange={(e) => setEditSocialPlatform(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                              >
+                                {SOCIAL_PROFILE_PLATFORM_OPTIONS.map((o) => (
+                                  <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
+                                {!SOCIAL_PROFILE_PLATFORM_OPTIONS.some((o) => o.value === editSocialPlatform) && editSocialPlatform ? (
+                                  <option value={editSocialPlatform}>{editSocialPlatform}</option>
+                                ) : null}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Handle / username</label>
+                              <input
+                                type="text"
+                                value={editSocialHandle}
+                                onChange={(e) => setEditSocialHandle(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                placeholder="@brand"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1">Profile URL</label>
+                              <input
+                                type="url"
+                                value={editSocialProfileUrl}
+                                onChange={(e) => setEditSocialProfileUrl(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                placeholder="https://"
+                              />
+                            </div>
+                            <div className="md:col-span-3 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={socialBusy}
+                                onClick={async () => {
+                                  setSocialBusy(true);
+                                  try {
+                                    const res = await apiFetch(`/api/clients/${clientId}/social-handles/${row.id}`, {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        platform: editSocialPlatform.trim(),
+                                        handle: editSocialHandle.trim() || null,
+                                        profileUrl: editSocialProfileUrl.trim() || null,
+                                      }),
+                                    });
+                                    if (!res.ok) {
+                                      const d = await res.json().catch(() => ({}));
+                                      toast.error(typeof d.error === 'string' ? d.error : 'Could not update profile');
+                                      return;
+                                    }
+                                    setEditingSocialId(null);
+                                    await loadSocialHandles();
+                                    setPulseProfilesHint(true);
+                                    toast.success('Profile updated');
+                                  } finally {
+                                    setSocialBusy(false);
+                                  }
+                                }}
+                                className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                disabled={socialBusy}
+                                onClick={() => setEditingSocialId(null)}
+                                className="px-4 py-2 border border-gray-200 text-sm rounded-lg hover:bg-gray-50"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div>
+                              <p className="font-medium text-gray-900 capitalize">{row.platform}</p>
+                              <p className="text-sm text-gray-600">{row.handle || '—'}</p>
+                              {row.profileUrl ? (
+                                <a href={row.profileUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline break-all">
+                                  {row.profileUrl}
+                                </a>
+                              ) : null}
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={socialBusy}
+                                onClick={() => {
+                                  setEditingSocialId(row.id);
+                                  setEditSocialPlatform(row.platform);
+                                  setEditSocialHandle(row.handle ?? '');
+                                  setEditSocialProfileUrl(row.profileUrl ?? '');
+                                }}
+                                className="px-3 py-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={socialBusy}
+                                onClick={async () => {
+                                  if (!confirm('Remove this social profile?')) return;
+                                  setSocialBusy(true);
+                                  try {
+                                    const res = await apiFetch(`/api/clients/${clientId}/social-handles/${row.id}`, { method: 'DELETE' });
+                                    if (!res.ok) {
+                                      toast.error('Could not remove profile');
+                                      return;
+                                    }
+                                    await loadSocialHandles();
+                                    setPulseProfilesHint(true);
+                                    toast.success('Profile removed');
+                                  } finally {
+                                    setSocialBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1.5 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="border border-dashed border-gray-200 rounded-lg p-4 space-y-3">
+                  <p className="text-sm font-medium text-gray-700">Add social profile</p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Platform</label>
+                      <select
+                        value={newSocialPlatform}
+                        onChange={(e) => setNewSocialPlatform(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      >
+                        {SOCIAL_PROFILE_PLATFORM_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Handle / username</label>
+                      <input
+                        type="text"
+                        value={newSocialHandle}
+                        onChange={(e) => setNewSocialHandle(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        placeholder="@brand"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Profile URL</label>
+                      <input
+                        type="url"
+                        value={newSocialProfileUrl}
+                        onChange={(e) => setNewSocialProfileUrl(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        placeholder="https://"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={socialBusy}
+                    onClick={async () => {
+                      setSocialBusy(true);
+                      try {
+                        const res = await apiFetch(`/api/clients/${clientId}/social-handles`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            platform: newSocialPlatform,
+                            handle: newSocialHandle.trim() || null,
+                            profileUrl: newSocialProfileUrl.trim() || null,
+                          }),
+                        });
+                        if (!res.ok) {
+                          const d = await res.json().catch(() => ({}));
+                          toast.error(typeof d.error === 'string' ? d.error : 'Could not add profile');
+                          return;
+                        }
+                        setNewSocialHandle('');
+                        setNewSocialProfileUrl('');
+                        await loadSocialHandles();
+                        setPulseProfilesHint(true);
+                        toast.success('Profile added');
+                      } finally {
+                        setSocialBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 bg-gray-900 text-white text-sm rounded-lg hover:bg-gray-800 disabled:opacity-50"
+                  >
+                    Add profile
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Contact Info */}

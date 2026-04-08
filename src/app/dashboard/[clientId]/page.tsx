@@ -338,7 +338,13 @@ function buildPulseReportPrintHtml(
     </ul>
   ` : '';
 
-  const fpCh = r.onlineFootprint?.channels ?? [];
+  const fpChAll = r.onlineFootprint?.channels ?? [];
+  const fpCh = fpChAll.filter(
+    (c: { status: string }) => c.status !== 'error' && c.status !== 'not_configured',
+  );
+  const printFootprintOmitted = fpChAll.some(
+    (c: { status: string }) => c.status === 'error' || c.status === 'not_configured',
+  );
   const fpRow = (ch: { label: string; status: string; count?: number; note?: string; providerLabel?: string; topLinks?: Array<{ title: string; url: string }> }) => {
     const isErr = ch.status === 'error';
     const borderColor = isErr ? '#f43f5e' : ch.status === 'not_configured' ? '#f59e0b' : '#6366f1';
@@ -362,14 +368,17 @@ function buildPulseReportPrintHtml(
     ${fpCh.filter((c: { provider?: string }) => !c.provider).length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Other</h3>${fpCh.filter((c: { provider?: string }) => !c.provider).map(fpRow).join('')}` : ''}
   ` : '';
 
-  const compHtml = (r.competitorAnalysis && r.competitorAnalysis.length > 0) ? `
+  const compRows = r.competitorAnalysis ?? [];
+  const printCompetitorCrawlOmitted = compRows.some((c: { crawlOk: boolean }) => !c.crawlOk);
+  const printSourcesNote = printFootprintOmitted || printCompetitorCrawlOmitted;
+  const compHtml = compRows.length > 0 ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Competitive landscape</h2>
-    ${r.competitorAnalysis.map((c: { host: string; url: string; crawlOk: boolean; error?: string; seoScore: number | null; title: string | null; techStack: string[]; vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number }; socialProfiles: Array<{ platform: string; handle: string; followers: number | null }> }) => `
+    ${compRows.map((c: { host: string; url: string; crawlOk: boolean; error?: string; seoScore: number | null; title: string | null; techStack: string[]; vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number }; socialProfiles: Array<{ platform: string; handle: string; followers: number | null }> }) => `
       <div style="background:#fffbeb;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border:1px solid #fde68a">
         <p style="margin:0;font-weight:600">${esc(c.host)}</p>
         <p style="margin:0.25rem 0 0;font-size:0.8rem;color:#64748b"><a href="${esc(c.url)}">${esc(c.url)}</a></p>
-        <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : `Could not crawl${c.error ? `: ${esc(c.error)}` : ''}`}${c.title ? ` · ${esc(c.title.slice(0, 100))}` : ''}</p>
-        ${c.techStack && c.techStack.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Tech: ${c.techStack.map(esc).join(', ')}</p>` : ''}
+        <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : 'Data unavailable — competitor page could not be fully analyzed.'}${c.crawlOk && c.title ? ` · ${esc(c.title.slice(0, 100))}` : ''}</p>
+        ${c.crawlOk && c.techStack && c.techStack.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Tech: ${c.techStack.map(esc).join(', ')}</p>` : ''}
         ${c.vsYourWebsite ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">vs your site: you ${c.vsYourWebsite.yourSeoScore}, them ${c.vsYourWebsite.competitorSeoScore} (Δ ${c.vsYourWebsite.delta >= 0 ? '+' : ''}${c.vsYourWebsite.delta})</p>` : ''}
         ${c.socialProfiles && c.socialProfiles.length > 0 ? `<p style="margin:0.35rem 0 0;font-size:0.8rem">Their social (from site): ${c.socialProfiles.map((s: { platform: string; handle: string; followers: number | null }) => `${esc(s.platform)} @${esc(s.handle)}${s.followers != null ? ` (~${s.followers})` : ''}`).join('; ')}</p>` : ''}
       </div>
@@ -432,6 +441,8 @@ function buildPulseReportPrintHtml(
       <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Brand assets crawled</h2>
       <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a) => sb(`${esc(a?.name ?? '')} (${a?.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
     ` : ''}
+
+    ${printSourcesNote ? `<p style="margin-top:1.5rem;font-size:0.75rem;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:0.75rem">Some data sources encountered temporary issues during this scan. Re-run Pulse for updated coverage.</p>` : ''}
   `;
 }
 

@@ -11,6 +11,7 @@ import {
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
 import { canRunPulseCheck } from "./pulse-prerequisites";
+import { notifyPlatformAdmins } from "./notify-in-app";
 
 function inferMarketCode(input?: string | null): string | null {
   const value = (input ?? "").toLowerCase();
@@ -921,6 +922,20 @@ export async function executePulseScan(
   ]);
   const footprintChannels = footprintResult.channels;
   const footprintIntegrations = footprintResult.activeIntegrations;
+
+  const failedFootprintChannels = footprintChannels.filter((ch) => ch.status === "error");
+  if (failedFootprintChannels.length > 0) {
+    void notifyPlatformAdmins({
+      type: "system_scan_failure",
+      title: "Pulse scan: data source errors",
+      body: `${failedFootprintChannels.length} source(s) failed for "${client.businessName}": ${failedFootprintChannels.map((c) => c.label).join(", ")}`,
+      link: "/admin/api-settings",
+      metadata: {
+        clientId,
+        failedSources: failedFootprintChannels.map((c) => ({ label: c.label, note: c.note })),
+      },
+    });
+  }
 
   const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];
   for (const out of scanOutputs) {

@@ -58,8 +58,17 @@ function truncateOrValidate(value: unknown, max: number, field: string): string 
 }
 
 const CUID_REGEX = /^c[a-z0-9]{24,}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidCuid(id: unknown): boolean {
   return typeof id === "string" && CUID_REGEX.test(id);
+}
+function isValidClientOrHandleId(id: string): boolean {
+  return CUID_REGEX.test(id) || UUID_RE.test(id);
+}
+function sanitizeSocialStr(val: unknown, maxLen = 2000): string | null {
+  if (val == null) return null;
+  const s = String(val).trim();
+  return s.length > 0 ? s.slice(0, maxLen) : null;
 }
 
 /** GET /clients - list clients for tenant (paginated, max 100 per page). Query includeArchived=1 to list archived brands (agency / platform). Stakeholder-only users always see every brand they are assigned to, including archived. */
@@ -187,10 +196,10 @@ router.post("/preview-website", async (req: any, res) => {
   }
 });
 
-/** Validate clientId format for routes that use it */
+/** Validate clientId format for routes that use it (CUID or UUID, same as portal) */
 router.use("/:clientId", (req: any, res, next) => {
   const { clientId } = req.params;
-  if (clientId && !isValidCuid(clientId)) {
+  if (clientId && !isValidClientOrHandleId(clientId)) {
     return res.status(400).json({ error: "Invalid client ID" });
   }
   next();
@@ -230,6 +239,81 @@ router.use("/:clientId/media", mediaRoutes);
 router.use("/:clientId/credit-allocation", creditAllocationRoutes);
 router.use("/:clientId/ab-tests", abTestRoutes);
 router.use("/:clientId/reports", reportRoutes);
+
+/** GET /clients/:clientId/social-handles */
+router.get("/:clientId/social-handles", async (req: any, res) => {
+  const { clientId } = req.params;
+  if (!isValidClientOrHandleId(clientId)) return res.status(400).json({ error: "Invalid clientId" });
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const list = await prisma.clientSocialHandle.findMany({
+    where: { clientId },
+    orderBy: { createdAt: "asc" },
+  });
+  return res.json(list);
+});
+
+/** POST /clients/:clientId/social-handles */
+router.post("/:clientId/social-handles", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can edit social profiles" });
+  const { clientId } = req.params;
+  if (!isValidClientOrHandleId(clientId)) return res.status(400).json({ error: "Invalid clientId" });
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const body = req.body ?? {};
+  if (!body.platform || typeof body.platform !== "string") return res.status(400).json({ error: "Platform is required" });
+  const platform = body.platform.trim();
+  if (platform.length > 100) return res.status(400).json({ error: "Platform name too long" });
+  const item = await prisma.clientSocialHandle.create({
+    data: {
+      clientId,
+      platform,
+      handle: sanitizeSocialStr(body.handle, 500),
+      profileUrl: sanitizeSocialStr(body.profileUrl, 2000),
+      notes: sanitizeSocialStr(body.notes, 5000),
+    },
+  });
+  return res.status(201).json(item);
+});
+
+/** PATCH /clients/:clientId/social-handles/:id */
+router.patch("/:clientId/social-handles/:id", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can edit social profiles" });
+  const { clientId, id } = req.params;
+  if (!isValidClientOrHandleId(clientId) || !isValidClientOrHandleId(id)) return res.status(400).json({ error: "Invalid id" });
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  const update: Record<string, unknown> = {};
+  if (req.body.platform !== undefined) {
+    if (typeof req.body.platform !== "string" || !req.body.platform.trim()) {
+      return res.status(400).json({ error: "Platform is required" });
+    }
+    const p = req.body.platform.trim();
+    if (p.length > 100) return res.status(400).json({ error: "Platform name too long" });
+    update.platform = p;
+  }
+  if (req.body.handle !== undefined) update.handle = sanitizeSocialStr(req.body.handle, 500);
+  if (req.body.profileUrl !== undefined) update.profileUrl = sanitizeSocialStr(req.body.profileUrl, 2000);
+  if (req.body.notes !== undefined) update.notes = sanitizeSocialStr(req.body.notes, 5000);
+  const r = await prisma.clientSocialHandle.updateMany({
+    where: { id, clientId },
+    data: update,
+  });
+  if (r.count === 0) return res.status(404).json({ error: "Not found" });
+  const item = await prisma.clientSocialHandle.findUnique({ where: { id } });
+  return res.json(item);
+});
+
+/** DELETE /clients/:clientId/social-handles/:id */
+router.delete("/:clientId/social-handles/:id", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can edit social profiles" });
+  const { clientId, id } = req.params;
+  if (!isValidClientOrHandleId(clientId) || !isValidClientOrHandleId(id)) return res.status(400).json({ error: "Invalid id" });
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  await prisma.clientSocialHandle.deleteMany({ where: { id, clientId } });
+  return res.json({ ok: true });
+});
 
 /** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {
@@ -317,6 +401,18 @@ router.patch("/:clientId", async (req: any, res) => {
       data.lifecycleStatus = "active";
       data.archivedAt = null;
     }
+  }
+  if (body.brandTone !== undefined) {
+    const s = truncateOrValidate(body.brandTone, 255, "brandTone");
+    data.brandTone = s.length > 0 ? s : null;
+  }
+  if (body.preferredPlatforms !== undefined) {
+    data.preferredPlatforms = Array.isArray(body.preferredPlatforms)
+      ? body.preferredPlatforms
+          .map((x: unknown) => String(x).trim().slice(0, 64))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [];
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);
