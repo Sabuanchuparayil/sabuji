@@ -761,16 +761,17 @@ router.get("/stats/client-counts-by-agency", async (_req, res) => {
 /** GET /internal/integrations — report configured integration status (DB settings + env vars) */
 router.get("/integrations", async (_req, res) => {
   const has = (key: string) => !!(process.env[key]?.trim());
-  const [cseKey, cseCx, newsKey, ytKey] = await Promise.all([
+  const [cseKey, cseCx, serperKey, newsKey, ytKey] = await Promise.all([
     resolveSetting("GOOGLE_CSE_API_KEY"),
     resolveSetting("GOOGLE_CSE_CX"),
+    resolveSetting("SERPER_API_KEY"),
     resolveSetting("NEWS_API_KEY"),
     resolveSetting("YOUTUBE_DATA_API_KEY"),
   ]);
   return res.json({
     googleCse: {
-      configured: Boolean(cseKey && cseCx),
-      keys: { apiKey: Boolean(cseKey), cx: Boolean(cseCx) },
+      configured: Boolean(cseKey && cseCx) || Boolean(serperKey),
+      keys: { apiKey: Boolean(cseKey), cx: Boolean(cseCx), serper: Boolean(serperKey) },
     },
     newsApi: { configured: Boolean(newsKey) },
     youtubeDataApi: { configured: Boolean(ytKey) },
@@ -798,8 +799,21 @@ router.post("/integrations/test", async (req, res) => {
   if (!integration || integration === "google_cse") {
     const key = await resolve("GOOGLE_CSE_API_KEY");
     const cx = await resolve("GOOGLE_CSE_CX");
+    const serper = await resolve("SERPER_API_KEY");
     if (!key || !cx) {
-      results.push({ name: "Google Web Search", status: "not_configured", message: "GOOGLE_CSE_API_KEY or GOOGLE_CSE_CX missing" });
+      if (serper) {
+        await testOne("Web Search (Serper)", async () => {
+          const r = await fetch("https://google.serper.dev/search", {
+            method: "POST",
+            headers: { "X-API-KEY": serper, "Content-Type": "application/json" },
+            body: JSON.stringify({ q: "test", num: 1 }),
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        });
+      } else {
+        results.push({ name: "Google Web Search", status: "not_configured", message: "GOOGLE_CSE_API_KEY/CX or SERPER_API_KEY required" });
+      }
     } else {
       await testOne("Google Web Search", async () => {
         const url = `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(key)}&cx=${encodeURIComponent(cx)}&q=test&num=1`;

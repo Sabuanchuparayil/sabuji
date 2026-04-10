@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
@@ -23,6 +23,19 @@ export function NotificationBell() {
 
   const consecutiveFailsRef = useRef(0);
   const backoffRef = useRef(60_000);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const panelStyle = useMemo<React.CSSProperties>(() => {
+    if (!open || !buttonRef.current) return {};
+    const rect = buttonRef.current.getBoundingClientRect();
+    const panelWidth = 320;
+    let left = rect.right - panelWidth;
+    if (left < 8) left = 8;
+    if (left + panelWidth > window.innerWidth - 8) left = window.innerWidth - panelWidth - 8;
+    return { top: rect.bottom + 4, left };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const fetchCount = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -123,6 +136,7 @@ export function NotificationBell() {
   return (
     <div className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="relative p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
@@ -140,10 +154,14 @@ export function NotificationBell() {
 
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden />
-          <div className="absolute right-0 mt-1 w-80 max-h-96 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden z-50">
+          <div className="fixed inset-0 z-[9998]" onClick={() => setOpen(false)} aria-hidden />
+          <div
+            ref={panelRef}
+            className="fixed w-80 max-h-96 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden z-[9999]"
+            style={panelStyle}
+          >
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-semibold text-slate-900">Pulse Alerts</h3>
+              <h3 className="font-semibold text-slate-900 text-sm">Pulse Alerts</h3>
               {count > 0 && (
                 <button
                   type="button"
@@ -171,8 +189,8 @@ export function NotificationBell() {
                         }}
                         className={`block px-4 py-3 hover:bg-slate-50 transition-colors ${!n.readAt ? "bg-indigo-50/50" : ""}`}
                       >
-                        <p className="font-medium text-slate-900 text-sm">{n.title}</p>
-                        {n.body && <p className="text-slate-600 text-xs mt-0.5 line-clamp-2">{n.body}</p>}
+                        <p className="font-medium text-slate-900 text-sm truncate">{n.title}</p>
+                        {n.body && <p className="text-slate-600 text-xs mt-0.5 line-clamp-2 break-words">{n.body}</p>}
                         <p className="text-slate-400 text-[10px] mt-1">
                           {new Date(n.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                         </p>

@@ -54,7 +54,7 @@ interface Client {
   websiteUrl?: string | null;
   competitorWebsites?: string[];
   presenceScore?: number | null;
-  presenceBreakdown?: Record<string, number> | null;
+  presenceBreakdown?: Record<string, unknown> | null;
   pulseGeneratedAt?: string | null;
   onboardingStatus?: string;
   lifecycleStatus?: string;
@@ -138,6 +138,7 @@ interface Client {
     contentFlaws?: Array<{ area: string; issue: string; fix: string; severity: string }>;
     areasToStrengthen?: Array<{ area: string; description: string; example: string; before?: string; after?: string; impact: string }>;
     socialProfiles?: Array<{ platform: string; handle?: string | null; profileUrl?: string | null; followers?: number | null; followersUpdatedAt?: string | null }>;
+    rawDimensions?: { website?: number; social?: number; brand?: number };
     totalFollowers?: number;
     discoverySummary?: string;
     scanCoverage?: Array<{ id: string; label: string; completed: boolean; detail?: string }>;
@@ -271,9 +272,11 @@ function escapeHtml(str: unknown): string {
 function buildPulseReportPrintHtml(
   client: Client,
   score: number,
-  breakdown: Record<string, number>
+  breakdown: Record<string, unknown>
 ): string {
   const r = client.pulseReport!;
+  const rd = r.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {} as Record<string, unknown>;
+  const dims = typeof rd === 'object' && rd ? rd as Record<string, unknown> : {};
   const sb = (b: string) => `<li style="margin:0.25rem 0">${b}</li>`;
   const esc = escapeHtml;
 
@@ -405,7 +408,7 @@ function buildPulseReportPrintHtml(
 
     <div style="background:#f8fafc;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #e2e8f0">
       <p style="margin:0;font-size:0.9rem"><strong>${esc(r.clientName ?? client.businessName)}</strong>${r.websiteUrl ? ` · ${esc(r.websiteUrl)}` : ''}</p>
-      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof (r.breakdown?.website ?? breakdown?.website) === 'number' ? (r.breakdown?.website ?? breakdown?.website) : 0}, Social: ${typeof (r.breakdown?.social ?? breakdown?.social) === 'number' ? (r.breakdown?.social ?? breakdown?.social) : 0}, Brand: ${typeof (r.breakdown?.brand ?? breakdown?.brand) === 'number' ? (r.breakdown?.brand ?? breakdown?.brand) : 0}</p>
+      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof dims.website === 'number' ? dims.website : 0}, Social: ${typeof dims.social === 'number' ? dims.social : 0}, Brand: ${typeof dims.brand === 'number' ? dims.brand : 0}</p>
     </div>
 
     ${narrativeHtml}
@@ -1453,11 +1456,15 @@ export default function ClientDetailPage() {
                       </div>
                       {client.pulseReport.breakdown && (
                         <div className="flex flex-wrap gap-2 sm:ml-auto">
-                          {[
-                            { label: 'Website', val: typeof (client.pulseReport.breakdown.website ?? breakdown.website) === 'number' ? (client.pulseReport.breakdown.website ?? breakdown.website) : 0, dot: 'bg-emerald-400' },
-                            { label: 'Social', val: typeof (client.pulseReport.breakdown.social ?? breakdown.social) === 'number' ? (client.pulseReport.breakdown.social ?? breakdown.social) : 0, dot: 'bg-sky-400' },
-                            { label: 'Brand', val: typeof (client.pulseReport.breakdown.brand ?? breakdown.brand) === 'number' ? (client.pulseReport.breakdown.brand ?? breakdown.brand) : 0, dot: 'bg-violet-400' },
-                          ].map((row) => (
+                          {(() => {
+                            const rd = client.pulseReport.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {};
+                            const dims = typeof rd === 'object' && rd ? rd as Record<string, unknown> : {};
+                            return [
+                              { label: 'Website', val: typeof dims.website === 'number' ? dims.website : 0, dot: 'bg-emerald-400' },
+                              { label: 'Social', val: typeof dims.social === 'number' ? dims.social : 0, dot: 'bg-sky-400' },
+                              { label: 'Brand', val: typeof dims.brand === 'number' ? dims.brand : 0, dot: 'bg-violet-400' },
+                            ];
+                          })().map((row) => (
                             <div
                               key={row.label}
                               className="flex items-center gap-2 rounded-xl bg-white/[0.08] backdrop-blur-sm border border-white/10 px-3.5 py-2"

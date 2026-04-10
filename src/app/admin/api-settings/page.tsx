@@ -767,6 +767,7 @@ export default function ApiSettingsPage() {
                 keys: [
                   { settingKey: "GOOGLE_CSE_API_KEY", testKey: "google_cse", icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
                   { settingKey: "GOOGLE_CSE_CX", testKey: "", icon: "M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" },
+                  { settingKey: "SERPER_API_KEY", testKey: "google_cse", icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
                   { settingKey: "NEWS_API_KEY", testKey: "news_api", icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
                   { settingKey: "YOUTUBE_DATA_API_KEY", testKey: "youtube_data", icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" },
                 ],

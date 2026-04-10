@@ -4,11 +4,10 @@
  * Falls back gracefully — returns null when extraction fails.
  */
 
-import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+const FETCH_TIMEOUT = 8000;
 
-const FETCH_TIMEOUT = 5000;
-
-const USER_AGENT = `Mozilla/5.0 (compatible; SabujiBot/2.0; +${CANONICAL_SITE_ORIGIN})`;
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 export interface FollowerResult {
   platform: string;
@@ -39,9 +38,13 @@ async function fetchHtml(url: string): Promise<string | null> {
     const res = await fetch(url, {
       method: "GET",
       headers: {
-        "User-Agent": USER_AGENT,
-        Accept: "text/html,application/xhtml+xml",
+        "User-Agent": BROWSER_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-Dest": "document",
+        "Cache-Control": "no-cache",
       },
       redirect: "follow",
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
@@ -54,24 +57,49 @@ async function fetchHtml(url: string): Promise<string | null> {
 }
 
 async function fetchInstagramFollowers(handle: string): Promise<number | null> {
-  const url = `https://www.instagram.com/${handle.replace(/^@/, "")}/`;
+  const cleanHandle = handle.replace(/^@/, "");
+  const url = `https://www.instagram.com/${cleanHandle}/`;
   const html = await fetchHtml(url);
-  if (!html) return null;
+  if (html) {
+    // meta description: "123K Followers, 456 Following, 78 Posts"
+    const metaDesc = html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["']/i);
+    if (metaDesc) {
+      const fm = metaDesc[1].match(/([\d.,]+[KkMmBb]?)\s*Followers/i);
+      if (fm) return parseFollowerCount(fm[1]);
+    }
 
-  // meta description: "123K Followers, 456 Following, 78 Posts"
-  const metaDesc = html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["']/i);
-  if (metaDesc) {
-    const fm = metaDesc[1].match(/([\d.,]+[KkMmBb]?)\s*Followers/i);
-    if (fm) return parseFollowerCount(fm[1]);
+    // JSON-LD / shared data edge_followed_by
+    const edgeMatch = html.match(/"edge_followed_by"\s*:\s*\{\s*"count"\s*:\s*(\d+)/);
+    if (edgeMatch) return parseInt(edgeMatch[1], 10) || null;
+
+    // interactionStatistic userInteractionCount
+    const interactionMatch = html.match(/"userInteractionCount"\s*:\s*"?(\d+)"?/);
+    if (interactionMatch) return parseInt(interactionMatch[1], 10) || null;
+
+    // follower_count in embedded JSON (newer IG pages)
+    const followerCountMatch = html.match(/"follower_count"\s*:\s*(\d+)/);
+    if (followerCountMatch) return parseInt(followerCountMatch[1], 10) || null;
   }
 
-  // JSON-LD / shared data edge_followed_by
-  const edgeMatch = html.match(/"edge_followed_by"\s*:\s*\{\s*"count"\s*:\s*(\d+)/);
-  if (edgeMatch) return parseInt(edgeMatch[1], 10) || null;
-
-  // interactionStatistic userInteractionCount
-  const interactionMatch = html.match(/"userInteractionCount"\s*:\s*"?(\d+)"?/);
-  if (interactionMatch) return parseInt(interactionMatch[1], 10) || null;
+  // Fallback: try the web profile info endpoint (public, no auth)
+  try {
+    const apiUrl = `https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(cleanHandle)}`;
+    const res = await fetch(apiUrl, {
+      headers: {
+        "User-Agent": BROWSER_UA,
+        "X-IG-App-ID": "936619743392459",
+        Accept: "*/*",
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const count = data?.data?.user?.edge_followed_by?.count ?? data?.data?.user?.follower_count;
+      if (typeof count === "number" && count > 0) return count;
+    }
+  } catch {
+    /* fallback failed */
+  }
 
   return null;
 }
@@ -98,6 +126,21 @@ async function fetchTwitterFollowers(handle: string): Promise<number | null> {
 
 async function fetchYouTubeFollowers(handle: string): Promise<number | null> {
   const cleanHandle = handle.replace(/^@/, "");
+
+  // Try YouTube Data API first if key is available
+  const ytKey = process.env.YOUTUBE_DATA_API_KEY?.trim();
+  if (ytKey) {
+    try {
+      const searchUrl = `https://www.googleapis.com/youtube/v3/channels?part=statistics&forHandle=${encodeURIComponent(cleanHandle)}&key=${ytKey}`;
+      const res = await fetch(searchUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+      if (res.ok) {
+        const data = await res.json();
+        const subs = parseInt(data?.items?.[0]?.statistics?.subscriberCount ?? "", 10);
+        if (Number.isFinite(subs) && subs > 0) return subs;
+      }
+    } catch { /* fall through to HTML */ }
+  }
+
   const url = `https://www.youtube.com/@${cleanHandle}`;
   const html = await fetchHtml(url);
   if (!html) return null;
@@ -157,6 +200,7 @@ async function fetchFacebookFollowers(handle: string): Promise<number | null> {
 const PLATFORM_FETCHERS: Record<string, (handle: string) => Promise<number | null>> = {
   instagram: fetchInstagramFollowers,
   twitter: fetchTwitterFollowers,
+  x: fetchTwitterFollowers,
   youtube: fetchYouTubeFollowers,
   tiktok: fetchTikTokFollowers,
   facebook: fetchFacebookFollowers,

@@ -7,6 +7,7 @@ let cache: { data: Record<string, string | null>; ts: number } | null = null;
 const KEYS = [
   "GOOGLE_CSE_API_KEY",
   "GOOGLE_CSE_CX",
+  "SERPER_API_KEY",
   "NEWS_API_KEY",
   "YOUTUBE_DATA_API_KEY",
   "GOOGLE_PSI_API_KEY",

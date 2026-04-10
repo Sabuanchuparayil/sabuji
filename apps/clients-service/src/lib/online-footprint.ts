@@ -1,9 +1,10 @@
 /**
  * Online footprint / brand mention signals for Pulse reports.
  *
- * Phase 2 providers:
+ * Providers:
  * - Free: Wikipedia OpenSearch (no API key)
- * - Google Programmable Search: GOOGLE_CSE_API_KEY + GOOGLE_CSE_CX
+ * - Google Programmable Search: GOOGLE_CSE_API_KEY + GOOGLE_CSE_CX (deprecated for new projects)
+ * - Serper.dev: SERPER_API_KEY — Google Search API wrapper (fallback when CSE unavailable)
  * - NewsAPI: NEWS_API_KEY (https://newsapi.org)
  * - YouTube Data API v3: YOUTUBE_DATA_API_KEY
  *
@@ -13,7 +14,7 @@
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
-export type FootprintProvider = "free" | "google_cse" | "newsapi" | "youtube_data";
+export type FootprintProvider = "free" | "google_cse" | "serper" | "newsapi" | "youtube_data";
 
 export type FootprintChannel = {
   id: string;
@@ -157,14 +158,84 @@ async function runCseQuery(
   }
 }
 
-async function fetchGoogleCseChannels(params: {
+async function runSerperQuery(
+  apiKey: string,
+  q: string,
+  label: string,
+  id: string,
+  brandName?: string
+): Promise<FootprintChannel> {
+  try {
+    const res = await fetch("https://google.serper.dev/search", {
+      method: "POST",
+      headers: {
+        "X-API-KEY": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ q, num: 5 }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      return {
+        id,
+        label,
+        status: "error",
+        provider: "serper",
+        providerLabel: "Google",
+        note: `Search queries failed — ${res.status}. ${text.slice(0, 80)}`,
+      };
+    }
+    const data = (await res.json()) as {
+      searchParameters?: { totalResults?: number };
+      organic?: Array<{ title?: string; link?: string }>;
+    };
+    const total = data.searchParameters?.totalResults ?? data.organic?.length ?? 0;
+    const items = data.organic ?? [];
+    const allLinks = items
+      .slice(0, 10)
+      .map((i) => ({ title: (i.title ?? "").slice(0, 200), url: i.link ?? "" }))
+      .filter((x) => x.url.length > 0);
+    const topLinks = brandName
+      ? allLinks.filter((l) => isBrandRelevant(l.title, brandName))
+      : allLinks;
+    return {
+      id,
+      label,
+      status: "ok",
+      provider: "serper",
+      providerLabel: "Google",
+      count: total,
+      note: topLinks.length > 0
+        ? "Web search results matching your brand."
+        : "No exact brand matches in top results.",
+      topLinks: topLinks.slice(0, 5),
+    };
+  } catch (e) {
+    return {
+      id,
+      label,
+      status: "error",
+      provider: "serper",
+      providerLabel: "Google",
+      note: e instanceof Error ? e.message : "Request failed",
+    };
+  }
+}
+
+async function fetchWebSearchChannels(params: {
   safeName: string;
   industry: string;
   siteHost: string | null;
 }): Promise<FootprintChannel[]> {
-  const key = await resolveSetting("GOOGLE_CSE_API_KEY");
-  const cx = await resolveSetting("GOOGLE_CSE_CX");
-  if (!key || !cx) {
+  const cseKey = await resolveSetting("GOOGLE_CSE_API_KEY");
+  const cseCx = await resolveSetting("GOOGLE_CSE_CX");
+  const serperKey = await resolveSetting("SERPER_API_KEY");
+
+  const hasCse = Boolean(cseKey && cseCx);
+  const hasSerper = Boolean(serperKey);
+
+  if (!hasCse && !hasSerper) {
     return [
       {
         id: "google_cse_bundle",
@@ -172,7 +243,7 @@ async function fetchGoogleCseChannels(params: {
         status: "not_configured",
         provider: "google_cse",
         providerLabel: "Google",
-        note: "Web search integration is not configured. Contact your administrator to enable this feature.",
+        note: "Web search integration is not configured. Contact your administrator to enable Google CSE or Serper API.",
       },
     ];
   }
@@ -195,7 +266,19 @@ async function fetchGoogleCseChannels(params: {
     });
   }
 
-  return Promise.all(queries.map((x) => runCseQuery(key, cx, x.q, x.label, x.id, safeName)));
+  if (hasCse) {
+    const results = await Promise.all(
+      queries.map((x) => runCseQuery(cseKey!, cseCx!, x.q, x.label, x.id, safeName))
+    );
+    const allFailed = results.every((r) => r.status === "error");
+    if (!allFailed || !hasSerper) return results;
+    // CSE failed entirely — fall through to Serper
+    console.warn("[online-footprint] Google CSE failed on all queries, falling back to Serper");
+  }
+
+  return Promise.all(
+    queries.map((x) => runSerperQuery(serperKey!, x.q, x.label, x.id, safeName))
+  );
 }
 
 /** Wikipedia OpenSearch — no API key. */
@@ -498,7 +581,7 @@ export type OnlineFootprintResult = {
 };
 
 /**
- * Aggregate footprint from Wikipedia (free), Google CSE, NewsAPI, and YouTube Data API.
+ * Aggregate footprint from Wikipedia (free), Google CSE / Serper, NewsAPI, and YouTube Data API.
  */
 export async function fetchOnlineFootprint(params: {
   businessName: string;
@@ -509,13 +592,14 @@ export async function fetchOnlineFootprint(params: {
   const industry = (params.industry ?? "").trim();
   const siteHost = hostnameFromWebsite(params.websiteUrl ?? null);
 
-  const [cseKey, cseCx, newsKey, ytKey] = await Promise.all([
+  const [cseKey, cseCx, serperKey, newsKey, ytKey] = await Promise.all([
     resolveSetting("GOOGLE_CSE_API_KEY"),
     resolveSetting("GOOGLE_CSE_CX"),
+    resolveSetting("SERPER_API_KEY"),
     resolveSetting("NEWS_API_KEY"),
     resolveSetting("YOUTUBE_DATA_API_KEY"),
   ]);
-  const hasCse = Boolean(cseKey && cseCx);
+  const hasWebSearch = Boolean(cseKey && cseCx) || Boolean(serperKey);
   const hasNews = Boolean(newsKey);
   const hasYt = Boolean(ytKey);
 
@@ -531,27 +615,27 @@ export async function fetchOnlineFootprint(params: {
       ],
       activeIntegrations: {
         wikipedia: false,
-        googleCse: hasCse,
+        googleCse: hasWebSearch,
         newsApi: hasNews,
         youtubeDataApi: hasYt,
       },
     };
   }
 
-  const [wiki, googleChannels, news, youtube] = await Promise.all([
+  const [wiki, searchChannels, news, youtube] = await Promise.all([
     fetchWikipediaChannel(safeName),
-    fetchGoogleCseChannels({ safeName, industry, siteHost }),
+    fetchWebSearchChannels({ safeName, industry, siteHost }),
     fetchNewsApiChannel(safeName, industry),
     fetchYoutubeDataChannel(safeName),
   ]);
 
-  const channels: FootprintChannel[] = [wiki, ...googleChannels, news, youtube];
+  const channels: FootprintChannel[] = [wiki, ...searchChannels, news, youtube];
 
   return {
     channels,
     activeIntegrations: {
       wikipedia: true,
-      googleCse: hasCse,
+      googleCse: hasWebSearch,
       newsApi: hasNews,
       youtubeDataApi: hasYt,
     },
