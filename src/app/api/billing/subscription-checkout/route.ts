@@ -119,6 +119,10 @@ export async function POST(req: NextRequest) {
           });
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
           checkoutParams.allow_promotion_codes = false;
+        } else if (couponData.valid && couponData.discountType === "credits") {
+          checkoutParams.allow_promotion_codes = true;
+        } else if (!couponData.valid) {
+          return NextResponse.json({ error: "Invalid or expired coupon" }, { status: 400 });
         }
       }
     }
