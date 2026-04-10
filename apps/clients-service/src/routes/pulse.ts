@@ -13,6 +13,14 @@ router.post("/", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   try {
     const updated = await executePulseScan(clientId, req.user.agencyId ?? null, "user");
+    const isCached = "_pulseCached" in (updated as Record<string, unknown>);
+    if (isCached) {
+      return res.json({
+        ...updated,
+        _pulseCached: true,
+        _cacheMessage: "Pulse is up to date. Update your profile or social handles to trigger a fresh scan.",
+      });
+    }
     return res.json(updated);
   } catch (e: unknown) {
     if (e instanceof PulseScanHttpError) {

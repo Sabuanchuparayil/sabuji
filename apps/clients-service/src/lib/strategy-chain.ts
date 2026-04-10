@@ -18,6 +18,8 @@ export interface StrategyRequest {
   targetGeographies?: string[];
   languages?: string[];
   currency?: string;
+  clientNotes?: string;
+  discoveryFollowUpQa?: { q: string; a: string }[];
 }
 
 export interface ContentPillar {
@@ -51,8 +53,18 @@ const GEO_CTX = (d: StrategyRequest) => {
   return parts.length ? `. Geography & market: ${parts.join(". ")}` : "";
 };
 
+const EXTRA_CTX = (d: StrategyRequest) => {
+  const parts: string[] = [];
+  if (d.clientNotes?.trim()) parts.push(`Client's own notes & vision: ${d.clientNotes.trim().slice(0, 2000)}`);
+  if (d.discoveryFollowUpQa?.length) {
+    const qaText = d.discoveryFollowUpQa.slice(0, 10).map((qa) => `Q: ${qa.q} A: ${qa.a}`).join(" | ");
+    parts.push(`Discovery follow-up insights: ${qaText}`);
+  }
+  return parts.length ? `. Additional context from client: ${parts.join(". ")}` : "";
+};
+
 const BASE_CTX = (d: StrategyRequest) =>
-  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}`;
+  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}`;
 
 async function aiJson<T>(
   anthropic: AnthropicClient,

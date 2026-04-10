@@ -28,6 +28,8 @@ interface StrategyRequest {
   targetGeographies?: string[];
   languages?: string[];
   currency?: string;
+  clientNotes?: string;
+  discoveryFollowUpQa?: { q: string; a: string }[];
 }
 
 function buildStrategyPrompt(data: StrategyRequest, trends?: Record<string, unknown>): string {
@@ -116,6 +118,8 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     const clientPlatforms = Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [];
     const clientPainPoints = Array.isArray(client.painPoints) ? client.painPoints : [];
     const clientGeo = client as { businessLocation?: string; serviceArea?: string; targetGeographies?: string[]; languages?: string[]; currency?: string };
+    const clientExtras = client.discoveryExtras && typeof client.discoveryExtras === "object" && !Array.isArray(client.discoveryExtras) ? client.discoveryExtras as Record<string, unknown> : {};
+    const followUpQa = Array.isArray(clientExtras.followUpQa) ? clientExtras.followUpQa as { q: string; a: string }[] : [];
     const strategyData: StrategyRequest = {
       businessName: body.businessName ?? client.businessName,
       businessDescription: body.businessDescription ?? client.businessDescription,
@@ -132,6 +136,8 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       targetGeographies: body.targetGeographies?.length ? body.targetGeographies : clientGeo.targetGeographies,
       languages: body.languages?.length ? body.languages : clientGeo.languages,
       currency: body.currency ?? clientGeo.currency ?? "USD",
+      clientNotes: (client as { clientNotes?: string | null }).clientNotes ?? undefined,
+      discoveryFollowUpQa: followUpQa.length > 0 ? followUpQa : undefined,
     };
 
     const agencyIdOrNull = agencyId;

@@ -47,6 +47,7 @@ model Client {
   brandTone            String?
   painPoints           String[]  @default([])
   discoveryExtras      Json?     // adaptive Q&A: { followUpQa: [{ q, a }] }
+  clientNotes          String?   @db.Text // free-form marketing vision, context, and priorities from the client
   brandKit             Json?     // { primaryColor?, secondaryColor?, accentColor?, primaryFont?, secondaryFont?, voiceSummary?, voiceDna? } for AI
   // Onboarding & Pulse
   onboardingStatus     String    @default("kyc") // kyc | scanning | pulse_ready | discovery | active
@@ -54,6 +55,7 @@ model Client {
   presenceBreakdown    Json?     // { website: 80, social: 65, content: 45, brand: 70 }
   pulseGeneratedAt     DateTime? // when last pulse check was run
   pulseReport          Json?     // { inPlace: { website: [], social: [], brand: [] }, improvements: { website: [], social: [], brand: [] }, assetsCrawled: [] }
+  pulseInputFingerprint String?  // hash of inputs used for last pulse scan; enables cache
   contactEmail         String?
   contactName          String?
   legalName            String?

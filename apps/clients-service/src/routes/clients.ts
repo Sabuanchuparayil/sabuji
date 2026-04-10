@@ -414,6 +414,10 @@ router.patch("/:clientId", async (req: any, res) => {
           .slice(0, 20)
       : [];
   }
+  if (body.clientNotes !== undefined) {
+    const notes = typeof body.clientNotes === "string" ? body.clientNotes.trim() : "";
+    data.clientNotes = notes.length > 0 ? notes.slice(0, 10000) : null;
+  }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);
 });

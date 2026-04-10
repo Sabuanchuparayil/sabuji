@@ -928,11 +928,14 @@ export default function ClientDetailPage() {
       if (res.status === 401) { router.push('/auth/login'); return; }
       if (res.ok) {
         const data = await res.json();
+        if (data._pulseCached) {
+          toast.info(data._cacheMessage ?? 'Pulse is up to date. Update your profile or social handles to trigger a fresh scan.');
+        }
         setClient((prev) => prev ? { ...prev, ...data } : prev);
       } else {
         const d = await res.json().catch(() => ({}));
         if (res.status === 429) {
-          setPulseError(`Daily limit reached (${d?.limit ?? 3} Pulse runs per brand per day). Own API keys remove this limit.`);
+          setPulseError(`Daily limit reached (${d?.limit ?? 7} Pulse runs per brand per day). Own API keys remove this limit.`);
         } else if (res.status === 400 && d?.code === 'PULSE_PREREQUISITES') {
           setPulseError(typeof d?.error === 'string' ? d.error : 'Add a website or social profile before running Pulse.');
         } else {

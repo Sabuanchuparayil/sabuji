@@ -1,4 +1,5 @@
 import type { Prisma } from "../generated/clients-client/client";
+import { createHash } from "crypto";
 import { prisma } from "./db";
 import { fetchFollowerCounts } from "./follower-fetcher";
 import { runWithAiFallback } from "./ai";
@@ -522,7 +523,36 @@ async function hasOwnApiKeys(agencyId: string | null): Promise<boolean> {
   return false;
 }
 
-const DAILY_PULSE_LIMIT = 3;
+const DAILY_PULSE_LIMIT = 7;
+
+const PULSE_CACHE_MAX_AGE_MS = 60 * 60 * 1000; // 1 hour — skip re-scan if nothing changed
+
+function computePulseFingerprint(client: {
+  websiteUrl?: string | null;
+  businessName: string;
+  industry: string;
+  competitorWebsites: string[];
+  socialHandles: { platform: string; handle?: string | null; profileUrl?: string | null }[];
+  connectedPlatforms: { accountHandle?: string | null }[];
+}): string {
+  const parts = [
+    client.websiteUrl ?? "",
+    client.businessName,
+    client.industry,
+    JSON.stringify([...client.competitorWebsites].sort()),
+    JSON.stringify(
+      client.socialHandles
+        .map((h) => `${h.platform}:${h.handle ?? ""}:${h.profileUrl ?? ""}`)
+        .sort(),
+    ),
+    JSON.stringify(
+      client.connectedPlatforms
+        .map((c) => c.accountHandle ?? "")
+        .sort(),
+    ),
+  ];
+  return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 16);
+}
 
 function pulseRunsTodayFromExtras(extras: unknown): { dayKey: string; count: number } {
   const dayKey = new Date().toISOString().slice(0, 10);
@@ -576,11 +606,20 @@ export async function executePulseScan(
     throw new PulseScanHttpError(pulseGate.error, 400, { error: pulseGate.error, code: "PULSE_PREREQUISITES" });
   }
 
+  const currentFingerprint = computePulseFingerprint(client);
+  const lastFingerprint = (client as { pulseInputFingerprint?: string | null }).pulseInputFingerprint ?? null;
+  const profileChanged = currentFingerprint !== lastFingerprint;
+  const pulseAge = client.pulseGeneratedAt ? Date.now() - client.pulseGeneratedAt.getTime() : Infinity;
+
+  if (mode === "user" && !profileChanged && pulseAge < PULSE_CACHE_MAX_AGE_MS && client.pulseReport) {
+    return client as typeof client & { _pulseCached: true };
+  }
+
   const { dayKey, count: runsToday } = pulseRunsTodayFromExtras(client.discoveryExtras);
 
   if (mode === "user") {
     const ownApi = await hasOwnApiKeys(agencyId);
-    if (!ownApi && runsToday >= DAILY_PULSE_LIMIT) {
+    if (!ownApi && runsToday >= DAILY_PULSE_LIMIT && !profileChanged) {
       throw new PulseScanHttpError("Daily pulse limit reached", 429, {
         error: `Daily pulse limit reached for this brand (${DAILY_PULSE_LIMIT}/day). Agencies with own API keys get unlimited scans.`,
         limit: DAILY_PULSE_LIMIT,
@@ -1483,6 +1522,7 @@ export async function executePulseScan(
       presenceScore: total,
       presenceBreakdown: { ...breakdown, rawDimensions: { website: websiteScore, social: socialScore, brand: brandScore } } as Prisma.InputJsonValue,
       pulseGeneratedAt: new Date(),
+      pulseInputFingerprint: currentFingerprint,
       onboardingStatus: "pulse_ready",
       pulseReport: pulseReport as unknown as Prisma.InputJsonValue,
       discoveryExtras: mergedExtras as Prisma.InputJsonValue,

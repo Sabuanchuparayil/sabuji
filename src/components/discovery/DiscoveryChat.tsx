@@ -21,6 +21,7 @@ interface BusinessProfile {
   platforms: string[];
   tone: string;
   painPoints: string[];
+  clientNotes?: string | null;
   businessLocation?: string;
   serviceArea?: string | null;
   targetGeographies?: string[] | null;
@@ -142,6 +143,15 @@ const BASE_DISCOVERY_QUESTIONS: DiscoveryQuestionDef[] = [
     arrayPreview: true,
   },
   {
+    id: 'clientNotes',
+    question:
+      "Is there anything else we should know? Share your marketing vision, upcoming launches, past campaign learnings, seasonal priorities, or anything Sabuji should consider when building your strategy.",
+    key: 'clientNotes',
+    phase: 'Context',
+    multiline: true,
+    optional: true,
+  },
+  {
     id: 'serviceArea',
     question:
       'What is your primary service or delivery scope? (how far you operate — different from marketing targets next)',
@@ -188,6 +198,7 @@ const FIELD_LABELS: Partial<Record<keyof BusinessProfile, string>> = {
   platforms: 'Platforms',
   tone: 'Brand tone',
   painPoints: 'Challenges',
+  clientNotes: 'Additional context',
   serviceArea: 'Service area',
   targetGeographies: 'Target markets',
   languages: 'Languages',

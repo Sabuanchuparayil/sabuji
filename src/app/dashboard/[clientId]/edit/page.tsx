@@ -28,6 +28,7 @@ interface ClientProfile {
   languages: string[];
   brandTone: string | null;
   preferredPlatforms: string[];
+  clientNotes: string | null;
 }
 
 const CURRENCIES = ['USD', 'AED', 'SAR', 'INR', 'PKR', 'BDT', 'GBP', 'EUR'];
@@ -127,6 +128,7 @@ export default function ClientEditPage() {
         languages: data.languages ?? [],
         brandTone: data.brandTone ?? 'professional',
         preferredPlatforms: data.preferredPlatforms ?? [],
+        clientNotes: data.clientNotes ?? '',
       });
     } catch {
       setError('Failed to load client details');
@@ -839,6 +841,21 @@ export default function ClientEditPage() {
                 </div>
               </div>
             </div>
+          </section>
+
+          {/* Client Notes / Marketing Vision */}
+          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-1">Marketing Vision & Notes</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Context from the client about their marketing vision, upcoming launches, seasonal priorities, or anything that should shape the strategy. This is fed directly into AI strategy generation.
+            </p>
+            <textarea
+              rows={5}
+              value={(form.clientNotes as string) ?? ''}
+              onChange={(e) => updateField('clientNotes', e.target.value)}
+              placeholder="e.g., We have a product launch in September. Ramadan is our peak season. We want our founder positioned as a thought leader on LinkedIn..."
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+            />
           </section>
         </div>
 

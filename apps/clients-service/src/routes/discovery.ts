@@ -81,6 +81,10 @@ router.post("/", async (req: any, res) => {
         currency: discoveryData.currency ?? (client as { currency?: string }).currency ?? 'USD',
         timezone: discoveryData.timezone ?? (client as { timezone?: string }).timezone ?? 'UTC',
     };
+    if (discoveryData.clientNotes !== undefined) {
+      const notes = typeof discoveryData.clientNotes === "string" ? discoveryData.clientNotes.trim() : null;
+      updateData.clientNotes = notes && notes.length > 0 ? notes.slice(0, 10000) : null;
+    }
     const updated = await prisma.client.update({
       where: { id: req.params.clientId },
       data: updateData as any,
