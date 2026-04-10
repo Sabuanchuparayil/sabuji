@@ -21,7 +21,7 @@ export async function hasClientPortalAccess(agencyId: string): Promise<boolean> 
   if (agency.clientPortalAddOn) return true;
   if (agency.partnerType === "ENTERPRISE") return true;
 
-  const planKey = (agency.plan || "starter").toLowerCase();
+  const planKey = (agency.plan || "launch").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
     select: { clientPortal: true },

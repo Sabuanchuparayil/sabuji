@@ -7,10 +7,11 @@ process.on("unhandledRejection", (reason) => {
   console.error("Unhandled rejection (social-service):", reason instanceof Error ? reason.message : reason);
 });
 
+import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
 import { connectionsRoutes } from "./routes/connections";
 import { publishingRoutes } from "./routes/publishing";
 import { trendsRoutes } from "./routes/trends";
@@ -22,6 +23,7 @@ import { googleOAuthCallbackRouter } from "./routes/google-oauth-callback";
 import { growthRoutes } from "./routes/growth";
 import { competitorAdsRoutes } from "./routes/competitor-ads";
 import { requireInternalToken } from "./middleware/internal";
+import { prisma } from "./lib/db";
 import { rateLimit } from "./middleware/rate-limit";
 import { redisEnabled } from "./lib/queue";
 import { startPublishWorker } from "./workers/publishWorker";
@@ -40,17 +42,31 @@ if (!process.env.JWT_SECRET?.trim()) {
   process.exit(1);
 }
 
+const sentryDsn = process.env.SENTRY_DSN?.trim();
+if (sentryDsn) {
+  Sentry.init({
+    dsn: sentryDsn,
+    environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
+    tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? "0.05"),
+    integrations: [Sentry.expressIntegration()],
+  });
+}
+
 const app = express();
 const port = process.env.PORT ?? 4004;
 
 app.get("/health", (_req, res) => {
-  const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
-  res.json({
-    status: "ok",
-    service: "social",
-    aiConfigured,
-    ...(process.env.NODE_ENV !== "production" && { hint: aiConfigured ? "AI ready" : "Set CLAUDE_API_KEY for trend analysis" }),
-  });
+  res.json({ status: "ok", service: "social" });
+});
+
+app.get("/health/ready", async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
+    res.json({ status: "ok", service: "social", db: "connected", redis: redisEnabled, aiConfigured });
+  } catch (e) {
+    res.status(503).json({ status: "degraded", service: "social", db: "unreachable", error: e instanceof Error ? e.message : "unknown" });
+  }
 });
 
 app.use(helmet());
@@ -98,6 +114,7 @@ app.use("/competitor-ads", rateLimit({ keyPrefix: "comp-ads" }));
 app.use("/competitor-ads", competitorAdsRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
 
+if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
@@ -121,6 +138,10 @@ startContentScheduler();
 startFollowerSnapshotScheduler();
 startMentionPollScheduler();
 
-app.listen(Number(port), "0.0.0.0", () => {
+const server = app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Social service listening on 0.0.0.0:${port}`);
+});
+enableGracefulShutdown(server, {
+  label: "social-service",
+  onShutdown: () => prisma.$disconnect(),
 });

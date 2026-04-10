@@ -6,6 +6,7 @@ import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 import { fetchWithRetry } from "@/lib/fetch-with-retry";
+import { getCircuitBreaker } from "@sabuji/shared";
 
 export async function proxyToPlatform(
   request: NextRequest,
@@ -84,22 +85,27 @@ export async function proxyToPlatform(
       { status: 400, headers: { "x-correlation-id": correlationId } }
     );
   }
+  const cb = getCircuitBreaker("platform-service", { failureThreshold: 5, resetTimeoutMs: 30_000 });
   let res: Response;
   try {
-    res = await fetchWithRetry(
-      url.toString(),
-      {
-        method: request.method,
-        headers,
-        body: body || undefined,
-        signal: AbortSignal.timeout(25000),
-      },
-      { maxRetries: 2, baseDelayMs: 500 },
+    res = await cb.exec(() =>
+      fetchWithRetry(
+        url.toString(),
+        {
+          method: request.method,
+          headers,
+          body: body || undefined,
+          signal: AbortSignal.timeout(25000),
+        },
+        { maxRetries: 2, baseDelayMs: 500 },
+      ),
     );
   } catch (err) {
-    console.error("[proxy-to-platform] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
+    const msg = err instanceof Error ? err.message : String(err);
+    const isCircuitOpen = msg.includes("Circuit breaker");
+    console.error("[proxy-to-platform] fetch failed:", msg, "url:", url.toString());
     return NextResponse.json(
-      { error: "Platform service unavailable", code: "SERVICE_UNREACHABLE" },
+      { error: "Platform service unavailable", code: isCircuitOpen ? "CIRCUIT_OPEN" : "SERVICE_UNREACHABLE" },
       { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
@@ -120,7 +126,7 @@ export async function proxyToPlatform(
     console.warn("[proxy-to-platform] upstream 401 despite valid BFF token — treating as 502 (service auth mismatch). Path:", path);
     status = 502;
     return NextResponse.json(
-      { error: "Service authentication mismatch. Check that JWT_SECRET and INTERNAL_SERVICE_TOKEN match across all services.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { error: "Service authentication mismatch. Please contact your administrator.", code: "UPSTREAM_AUTH_MISMATCH" },
       { status: 502, headers: mergeCorrelationResponseHeaders(correlationId, res, {}) }
     );
   }

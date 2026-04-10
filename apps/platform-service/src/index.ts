@@ -2,10 +2,11 @@ import path from "path";
 import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
+import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
 import { prisma } from "./lib/db";
 import { internalRoutes } from "./routes/internal";
 import { benchmarksPublicRouter } from "./routes/benchmarks";
@@ -17,6 +18,7 @@ import { notificationsRoutes } from "./routes/notifications";
 import { onboardingRoutes, onboardingPublicRoutes } from "./routes/onboarding";
 import { referralRoutes } from "./routes/referrals";
 import { supportRoutes } from "./routes/support";
+import { couponRoutes } from "./routes/coupons";
 import { requireInternalToken } from "./middleware/internal";
 import { isSchemaDriftError } from "./lib/prisma-errors";
 
@@ -29,11 +31,29 @@ if (!process.env.JWT_SECRET?.trim()) {
   process.exit(1);
 }
 
+const sentryDsn = process.env.SENTRY_DSN?.trim();
+if (sentryDsn) {
+  Sentry.init({
+    dsn: sentryDsn,
+    environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
+    tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? "0.05"),
+    integrations: [Sentry.expressIntegration()],
+  });
+}
+
 const app = express();
 const port = process.env.PORT ?? 4002;
 
-// Register first: no DB, no heavy middleware — Railway/load balancers need a fast liveness path.
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "platform" }));
+
+app.get("/health/ready", async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: "ok", service: "platform", db: "connected" });
+  } catch (e) {
+    res.status(503).json({ status: "degraded", service: "platform", db: "unreachable", error: e instanceof Error ? e.message : "unknown" });
+  }
+});
 
 app.use(helmet());
 app.use(cors({
@@ -62,13 +82,15 @@ app.get("/plans", async (_req, res) => {
         plan: true, displayName: true, description: true,
         priceMonthlyCents: true, priceAnnualCents: true,
         stripePriceIdMonthly: true, stripePriceIdAnnual: true,
-        maxClients: true, maxContentPerMonth: true, maxCampaigns: true, maxTeamMembers: true,
+        maxClients: true, maxContentPerMonth: true, maxCampaigns: true,
+        maxTeamMembers: true, maxPlatformConnections: true,
         adManagement: true,
         trendIntelligence: true,
         socialListening: true,
         ownApiKeys: true,
         whiteLabel: true,
         prioritySupport: true,
+        webhooks: true,
         clientPortal: true,
       },
     });
@@ -92,13 +114,18 @@ app.use("/notifications", notificationsRoutes);
 app.use("/onboarding", onboardingRoutes);
 app.use("/referrals", referralRoutes);
 app.use("/support", supportRoutes);
+app.use("/coupons", couponRoutes);
 
+if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
-// Bind 0.0.0.0 so Railway/Docker IPv4 routing reaches the process (:: alone can miss some proxies).
-app.listen(Number(port), "0.0.0.0", () => {
+const server = app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Platform service listening on 0.0.0.0:${port}`);
+});
+enableGracefulShutdown(server, {
+  label: "platform-service",
+  onShutdown: () => prisma.$disconnect(),
 });

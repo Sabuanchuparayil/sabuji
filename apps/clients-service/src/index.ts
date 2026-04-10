@@ -11,7 +11,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
 import { internalRoutes } from "./routes/internal";
 import { clientsRoutes } from "./routes/clients";
 import { portalRoutes } from "./routes/portal";
@@ -23,6 +23,7 @@ import { pulseLeadsPublicRoutes } from "./routes/pulse-leads-public";
 import { pulseLeadsRoutes } from "./routes/pulse-leads";
 import { requireInternalToken } from "./middleware/internal";
 import { activityRoutes } from "./routes/activity";
+import { prisma } from "./lib/db";
 
 if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -33,17 +34,22 @@ const app = express();
 const port = process.env.PORT ?? 4003;
 
 app.get("/health", (_req, res) => {
-  const aiOk = !!(
-    (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
-    (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
-    (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
-    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
-  );
-  res.json({
-    status: "ok",
-    service: "clients",
-    aiConfigured: aiOk,
-  });
+  res.json({ status: "ok", service: "clients" });
+});
+
+app.get("/health/ready", async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const aiOk = !!(
+      (process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0) ||
+      (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim().length > 0) ||
+      (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY.trim().length > 0) ||
+      (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
+    );
+    res.json({ status: "ok", service: "clients", db: "connected", aiConfigured: aiOk });
+  } catch (e) {
+    res.status(503).json({ status: "degraded", service: "clients", db: "unreachable", error: e instanceof Error ? e.message : "unknown" });
+  }
 });
 
 const sentryDsn = process.env.SENTRY_DSN?.trim();
@@ -95,6 +101,10 @@ if (!aiConfigured) {
   console.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
 }
 
-app.listen(Number(port), "0.0.0.0", () => {
+const server = app.listen(Number(port), "0.0.0.0", () => {
   console.log(`Clients service listening on 0.0.0.0:${port}${aiConfigured ? " (AI ready)" : ""}`);
+});
+enableGracefulShutdown(server, {
+  label: "clients-service",
+  onShutdown: () => prisma.$disconnect(),
 });

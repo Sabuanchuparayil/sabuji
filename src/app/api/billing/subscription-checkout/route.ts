@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
+import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 
 interface JwtPayload {
   sub: string;
@@ -11,6 +12,14 @@ interface JwtPayload {
 }
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const { allowed, retryAfter } = await checkRateLimitAsync(ip, "billing");
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Try again later." },
+      { status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
+    );
+  }
   const token = extractToken(req);
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const secret = bffJwtSecret();
@@ -38,7 +47,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { plan, interval = "monthly" } = body as { plan?: string; interval?: "monthly" | "annual" };
+  const { plan, interval = "monthly", couponCode } = body as { plan?: string; interval?: "monthly" | "annual"; couponCode?: string };
   if (!plan || typeof plan !== "string") {
     return NextResponse.json({ error: "plan required" }, { status: 400 });
   }
@@ -66,20 +75,59 @@ export async function POST(req: NextRequest) {
   const baseUrl = getBaseUrl().replace(/\/$/, "");
 
   try {
-    const session = await stripe.checkout.sessions.create({
+    const checkoutParams: Stripe.Checkout.SessionCreateParams = {
       mode: "subscription",
       payment_method_types: ["card"],
       line_items: [{ price: priceId, quantity: 1 }],
-      metadata: { agencyId, plan, interval },
+      metadata: { agencyId, plan, interval, ...(couponCode ? { couponCode } : {}) },
       success_url: `${baseUrl}/dashboard/usage?subscription=success`,
       cancel_url: `${baseUrl}/pricing?cancelled=1`,
       subscription_data: { metadata: { agencyId, plan } },
-    });
+      allow_promotion_codes: !couponCode,
+    };
+    if (couponCode) {
+      const platformUrl2 = getServiceBaseUrl("platform").replace(/\/$/, "");
+      const valRes = await fetch(`${platformUrl2}/coupons/validate/${encodeURIComponent(couponCode.trim().toUpperCase())}`);
+      if (valRes.ok) {
+        const couponData = await valRes.json();
+
+        const applicableTo = couponData.applicableTo ?? "all";
+        if (applicableTo !== "all" && applicableTo !== "subscription") {
+          return NextResponse.json({ error: "This coupon cannot be applied to subscriptions" }, { status: 400 });
+        }
+        if (couponData.applicablePlans) {
+          const allowed = couponData.applicablePlans.split(",").map((s: string) => s.trim().toLowerCase());
+          if (!allowed.includes(plan.toLowerCase())) {
+            return NextResponse.json({ error: `This coupon is not valid for the ${plan} plan` }, { status: 400 });
+          }
+        }
+
+        if (couponData.valid && couponData.discountType === "percent") {
+          const stripeCoupon = await stripe.coupons.create({
+            percent_off: couponData.discountValue,
+            duration: "once",
+            name: `Coupon ${couponCode}`,
+          });
+          checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
+          checkoutParams.allow_promotion_codes = false;
+        } else if (couponData.valid && couponData.discountType === "fixed_amount") {
+          const stripeCoupon = await stripe.coupons.create({
+            amount_off: Math.round(couponData.discountValue),
+            currency: "usd",
+            duration: "once",
+            name: `Coupon ${couponCode}`,
+          });
+          checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
+          checkoutParams.allow_promotion_codes = false;
+        }
+      }
+    }
+    const session = await stripe.checkout.sessions.create(checkoutParams);
     if (!session.url) return NextResponse.json({ error: "Failed to create checkout session" }, { status: 500 });
     return NextResponse.json({ url: session.url });
   } catch (e: unknown) {
     const err = e as { message?: string };
     console.error("Stripe subscription checkout error:", err?.message ?? e);
-    return NextResponse.json({ error: err?.message ?? "Checkout failed" }, { status: 502 });
+    return NextResponse.json({ error: "Checkout failed. Please try again." }, { status: 502 });
   }
 }

@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { isAgencyUser } from "../lib/access";
+import { requireAuth } from "../middleware/tenant";
 
 const router = Router();
+router.use(requireAuth);
 
 /**
  * GET /activity — recent actions across agency brands.

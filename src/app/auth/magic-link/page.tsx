@@ -45,7 +45,11 @@ function MagicLinkContent() {
         }
 
         if (data.token) {
-          document.cookie = `token=${data.token}; path=/; max-age=${60 * 60 * 24 * 7}; samesite=lax`;
+          await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ magicToken: data.token }),
+          });
         }
 
         setStatus('success');

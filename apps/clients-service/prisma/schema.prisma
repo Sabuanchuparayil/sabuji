@@ -99,6 +99,9 @@ model Client {
   crisisAlerts        CrisisAlert[]
   pulseSnapshots      PulseSnapshot[]
 
+  @@index([agencyId])
+  @@index([lifecycleStatus])
+  @@index([agencyId, lifecycleStatus])
   @@schema("clients")
 }
 
@@ -152,6 +155,7 @@ model ApprovalRequest {
   expiresAt   DateTime?
   createdAt   DateTime @default(now())
 
+  @@index([clientId, status])
   @@schema("clients")
 }
 
@@ -167,6 +171,7 @@ model Creative {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  @@index([clientId])
   @@schema("clients")
 }
 
@@ -182,6 +187,7 @@ model ClientStakeholder {
   updatedAt      DateTime        @updatedAt
 
   @@unique([clientId, userId])
+  @@index([userId])
   @@schema("clients")
 }
 
@@ -197,6 +203,8 @@ model ClientInvite {
   usedAt    DateTime?
   createdAt DateTime        @default(now())
 
+  @@index([clientId])
+  @@index([email])
   @@schema("clients")
 }
 
@@ -257,6 +265,7 @@ model ClientInsight {
   confidence  Float
   createdAt   DateTime @default(now())
 
+  @@index([clientId])
   @@schema("clients")
 }
 
@@ -396,6 +405,7 @@ model Campaign {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([clientId])
   @@schema("clients")
 }
 
@@ -460,6 +470,7 @@ model PerformanceMetric {
   revenue      Float?
   createdAt    DateTime @default(now())
 
+  @@index([clientId, date])
   @@schema("clients")
 }
 
@@ -475,6 +486,7 @@ model PlatformMetric {
   profileVisits Int?
   createdAt     DateTime @default(now())
 
+  @@index([connectionId, date])
   @@schema("clients")
 }
 
@@ -777,6 +789,8 @@ model CrisisAlert {
   data          Json      @default("{}")
   createdAt     DateTime  @default(now())
 
+  @@index([clientId, createdAt])
+  @@index([agencyId])
   @@schema("clients")
 }
 

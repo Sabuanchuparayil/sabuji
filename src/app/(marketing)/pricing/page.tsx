@@ -4,7 +4,7 @@ import { PricingContent } from "./PricingContent";
 
 export const metadata: Metadata = {
   title: "Plans & Pricing",
-  description: "Choose the plan that fits your growth. Self-service subscriptions, no long-term contracts.",
+  description: "Simple pricing for every brand. Whether you manage your own brand or run an agency, there's a plan that scales with you.",
 };
 
 export default function PricingPage() {
@@ -30,10 +30,10 @@ export default function PricingPage() {
               marginBottom: 14,
             }}
           >
-            Plans &amp; Pricing
+            Simple pricing for every brand
           </h1>
-          <p style={{ fontSize: 17, color: "var(--muted-foreground)" }}>
-            Choose the plan that fits your growth. Self-service subscriptions, no long-term contracts.
+          <p style={{ fontSize: 17, color: "var(--muted-foreground)", maxWidth: 560, margin: "0 auto" }}>
+            Whether you're managing your own brand or running a full agency, there's a plan that scales with you. No long-term contracts.
           </p>
         </div>
         <Suspense fallback={<div className="text-center py-16" style={{ color: "var(--muted-foreground)" }}>Loading plans…</div>}>

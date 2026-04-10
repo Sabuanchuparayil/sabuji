@@ -6,6 +6,7 @@ import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 import { fetchWithRetry } from "@/lib/fetch-with-retry";
+import { getCircuitBreaker } from "@sabuji/shared";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -89,29 +90,28 @@ export async function proxyToClients(
       { status: 400, headers: { "x-correlation-id": correlationId } }
     );
   }
-  // Strategy generation can take 60–90s per provider; with fallback (429 → next) use 3 min
   const timeoutMs = 180_000;
+  const cb = getCircuitBreaker("clients-service", { failureThreshold: 5, resetTimeoutMs: 30_000 });
   let res: Response;
   try {
-    res = await fetchWithRetry(
-      url.toString(),
-      {
-        method: request.method,
-        headers,
-        body: body || undefined,
-        signal: AbortSignal.timeout(timeoutMs),
-      },
-      { maxRetries: 2, baseDelayMs: 500 },
+    res = await cb.exec(() =>
+      fetchWithRetry(
+        url.toString(),
+        {
+          method: request.method,
+          headers,
+          body: body || undefined,
+          signal: AbortSignal.timeout(timeoutMs),
+        },
+        { maxRetries: 2, baseDelayMs: 500 },
+      ),
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown";
+    const isCircuitOpen = msg.includes("Circuit breaker");
     console.error("[proxy-to-clients] fetch failed:", msg, "url:", url.toString());
     return NextResponse.json(
-      {
-        error: "Clients service unavailable",
-        code: "SERVICE_UNREACHABLE",
-        hint: "BFF could not connect to clients-service. Check the URL, redeploy, cold start, or service health.",
-      },
+      { error: "Clients service unavailable", code: isCircuitOpen ? "CIRCUIT_OPEN" : "SERVICE_UNREACHABLE" },
       { status: 503, headers: { "x-correlation-id": correlationId } }
     );
   }
@@ -130,7 +130,7 @@ export async function proxyToClients(
   if (res.status === 401 && payload) {
     console.warn("[proxy-to-clients] upstream 401 despite valid BFF token — treating as 502. Path:", path);
     return NextResponse.json(
-      { error: "Service authentication mismatch. Check that JWT_SECRET and INTERNAL_SERVICE_TOKEN match across services.", code: "UPSTREAM_AUTH_MISMATCH" },
+      { error: "Service authentication mismatch. Please contact your administrator.", code: "UPSTREAM_AUTH_MISMATCH" },
       {
         status: 502,
         headers: mergeCorrelationResponseHeaders(correlationId, res, {}),

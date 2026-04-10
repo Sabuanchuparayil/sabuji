@@ -4,6 +4,25 @@ import { getServiceBaseUrl } from "@/lib/env";
 
 export const runtime = "nodejs";
 
+async function checkIdempotency(eventId: string, eventType: string): Promise<boolean> {
+  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (internalToken) headers["x-internal-token"] = internalToken;
+  try {
+    const res = await fetch(`${platformUrl}/internal/webhook-event/check`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ eventId, eventType }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data.duplicate === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
@@ -25,6 +44,11 @@ export async function POST(req: NextRequest) {
     const err = e as { message?: string };
     console.error("Stripe webhook signature verification failed:", err?.message ?? e);
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  const isDuplicate = await checkIdempotency(event.id, event.type);
+  if (isDuplicate) {
+    return NextResponse.json({ received: true, duplicate: true });
   }
 
   const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
@@ -53,10 +77,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid metadata" }, { status: 400 });
     }
     try {
-      if (session.mode === "subscription" && session.subscription) {
+      const isAddon = session.metadata?.type === "addon";
+
+      if (isAddon && session.metadata?.addonSlug) {
+        await callPlatform("/internal/addon/activate", {
+          agencyId,
+          addonSlug: session.metadata.addonSlug,
+        });
+      } else if (session.mode === "subscription" && session.subscription) {
         const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!.trim());
         const sub = await stripe.subscriptions.retrieve(session.subscription as string);
-        const plan = session.metadata?.plan ?? "starter";
+        const plan = session.metadata?.plan ?? "launch";
         let customerId: string | null = null;
         if (typeof session.customer === "string") {
           customerId = session.customer;
@@ -69,9 +100,39 @@ export async function POST(req: NextRequest) {
           stripeSubscriptionId: sub.id,
           plan,
         });
+
+        if (session.metadata?.couponCode) {
+          await fetch(`${platformUrl}/coupons/redeem`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              code: session.metadata.couponCode,
+              agencyId,
+              appliedTo: `subscription:${plan}`,
+            }),
+          }).catch((e) => console.warn("Coupon redemption tracking failed:", e));
+        }
+
+        if (session.metadata?.ref) {
+          try {
+            const refAgency = await fetch(`${platformUrl}/internal/agency-by-slug/${encodeURIComponent(session.metadata.ref)}`, { headers });
+            if (refAgency.ok) {
+              const referrer = await refAgency.json();
+              if (referrer?.id) {
+                await callPlatform("/internal/referral/reward", {
+                  referrerAgencyId: referrer.id,
+                  referredAgencyId: agencyId,
+                  plan,
+                });
+              }
+            }
+          } catch (e) {
+            console.warn("Referral reward on subscription failed:", e);
+          }
+        }
       } else {
         const creditsStr = session.metadata?.credits;
-        const credits = creditsStr ? parseInt(creditsStr, 10) : 10;
+        const credits = creditsStr ? parseInt(creditsStr, 10) : 25;
         if (!Number.isInteger(credits) || credits <= 0) {
           console.error("Webhook metadata missing credits:", session.metadata);
           return NextResponse.json({ error: "Invalid metadata" }, { status: 400 });
@@ -97,10 +158,10 @@ export async function POST(req: NextRequest) {
         await callPlatform("/internal/subscription/sync", {
           agencyId,
           stripeSubscriptionId: null,
-          plan: "starter",
+          plan: "launch",
         });
       } else if (sub.status === "active") {
-        const plan = sub.metadata?.plan ?? "starter";
+        const plan = sub.metadata?.plan ?? "launch";
         await callPlatform("/internal/subscription/sync", {
           agencyId,
           stripeSubscriptionId: sub.id,

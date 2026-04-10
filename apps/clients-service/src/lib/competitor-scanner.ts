@@ -3,7 +3,7 @@
  * to detect changes in content, SEO, social growth, and tech stack.
  */
 
-import { validateExternalUrl } from "./url-validator";
+import { validateExternalUrlWithDns } from "./url-validator";
 
 export interface CompetitorChange {
   type: "new_content" | "seo_change" | "social_growth" | "tech_change" | "price_change";
@@ -261,7 +261,7 @@ export async function scanCompetitorWebsite(
   url: string,
   previousSnapshot?: PageSnapshot | null
 ): Promise<CompetitorScanResult> {
-  const validation = validateExternalUrl(url);
+  const validation = await validateExternalUrlWithDns(url);
   if (!validation.valid) {
     return {
       url,

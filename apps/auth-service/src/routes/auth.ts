@@ -151,6 +151,8 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     }
 
     const mode = req.body.mode === "agency" ? "agency" : "business";
+    const ref = typeof req.body.ref === "string" ? req.body.ref.trim() : undefined;
+    const couponCode = typeof req.body.couponCode === "string" ? req.body.couponCode.trim() : undefined;
     const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
       method: "POST",
@@ -160,6 +162,8 @@ router.post("/signup", loginRateLimit, async (req, res) => {
         email: String(email).trim().toLowerCase(),
         password: String(password),
         mode,
+        ...(ref ? { ref } : {}),
+        ...(couponCode ? { couponCode } : {}),
       }),
     });
     if (!createRes.ok) {
@@ -314,34 +318,45 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
 
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+
+  const serviceErrors: string[] = [];
   try {
-    await internalFetch(`${platformUrl}/internal/users/${user.id}/delete`, { method: "POST" });
-  } catch {
-    /* continue with partial deletion */
+    const pRes = await internalFetch(`${platformUrl}/internal/users/${user.id}/delete`, { method: "POST" });
+    if (!pRes.ok) serviceErrors.push(`platform: ${pRes.status}`);
+  } catch (e) {
+    serviceErrors.push(`platform: ${e instanceof Error ? e.message : "unreachable"}`);
   }
   try {
-    await internalFetch(`${clientsUrl}/internal/users/${user.id}/delete`, { method: "POST" });
-  } catch {
-    /* continue with partial deletion */
+    const cRes = await internalFetch(`${clientsUrl}/internal/users/${user.id}/delete`, { method: "POST" });
+    if (!cRes.ok) serviceErrors.push(`clients: ${cRes.status}`);
+  } catch (e) {
+    serviceErrors.push(`clients: ${e instanceof Error ? e.message : "unreachable"}`);
+  }
+
+  if (serviceErrors.length > 0) {
+    console.warn(`[GDPR delete] partial failures for user ${user.id}:`, serviceErrors);
   }
 
   const deletedEmail = `deleted-${user.id}@deleted.local`;
-  const deletedName = "Deleted User";
   const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      email: deletedEmail,
-      name: deletedName,
-      password: randomPassword,
-      agencyId: null,
-      agencyRole: "AGENCY_VIEWER",
-      profileImage: null,
-      stripeId: null,
-    },
-  });
-  await prisma.insight.deleteMany({ where: { userId: user.id } });
-  await prisma.passwordResetToken.deleteMany({ where: { email: user.email } });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: {
+        email: deletedEmail,
+        name: "Deleted User",
+        password: randomPassword,
+        agencyId: null,
+        agencyRole: "AGENCY_VIEWER",
+        profileImage: null,
+        stripeId: null,
+      },
+    }),
+    prisma.insight.deleteMany({ where: { userId: user.id } }),
+    prisma.oAuthAccount.deleteMany({ where: { userId: user.id } }),
+    prisma.passwordResetToken.deleteMany({ where: { email: user.email } }),
+    prisma.magicLinkToken.deleteMany({ where: { email: user.email } }),
+  ]);
 
   return res.json({ ok: true, message: "Account deleted. You have been signed out." });
 });

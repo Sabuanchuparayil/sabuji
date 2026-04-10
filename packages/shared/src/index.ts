@@ -15,3 +15,5 @@ export { baseLogger, childLogger, correlationIdMiddleware, requestLogMiddleware,
 export { isValidEmail, isValidUrl, isValidTimezone, isValidCurrency, sanitizeString, parsePaginationParams } from "./validation";
 export { ErrorCodes, createAppError, sendError, type AppError, type ErrorCode } from "./errors";
 export { validateRequired, validateEmail, validateLength, validatePagination, validateEnum, sanitize, checkTenantIsolation } from "./schemas";
+export { enableGracefulShutdown } from "./graceful-shutdown";
+export { CircuitBreaker, getCircuitBreaker } from "./circuit-breaker";

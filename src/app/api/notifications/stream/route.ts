@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
   let payload: jwt.JwtPayload;
   try {
-    payload = jwt.verify(rawToken, secret) as jwt.JwtPayload;
+    payload = jwt.verify(rawToken, secret, { algorithms: ["HS256"] }) as jwt.JwtPayload;
   } catch {
     return new Response("Invalid token", { status: 401 });
   }

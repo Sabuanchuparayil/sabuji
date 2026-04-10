@@ -6,28 +6,14 @@ import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import { toast } from "sonner";
-import { isAgencyPlanSlug, PUBLIC_PLANS_FALLBACK } from "@/lib/plans-public-fallback";
-
-type Segment = "business" | "agency";
-
-interface Plan {
-  plan: string;
-  displayName: string;
-  description: string | null;
-  priceMonthlyCents: number | null;
-  priceAnnualCents: number | null;
-  stripePriceIdMonthly: string | null;
-  stripePriceIdAnnual: string | null;
-  maxClients: number | null;
-  maxContentPerMonth: number | null;
-  maxCampaigns: number | null;
-  maxTeamMembers: number | null;
-  adManagement: boolean;
-  trendIntelligence: boolean;
-  socialListening: boolean;
-  apiAccess: boolean;
-  whiteLabel: boolean;
-}
+import {
+  PUBLIC_PLANS_FALLBACK,
+  CREDIT_PACKS,
+  FEATURE_ADDONS,
+  CREDIT_WEIGHTS_PUBLIC,
+  PLAN_MONTHLY_CREDITS,
+  type PublicPlan,
+} from "@/lib/plans-public-fallback";
 
 interface PricingContentProps {
   variant?: "standalone" | "embedded";
@@ -35,12 +21,13 @@ interface PricingContentProps {
 
 export function PricingContent({ variant = "standalone" }: PricingContentProps) {
   const searchParams = useSearchParams();
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [subscribing, setSubscribing] = useState<string | null>(null);
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
-  const [segment, setSegment] = useState<Segment>("business");
   const [hasSession, setHasSession] = useState<boolean | null>(null);
+  const [expandedCredits, setExpandedCredits] = useState(false);
+  const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
 
   const embedded = variant === "embedded";
 
@@ -48,10 +35,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     fetch("/api/plans")
       .then(async (r) => {
         const data = r.ok ? await r.json().catch(() => null) : null;
-        if (Array.isArray(data) && data.length > 0) return data as Plan[];
-        return PUBLIC_PLANS_FALLBACK as Plan[];
+        if (Array.isArray(data) && data.length > 0) return data as PublicPlan[];
+        return PUBLIC_PLANS_FALLBACK;
       })
-      .catch(() => PUBLIC_PLANS_FALLBACK as Plan[])
+      .catch(() => PUBLIC_PLANS_FALLBACK)
       .then(setPlans)
       .finally(() => setLoading(false));
   }, []);
@@ -104,127 +91,124 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     );
   }
 
-  if (plans.length === 0) {
-    return (
-      <div
-        className={`text-center py-16 rounded-xl ${embedded ? "" : "border border-dashed border-slate-200 bg-slate-50/50"}`}
-        style={embedded ? { border: "1px dashed var(--border)", background: "var(--background-card)" } : undefined}
-      >
-        <p style={{ color: embedded ? "var(--foreground)" : undefined }} className={embedded ? "mb-2" : "text-slate-600 mb-2"}>No plans available yet</p>
-        <p style={{ color: embedded ? "var(--muted-foreground)" : undefined }} className={embedded ? "text-sm" : "text-sm text-slate-500"}>Contact your administrator or sign in to view plans.</p>
-        <Link
-          href="/auth/login"
-          className={`mt-4 inline-block font-medium ${embedded ? "" : "text-indigo-600 hover:underline"}`}
-          style={embedded ? { color: "var(--primary)" } : undefined}
-        >
-          Sign in
-        </Link>
-      </div>
-    );
-  }
+  const plansToShow = plans.length > 0 ? plans : PUBLIC_PLANS_FALLBACK;
 
-  /** Agency plans use slugs prefixed with `agency_` (see seed-plans). Avoid hard-coded sets so renamed DB slugs still work. */
-  const visiblePlans = plans.filter((p) => (segment === "agency" ? isAgencyPlanSlug(p.plan) : !isAgencyPlanSlug(p.plan)));
-  const segmentMismatch = visiblePlans.length === 0 && plans.length > 0;
-  const plansToShow = segmentMismatch ? plans : visiblePlans;
-
-  const featureList = (p: Plan) => {
+  const featureList = (p: PublicPlan) => {
     const items: string[] = [];
     if (p.maxClients != null) {
-      const label = segment === "agency" ? "clients" : "brands";
-      items.push(p.maxClients === 0 ? `Unlimited ${label}` : `${p.maxClients} ${label}`);
+      items.push(p.maxClients === 0 ? "Unlimited brands" : `${p.maxClients} brand${p.maxClients === 1 ? "" : "s"}`);
+    } else {
+      items.push("Unlimited brands");
+    }
+    const credits = PLAN_MONTHLY_CREDITS[p.plan];
+    if (credits != null) {
+      items.push(`${credits} AI credits/mo`);
+    } else if (p.plan === "enterprise") {
+      items.push("Custom AI credits");
     }
     if (p.maxContentPerMonth != null) items.push(`${p.maxContentPerMonth} content/mo`);
+    else if (p.plan === "enterprise") items.push("Unlimited content");
     if (p.maxCampaigns != null && p.maxCampaigns > 0) items.push(`${p.maxCampaigns} campaigns`);
+    else if (p.plan === "enterprise") items.push("Unlimited campaigns");
     if (p.maxTeamMembers != null) items.push(`${p.maxTeamMembers} team member${p.maxTeamMembers === 1 ? "" : "s"}`);
+    else if (p.plan === "enterprise") items.push("Unlimited team");
     if (p.adManagement) items.push("Ad management");
     if (p.trendIntelligence) items.push("Trend intelligence");
     if (p.socialListening) items.push("Social listening");
+    if (p.clientPortal) items.push("Client portal");
     if (p.apiAccess) items.push("API access");
     if (p.whiteLabel) items.push("White-label reports");
+    if (p.prioritySupport) items.push("Priority support");
+    if (p.webhooks) items.push("Webhooks");
+    if (p.plan === "enterprise") {
+      items.push("SSO / SAML");
+      items.push("Dedicated account manager");
+      items.push("SLA guarantee");
+    }
     return items;
   };
 
-  const segBtnStyle = (active: boolean) => {
-    if (embedded) {
-      return active
-        ? { background: "var(--primary)", color: "#fff" }
-        : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" };
-    }
-    return active
-      ? { background: "#4f46e5", color: "#fff" }
-      : { background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" };
-  };
-
-  const intervalBtnClass = (active: boolean) =>
-    `px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-      active
-        ? embedded ? "" : "bg-indigo-600 text-white"
-        : embedded ? "" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-    }`;
-
   const intervalBtnStyle = (active: boolean) => {
-    if (!embedded) return undefined;
+    if (!embedded) {
+      return active
+        ? { background: "#4f46e5", color: "#fff" }
+        : { background: "#f1f5f9", color: "#64748b", border: "1px solid #e2e8f0" };
+    }
     return active
       ? { background: "var(--primary)", color: "#fff" }
       : { background: "var(--background-tertiary)", color: "var(--muted-foreground)", border: "1px solid var(--border)" };
   };
 
-  return (
-    <div className="space-y-8">
-      {/* Segment Toggle */}
-      <div className="flex flex-col items-center gap-3">
-        <p className="text-sm font-medium" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
-          I am a…
-        </p>
-        <div className="inline-flex rounded-xl p-1" style={{ background: embedded ? "var(--background-tertiary)" : "#f1f5f9" }}>
-          <button
-            type="button"
-            onClick={() => setSegment("business")}
-            className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
-            style={segBtnStyle(segment === "business")}
-          >
-            Business Owner
-          </button>
-          <button
-            type="button"
-            onClick={() => setSegment("agency")}
-            className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
-            style={segBtnStyle(segment === "agency")}
-          >
-            Agency / Freelancer
-          </button>
-        </div>
-        <p className="text-xs max-w-md text-center" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
-          {segment === "business"
-            ? "Plans designed for entrepreneurs and business owners managing their own brand."
-            : "Plans built for agencies and freelancers managing multiple client brands."}
-        </p>
-      </div>
+  const isEnterprise = (p: PublicPlan) => p.plan === "enterprise";
 
-      {/* Interval Toggle */}
+  const COMPARISON_FEATURES = [
+    { label: "Brands", key: "maxClients", type: "number" as const },
+    { label: "AI credits / month", key: "monthlyCredits", type: "credits" as const },
+    { label: "Content / month", key: "maxContentPerMonth", type: "number" as const },
+    { label: "Campaigns", key: "maxCampaigns", type: "number" as const },
+    { label: "Team members", key: "maxTeamMembers", type: "number" as const },
+    { label: "Platform connections", key: "maxPlatformConnections", type: "number" as const },
+    { label: "Ad management", key: "adManagement", type: "boolean" as const },
+    { label: "Trend intelligence", key: "trendIntelligence", type: "boolean" as const },
+    { label: "Social listening", key: "socialListening", type: "boolean" as const },
+    { label: "Client portal", key: "clientPortal", type: "boolean" as const },
+    { label: "API access", key: "apiAccess", type: "boolean" as const },
+    { label: "White-label reports", key: "whiteLabel", type: "boolean" as const },
+    { label: "Priority support", key: "prioritySupport", type: "boolean" as const },
+    { label: "Webhooks", key: "webhooks", type: "boolean" as const },
+  ];
+
+  function getCellValue(plan: PublicPlan, feat: (typeof COMPARISON_FEATURES)[0]): string {
+    if (feat.key === "monthlyCredits") {
+      const c = PLAN_MONTHLY_CREDITS[plan.plan];
+      return c == null ? "Custom" : String(c);
+    }
+    const val = (plan as Record<string, unknown>)[feat.key];
+    if (feat.type === "boolean") return val ? "✓" : "—";
+    if (val == null) return "Unlimited";
+    if (val === 0) return "Unlimited";
+    return String(val);
+  }
+
+  const FAQ_ITEMS = [
+    { id: "switch", q: "Can I switch plans anytime?", a: "Yes. Upgrades take effect immediately. Downgrades apply at the end of your current billing period. You can switch between monthly and annual billing at any time." },
+    { id: "brand", q: "What counts as a brand?", a: "A brand is a single business profile that you manage on the platform — whether it's your own business or a client's. Each brand has its own social handles, content calendar, strategy, and analytics." },
+    { id: "credits", q: "What happens when I hit my AI credit limit?", a: "You'll see a warning when you're running low. Once you've used all your monthly credits, you can top up instantly with a credit pack — no need to upgrade your plan. Unused credits do not roll over." },
+    { id: "card", q: "Do I need a credit card for the free plan?", a: "No. The Launch plan is completely free — no credit card required. You can upgrade to a paid plan whenever you're ready." },
+    { id: "addons", q: "Can I add features without upgrading?", a: "Yes. Feature add-ons like SEO Tools, Google Integration, and Client Portal can be purchased separately on any plan. If the feature is already included in your plan, you won't be charged extra." },
+    { id: "agency", q: "Is there a separate plan for agencies?", a: "No. All plans are universal — they work for solo business owners and agencies alike. The difference is how many brands, team members, and credits you need. Scale and Enterprise are designed for multi-brand operations." },
+  ];
+
+  return (
+    <div className="space-y-16">
+      {/* Billing Toggle */}
       <div className="flex justify-center gap-2">
-        <button type="button" onClick={() => setInterval("monthly")} className={intervalBtnClass(interval === "monthly")} style={intervalBtnStyle(interval === "monthly")}>
+        <button
+          type="button"
+          onClick={() => setInterval("monthly")}
+          className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
+          style={intervalBtnStyle(interval === "monthly")}
+        >
           Monthly
         </button>
-        <button type="button" onClick={() => setInterval("annual")} className={intervalBtnClass(interval === "annual")} style={intervalBtnStyle(interval === "annual")}>
+        <button
+          type="button"
+          onClick={() => setInterval("annual")}
+          className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
+          style={intervalBtnStyle(interval === "annual")}
+        >
           Annual (save 20%)
         </button>
       </div>
 
-      {segmentMismatch && (
-        <p className="text-center text-sm max-w-lg mx-auto rounded-xl px-4 py-3" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b", background: embedded ? "var(--background-tertiary)" : "#f8fafc", border: embedded ? "1px solid var(--border)" : "1px solid #e2e8f0" }}>
-          No plans match this audience in the catalog. Showing all available plans below.
-        </p>
-      )}
-
-      {/* Plan Cards */}
-      <div className="grid gap-5 max-w-[1000px] mx-auto md:grid-cols-2 lg:grid-cols-3">
+      {/* Plan Cards — 4 columns */}
+      <div className="grid gap-5 max-w-[1100px] mx-auto sm:grid-cols-2 lg:grid-cols-4">
         {plansToShow.map((p, idx) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
           const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
           const isFree = price != null && price === 0;
           const isPopular = idx === 1;
+          const isEnt = isEnterprise(p);
           const features = featureList(p);
 
           return (
@@ -234,13 +218,13 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               style={
                 embedded
                   ? {
-                      background: "var(--background-card)",
-                      border: isPopular ? "2px solid var(--primary)" : "1px solid var(--border)",
+                      background: isEnt ? "linear-gradient(135deg, var(--background-card), var(--background-tertiary))" : "var(--background-card)",
+                      border: isPopular ? "2px solid var(--primary)" : isEnt ? "2px solid var(--primary-alt)" : "1px solid var(--border)",
                       boxShadow: isPopular ? "0 0 30px rgba(108,71,255,0.15)" : undefined,
                     }
                   : {
-                      background: "#fff",
-                      border: isPopular ? "2px solid #4f46e5" : "1px solid #e2e8f0",
+                      background: isEnt ? "linear-gradient(135deg, #f8fafc, #eef2ff)" : "#fff",
+                      border: isPopular ? "2px solid #4f46e5" : isEnt ? "2px solid #6c47ff" : "1px solid #e2e8f0",
                       boxShadow: isPopular ? "0 4px 20px rgba(79,70,229,0.12)" : "0 1px 3px rgba(0,0,0,.06)",
                     }
               }
@@ -248,11 +232,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               {isPopular && (
                 <div
                   className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                  style={
-                    embedded
-                      ? { background: "var(--primary)", color: "#fff" }
-                      : { background: "#4f46e5", color: "#fff" }
-                  }
+                  style={embedded ? { background: "var(--primary)", color: "#fff" } : { background: "#4f46e5", color: "#fff" }}
                 >
                   Most Popular
                 </div>
@@ -266,7 +246,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               </div>
 
               {p.description && (
-                <p className="text-[13px] mb-3 leading-relaxed" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+                <p className="text-[13px] mb-3 leading-relaxed min-h-[40px]" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
                   {p.description}
                 </p>
               )}
@@ -295,13 +275,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 )}
               </div>
 
-              {interval === "annual" && !isFree && (
+              {interval === "annual" && !isFree && price != null && price > 0 && (
                 <div
                   className="text-[11px] font-medium mb-4"
-                  style={{
-                    fontFamily: embedded ? "var(--font-mono)" : undefined,
-                    color: embedded ? "var(--subtle-foreground)" : "#94a3b8",
-                  }}
+                  style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}
                 >
                   Billed annually · save 20%
                 </div>
@@ -309,7 +286,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
               <div className="h-px mb-4" style={{ background: embedded ? "var(--border)" : "#e2e8f0" }} />
 
-              <div className="flex flex-col gap-2.5 mb-6 flex-1">
+              <div className="flex flex-col gap-2 mb-6 flex-1">
                 {features.map((feat) => (
                   <div key={feat} className="flex items-center gap-2.5 text-[13px]" style={{ color: embedded ? "var(--muted-foreground)" : "#475569" }}>
                     <span
@@ -328,7 +305,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
               {isFree && (
                 <Link
-                  href={`/auth/signup?mode=${segment}`}
+                  href="/auth/signup"
                   className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
                   style={
                     embedded
@@ -336,10 +313,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                       : { background: "#f1f5f9", color: "#475569" }
                   }
                 >
-                  Get started free
+                  Start free
                 </Link>
               )}
-              {hasStripe && (
+              {hasStripe && !isEnt && (
                 <button
                   type="button"
                   onClick={() => handleSubscribe(p.plan)}
@@ -354,7 +331,20 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                   {subscribing === p.plan ? "Redirecting…" : hasSession === true ? "Subscribe" : hasSession === false ? "Sign in to subscribe" : "Loading…"}
                 </button>
               )}
-              {!hasStripe && !isFree && (
+              {isEnt && (
+                <Link
+                  href={enterprisePlanMailto()}
+                  className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
+                  style={
+                    embedded
+                      ? { background: "transparent", color: "var(--primary)", border: "2px solid var(--primary)" }
+                      : { background: "transparent", color: "#4f46e5", border: "2px solid #4f46e5" }
+                  }
+                >
+                  Talk to us
+                </Link>
+              )}
+              {!hasStripe && !isFree && !isEnt && (
                 <Link
                   href={enterprisePlanMailto()}
                   className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
@@ -371,6 +361,302 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           );
         })}
       </div>
+
+      {/* Comparison Table */}
+      <section className="max-w-[1100px] mx-auto">
+        <h2
+          className="text-center text-[22px] font-bold mb-8"
+          style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
+        >
+          Compare all features
+        </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
+            <thead>
+              <tr>
+                <th
+                  className="text-left px-4 py-3 font-semibold sticky left-0 z-10"
+                  style={{ background: embedded ? "var(--background)" : "#f8fafc", color: embedded ? "var(--foreground)" : "#0f172a" }}
+                >
+                  Feature
+                </th>
+                {plansToShow.map((p) => (
+                  <th
+                    key={p.plan}
+                    className="text-center px-4 py-3 font-semibold min-w-[120px]"
+                    style={{ background: embedded ? "var(--background)" : "#f8fafc", color: embedded ? "var(--foreground)" : "#0f172a" }}
+                  >
+                    {p.displayName}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON_FEATURES.map((feat, i) => (
+                <tr key={feat.key}>
+                  <td
+                    className="px-4 py-2.5 font-medium sticky left-0 z-10"
+                    style={{
+                      color: embedded ? "var(--muted-foreground)" : "#475569",
+                      background: embedded ? "var(--background)" : "#fff",
+                      borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}`,
+                    }}
+                  >
+                    {feat.label}
+                  </td>
+                  {plansToShow.map((p) => {
+                    const val = getCellValue(p, feat);
+                    const isCheck = val === "✓";
+                    const isDash = val === "—";
+                    return (
+                      <td
+                        key={p.plan}
+                        className="text-center px-4 py-2.5"
+                        style={{
+                          color: isCheck
+                            ? (embedded ? "var(--primary-alt)" : "#00c896")
+                            : isDash
+                              ? (embedded ? "var(--subtle-foreground)" : "#cbd5e1")
+                              : (embedded ? "var(--foreground)" : "#0f172a"),
+                          fontWeight: isCheck || isDash ? 600 : 500,
+                          fontSize: isCheck ? "16px" : "13px",
+                          borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}`,
+                          background: i % 2 === 0
+                            ? (embedded ? "var(--background)" : "#fff")
+                            : (embedded ? "var(--background-tertiary)" : "#fafbfc"),
+                        }}
+                      >
+                        {val}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Add-ons Section */}
+      <section className="max-w-[900px] mx-auto">
+        <h2
+          className="text-center text-[22px] font-bold mb-2"
+          style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
+        >
+          Enhance your plan
+        </h2>
+        <p className="text-center text-sm mb-8" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+          Add features à la carte — or get them free with Scale and Enterprise.
+        </p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {FEATURE_ADDONS.map((addon) => (
+            <div
+              key={addon.slug}
+              className="rounded-xl p-5 flex flex-col"
+              style={{
+                background: embedded ? "var(--background-card)" : "#fff",
+                border: `1px solid ${embedded ? "var(--border)" : "#e2e8f0"}`,
+              }}
+            >
+              <h3
+                className="font-semibold text-[15px] mb-1"
+                style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
+              >
+                {addon.displayName}
+              </h3>
+              <p className="text-[13px] mb-3 flex-1" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+                {addon.description}
+              </p>
+              <div className="flex items-center justify-between">
+                <span className="text-[15px] font-bold" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
+                  ${(addon.priceMonthlyCents / 100).toFixed(0)}<span className="text-[11px] font-normal" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>/mo</span>
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{
+                  background: embedded ? "rgba(0,229,160,0.1)" : "rgba(0,229,160,0.08)",
+                  color: embedded ? "var(--primary-alt)" : "#00c896",
+                }}>
+                  Free in {addon.includedInPlans.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" & ")}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Credit Packs */}
+      <section className="max-w-[900px] mx-auto">
+        <h2
+          className="text-center text-[22px] font-bold mb-2"
+          style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
+        >
+          Top up AI credits
+        </h2>
+        <p className="text-center text-sm mb-8" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+          Need more AI power? Buy credit packs anytime — no subscription change needed.
+        </p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {CREDIT_PACKS.map((pack) => (
+            <div
+              key={pack.id}
+              className="rounded-xl p-5 text-center relative flex flex-col"
+              style={{
+                background: embedded ? "var(--background-card)" : "#fff",
+                border: `1px solid ${embedded ? "var(--border)" : "#e2e8f0"}`,
+              }}
+            >
+              {pack.badge && (
+                <span
+                  className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                  style={
+                    pack.badge === "Best Value"
+                      ? (embedded ? { background: "var(--primary-alt)", color: "#fff" } : { background: "#00c896", color: "#fff" })
+                      : (embedded ? { background: "var(--primary)", color: "#fff" } : { background: "#4f46e5", color: "#fff" })
+                  }
+                >
+                  {pack.badge}
+                </span>
+              )}
+              <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
+                {pack.name}
+              </div>
+              <div className="text-[28px] font-bold mb-1" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
+                {pack.credits}
+              </div>
+              <div className="text-[11px] mb-1" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+                credits
+              </div>
+              <div className="text-[15px] font-semibold mb-1" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
+                ${(pack.priceCents / 100).toFixed(0)}
+              </div>
+              <div className="text-[11px] mb-4" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
+                {pack.perCreditCost} per credit
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Credit Weight Transparency */}
+      <section className="max-w-[700px] mx-auto">
+        <button
+          type="button"
+          onClick={() => setExpandedCredits(!expandedCredits)}
+          className="w-full flex items-center justify-between px-5 py-4 rounded-xl transition-colors"
+          style={{
+            background: embedded ? "var(--background-card)" : "#fff",
+            border: `1px solid ${embedded ? "var(--border)" : "#e2e8f0"}`,
+          }}
+        >
+          <span className="font-semibold text-[15px]" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
+            How credits work
+          </span>
+          <span style={{ color: embedded ? "var(--muted-foreground)" : "#94a3b8" }}>
+            {expandedCredits ? "▼" : "▶"}
+          </span>
+        </button>
+        {expandedCredits && (
+          <div
+            className="mt-2 rounded-xl overflow-hidden"
+            style={{
+              background: embedded ? "var(--background-card)" : "#fff",
+              border: `1px solid ${embedded ? "var(--border)" : "#e2e8f0"}`,
+            }}
+          >
+            <div className="px-5 py-3" style={{ borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}` }}>
+              <p className="text-[13px]" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+                Every AI action costs a set number of credits. Your plan includes a monthly allowance that resets each billing cycle. You can top up anytime with a credit pack.
+              </p>
+            </div>
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr>
+                  <th className="text-left px-5 py-2.5 font-semibold" style={{ color: embedded ? "var(--foreground)" : "#0f172a", background: embedded ? "var(--background-tertiary)" : "#f8fafc" }}>AI Action</th>
+                  <th className="text-center px-5 py-2.5 font-semibold w-[80px]" style={{ color: embedded ? "var(--foreground)" : "#0f172a", background: embedded ? "var(--background-tertiary)" : "#f8fafc" }}>Credits</th>
+                  <th className="text-left px-5 py-2.5 font-semibold" style={{ color: embedded ? "var(--foreground)" : "#0f172a", background: embedded ? "var(--background-tertiary)" : "#f8fafc" }}>What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CREDIT_WEIGHTS_PUBLIC.map((w, i) => (
+                  <tr key={w.action}>
+                    <td
+                      className="px-5 py-2 font-medium"
+                      style={{
+                        color: embedded ? "var(--foreground)" : "#0f172a",
+                        borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}`,
+                        background: i % 2 === 0 ? (embedded ? "var(--background)" : "#fff") : (embedded ? "var(--background-tertiary)" : "#fafbfc"),
+                      }}
+                    >
+                      {w.label}
+                    </td>
+                    <td
+                      className="text-center px-5 py-2 font-bold"
+                      style={{
+                        color: embedded ? "var(--primary)" : "#4f46e5",
+                        borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}`,
+                        background: i % 2 === 0 ? (embedded ? "var(--background)" : "#fff") : (embedded ? "var(--background-tertiary)" : "#fafbfc"),
+                      }}
+                    >
+                      {w.credits}
+                    </td>
+                    <td
+                      className="px-5 py-2"
+                      style={{
+                        color: embedded ? "var(--muted-foreground)" : "#64748b",
+                        borderBottom: `1px solid ${embedded ? "var(--border)" : "#f1f5f9"}`,
+                        background: i % 2 === 0 ? (embedded ? "var(--background)" : "#fff") : (embedded ? "var(--background-tertiary)" : "#fafbfc"),
+                      }}
+                    >
+                      {w.description}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* FAQ */}
+      <section className="max-w-[700px] mx-auto">
+        <h2
+          className="text-center text-[22px] font-bold mb-8"
+          style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
+        >
+          Frequently asked questions
+        </h2>
+        <div className="space-y-3">
+          {FAQ_ITEMS.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-xl overflow-hidden"
+              style={{
+                background: embedded ? "var(--background-card)" : "#fff",
+                border: `1px solid ${embedded ? "var(--border)" : "#e2e8f0"}`,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setExpandedFaq(expandedFaq === item.id ? null : item.id)}
+                className="w-full text-left px-5 py-3.5 flex items-center justify-between"
+              >
+                <span className="font-medium text-[14px]" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
+                  {item.q}
+                </span>
+                <span className="text-[12px] ml-4 shrink-0" style={{ color: embedded ? "var(--muted-foreground)" : "#94a3b8" }}>
+                  {expandedFaq === item.id ? "▼" : "▶"}
+                </span>
+              </button>
+              {expandedFaq === item.id && (
+                <div className="px-5 pb-4">
+                  <p className="text-[13px] leading-relaxed" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
+                    {item.a}
+                  </p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

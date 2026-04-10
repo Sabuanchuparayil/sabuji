@@ -443,4 +443,52 @@ router.post("/invites/:token/accept", async (req, res) => {
   return res.json({ success: true, message: "Account created. You can sign in now." });
 });
 
+/** GET /agency/addons - available add-ons with current status for this agency */
+router.get("/addons", async (req: any, res) => {
+  const agencyId = req.user.agencyId;
+  if (!agencyId) return res.json({ addons: [] });
+
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: {
+      plan: true,
+      seoToolsAddOn: true,
+      googleIntegrationAddOn: true,
+      clientPortalAddOn: true,
+      clientPortalGrandfathered: true,
+      creditExempt: true,
+    },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+
+  const planRow = await prisma.planLimit.findUnique({
+    where: { plan: agency.plan, isActive: true },
+    select: { clientPortal: true, whiteLabel: true, prioritySupport: true, ownApiKeys: true },
+  });
+
+  const ADDON_CATALOG = [
+    { slug: "seo_tools", displayName: "SEO Tools", description: "Backlink analysis, keyword research, and site audits", priceMonthlyCents: 900, planFlag: "ownApiKeys", purchasedCol: "seoToolsAddOn" },
+    { slug: "google_integration", displayName: "Google Integration", description: "Google Analytics, Search Console, and Ads integration", priceMonthlyCents: 900, planFlag: "ownApiKeys", purchasedCol: "googleIntegrationAddOn" },
+    { slug: "client_portal", displayName: "Client Brand Portal", description: "Branded portal for stakeholder approvals and reporting", priceMonthlyCents: 1400, planFlag: "clientPortal", purchasedCol: "clientPortalAddOn" },
+    { slug: "white_label", displayName: "White-label Reports", description: "Custom-branded PDF reports with your logo and domain", priceMonthlyCents: 1900, planFlag: "whiteLabel", purchasedCol: null },
+    { slug: "priority_support", displayName: "Priority Support", description: "Dedicated email support with 4-hour response SLA", priceMonthlyCents: 1400, planFlag: "prioritySupport", purchasedCol: null },
+  ];
+
+  const addons = ADDON_CATALOG.map((a) => {
+    const includedInPlan = agency.creditExempt || (planRow && (planRow as Record<string, unknown>)[a.planFlag] === true);
+    const purchased = a.purchasedCol ? !!(agency as Record<string, unknown>)[a.purchasedCol] : false;
+    const grandfathered = a.slug === "client_portal" && agency.clientPortalGrandfathered;
+    return {
+      slug: a.slug,
+      displayName: a.displayName,
+      description: a.description,
+      priceMonthlyCents: a.priceMonthlyCents,
+      enabled: includedInPlan || purchased || grandfathered,
+      source: includedInPlan ? "plan" : purchased ? "addon" : grandfathered ? "grandfathered" : null,
+    };
+  });
+
+  return res.json({ addons });
+});
+
 export { router as agencyRoutes };

@@ -1,0 +1,292 @@
+openapi: "3.1.0"
+info:
+  title: Sabuji API
+  version: "1.0.0"
+  description: |
+    Sabuji Social Media Manager — BFF (Backend for Frontend) API.
+    All endpoints are prefixed with `/api/`.
+  contact:
+    name: Sabuji Support
+    email: support@sabuji.com
+
+servers:
+  - url: https://app.sabuji.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local development
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+    Client:
+      type: object
+      properties:
+        id:
+          type: string
+        businessName:
+          type: string
+        industry:
+          type: string
+        agencyId:
+          type: string
+        lifecycleStatus:
+          type: string
+          enum: [active, archived]
+    Plan:
+      type: object
+      properties:
+        plan:
+          type: string
+        displayName:
+          type: string
+        priceMonthlyCents:
+          type: integer
+        priceAnnualCents:
+          type: integer
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Login successful, sets HttpOnly cookie
+        "401":
+          description: Invalid credentials
+        "429":
+          description: Rate limited
+
+  /api/auth/signup:
+    post:
+      tags: [Auth]
+      summary: Register a new agency and user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, agencyName]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                agencyName:
+                  type: string
+                ref:
+                  type: string
+                  description: Referral slug
+                couponCode:
+                  type: string
+      responses:
+        "201":
+          description: Account created
+        "400":
+          description: Validation error
+        "429":
+          description: Rate limited
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile
+      responses:
+        "200":
+          description: Current user data
+        "401":
+          description: Not authenticated
+
+  /api/auth/me/delete:
+    post:
+      tags: [Auth]
+      summary: GDPR account deletion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Account deleted
+        "401":
+          description: Invalid password
+
+  /api/plans:
+    get:
+      tags: [Plans]
+      summary: List active subscription plans
+      security: []
+      responses:
+        "200":
+          description: Array of plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Plan"
+
+  /api/clients:
+    get:
+      tags: [Clients]
+      summary: List clients for the current agency
+      parameters:
+        - in: query
+          name: includeArchived
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Array of clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+        "401":
+          description: Not authenticated
+
+  /api/clients/{clientId}:
+    get:
+      tags: [Clients]
+      summary: Get client details
+      parameters:
+        - in: path
+          name: clientId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Client details
+        "404":
+          description: Client not found
+
+  /api/clients/{clientId}/strategy:
+    post:
+      tags: [Clients]
+      summary: Generate AI marketing strategy
+      parameters:
+        - in: path
+          name: clientId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Strategy generated
+        "402":
+          description: Insufficient credits
+        "429":
+          description: AI rate limited
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for current user
+      responses:
+        "200":
+          description: Array of notifications
+
+  /api/billing/subscription-checkout:
+    post:
+      tags: [Billing]
+      summary: Create a Stripe checkout session for subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan]
+              properties:
+                plan:
+                  type: string
+                  enum: [launch, pro, scale, enterprise]
+                interval:
+                  type: string
+                  enum: [monthly, annual]
+                couponCode:
+                  type: string
+      responses:
+        "200":
+          description: Checkout session URL
+        "400":
+          description: Invalid plan or coupon
+
+  /api/billing/webhook:
+    post:
+      tags: [Billing]
+      summary: Stripe webhook endpoint
+      security: []
+      responses:
+        "200":
+          description: Event processed
+
+  /api/coupons/validate/{code}:
+    get:
+      tags: [Coupons]
+      summary: Validate a coupon code (public)
+      security: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Coupon details if valid
+        "404":
+          description: Invalid or expired coupon
+
+  /api/cron/data-retention:
+    post:
+      tags: [Admin]
+      summary: Trigger data retention pruning
+      description: Protected by CRON_SECRET bearer token
+      responses:
+        "200":
+          description: Pruning results
+        "401":
+          description: Unauthorized

@@ -21,13 +21,12 @@ const DEFAULT_CONFIG: RateLimitConfig = {
 };
 
 const ENDPOINT_CONFIGS: Record<string, RateLimitConfig> = {
-  /** Brute-force protection; per real client IP when headers are correct */
   login:  { windowMs: 15 * 60 * 1000, maxAttempts: 20 },
   signup: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   forgot: { windowMs: 60 * 60 * 1000, maxAttempts: 5 },
   invite_accept: { windowMs: 60 * 60 * 1000, maxAttempts: 20 },
-  /** BFF → Social service proxy (per IP) */
   social: { windowMs: 60 * 1000, maxAttempts: 120 },
+  billing: { windowMs: 60 * 60 * 1000, maxAttempts: 10 },
 };
 
 function getEndpointConfig(suffix: string): RateLimitConfig {
@@ -41,6 +40,17 @@ function getEndpointConfig(suffix: string): RateLimitConfig {
     if (Number.isFinite(m) && m > 0) return { ...base, maxAttempts: m };
   }
   return base;
+}
+
+if (
+  process.env.NODE_ENV === "production" &&
+  !process.env.UPSTASH_REDIS_REST_URL
+) {
+  console.warn(
+    "WARN: UPSTASH_REDIS_REST_URL not set — rate limiting uses in-memory store. " +
+    "This does not work correctly behind multiple instances. " +
+    "Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for production."
+  );
 }
 
 // ─── Redis-backed limiter (Upstash) ───────────────────────────────────────────

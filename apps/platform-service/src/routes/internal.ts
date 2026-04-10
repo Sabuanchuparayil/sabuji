@@ -142,7 +142,8 @@ router.post("/credits/check", async (req, res) => {
   return res.json({ allowed: true, agency: { credits, creditExempt: false } });
 });
 
-/** POST /internal/credits/deduct - body: { agencyId, amount }. Returns 402 if insufficient. */
+/** POST /internal/credits/deduct - body: { agencyId, amount }.
+ *  Atomic: single UPDATE with WHERE credits >= amount to prevent race conditions. */
 router.post("/credits/deduct", async (req, res) => {
   const { agencyId, amount } = req.body ?? {};
   if (!agencyId || typeof amount !== "number" || amount < 0) {
@@ -154,15 +155,15 @@ router.post("/credits/deduct", async (req, res) => {
   });
   if (!agency) return res.status(404).json({ ok: false, error: "Agency not found" });
   if (agency.creditExempt) return res.json({ ok: true });
-  const balance = agency.credits ?? 0;
-  if (balance < amount) {
+
+  const [rowsAffected] = await prisma.$executeRaw`
+    UPDATE "Agency"
+    SET credits = COALESCE(credits, 0) - ${amount}
+    WHERE id = ${agencyId} AND COALESCE(credits, 0) >= ${amount}
+  `;
+  if (rowsAffected === 0) {
     return res.status(402).json({ error: "Insufficient credits", allowed: false });
   }
-  await prisma.$executeRaw`
-    UPDATE "Agency"
-    SET credits = GREATEST(0, COALESCE(credits, 0) - ${amount})
-    WHERE id = ${agencyId}
-  `;
   return res.json({ ok: true });
 });
 
@@ -239,7 +240,7 @@ router.post("/subscription/sync", async (req, res) => {
   const data: Record<string, unknown> = {};
   if (stripeCustomerId !== undefined) data.stripeCustomerId = stripeCustomerId ?? null;
   if (stripeSubscriptionId !== undefined) data.stripeSubscriptionId = stripeSubscriptionId ?? null;
-  if (plan !== undefined) data.plan = plan ?? "starter";
+  if (plan !== undefined) data.plan = plan ?? "launch";
   if (Object.keys(data).length === 0) return res.json({ ok: true });
   await prisma.agency.update({
     where: { id: agencyId },
@@ -269,28 +270,74 @@ router.post("/credits/add", async (req, res) => {
   return res.json({ ok: true });
 });
 
-/** POST /internal/create-agency-with-user — atomic B2B/B2C signup. Creates agency + user in auth-service. */
+/** POST /internal/create-agency-with-user — atomic B2B/B2C signup. Creates agency + user in auth-service.
+ *  Accepts optional `ref` (referral slug) and `couponCode` for signup attribution. */
 router.post("/create-agency-with-user", async (req, res) => {
-  const { name, email, password, mode = "business", profileImage } = req.body ?? {};
+  const { name, email, password, mode = "business", profileImage, ref, couponCode } = req.body ?? {};
   if (!name || !email) return res.status(400).json({ error: "name and email required" });
 
   const normalizedEmail = String(email).trim().toLowerCase();
   const slug = normalizedEmail.split("@")[0].replace(/[^a-z0-9-]/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
   const agencyMode = mode === "agency" ? "AGENCY" : "BUSINESS";
-  const plan = mode === "agency" ? "agency_starter" : "starter";
+  const plan = "launch";
   const agencyRole = mode === "agency" ? "AGENCY_SUPER_ADMIN" : "AGENCY_SUPER_ADMIN";
 
+  let referrerAgencyId: string | null = null;
+  if (ref && typeof ref === "string") {
+    const referrer = await prisma.agency.findUnique({
+      where: { slug: ref.trim().toLowerCase() },
+      select: { id: true },
+    });
+    if (referrer) referrerAgencyId = referrer.id;
+  }
+
   try {
+    let bonusCredits = 0;
+    if (couponCode && typeof couponCode === "string") {
+      const coupon = await prisma.discountCoupon.findUnique({
+        where: { code: couponCode.trim().toUpperCase() },
+      });
+      if (coupon && coupon.isActive && coupon.discountType === "credits") {
+        bonusCredits = Math.floor(coupon.discountValue);
+      }
+    }
+
     const agency = await prisma.agency.create({
       data: {
         name: mode === "agency" ? `${String(name).trim()}'s Agency` : `${String(name).trim()}'s Brand`,
         slug,
         plan,
         mode: agencyMode,
-        credits: 0,
+        credits: bonusCredits,
         creditExempt: false,
+        referredBy: referrerAgencyId,
       },
     });
+
+    if (referrerAgencyId) {
+      await prisma.referral.create({
+        data: {
+          referrerAgencyId,
+          referredAgencyId: agency.id,
+          referralCode: ref as string,
+          source: "affiliate_code",
+          status: "pending",
+        },
+      }).catch((e: unknown) => console.warn("Referral tracking on signup failed:", e));
+    }
+
+    if (bonusCredits > 0 && couponCode) {
+      const coupon = await prisma.discountCoupon.findUnique({ where: { code: couponCode.trim().toUpperCase() } });
+      if (coupon) {
+        await prisma.couponRedemption.create({
+          data: { couponId: coupon.id, agencyId: agency.id, appliedTo: "signup_credits" },
+        }).catch(() => {});
+        await prisma.discountCoupon.update({
+          where: { id: coupon.id },
+          data: { redemptionCount: { increment: 1 } },
+        }).catch(() => {});
+      }
+    }
 
     const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
     const createUserRes = await internalFetch(`${authUrl}/internal/create-user`, {
@@ -334,14 +381,118 @@ router.get("/agency/:agencyId/feature/:feature", async (req, res) => {
   return res.json({ enabled });
 });
 
-/** GET /internal/agency/:agencyId/addon/:addon - returns { enabled: boolean } for purchased add-ons */
+/** GET /internal/agency/:agencyId/addon/:addon - returns { enabled: boolean }.
+ *  Checks plan-level inclusion first, then falls back to purchased add-on boolean. */
 router.get("/agency/:agencyId/addon/:addon", async (req, res) => {
   const { agencyId, addon } = req.params;
+
+  const ADDON_TO_PLAN_FLAG: Record<string, string> = {
+    seo_tools: "ownApiKeys",
+    google_integration: "ownApiKeys",
+    client_portal: "clientPortal",
+    white_label: "whiteLabel",
+    priority_support: "prioritySupport",
+  };
+
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { plan: true, seoToolsAddOn: true, googleIntegrationAddOn: true, clientPortalAddOn: true, clientPortalGrandfathered: true, creditExempt: true },
+  });
+  if (!agency) return res.status(404).json({ enabled: false });
+
+  if (agency.creditExempt) return res.json({ enabled: true });
+
+  const planFlag = ADDON_TO_PLAN_FLAG[addon];
+  if (planFlag) {
+    const pl = await prisma.planLimit.findUnique({
+      where: { plan: agency.plan, isActive: true },
+      select: { [planFlag]: true },
+    });
+    if (pl && (pl as Record<string, unknown>)[planFlag] === true) {
+      return res.json({ enabled: true, source: "plan" });
+    }
+  }
+
   const col = agencyAddonColumnForParam(addon);
   if (!col) return res.json({ enabled: false });
-  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { [col]: true } });
-  if (!agency) return res.status(404).json({ enabled: false });
-  return res.json({ enabled: !!(agency as Record<string, unknown>)[col] });
+  const purchased = !!(agency as Record<string, unknown>)[col];
+  return res.json({ enabled: purchased, source: purchased ? "addon" : undefined });
+});
+
+/** POST /internal/addon/activate - body: { agencyId, addonSlug }. Activate a purchased add-on. */
+router.post("/addon/activate", async (req, res) => {
+  const { agencyId, addonSlug } = req.body ?? {};
+  if (!agencyId || !addonSlug) return res.status(400).json({ error: "agencyId and addonSlug required" });
+  const col = agencyAddonColumnForParam(addonSlug);
+  if (!col) return res.status(400).json({ error: `Unknown add-on: ${addonSlug}` });
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { id: true } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  await prisma.agency.update({ where: { id: agencyId }, data: { [col]: true } as any });
+  return res.json({ ok: true, addon: addonSlug, enabled: true });
+});
+
+/** POST /internal/addon/deactivate - body: { agencyId, addonSlug }. Deactivate an add-on (e.g. subscription cancelled). */
+router.post("/addon/deactivate", async (req, res) => {
+  const { agencyId, addonSlug } = req.body ?? {};
+  if (!agencyId || !addonSlug) return res.status(400).json({ error: "agencyId and addonSlug required" });
+  const col = agencyAddonColumnForParam(addonSlug);
+  if (!col) return res.status(400).json({ error: `Unknown add-on: ${addonSlug}` });
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { id: true } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  await prisma.agency.update({ where: { id: agencyId }, data: { [col]: false } as any });
+  return res.json({ ok: true, addon: addonSlug, enabled: false });
+});
+
+/** GET /internal/agency-by-slug/:slug — resolve agency ID from slug (for referral attribution). */
+router.get("/agency-by-slug/:slug", async (req, res) => {
+  const slug = req.params.slug.trim().toLowerCase();
+  const agency = await prisma.agency.findUnique({
+    where: { slug },
+    select: { id: true, name: true, slug: true, commissionPercent: true, commissionModel: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Not found" });
+  return res.json(agency);
+});
+
+/** POST /internal/referral/reward — create or update a Referral when the referred agency subscribes.
+ *  Body: { referrerAgencyId, referredAgencyId, plan } */
+router.post("/referral/reward", async (req, res) => {
+  const { referrerAgencyId, referredAgencyId, plan } = req.body ?? {};
+  if (!referrerAgencyId || !referredAgencyId) {
+    return res.status(400).json({ error: "referrerAgencyId and referredAgencyId required" });
+  }
+
+  const referrer = await prisma.agency.findUnique({
+    where: { id: referrerAgencyId },
+    select: { commissionPercent: true, commissionModel: true },
+  });
+
+  const existing = await prisma.referral.findFirst({
+    where: { referrerAgencyId, referredAgencyId, status: "pending" },
+  });
+
+  const commissionAmount = referrer?.commissionPercent ? referrer.commissionPercent : 0;
+
+  if (existing) {
+    await prisma.referral.update({
+      where: { id: existing.id },
+      data: { status: "converted", convertedAt: new Date(), commissionAmount, metadata: { plan } },
+    });
+  } else {
+    await prisma.referral.create({
+      data: {
+        referrerAgencyId,
+        referredAgencyId,
+        referralCode: "subscription",
+        source: "affiliate_code",
+        status: "converted",
+        convertedAt: new Date(),
+        commissionAmount,
+        metadata: { plan },
+      },
+    });
+  }
+  return res.json({ ok: true });
 });
 
 /** Admin-level provider chain: action assignments, then global configs (same as agency fallback). */
@@ -473,10 +624,22 @@ router.get("/roles/:id", async (req, res) => {
 });
 
 /** GET /internal/settings/:keys — resolve one or more platform setting values (decrypted).
- *  Keys are comma-separated. Returns DB value first, then env var fallback. */
+ *  Keys are comma-separated. Only allowlisted keys may be read to prevent arbitrary env exfiltration. */
+const SETTINGS_ALLOWLIST = new Set([
+  "STORAGE_PROVIDER", "S3_BUCKET", "S3_REGION", "S3_ENDPOINT",
+  "RESEND_FROM_EMAIL", "SUPPORT_EMAIL", "BASE_URL",
+  "OPENAI_MODEL", "ANTHROPIC_MODEL", "GEMINI_MODEL",
+  "DEFAULT_AI_PROVIDER",
+]);
+
 router.get("/settings/:keys", async (req, res) => {
   const keys = (req.params.keys ?? "").split(",").map((k) => k.trim()).filter(Boolean);
   if (keys.length === 0) return res.status(400).json({ error: "keys required" });
+
+  const disallowed = keys.filter((k) => !SETTINGS_ALLOWLIST.has(k));
+  if (disallowed.length > 0) {
+    return res.status(403).json({ error: `Access denied for keys: ${disallowed.join(", ")}` });
+  }
 
   const rows = await prisma.platformSetting.findMany({ where: { key: { in: keys } } });
   const dbMap = new Map(rows.map((r) => [r.key, r.value]));
@@ -491,6 +654,36 @@ router.get("/settings/:keys", async (req, res) => {
     }
   }
   return res.json(result);
+});
+
+/** POST /internal/webhook-event/check - DB-backed idempotency for Stripe webhooks.
+ *  Body: { eventId, eventType }. Returns { duplicate: boolean }. */
+router.post("/webhook-event/check", async (req, res) => {
+  const { eventId, eventType } = req.body ?? {};
+  if (!eventId) return res.status(400).json({ error: "eventId required" });
+  try {
+    await prisma.processedWebhookEvent.create({
+      data: { id: String(eventId), eventType: String(eventType ?? "unknown") },
+    });
+    return res.json({ duplicate: false });
+  } catch (e: any) {
+    if (e?.code === "P2002") {
+      return res.json({ duplicate: true });
+    }
+    throw e;
+  }
+});
+
+/** POST /internal/data-retention/run - Prune stale audit logs, webhook events, notifications. */
+router.post("/data-retention/run", async (_req, res) => {
+  try {
+    const { runAllRetentionJobs } = await import("../lib/data-retention");
+    const result = await runAllRetentionJobs();
+    return res.json({ ok: true, pruned: result });
+  } catch (e) {
+    console.error("[data-retention]", e);
+    return res.status(500).json({ error: "Retention job failed" });
+  }
 });
 
 export { router as internalRoutes };

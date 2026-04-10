@@ -1,5 +1,8 @@
 /**
- * Seed default plan limits. Run: npx tsx prisma/seed-plans.ts
+ * Seed default plan limits + add-on catalog. Run: npx tsx prisma/seed-plans.ts
+ *
+ * 4-plan universal model (no segment split):
+ *   Launch (free) → Pro ($29) → Scale ($79) → Enterprise (custom/contact)
  */
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/platform-client/client";
@@ -10,11 +13,10 @@ const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
 const DEFAULT_PLANS = [
-  // B2C Plans (Business Owners)
   {
-    plan: "starter",
-    displayName: "Starter",
-    description: "Free forever for solo business owners getting started",
+    plan: "launch",
+    displayName: "Launch",
+    description: "Free forever — get started with AI-powered social media management",
     maxClients: 1,
     maxContentPerMonth: 15,
     maxCampaigns: 1,
@@ -32,19 +34,20 @@ const DEFAULT_PLANS = [
     webhooks: false,
     clientPortal: false,
     sortOrder: 0,
+    monthlyCreditsIncluded: 25,
   },
   {
-    plan: "growth",
-    displayName: "Growth",
-    description: "For growing businesses ready to scale their social presence",
-    maxClients: 1,
-    maxContentPerMonth: 60,
-    maxCampaigns: 5,
-    maxTeamMembers: 2,
-    maxPlatformConnections: 6,
+    plan: "pro",
+    displayName: "Pro",
+    description: "Everything you need to grow your brand's social presence",
+    maxClients: 5,
+    maxContentPerMonth: 100,
+    maxCampaigns: 10,
+    maxTeamMembers: 3,
+    maxPlatformConnections: 10,
     maxApiCallsPerMonth: 500,
-    priceMonthlyCents: 1900,
-    priceAnnualCents: 18200,
+    priceMonthlyCents: 2900,
+    priceAnnualCents: 27800,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
@@ -54,57 +57,13 @@ const DEFAULT_PLANS = [
     webhooks: false,
     clientPortal: false,
     sortOrder: 1,
+    monthlyCreditsIncluded: 200,
   },
   {
-    plan: "business",
-    displayName: "Business",
-    description: "Full platform for serious business owners with advanced needs",
-    maxClients: 3,
-    maxContentPerMonth: 200,
-    maxCampaigns: 15,
-    maxTeamMembers: 5,
-    maxPlatformConnections: 15,
-    maxApiCallsPerMonth: 2000,
-    priceMonthlyCents: 4900,
-    priceAnnualCents: 47000,
-    adManagement: true,
-    trendIntelligence: true,
-    socialListening: true,
-    ownApiKeys: false,
-    whiteLabel: false,
-    prioritySupport: true,
-    webhooks: true,
-    clientPortal: false,
-    sortOrder: 2,
-  },
-  // B2B Plans (Agencies / Freelancers)
-  {
-    plan: "agency_starter",
-    displayName: "Agency Starter",
-    description: "For freelancers and small agencies getting started",
-    maxClients: 10,
-    maxContentPerMonth: 50,
-    maxCampaigns: 5,
-    maxTeamMembers: 3,
-    maxPlatformConnections: 15,
-    maxApiCallsPerMonth: 1000,
-    priceMonthlyCents: 2900,
-    priceAnnualCents: 27800,
-    adManagement: false,
-    trendIntelligence: false,
-    socialListening: false,
-    ownApiKeys: false,
-    whiteLabel: false,
-    prioritySupport: false,
-    webhooks: false,
-    clientPortal: false,
-    sortOrder: 10,
-  },
-  {
-    plan: "agency_scale",
-    displayName: "Agency Scale",
-    description: "For growing agencies with multiple clients and teams",
-    maxClients: 50,
+    plan: "scale",
+    displayName: "Scale",
+    description: "For teams and agencies managing brands at scale",
+    maxClients: 25,
     maxContentPerMonth: 500,
     maxCampaigns: 25,
     maxTeamMembers: 10,
@@ -116,24 +75,25 @@ const DEFAULT_PLANS = [
     trendIntelligence: true,
     socialListening: true,
     ownApiKeys: true,
-    whiteLabel: false,
-    prioritySupport: false,
+    whiteLabel: true,
+    prioritySupport: true,
     webhooks: true,
     clientPortal: true,
-    sortOrder: 11,
+    sortOrder: 2,
+    monthlyCreditsIncluded: 1000,
   },
   {
-    plan: "agency_unlimited",
-    displayName: "Agency Unlimited",
-    description: "Unlimited access with white-label, priority support, and full API",
+    plan: "enterprise",
+    displayName: "Enterprise",
+    description: "Tailored for high-volume operations — unlimited brands, custom AI quotas, SLA guarantee",
     maxClients: null,
     maxContentPerMonth: null,
     maxCampaigns: null,
     maxTeamMembers: null,
     maxPlatformConnections: null,
     maxApiCallsPerMonth: null,
-    priceMonthlyCents: 19900,
-    priceAnnualCents: 190800,
+    priceMonthlyCents: null,
+    priceAnnualCents: null,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
@@ -142,39 +102,53 @@ const DEFAULT_PLANS = [
     prioritySupport: true,
     webhooks: true,
     clientPortal: true,
-    sortOrder: 12,
+    sortOrder: 3,
+    monthlyCreditsIncluded: null,
   },
 ];
 
 async function main() {
+  // Deactivate legacy plans that no longer exist in the new 4-plan model
+  const legacySlugs = ["starter", "growth", "business", "agency_starter", "agency_scale", "agency_unlimited"];
+  for (const slug of legacySlugs) {
+    await prisma.planLimit.updateMany({
+      where: { plan: slug },
+      data: { isActive: false },
+    });
+  }
+
   for (const p of DEFAULT_PLANS) {
+    const { monthlyCreditsIncluded, ...planData } = p;
     await prisma.planLimit.upsert({
       where: { plan: p.plan },
-      create: { ...p, isActive: true },
+      create: { ...planData, isActive: true },
       update: {
-        displayName: p.displayName,
-        description: p.description,
-        maxClients: p.maxClients,
-        maxContentPerMonth: p.maxContentPerMonth,
-        maxCampaigns: p.maxCampaigns,
-        maxTeamMembers: p.maxTeamMembers,
-        maxPlatformConnections: p.maxPlatformConnections,
-        maxApiCallsPerMonth: p.maxApiCallsPerMonth,
-        priceMonthlyCents: p.priceMonthlyCents,
-        priceAnnualCents: p.priceAnnualCents,
-        adManagement: p.adManagement,
-        trendIntelligence: p.trendIntelligence,
-        socialListening: p.socialListening,
-        ownApiKeys: p.ownApiKeys,
-        whiteLabel: p.whiteLabel,
-        prioritySupport: p.prioritySupport,
-        webhooks: p.webhooks,
-        clientPortal: p.clientPortal,
-        sortOrder: p.sortOrder,
+        displayName: planData.displayName,
+        description: planData.description,
+        maxClients: planData.maxClients,
+        maxContentPerMonth: planData.maxContentPerMonth,
+        maxCampaigns: planData.maxCampaigns,
+        maxTeamMembers: planData.maxTeamMembers,
+        maxPlatformConnections: planData.maxPlatformConnections,
+        maxApiCallsPerMonth: planData.maxApiCallsPerMonth,
+        priceMonthlyCents: planData.priceMonthlyCents,
+        priceAnnualCents: planData.priceAnnualCents,
+        adManagement: planData.adManagement,
+        trendIntelligence: planData.trendIntelligence,
+        socialListening: planData.socialListening,
+        ownApiKeys: planData.ownApiKeys,
+        whiteLabel: planData.whiteLabel,
+        prioritySupport: planData.prioritySupport,
+        webhooks: planData.webhooks,
+        clientPortal: planData.clientPortal,
+        sortOrder: planData.sortOrder,
+        isActive: true,
       },
     });
-    console.log(`Upserted plan: ${p.plan} (${p.displayName})`);
+    console.log(`Upserted plan: ${p.plan} (${p.displayName}) — ${monthlyCreditsIncluded ?? "unlimited"} credits/mo`);
   }
+
+  console.log("\nDone. Legacy plans deactivated, 4 new plans active.");
 }
 
 main()

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { validatePassword } from '@/lib/passwordValidation';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
@@ -12,6 +12,7 @@ import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 
 export default function SignupPage() {
   const brand = useAuthBranding();
+  const searchParams = useSearchParams();
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
     brand.logoUrl?.trim() ||
@@ -22,12 +23,48 @@ export default function SignupPage() {
   const [mode, setMode] = useState<'business' | 'agency'>('business');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponStatus, setCouponStatus] = useState<'idle' | 'valid' | 'invalid' | 'checking'>('idle');
+  const [couponMessage, setCouponMessage] = useState('');
   const router = useRouter();
+  const ref = searchParams.get('ref') ?? '';
   const { errors, validate } = useFormValidation({
     email: true,
     password: true,
     minLength: 8,
   });
+
+  useEffect(() => {
+    if (!couponCode.trim()) {
+      setCouponStatus('idle');
+      setCouponMessage('');
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setCouponStatus('checking');
+      try {
+        const res = await fetch(`/api/coupons/validate/${encodeURIComponent(couponCode.trim().toUpperCase())}`);
+        if (res.ok) {
+          const data = await res.json();
+          setCouponStatus('valid');
+          const desc = data.discountType === 'percent'
+            ? `${data.discountValue}% off`
+            : data.discountType === 'credits'
+              ? `${data.discountValue} bonus credits`
+              : `$${(data.discountValue / 100).toFixed(0)} off`;
+          setCouponMessage(data.description || desc);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          setCouponStatus('invalid');
+          setCouponMessage(data.error || 'Invalid coupon');
+        }
+      } catch {
+        setCouponStatus('invalid');
+        setCouponMessage('Could not validate coupon');
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [couponCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,10 +79,14 @@ export default function SignupPage() {
     setError('');
 
     try {
+      const payload: Record<string, string> = { name, email, password, mode };
+      if (ref) payload.ref = ref;
+      if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
+
       const response = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, mode }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -80,6 +121,18 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-6">Create your account</h1>
 
+        {ref && (
+          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-indigo-50 to-violet-50 border border-indigo-200 p-3">
+            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-indigo-900">You were referred!</p>
+              <p className="text-xs text-indigo-700">Your referrer will be credited when you sign up.</p>
+            </div>
+          </div>
+        )}
+
         <div className="mb-5">
           <label className="block text-gray-700 font-semibold mb-2">I am a...</label>
           <div className="grid grid-cols-2 gap-3">
@@ -92,7 +145,7 @@ export default function SignupPage() {
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <span className="text-2xl">🏢</span>
+              <span className="text-2xl" role="img" aria-label="Business">&#x1F3E2;</span>
               <span className="text-sm font-semibold text-slate-800">Business Owner</span>
               <span className="text-xs text-slate-500 text-center">Manage my own brand</span>
             </button>
@@ -105,7 +158,7 @@ export default function SignupPage() {
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <span className="text-2xl">🏗️</span>
+              <span className="text-2xl" role="img" aria-label="Agency">&#x1F3D7;&#xFE0F;</span>
               <span className="text-sm font-semibold text-slate-800">Agency / Freelancer</span>
               <span className="text-xs text-slate-500 text-center">Manage multiple brands</span>
             </button>
@@ -144,7 +197,7 @@ export default function SignupPage() {
           {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
         </div>
 
-        <div className="mb-6">
+        <div className="mb-4">
           <label className="block text-gray-700 font-semibold mb-2">
             Password
           </label>
@@ -153,6 +206,42 @@ export default function SignupPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
           {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
+        </div>
+
+        <div className="mb-6">
+          <label className="block text-gray-700 font-semibold mb-2">
+            Coupon code <span className="text-slate-400 font-normal">(optional)</span>
+          </label>
+          <div className="relative">
+            <input
+              type="text"
+              value={couponCode}
+              onChange={(e) => setCouponCode(e.target.value)}
+              placeholder="e.g. WELCOME20"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                couponStatus === 'valid'
+                  ? 'border-emerald-400 focus:ring-emerald-300 bg-emerald-50/50'
+                  : couponStatus === 'invalid'
+                    ? 'border-red-300 focus:ring-red-300'
+                    : 'border-gray-300 focus:ring-blue-500'
+              }`}
+            />
+            {couponStatus === 'checking' && (
+              <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+              </div>
+            )}
+            {couponStatus === 'valid' && (
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-600">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </div>
+            )}
+          </div>
+          {couponMessage && (
+            <p className={`mt-1 text-xs ${couponStatus === 'valid' ? 'text-emerald-600' : 'text-red-500'}`}>
+              {couponMessage}
+            </p>
+          )}
         </div>
 
         <button

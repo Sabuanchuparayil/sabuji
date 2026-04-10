@@ -58,20 +58,21 @@ router.get("/users/:userId/export-data", async (req, res) => {
   });
 });
 
-/** POST /internal/users/:userId/delete - GDPR deletion: remove user data from Clients */
+/** POST /internal/users/:userId/delete - GDPR deletion: remove user data from Clients (atomic) */
 router.post("/users/:userId/delete", async (req, res) => {
   const { userId } = req.params;
-  await prisma.clientStakeholder.deleteMany({ where: { userId } });
-  await prisma.client.updateMany({ where: { createdById: userId }, data: { createdById: null } });
-  await prisma.approvalRequest.updateMany(
-    { where: { requestedBy: userId }, data: { requestedBy: "deleted" } }
-  );
-  await prisma.approvalRequest.updateMany(
-    { where: { reviewedBy: userId }, data: { reviewedBy: "deleted" } }
-  );
-  await prisma.creative.updateMany({ where: { uploadedBy: userId }, data: { uploadedBy: null } });
-  await prisma.clientShare.updateMany({ where: { sharedBy: userId }, data: { sharedBy: "deleted" } });
-  await prisma.clientInvite.updateMany({ where: { createdBy: userId }, data: { createdBy: "deleted" } });
+  await prisma.$transaction([
+    prisma.clientStakeholder.deleteMany({ where: { userId } }),
+    prisma.client.updateMany({ where: { createdById: userId }, data: { createdById: null } }),
+    prisma.approvalRequest.updateMany({ where: { requestedBy: userId }, data: { requestedBy: "deleted" } }),
+    prisma.approvalRequest.updateMany({ where: { reviewedBy: userId }, data: { reviewedBy: "deleted" } }),
+    prisma.creative.updateMany({ where: { uploadedBy: userId }, data: { uploadedBy: null } }),
+    prisma.clientShare.updateMany({ where: { sharedBy: userId }, data: { sharedBy: "deleted" } }),
+    prisma.clientInvite.updateMany({ where: { createdBy: userId }, data: { createdBy: "deleted" } }),
+    prisma.contentComment.updateMany({ where: { userId }, data: { userId: "deleted" } }),
+    prisma.teamTask.updateMany({ where: { assigneeId: userId }, data: { assigneeId: null } }),
+    prisma.teamTask.updateMany({ where: { assignedBy: userId }, data: { assignedBy: "deleted" } }),
+  ]);
   return res.json({ ok: true });
 });
 

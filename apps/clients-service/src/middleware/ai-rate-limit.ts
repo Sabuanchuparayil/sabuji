@@ -1,19 +1,28 @@
 /**
- * In-memory rate limiter for AI endpoints (strategy, content, discovery, creatives).
- * Keyed by userId to prevent abuse. Per-endpoint limits.
+ * Plan-aware in-memory rate limiter for AI endpoints.
+ * Keyed by userId, with per-plan limits that scale with subscription tier.
  */
 import type { Request, Response, NextFunction } from "express";
 
 const memoryStore = new Map<string, { count: number; resetAt: number }>();
 
-const AI_LIMITS: Record<string, { max: number; windowMs: number }> = {
-  strategy: { max: 5, windowMs: 15 * 60 * 1000 },
-  content: { max: 20, windowMs: 15 * 60 * 1000 },
-  content_batch: { max: 5, windowMs: 15 * 60 * 1000 },
-  discovery_followups: { max: 30, windowMs: 15 * 60 * 1000 },
-  competitor_suggest: { max: 20, windowMs: 15 * 60 * 1000 },
-  creatives_generate: { max: 10, windowMs: 15 * 60 * 1000 },
+const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
+  launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, discovery_followups: 10, competitor_suggest: 5 },
+  pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, discovery_followups: 30, competitor_suggest: 20 },
+  scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, discovery_followups: 50, competitor_suggest: 30 },
+  enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, discovery_followups: 100, competitor_suggest: 100 },
 };
+
+const DEFAULT_LIMITS: Record<string, number> = {
+  strategy: 5,
+  content: 20,
+  content_batch: 5,
+  discovery_followups: 30,
+  competitor_suggest: 20,
+  creatives_generate: 10,
+};
+
+const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 
 function envOverrideMax(): number | null {
   const raw = process.env.AI_RATE_LIMIT_MAX?.trim();
@@ -29,11 +38,18 @@ function envOverrideWindowMs(): number | null {
   return Number.isFinite(min) && min > 0 ? min * 60 * 1000 : null;
 }
 
-function resolvedConfig(endpoint: string): { max: number; windowMs: number } {
-  const preset = AI_LIMITS[endpoint] ?? { max: 10, windowMs: 15 * 60 * 1000 };
-  const max = envOverrideMax() ?? preset.max;
-  const windowMs = envOverrideWindowMs() ?? preset.windowMs;
-  return { max, windowMs };
+function resolvedConfig(endpoint: string, plan?: string): { max: number; windowMs: number } {
+  const windowMs = envOverrideWindowMs() ?? DEFAULT_WINDOW_MS;
+  const envMax = envOverrideMax();
+  if (envMax) return { max: envMax, windowMs };
+
+  const tier = plan?.toLowerCase() ?? "pro";
+  const planLimits = PLAN_RATE_LIMITS[tier];
+  if (planLimits && planLimits[endpoint] != null) {
+    return { max: planLimits[endpoint], windowMs };
+  }
+
+  return { max: DEFAULT_LIMITS[endpoint] ?? 10, windowMs };
 }
 
 function cleanup(): void {
@@ -43,9 +59,9 @@ function cleanup(): void {
   }
 }
 
-function check(identifier: string, endpoint: string): { allowed: boolean; retryAfter?: number } {
+function check(identifier: string, endpoint: string, plan?: string): { allowed: boolean; retryAfter?: number } {
   cleanup();
-  const config = resolvedConfig(endpoint);
+  const config = resolvedConfig(endpoint, plan);
   const key = `${identifier}:${endpoint}`;
   const entry = memoryStore.get(key);
   const now = Date.now();
@@ -61,9 +77,9 @@ function check(identifier: string, endpoint: string): { allowed: boolean; retryA
   return { allowed: true };
 }
 
-function record(identifier: string, endpoint: string): void {
+function record(identifier: string, endpoint: string, plan?: string): void {
   cleanup();
-  const config = resolvedConfig(endpoint);
+  const config = resolvedConfig(endpoint, plan);
   const key = `${identifier}:${endpoint}`;
   const now = Date.now();
   const entry = memoryStore.get(key);
@@ -74,9 +90,8 @@ function record(identifier: string, endpoint: string): void {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function remaining(identifier: string, endpoint: string): { remaining: number; limit: number; resetAt: number } {
-  const config = resolvedConfig(endpoint);
+function remaining(identifier: string, endpoint: string, plan?: string): { remaining: number; limit: number; resetAt: number } {
+  const config = resolvedConfig(endpoint, plan);
   const key = `${identifier}:${endpoint}`;
   const entry = memoryStore.get(key);
   const now = Date.now();
@@ -90,12 +105,13 @@ function remaining(identifier: string, endpoint: string): { remaining: number; l
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function aiRateLimit(endpoint: string) {
   return (req: Request, res: Response, next: NextFunction) => {
     const user = (req as any).user;
     const identifier = user?.sub ?? user?.id ?? "anonymous";
-    const result = check(identifier, endpoint);
+    const plan: string | undefined = user?.plan ?? user?.agencyPlan;
+
+    const result = check(identifier, endpoint, plan);
     if (!result.allowed) {
       res.setHeader("Retry-After", String(result.retryAfter ?? 60));
       return res.status(429).json({
@@ -104,9 +120,9 @@ export function aiRateLimit(endpoint: string) {
         retryAfter: result.retryAfter,
       });
     }
-    record(identifier, endpoint);
+    record(identifier, endpoint, plan);
 
-    const info = remaining(identifier, endpoint);
+    const info = remaining(identifier, endpoint, plan);
     res.setHeader("X-RateLimit-Limit", String(info.limit));
     res.setHeader("X-RateLimit-Remaining", String(info.remaining));
     res.setHeader("X-RateLimit-Reset", String(Math.ceil(info.resetAt / 1000)));

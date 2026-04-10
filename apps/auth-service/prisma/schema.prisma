@@ -39,6 +39,8 @@ model User {
   oauthAccounts OAuthAccount[]
   insights      Insight[]
 
+  @@index([agencyId])
+  @@index([email])
   @@schema("auth")
 }
 
@@ -67,6 +69,7 @@ model MagicLinkToken {
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
 
+  @@index([email, expiresAt])
   @@schema("auth")
 }
 
@@ -89,5 +92,6 @@ model Insight {
   category    String
   createdAt   DateTime @default(now())
 
+  @@index([userId, createdAt])
   @@schema("auth")
 }

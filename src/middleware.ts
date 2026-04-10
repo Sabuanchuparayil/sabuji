@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { validateCsrf, ensureCsrfCookie } from "@/lib/csrf";
 
-/** Must match [src/lib/bff-token.ts](src/lib/bff-token.ts) — duplicated here to avoid importing `next/headers` into Edge middleware. */
 const SABUJI_TOKEN_COOKIE = "sabuji_token";
 
-/** True if request likely has an auth session (JWT BFF or NextAuth / Auth.js). */
 function hasAuthCookie(request: NextRequest): boolean {
   if (request.cookies.get(SABUJI_TOKEN_COOKIE)?.value) return true;
   const names = request.cookies.getAll().map((c) => c.name);
@@ -21,35 +20,46 @@ function hasAuthCookie(request: NextRequest): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  const csrfError = validateCsrf(request);
+  if (csrfError) return csrfError;
+
   if (pathname.startsWith("/portal/login")) {
     const response = NextResponse.next();
     response.headers.set("x-pathname", pathname);
-    return response;
+    return ensureCsrfCookie(request, response);
   }
 
   if (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) {
     if (!hasAuthCookie(request)) {
       const loginUrl = new URL("/auth/login", request.url);
-      loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
+      const callbackPath = pathname + request.nextUrl.search;
+      if (callbackPath.startsWith("/") && !callbackPath.startsWith("//")) {
+        loginUrl.searchParams.set("callbackUrl", callbackPath);
+      }
       return NextResponse.redirect(loginUrl);
     }
-    return NextResponse.next();
+    return ensureCsrfCookie(request, NextResponse.next());
   }
 
   if (pathname.startsWith("/portal")) {
     if (!hasAuthCookie(request)) {
       const loginUrl = new URL("/portal/login", request.url);
-      loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
+      const callbackPath = pathname + request.nextUrl.search;
+      if (callbackPath.startsWith("/") && !callbackPath.startsWith("//")) {
+        loginUrl.searchParams.set("callbackUrl", callbackPath);
+      }
       return NextResponse.redirect(loginUrl);
     }
     const response = NextResponse.next();
     response.headers.set("x-pathname", pathname);
-    return response;
+    return ensureCsrfCookie(request, response);
   }
 
-  return NextResponse.next();
+  return ensureCsrfCookie(request, NextResponse.next());
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*", "/portal/:path*"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|images/|uploads/|sabuji-logo\\.svg).*)",
+  ],
 };

@@ -39,7 +39,7 @@ router.post("/create-user", async (req, res) => {
     });
   }
   const hashed = hasPassword
-    ? await bcrypt.hash(String(password), 10)
+    ? await bcrypt.hash(String(password), 12)
     : "";
   const user = await prisma.user.create({
     data: {
@@ -88,7 +88,7 @@ router.post("/ensure-user", async (req, res) => {
     if (!match) return res.status(400).json({ error: "Existing user: wrong password" });
     return res.json({ userId: user.id });
   }
-  const hashed = await bcrypt.hash(String(password), 10);
+  const hashed = await bcrypt.hash(String(password), 12);
   const created = await prisma.user.create({
     data: {
       email: normalized,
@@ -118,7 +118,7 @@ router.post("/set-password", async (req, res) => {
   if (!pwCheck.valid) return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
   const user = await prisma.user.findUnique({ where: { id: String(userId) }, select: { id: true } });
   if (!user) return res.status(404).json({ error: "User not found" });
-  const hashed = await bcrypt.hash(String(newPassword), 10);
+  const hashed = await bcrypt.hash(String(newPassword), 12);
   await prisma.user.update({ where: { id: String(userId) }, data: { password: hashed } });
   return res.json({ ok: true });
 });

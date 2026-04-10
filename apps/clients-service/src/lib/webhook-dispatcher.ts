@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "./db";
-import { validateExternalUrl } from "./url-validator";
+import { validateExternalUrlWithDns } from "./url-validator";
 
 type WebhookEvent =
   | "content.published"
@@ -36,7 +36,7 @@ export async function dispatchWebhook(
   const body = JSON.stringify({ event, timestamp: new Date().toISOString(), data: payload });
 
   for (const ep of endpoints) {
-    const urlCheck = validateExternalUrl(ep.url);
+    const urlCheck = await validateExternalUrlWithDns(ep.url);
     if (!urlCheck.valid) continue;
 
     try {

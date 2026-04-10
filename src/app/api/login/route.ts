@@ -27,6 +27,28 @@ export async function POST(request: NextRequest) {
     );
   }
   const body = await request.text();
+
+  let parsed: Record<string, unknown> = {};
+  try { parsed = JSON.parse(body); } catch { /* not json */ }
+  if (parsed.magicToken && typeof parsed.magicToken === "string") {
+    const secret = bffJwtSecret();
+    if (!secret) return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });
+    try {
+      const payload = jwt.verify(parsed.magicToken, secret, { algorithms: ["HS256"] }) as Record<string, unknown>;
+      const response = NextResponse.json({
+        user: { id: payload.sub, email: payload.email, name: payload.name },
+        agencyId: payload.agencyId ?? null,
+        agencyRole: payload.agencyRole,
+        isPlatformAdmin: payload.isPlatformAdmin,
+        stakeholderClients: payload.stakeholderClients,
+      });
+      response.cookies.set(TOKEN_COOKIE, parsed.magicToken, getTokenCookieOptions());
+      return response;
+    } catch {
+      return NextResponse.json({ error: "Invalid or expired magic link token" }, { status: 401 });
+    }
+  }
+
   const clientIp = ip !== "unknown" ? ip : undefined;
   const fwd = request.headers.get("x-forwarded-for");
   let res: Response;

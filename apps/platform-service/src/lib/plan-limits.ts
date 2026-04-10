@@ -49,7 +49,7 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
   if (!agency) return {};
   if (agency.creditExempt) return {};
 
-  const planKey = (agency.plan || "starter").toLowerCase();
+  const planKey = (agency.plan || "launch").toLowerCase();
   let base: PlanLimits = {};
 
   const planRow = await prisma.planLimit.findUnique({
@@ -79,7 +79,7 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
   if (creditExempt) return {};
   if (agencyId) return getPlanLimitsForAgency(agencyId);
 
-  const planKey = (plan || "starter").toLowerCase();
+  const planKey = (plan || "launch").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
   });
@@ -122,7 +122,7 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
  * match the active plan (including disabling features on downgrade).
  */
 export async function syncPlanFeatures(agencyId: string, plan: string): Promise<void> {
-  const planKey = (plan || "starter").toLowerCase();
+  const planKey = (plan || "launch").toLowerCase();
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: planKey, isActive: true },
     select: {

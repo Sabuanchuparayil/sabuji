@@ -17,6 +17,17 @@ const SKIP_FROM_CLIENT = new Set([
   "te",
   "trailer",
   "upgrade",
+  "x-internal-token",
+  "x-user-id",
+  "x-user-email",
+  "x-user-name",
+  "x-agency-id",
+  "x-agency-role",
+  "x-agency-plan",
+  "x-platform-admin",
+  "x-stakeholder-clients",
+  "x-custom-role-id",
+  "x-permissions",
 ]);
 
 /** Build the initial header bag for an outbound service fetch (before setting Bearer + internal headers). */

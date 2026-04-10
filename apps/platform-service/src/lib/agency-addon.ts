@@ -8,3 +8,6 @@ const ADDON_PARAM_TO_COLUMN: Record<string, string> = {
 export function agencyAddonColumnForParam(addon: string): string | null {
   return ADDON_PARAM_TO_COLUMN[addon] ?? null;
 }
+
+/** All supported add-on slugs. */
+export const ADDON_SLUGS = Object.keys(ADDON_PARAM_TO_COLUMN);

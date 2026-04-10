@@ -1,6 +1,8 @@
 /**
  * Default plans for public pricing when platform-service is unreachable or returns an error.
  * Keep in sync with apps/platform-service/prisma/seed-plans.ts (display fields only).
+ *
+ * Universal 4-plan model: Launch / Pro / Scale / Enterprise
  */
 export type PublicPlan = {
   plan: string;
@@ -14,18 +16,23 @@ export type PublicPlan = {
   maxContentPerMonth: number | null;
   maxCampaigns: number | null;
   maxTeamMembers: number | null;
+  maxPlatformConnections: number | null;
   adManagement: boolean;
   trendIntelligence: boolean;
   socialListening: boolean;
   apiAccess: boolean;
   whiteLabel: boolean;
+  prioritySupport: boolean;
+  webhooks: boolean;
+  clientPortal: boolean;
+  monthlyCreditsIncluded: number | null;
 };
 
 export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
   {
-    plan: "starter",
-    displayName: "Starter",
-    description: "Free forever for solo business owners getting started",
+    plan: "launch",
+    displayName: "Launch",
+    description: "Free forever — get started with AI-powered social media management",
     priceMonthlyCents: 0,
     priceAnnualCents: 0,
     stripePriceIdMonthly: null,
@@ -34,104 +41,186 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     maxContentPerMonth: 15,
     maxCampaigns: 1,
     maxTeamMembers: 1,
+    maxPlatformConnections: 3,
     adManagement: false,
     trendIntelligence: false,
     socialListening: false,
     apiAccess: false,
     whiteLabel: false,
+    prioritySupport: false,
+    webhooks: false,
+    clientPortal: false,
+    monthlyCreditsIncluded: 25,
   },
   {
-    plan: "growth",
-    displayName: "Growth",
-    description: "For growing businesses ready to scale their social presence",
-    priceMonthlyCents: 1900,
-    priceAnnualCents: 18200,
-    stripePriceIdMonthly: null,
-    stripePriceIdAnnual: null,
-    maxClients: 1,
-    maxContentPerMonth: 60,
-    maxCampaigns: 5,
-    maxTeamMembers: 2,
-    adManagement: true,
-    trendIntelligence: true,
-    socialListening: true,
-    apiAccess: false,
-    whiteLabel: false,
-  },
-  {
-    plan: "business",
-    displayName: "Business",
-    description: "Full platform for serious business owners with advanced needs",
-    priceMonthlyCents: 4900,
-    priceAnnualCents: 47000,
-    stripePriceIdMonthly: null,
-    stripePriceIdAnnual: null,
-    maxClients: 3,
-    maxContentPerMonth: 200,
-    maxCampaigns: 15,
-    maxTeamMembers: 5,
-    adManagement: true,
-    trendIntelligence: true,
-    socialListening: true,
-    apiAccess: false,
-    whiteLabel: false,
-  },
-  {
-    plan: "agency_starter",
-    displayName: "Agency Starter",
-    description: "For freelancers and small agencies getting started",
+    plan: "pro",
+    displayName: "Pro",
+    description: "Everything you need to grow your brand's social presence",
     priceMonthlyCents: 2900,
     priceAnnualCents: 27800,
     stripePriceIdMonthly: null,
     stripePriceIdAnnual: null,
-    maxClients: 10,
-    maxContentPerMonth: 50,
-    maxCampaigns: 5,
+    maxClients: 5,
+    maxContentPerMonth: 100,
+    maxCampaigns: 10,
     maxTeamMembers: 3,
-    adManagement: false,
-    trendIntelligence: false,
-    socialListening: false,
+    maxPlatformConnections: 10,
+    adManagement: true,
+    trendIntelligence: true,
+    socialListening: true,
     apiAccess: false,
     whiteLabel: false,
+    prioritySupport: false,
+    webhooks: false,
+    clientPortal: false,
+    monthlyCreditsIncluded: 200,
   },
   {
-    plan: "agency_scale",
-    displayName: "Agency Scale",
-    description: "For growing agencies with multiple clients and teams",
+    plan: "scale",
+    displayName: "Scale",
+    description: "For teams and agencies managing brands at scale",
     priceMonthlyCents: 7900,
     priceAnnualCents: 75800,
     stripePriceIdMonthly: null,
     stripePriceIdAnnual: null,
-    maxClients: 50,
+    maxClients: 25,
     maxContentPerMonth: 500,
     maxCampaigns: 25,
     maxTeamMembers: 10,
+    maxPlatformConnections: 50,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
     apiAccess: true,
-    whiteLabel: false,
+    whiteLabel: true,
+    prioritySupport: true,
+    webhooks: true,
+    clientPortal: true,
+    monthlyCreditsIncluded: 1000,
   },
   {
-    plan: "agency_unlimited",
-    displayName: "Agency Unlimited",
-    description: "Unlimited access with white-label, priority support, and full API",
-    priceMonthlyCents: 19900,
-    priceAnnualCents: 190800,
+    plan: "enterprise",
+    displayName: "Enterprise",
+    description: "Tailored for high-volume operations — unlimited brands, custom AI quotas, SLA guarantee",
+    priceMonthlyCents: null,
+    priceAnnualCents: null,
     stripePriceIdMonthly: null,
     stripePriceIdAnnual: null,
     maxClients: null,
     maxContentPerMonth: null,
     maxCampaigns: null,
     maxTeamMembers: null,
+    maxPlatformConnections: null,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
     apiAccess: true,
     whiteLabel: true,
+    prioritySupport: true,
+    webhooks: true,
+    clientPortal: true,
+    monthlyCreditsIncluded: null,
   },
 ];
 
-export function isAgencyPlanSlug(plan: string): boolean {
-  return plan.startsWith("agency_");
+/** Credit packs available for one-time purchase. */
+export interface CreditPack {
+  id: string;
+  name: string;
+  credits: number;
+  priceCents: number;
+  perCreditCost: string;
+  badge?: string;
 }
+
+export const CREDIT_PACKS: CreditPack[] = [
+  { id: "starter_pack", name: "Starter Pack", credits: 25, priceCents: 1000, perCreditCost: "$0.40" },
+  { id: "growth_pack", name: "Growth Pack", credits: 100, priceCents: 2900, perCreditCost: "$0.29", badge: "Popular" },
+  { id: "power_pack", name: "Power Pack", credits: 500, priceCents: 9900, perCreditCost: "$0.20" },
+  { id: "bulk_pack", name: "Bulk Pack", credits: 1500, priceCents: 19900, perCreditCost: "$0.13", badge: "Best Value" },
+];
+
+/** Feature add-ons available for monthly subscription. */
+export interface FeatureAddOn {
+  slug: string;
+  displayName: string;
+  description: string;
+  priceMonthlyCents: number;
+  includedInPlans: string[];
+}
+
+export const FEATURE_ADDONS: FeatureAddOn[] = [
+  {
+    slug: "seo_tools",
+    displayName: "SEO Tools",
+    description: "Backlink analysis, keyword research, and site audits",
+    priceMonthlyCents: 900,
+    includedInPlans: ["scale", "enterprise"],
+  },
+  {
+    slug: "google_integration",
+    displayName: "Google Integration",
+    description: "Google Analytics, Search Console, and Ads integration",
+    priceMonthlyCents: 900,
+    includedInPlans: ["scale", "enterprise"],
+  },
+  {
+    slug: "client_portal",
+    displayName: "Client Brand Portal",
+    description: "Branded portal for stakeholder approvals and reporting",
+    priceMonthlyCents: 1400,
+    includedInPlans: ["scale", "enterprise"],
+  },
+  {
+    slug: "white_label",
+    displayName: "White-label Reports",
+    description: "Custom-branded PDF reports with your logo and domain",
+    priceMonthlyCents: 1900,
+    includedInPlans: ["enterprise"],
+  },
+  {
+    slug: "priority_support",
+    displayName: "Priority Support",
+    description: "Dedicated email support with 4-hour response SLA",
+    priceMonthlyCents: 1400,
+    includedInPlans: ["scale", "enterprise"],
+  },
+];
+
+/** AI credit cost per action — shown on marketing site and usage dashboard. */
+export interface CreditWeight {
+  action: string;
+  label: string;
+  credits: number;
+  description: string;
+}
+
+export const CREDIT_WEIGHTS_PUBLIC: CreditWeight[] = [
+  { action: "content", label: "Content generation", credits: 1, description: "Single post or caption" },
+  { action: "content_repurpose", label: "Content repurpose", credits: 1, description: "Adapt to another platform" },
+  { action: "discovery_followups", label: "Discovery follow-up", credits: 1, description: "Research question" },
+  { action: "voice_check", label: "Voice check", credits: 1, description: "Brand voice analysis" },
+  { action: "swipe", label: "Swipe variation", credits: 1, description: "A/B copy variant" },
+  { action: "trend_analysis", label: "Trend analysis", credits: 2, description: "Market trend report" },
+  { action: "creatives_generate", label: "Creative generation", credits: 2, description: "Image or visual asset" },
+  { action: "intelligence", label: "Intelligence report", credits: 2, description: "Competitive analysis" },
+  { action: "roi_generate", label: "ROI projection", credits: 2, description: "Revenue estimate" },
+  { action: "strategy", label: "Strategy generation", credits: 3, description: "Full strategy build" },
+  { action: "seo_analysis", label: "SEO analysis", credits: 5, description: "Site audit + keywords" },
+];
+
+/** Plan-tier rate limits for AI endpoints (per 15-min window). */
+export const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
+  launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, discovery_followups: 10, competitor_suggest: 5 },
+  pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, discovery_followups: 30, competitor_suggest: 20 },
+  scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, discovery_followups: 50, competitor_suggest: 30 },
+  enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, discovery_followups: 100, competitor_suggest: 100 },
+};
+
+/** Monthly credit allocation per plan. */
+export const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
+  launch: 25,
+  pro: 200,
+  scale: 1000,
+  enterprise: null,
+};

@@ -432,7 +432,7 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100">
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "starter"}</p>
+                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "launch"}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 uppercase tracking-wide">Credits</span>
