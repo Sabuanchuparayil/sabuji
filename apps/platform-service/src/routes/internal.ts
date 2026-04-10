@@ -156,7 +156,7 @@ router.post("/credits/deduct", async (req, res) => {
   if (!agency) return res.status(404).json({ ok: false, error: "Agency not found" });
   if (agency.creditExempt) return res.json({ ok: true });
 
-  const [rowsAffected] = await prisma.$executeRaw`
+  const rowsAffected = await prisma.$executeRaw`
     UPDATE "Agency"
     SET credits = COALESCE(credits, 0) - ${amount}
     WHERE id = ${agencyId} AND COALESCE(credits, 0) >= ${amount}
