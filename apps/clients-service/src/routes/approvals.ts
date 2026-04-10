@@ -53,15 +53,30 @@ router.post("/", ensureAccess, async (req: any, res) => {
   });
 
   // Fire-and-forget: email stakeholders who can approve
-  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
-  const approvers = await prisma.clientStakeholder.findMany({
-    where: { clientId, role: { in: ["admin", "approver"] } },
-    select: { user: { select: { email: true } } },
-  });
-  const emails = approvers.map((s) => s.user.email).filter(Boolean) as string[];
-  if (emails.length > 0 && client) {
-    sendApprovalRequestEmail(emails, client.businessName, typeVal).catch(() => {});
-  }
+  (async () => {
+    try {
+      const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
+      if (!client) return;
+      const approvers = await prisma.clientStakeholder.findMany({
+        where: { clientId, role: { in: ["CLIENT_ADMIN", "CLIENT_EDITOR"] } },
+        select: { userId: true },
+      });
+      if (approvers.length === 0) return;
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const ids = approvers.map((a) => a.userId).join(",");
+      const r = await internalFetch(`${authUrl}/internal/users?ids=${encodeURIComponent(ids)}`);
+      const emails: string[] = [];
+      if (r.ok) {
+        const users: { email?: string }[] = await r.json();
+        for (const u of users) {
+          if (u.email) emails.push(u.email);
+        }
+      }
+      if (emails.length > 0) {
+        await sendApprovalRequestEmail(emails, client.businessName, typeVal);
+      }
+    } catch { /* email best-effort */ }
+  })();
 
   return res.status(201).json(created);
 });
@@ -124,12 +139,13 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
     try {
       const cl = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
       if (!cl) return;
-      const requester = await prisma.user.findUnique({
-        where: { id: existing.requestedBy },
-        select: { email: true },
-      });
-      if (requester?.email) {
-        await sendApprovalDecisionEmail([requester.email], cl.businessName, status, existing.type);
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const r = await internalFetch(`${authUrl}/internal/users?ids=${encodeURIComponent(existing.requestedBy)}`);
+      if (!r.ok) return;
+      const users: { email?: string }[] = await r.json();
+      const requesterEmail = users[0]?.email;
+      if (requesterEmail) {
+        await sendApprovalDecisionEmail([requesterEmail], cl.businessName, status, existing.type);
       }
     } catch { /* email best-effort */ }
   })();
