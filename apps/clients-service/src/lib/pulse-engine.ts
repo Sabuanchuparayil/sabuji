@@ -626,7 +626,8 @@ export class PulseScanHttpError extends Error {
 export async function executePulseScan(
   clientId: string,
   agencyId: string | null,
-  mode: "user" | "cron" = "user"
+  mode: "user" | "cron" = "user",
+  options?: { force?: boolean }
 ) {
   const client = await prisma.client.findUnique({
     where: { id: clientId },
@@ -656,7 +657,7 @@ export async function executePulseScan(
   const profileChanged = currentFingerprint !== lastFingerprint;
   const pulseAge = client.pulseGeneratedAt ? Date.now() - client.pulseGeneratedAt.getTime() : Infinity;
 
-  if (mode === "user" && !profileChanged && pulseAge < PULSE_CACHE_MAX_AGE_MS && client.pulseReport) {
+  if (mode === "user" && !options?.force && !profileChanged && pulseAge < PULSE_CACHE_MAX_AGE_MS && client.pulseReport) {
     return client as typeof client & { _pulseCached: true };
   }
 

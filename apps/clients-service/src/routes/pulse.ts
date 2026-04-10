@@ -12,7 +12,8 @@ router.post("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   try {
-    const updated = await executePulseScan(clientId, req.user.agencyId ?? null, "user");
+    const force = req.body?.force === true;
+    const updated = await executePulseScan(clientId, req.user.agencyId ?? null, "user", { force });
     const isCached = "_pulseCached" in (updated as Record<string, unknown>);
     if (isCached) {
       return res.json({

@@ -927,7 +927,7 @@ export default function ClientDetailPage() {
     setRunningPulse(true);
     setPulseError(null);
     try {
-      const res = await apiFetch(`/api/clients/${clientId}/pulse`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      const res = await apiFetch(`/api/clients/${clientId}/pulse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) });
       if (res.status === 401) { router.push('/auth/login'); return; }
       if (res.ok) {
         const data = await res.json();
