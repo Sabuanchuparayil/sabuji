@@ -14,16 +14,61 @@ import { fetchOnlineFootprint } from "./online-footprint";
 import { canRunPulseCheck } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
 
+const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
+  {
+    market: "INDIA",
+    keywords: [
+      "india", "mumbai", "delhi", "bengaluru", "bangalore", "chennai", "hyderabad",
+      "kolkata", "pune", "ahmedabad", "jaipur", "lucknow", "kanpur", "nagpur",
+      "indore", "thane", "bhopal", "visakhapatnam", "patna", "vadodara", "ghaziabad",
+      "ludhiana", "agra", "nashik", "faridabad", "meerut", "rajkot", "varanasi",
+      "srinagar", "chandigarh", "coimbatore", "mysore", "mysuru", "thiruvananthapuram",
+      "trivandrum", "kochi", "cochin", "thrissur", "kozhikode", "calicut",
+      "ernakulam", "mangalore", "mangaluru", "madurai", "tiruchirappalli", "trichy",
+      "salem", "gurgaon", "gurugram", "noida", "goa", "pondicherry", "puducherry",
+      "bhubaneswar", "raipur", "ranchi", "dehradun", "shimla", "jammu", "amritsar",
+      "jodhpur", "udaipur", "surat", "rajasthan", "gujarat", "maharashtra",
+      "karnataka", "tamil nadu", "tamilnadu", "kerala", "andhra pradesh",
+      "telangana", "west bengal", "uttar pradesh", "madhya pradesh", "odisha",
+      "punjab", "haryana", "himachal", "uttarakhand", "jharkhand", "chhattisgarh",
+      "assam", "manipur", "meghalaya", "mizoram", "nagaland", "tripura", "sikkim",
+    ],
+  },
+  { market: "UAE", keywords: ["uae", "united arab emirates", "dubai", "abu dhabi", "sharjah", "ajman", "fujairah", "ras al khaimah"] },
+  { market: "KSA", keywords: ["saudi", "ksa", "riyadh", "jeddah", "mecca", "medina", "dammam"] },
+  { market: "PAKISTAN", keywords: ["pakistan", "karachi", "lahore", "islamabad", "rawalpindi", "faisalabad", "peshawar"] },
+  { market: "BANGLADESH", keywords: ["bangladesh", "dhaka", "chittagong", "sylhet"] },
+  { market: "UK", keywords: ["united kingdom", "uk", "london", "manchester", "birmingham", "leeds", "glasgow", "edinburgh", "liverpool"] },
+  { market: "US", keywords: ["united states", "usa", "new york", "los angeles", "chicago", "houston", "phoenix", "san francisco", "seattle", "boston", "miami", "atlanta"] },
+  { market: "CANADA", keywords: ["canada", "toronto", "vancouver", "montreal", "ottawa", "calgary"] },
+  { market: "AUSTRALIA", keywords: ["australia", "sydney", "melbourne", "brisbane", "perth", "adelaide"] },
+  { market: "SINGAPORE", keywords: ["singapore"] },
+  { market: "MALAYSIA", keywords: ["malaysia", "kuala lumpur"] },
+  { market: "INDONESIA", keywords: ["indonesia", "jakarta"] },
+  { market: "PHILIPPINES", keywords: ["philippines", "manila", "cebu"] },
+  { market: "NIGERIA", keywords: ["nigeria", "lagos", "abuja"] },
+  { market: "SOUTH_AFRICA", keywords: ["south africa", "johannesburg", "cape town"] },
+  { market: "GERMANY", keywords: ["germany", "berlin", "munich", "hamburg", "frankfurt"] },
+  { market: "FRANCE", keywords: ["france", "paris", "marseille", "lyon"] },
+  { market: "JAPAN", keywords: ["japan", "tokyo", "osaka"] },
+  { market: "SOUTH_KOREA", keywords: ["south korea", "korea", "seoul"] },
+  { market: "BRAZIL", keywords: ["brazil", "são paulo", "rio de janeiro"] },
+  { market: "MEXICO", keywords: ["mexico", "mexico city", "guadalajara"] },
+  { market: "QATAR", keywords: ["qatar", "doha"] },
+  { market: "BAHRAIN", keywords: ["bahrain", "manama"] },
+  { market: "KUWAIT", keywords: ["kuwait"] },
+  { market: "OMAN", keywords: ["oman", "muscat"] },
+  { market: "SRI_LANKA", keywords: ["sri lanka", "colombo"] },
+  { market: "NEPAL", keywords: ["nepal", "kathmandu"] },
+];
+
 function inferMarketCode(input?: string | null): string | null {
-  const value = (input ?? "").toLowerCase();
+  const value = (input ?? "").toLowerCase().trim();
   if (!value) return null;
-  if (value.includes("uae") || value.includes("united arab emirates") || value.includes("dubai") || value.includes("abu dhabi")) return "UAE";
-  if (value.includes("saudi") || value.includes("ksa") || value.includes("riyadh") || value.includes("jeddah")) return "KSA";
-  if (value.includes("india") || value.includes("mumbai") || value.includes("delhi") || value.includes("bengaluru")) return "INDIA";
-  if (value.includes("pakistan") || value.includes("karachi") || value.includes("lahore")) return "PAKISTAN";
-  if (value.includes("bangladesh") || value.includes("dhaka")) return "BANGLADESH";
-  if (value.includes("united kingdom") || value.includes("uk") || value.includes("london")) return "UK";
-  if (value.includes("united states") || value.includes("usa") || /\bus\b/.test(value) || value.includes("new york")) return "US";
+  for (const { market, keywords } of MARKET_KEYWORDS) {
+    if (keywords.some((kw) => value.includes(kw))) return market;
+  }
+  if (/\bus\b/.test(value)) return "US";
   return null;
 }
 
@@ -36,7 +81,7 @@ export function getClientMarket(client: {
     const market = inferMarketCode(value);
     if (market) return market;
   }
-  return "UAE";
+  return "GLOBAL";
 }
 
 async function getRegionalContext(market: string, industry: string): Promise<{
@@ -1435,11 +1480,12 @@ export async function executePulseScan(
     {
       id: "footprint_google_cse",
       label: "Google web search mentions",
-      completed: footprintIntegrations.googleCse && footprintChannels.some((c) => c.provider === "google_cse" && c.status === "ok"),
+      completed: footprintIntegrations.googleCse && footprintChannels.some((c) => (c.provider === "google_cse" || c.provider === "serper") && c.status === "ok"),
       detail: footprintIntegrations.googleCse
         ? (() => {
-            const okCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "ok").length;
-            const errCount = footprintChannels.filter((c) => c.provider === "google_cse" && c.status === "error").length;
+            const isSearch = (c: { provider?: string }) => c.provider === "google_cse" || c.provider === "serper";
+            const okCount = footprintChannels.filter((c) => isSearch(c) && c.status === "ok").length;
+            const errCount = footprintChannels.filter((c) => isSearch(c) && c.status === "error").length;
             if (errCount > 0 && okCount === 0) return "Search queries failed — check API key configuration";
             return `${okCount} search quer${okCount !== 1 ? "ies" : "y"} returned results`;
           })()
