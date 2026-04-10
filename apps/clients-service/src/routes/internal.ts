@@ -823,6 +823,23 @@ router.post("/integrations/test", async (req, res) => {
     }
   }
 
+  if (!integration || integration === "serper") {
+    const key = await resolve("SERPER_API_KEY");
+    if (!key) {
+      results.push({ name: "Web Search (Serper)", status: "not_configured", message: "SERPER_API_KEY missing" });
+    } else {
+      await testOne("Web Search (Serper)", async () => {
+        const r = await fetch("https://google.serper.dev/search", {
+          method: "POST",
+          headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+          body: JSON.stringify({ q: "test", num: 1 }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      });
+    }
+  }
+
   if (!integration || integration === "news_api") {
     const key = await resolve("NEWS_API_KEY");
     if (!key) {
