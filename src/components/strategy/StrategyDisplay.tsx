@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError, toastApiError } from '@/lib/errors';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -46,7 +47,8 @@ export function StrategyDisplay({
   const [error, setError] = useState('');
   const [shareId, setShareId] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
-  const [autoTriggered, setAutoTriggered] = useState(false);
+  /** Prevents duplicate auto-generate in same mount; sessionStorage catches React Strict Mode remounts (refs reset). */
+  const autoTriggeredRef = useRef(false);
 
   useEffect(() => {
     if (!strategy?.id) return;
@@ -74,13 +76,13 @@ export function StrategyDisplay({
       if (res.ok) {
         const created = await res.json();
         setShareId(created.id);
-        toast.success('Strategy shared with brand');
+        notify.success('Strategy shared with brand');
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error('Network error while sharing strategy');
+      notify.error('Network error while sharing strategy');
     } finally {
       setShareLoading(false);
     }
@@ -93,19 +95,19 @@ export function StrategyDisplay({
       const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: 'DELETE' });
       if (res.ok) {
         setShareId(null);
-        toast.success('Strategy unshared');
+        notify.success('Strategy unshared');
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error('Network error while unsharing strategy');
+      notify.error('Network error while unsharing strategy');
     } finally {
       setShareLoading(false);
     }
   };
 
-  const handleRegenerate = async () => {
+  const handleRegenerate = useCallback(async () => {
     setRegenerating(true);
     setError('');
     try {
@@ -118,25 +120,50 @@ export function StrategyDisplay({
         const data = await res.json().catch(() => ({}));
         const msg = parseApiError(res, data);
         setError(msg);
-        toast.error(msg);
+        notify.error(msg);
         return;
       }
       onRegenerate?.();
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to regenerate strategy';
       setError(msg);
-      toast.error(msg);
+      notify.error(msg);
     } finally {
       setRegenerating(false);
     }
-  };
+  }, [apiFetch, clientId, onRegenerate]);
+
+  const autoGenStorageKey = `sabuji_strategy_autogen_${clientId}`;
 
   useEffect(() => {
-    if (autoGenerate && !strategy && canEdit && !autoTriggered && !regenerating) {
-      setAutoTriggered(true);
-      handleRegenerate();
+    if (strategy) {
+      try {
+        sessionStorage.removeItem(autoGenStorageKey);
+      } catch {
+        /* ignore */
+      }
+      autoTriggeredRef.current = false;
     }
-  }, [autoGenerate, strategy, canEdit, autoTriggered]);
+  }, [strategy, autoGenStorageKey]);
+
+  useEffect(() => {
+    if (!autoGenerate || strategy || !canEdit || regenerating) return;
+    if (autoTriggeredRef.current) return;
+    let alreadySent = false;
+    try {
+      alreadySent = sessionStorage.getItem(autoGenStorageKey) === '1';
+    } catch {
+      /* ignore */
+    }
+    if (alreadySent) return;
+    autoTriggeredRef.current = true;
+    try {
+      sessionStorage.setItem(autoGenStorageKey, '1');
+    } catch {
+      /* ignore */
+    }
+    void handleRegenerate();
+  }, [autoGenerate, strategy, canEdit, regenerating, handleRegenerate, autoGenStorageKey]);
 
   if (!strategy) {
     return (
@@ -242,30 +269,32 @@ export function StrategyDisplay({
           </div>
           )}
         </div>
-        <div className="prose prose-sm max-w-none text-gray-700">
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Executive Summary</h3>
-            <p className="whitespace-pre-wrap">{strategy.executiveSummary}</p>
-          </section>
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Target Audience</h3>
-            <p className="whitespace-pre-wrap">{strategy.targetAudienceProfile ?? ""}</p>
-          </section>
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Competitor Analysis</h3>
-            <p className="whitespace-pre-wrap">{strategy.competitorAnalysis ?? ""}</p>
-          </section>
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Content Themes</h3>
-            <ul className="list-disc pl-6">
-              {(strategy.contentThemes ?? []).filter(Boolean).map((theme, i) => (
-                <li key={i}>{typeof theme === 'string' ? theme : String(theme ?? '')}</li>
-              ))}
-            </ul>
-          </section>
+        <div className="space-y-3 text-gray-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="text-base font-semibold text-gray-900 mb-2">Executive Summary</h3>
+            <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.executiveSummary}</p>
+          </div>
+          {strategy.targetAudienceProfile && (
+            <CollapsibleSection title="Target Audience" defaultOpen={false}>
+              <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.targetAudienceProfile}</p>
+            </CollapsibleSection>
+          )}
+          {strategy.competitorAnalysis && (
+            <CollapsibleSection title="Competitor Analysis" defaultOpen={false}>
+              <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.competitorAnalysis}</p>
+            </CollapsibleSection>
+          )}
+          {(strategy.contentThemes ?? []).filter(Boolean).length > 0 && (
+            <CollapsibleSection title="Content Themes" defaultOpen={false}>
+              <ul className="list-disc pl-6 text-sm space-y-1">
+                {(strategy.contentThemes ?? []).filter(Boolean).map((theme, i) => (
+                  <li key={i}>{typeof theme === 'string' ? theme : String(theme ?? '')}</li>
+                ))}
+              </ul>
+            </CollapsibleSection>
+          )}
           {strategy.contentPillars && strategy.contentPillars.length > 0 && (
-            <section className="mb-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Content Pillars</h3>
+            <CollapsibleSection title="Content Pillars" defaultOpen={false}>
               <div className="space-y-3">
                 {strategy.contentPillars.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
                   <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
@@ -277,19 +306,19 @@ export function StrategyDisplay({
                   </div>
                 ))}
               </div>
-            </section>
+            </CollapsibleSection>
           )}
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Key Messages</h3>
-            <ul className="list-disc pl-6">
-              {(strategy.keyMessages ?? []).filter(Boolean).map((msg, i) => (
-                <li key={i}>{typeof msg === 'string' ? msg : String(msg ?? '')}</li>
-              ))}
-            </ul>
-          </section>
+          {(strategy.keyMessages ?? []).filter(Boolean).length > 0 && (
+            <CollapsibleSection title="Key Messages" defaultOpen={false}>
+              <ul className="list-disc pl-6 text-sm space-y-1">
+                {(strategy.keyMessages ?? []).filter(Boolean).map((msg, i) => (
+                  <li key={i}>{typeof msg === 'string' ? msg : String(msg ?? '')}</li>
+                ))}
+              </ul>
+            </CollapsibleSection>
+          )}
           {Object.keys(platformStrategies).length > 0 && (
-            <section className="mb-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Platform Strategies</h3>
+            <CollapsibleSection title="Platform Strategies" defaultOpen={false}>
               <div className="space-y-4">
                 {Object.entries(platformStrategies).map(([platform, data]) => (
                   <div key={platform} className="p-4 bg-gray-50 rounded-lg">
@@ -316,11 +345,10 @@ export function StrategyDisplay({
                   </div>
                 ))}
               </div>
-            </section>
+            </CollapsibleSection>
           )}
           {Object.keys(budgetAllocation).length > 0 && (
-            <section className="mb-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Budget Allocation</h3>
+            <CollapsibleSection title="Budget Allocation" defaultOpen={false}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {Object.entries(budgetAllocation).map(([key, val]) => (
                   <div key={key} className="bg-gray-50 rounded-xl p-4 border border-gray-100">
@@ -329,11 +357,10 @@ export function StrategyDisplay({
                   </div>
                 ))}
               </div>
-            </section>
+            </CollapsibleSection>
           )}
           {Object.keys(expectedResults).length > 0 && (
-            <section className="mb-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Expected Results</h3>
+            <CollapsibleSection title="Expected Results" defaultOpen={false}>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {Object.entries(expectedResults).map(([key, val]) => (
                   <div key={key} className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
@@ -342,25 +369,22 @@ export function StrategyDisplay({
                   </div>
                 ))}
               </div>
-            </section>
+            </CollapsibleSection>
           )}
-          <section className="mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Implementation Timeline</h3>
-            <p className="whitespace-pre-wrap">{strategy.implementationTimeline}</p>
-          </section>
+          <CollapsibleSection title="Implementation Timeline" defaultOpen={false}>
+            <p className="text-sm whitespace-pre-wrap">{strategy.implementationTimeline}</p>
+          </CollapsibleSection>
           {strategy.keyMilestones && strategy.keyMilestones.length > 0 && (
-            <section className="mb-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Key Milestones</h3>
-              <ul className="list-disc pl-6">
+            <CollapsibleSection title="Key Milestones" defaultOpen={false}>
+              <ul className="list-disc pl-6 text-sm space-y-1">
                 {strategy.keyMilestones.filter(Boolean).map((m, i) => (
                   <li key={i}>{typeof m === 'string' ? m : String(m ?? '')}</li>
                 ))}
               </ul>
-            </section>
+            </CollapsibleSection>
           )}
           {strategy.predictions && strategy.predictions.length > 0 && (
-            <section>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Predictions</h3>
+            <CollapsibleSection title="Predictions" defaultOpen={false}>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {strategy.predictions.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
                   <div key={i} className="p-4 bg-gray-50 rounded-lg">
@@ -370,7 +394,7 @@ export function StrategyDisplay({
                   </div>
                 ))}
               </div>
-            </section>
+            </CollapsibleSection>
           )}
         </div>
       </div>

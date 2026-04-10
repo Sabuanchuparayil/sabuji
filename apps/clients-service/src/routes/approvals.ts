@@ -4,6 +4,7 @@ import { canAccessClient, canApproveContent, getStakeholderRole, canEditAsAgency
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
+import { sendApprovalRequestEmail, sendApprovalDecisionEmail } from "../lib/email";
 
 const router = Router({ mergeParams: true });
 
@@ -50,6 +51,18 @@ router.post("/", ensureAccess, async (req: any, res) => {
       expiresAt: expiresAt ? new Date(expiresAt) : null,
     },
   });
+
+  // Fire-and-forget: email stakeholders who can approve
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
+  const approvers = await prisma.clientStakeholder.findMany({
+    where: { clientId, role: { in: ["admin", "approver"] } },
+    select: { user: { select: { email: true } } },
+  });
+  const emails = approvers.map((s) => s.user.email).filter(Boolean) as string[];
+  if (emails.length > 0 && client) {
+    sendApprovalRequestEmail(emails, client.businessName, typeVal).catch(() => {});
+  }
+
   return res.status(201).json(created);
 });
 
@@ -105,6 +118,21 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
       console.error("Failed to record follow-up error on approval:", dbErr);
     }
   };
+
+  // Fire-and-forget: email the requester about the decision
+  (async () => {
+    try {
+      const cl = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
+      if (!cl) return;
+      const requester = await prisma.user.findUnique({
+        where: { id: existing.requestedBy },
+        select: { email: true },
+      });
+      if (requester?.email) {
+        await sendApprovalDecisionEmail([requester.email], cl.businessName, status, existing.type);
+      }
+    } catch { /* email best-effort */ }
+  })();
 
   dispatchWebhook(clientId, "approval.status_changed", {
     approvalId: id, status, contentId: existing.contentId, campaignId: existing.campaignId, reviewedBy: reviewerId,

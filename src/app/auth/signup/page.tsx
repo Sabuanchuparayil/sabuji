@@ -54,7 +54,16 @@ export default function SignupPage() {
         return;
       }
 
-      router.push('/auth/login');
+      const loginRes = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (loginRes.ok) {
+        router.push('/dashboard/welcome');
+      } else {
+        router.push('/auth/login');
+      }
     } catch (err) {
       setError('An error occurred');
     } finally {

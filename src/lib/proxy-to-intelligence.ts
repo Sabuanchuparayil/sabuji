@@ -5,6 +5,7 @@ import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
+import { fetchWithRetry } from "@/lib/fetch-with-retry";
 
 export async function proxyToIntelligence(
   request: NextRequest,
@@ -79,12 +80,16 @@ export async function proxyToIntelligence(
 
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
-      method: request.method,
-      headers,
-      body: body || undefined,
-      signal: AbortSignal.timeout(25000),
-    });
+    res = await fetchWithRetry(
+      url.toString(),
+      {
+        method: request.method,
+        headers,
+        body: body || undefined,
+        signal: AbortSignal.timeout(25000),
+      },
+      { maxRetries: 2, baseDelayMs: 500 },
+    );
   } catch (err) {
     console.error("[proxy-to-intelligence] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
     return NextResponse.json(

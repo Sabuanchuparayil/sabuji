@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from './DashboardTokenProvider';
 
 interface ClientSummary {
@@ -15,6 +15,105 @@ interface ClientSummary {
   websiteUrl?: string | null;
   _count: { contentCalendar: number; campaigns: number };
   marketingStrategy?: { id: string } | null;
+}
+
+function GettingStartedCard({
+  clients,
+  totalContent,
+}: {
+  clients: ClientSummary[];
+  totalContent: number;
+}) {
+  const steps = [
+    {
+      id: "brand",
+      label: "Add your first brand",
+      description: "Create a brand profile to get started",
+      done: clients.length > 0,
+      href: "/dashboard/clients/new",
+      action: "Add brand",
+    },
+    {
+      id: "pulse",
+      label: "Run a Pulse scan",
+      description: "Get a health score for your brand",
+      done: clients.some((c) => (c.presenceScore ?? c.healthScore ?? 0) > 0),
+      href: clients[0] ? `/dashboard/${clients[0].id}` : "#",
+      action: "Run Pulse",
+    },
+    {
+      id: "strategy",
+      label: "Generate a strategy",
+      description: "AI builds a 90-day marketing plan",
+      done: clients.some((c) => c.marketingStrategy != null),
+      href: clients[0] ? `/dashboard/${clients[0].id}?tab=strategy` : "#",
+      action: "Generate",
+    },
+    {
+      id: "content",
+      label: "Create first content",
+      description: "Schedule a post from your calendar",
+      done: totalContent > 0,
+      href: clients[0] ? `/dashboard/${clients[0].id}?tab=studio` : "#",
+      action: "Create",
+    },
+  ];
+  const allDone = steps.every((s) => s.done);
+  const progress = steps.filter((s) => s.done).length;
+  if (allDone) return null;
+  return (
+    <div className="mb-8 rounded-2xl border border-indigo-100 bg-white/90 shadow-sm overflow-hidden">
+      <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Getting Started</h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {progress} of {steps.length} complete
+          </p>
+        </div>
+        <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-indigo-500 rounded-full transition-all"
+            style={{ width: `${(progress / steps.length) * 100}%` }}
+          />
+        </div>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {steps.map((step) => (
+          <div key={step.id} className="px-6 py-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                  step.done ? "bg-emerald-100 text-emerald-600" : "bg-slate-100 text-slate-400"
+                }`}
+              >
+                {step.done ? (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                ) : (
+                  <span className="text-xs font-bold">{steps.indexOf(step) + 1}</span>
+                )}
+              </div>
+              <div>
+                <p className={`text-sm font-medium ${step.done ? "text-slate-400 line-through" : "text-slate-800"}`}>
+                  {step.label}
+                </p>
+                <p className="text-xs text-slate-400">{step.description}</p>
+              </div>
+            </div>
+            {!step.done && (
+              <Link
+                href={step.href}
+                className="px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors"
+              >
+                {step.action}
+              </Link>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 interface SessionPayload {
@@ -62,7 +161,7 @@ export default function DashboardPage() {
       .catch((err) => {
         if (err?.name === 'AbortError') return;
         setFetchError('Network error loading brands. Please check your connection.');
-        toast.error('Failed to load brands');
+        notify.error('Failed to load brands');
         console.error('[Dashboard] clients fetch error:', err);
         setClients([]);
       })
@@ -167,6 +266,8 @@ export default function DashboardPage() {
             </div>
           ))}
         </div>
+
+        <GettingStartedCard clients={clients} totalContent={totalContent} />
 
         {/* Quick Actions */}
         <div className="flex flex-wrap gap-3 mb-8">

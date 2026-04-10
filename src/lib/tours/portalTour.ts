@@ -40,6 +40,24 @@ export const portalTourSteps: DriveStep[] = [
     },
   },
   {
+    element: "[data-tour='portal-shared']",
+    popover: {
+      title: "Strategy & shared",
+      description: "Review strategy summaries and materials your partner has shared with you.",
+      side: "bottom",
+      align: "start",
+    },
+  },
+  {
+    element: "[data-tour='portal-approvals']",
+    popover: {
+      title: "Approvals",
+      description: "Approve or request changes on content before it goes live (admin role).",
+      side: "bottom",
+      align: "start",
+    },
+  },
+  {
     element: "[data-tour='portal-stakeholders']",
     popover: {
       title: "Stakeholders",

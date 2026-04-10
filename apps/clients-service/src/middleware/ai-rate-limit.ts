@@ -75,6 +75,22 @@ function record(identifier: string, endpoint: string): void {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function remaining(identifier: string, endpoint: string): { remaining: number; limit: number; resetAt: number } {
+  const config = resolvedConfig(endpoint);
+  const key = `${identifier}:${endpoint}`;
+  const entry = memoryStore.get(key);
+  const now = Date.now();
+  if (!entry || entry.resetAt < now) {
+    return { remaining: config.max, limit: config.max, resetAt: now + config.windowMs };
+  }
+  return {
+    remaining: Math.max(0, config.max - entry.count),
+    limit: config.max,
+    resetAt: entry.resetAt,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function aiRateLimit(endpoint: string) {
   return (req: Request, res: Response, next: NextFunction) => {
     const user = (req as any).user;
@@ -89,6 +105,12 @@ export function aiRateLimit(endpoint: string) {
       });
     }
     record(identifier, endpoint);
+
+    const info = remaining(identifier, endpoint);
+    res.setHeader("X-RateLimit-Limit", String(info.limit));
+    res.setHeader("X-RateLimit-Remaining", String(info.remaining));
+    res.setHeader("X-RateLimit-Reset", String(Math.ceil(info.resetAt / 1000)));
+
     next();
   };
 }

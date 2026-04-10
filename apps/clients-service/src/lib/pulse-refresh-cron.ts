@@ -32,7 +32,13 @@ export async function runPulseRefreshCron(now = new Date()): Promise<{
   const take = Math.min(500, max * mult);
 
   const rows = await prisma.client.findMany({
-    where: { lifecycleStatus: { not: "archived" } },
+    where: {
+      lifecycleStatus: { not: "archived" },
+      OR: [
+        { pulseSchedule: { in: ["weekly", "biweekly", "monthly"] } },
+        { pulseSchedule: null },
+      ],
+    },
     select: {
       id: true,
       agencyId: true,

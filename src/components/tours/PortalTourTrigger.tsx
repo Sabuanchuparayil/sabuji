@@ -1,30 +1,24 @@
 "use client";
 
-import { useCallback } from "react";
-import { driver } from "driver.js";
-import "driver.js/dist/driver.css";
-import { portalTourSteps, PORTAL_TOUR_STORAGE_KEY } from "@/lib/tours/portalTour";
+import { useEffect, useCallback } from "react";
+import { PORTAL_TOUR_STORAGE_KEY } from "@/lib/tours/portalTour";
+import { runPortalTour } from "@/lib/tours/runPortalTour";
 
 export function PortalTourTrigger() {
   const runTour = useCallback(() => {
-    const d = driver({
-      showProgress: true,
-      steps: portalTourSteps.filter((s) => {
-        if (typeof s.element !== "string") return true;
-        if (typeof document === "undefined") return true;
-        return !!document.querySelector(s.element);
-      }),
-      onDestroyStarted: () => {
-        if (typeof window !== "undefined") {
-          try {
-            window.localStorage.setItem(PORTAL_TOUR_STORAGE_KEY, "true");
-          } catch {}
-        }
-        d.destroy();
-      },
-    });
-    d.drive();
+    runPortalTour();
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (window.localStorage.getItem(PORTAL_TOUR_STORAGE_KEY) === "true") return;
+      const t = setTimeout(runTour, 800);
+      return () => clearTimeout(t);
+    } catch {
+      /* no auto-run */
+    }
+  }, [runTour]);
 
   return (
     <button

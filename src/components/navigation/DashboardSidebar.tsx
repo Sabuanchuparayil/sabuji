@@ -5,6 +5,8 @@ import { useFeatures } from '@/app/dashboard/FeaturesProvider';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { DashboardTourTrigger } from '@/components/tours/DashboardTourTrigger';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { CommandPaletteTrigger } from '@/hooks/use-command-palette';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { hasUiPermission } from '@/lib/agency-rbac';
 
 interface Props {
@@ -38,54 +40,43 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
       }]
       : []),
     {
-      label: 'Core',
+      label: 'Home',
       items: [
         { href: '/dashboard', label: isBusinessMode ? 'My Brand' : 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
-        { href: '/dashboard/channels', label: 'Channels', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', matchPrefix: true },
         ...(!isBusinessMode
           ? [{ href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', dataTour: 'nav-clients', matchPrefix: true }]
           : []),
       ],
     },
     {
-      label: 'Content',
-      items: [
-        { href: '/dashboard/library', label: 'Media Library', iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z', matchPrefix: true },
-      ],
-    },
-    {
-      label: 'Intelligence',
+      label: 'Tools',
       collapsible: true,
       items: [
+        { href: '/dashboard/channels', label: 'Connected Accounts', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', matchPrefix: true },
+        { href: '/dashboard/library', label: 'Media Library', iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z', matchPrefix: true },
         { href: '/dashboard/intelligence', label: 'Market Intelligence', iconPath: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z', matchPrefix: false, locked: intelLocked },
         { href: '/dashboard/intelligence/leaderboard', label: 'Pulse Leaderboard', iconPath: 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z', matchPrefix: true, locked: intelLocked },
         { href: '/dashboard/listening', label: 'Social Listening', iconPath: 'M5.636 18.364a9 9 0 010-12.728m12.728 12.728a9 9 0 000-12.728m-9.9 2.828a5 5 0 010 7.072m7.072-7.072a5 5 0 010 7.072M12 12h.01', matchPrefix: true, locked: listeningLocked },
-      ],
-    },
-    {
-      label: 'Manage',
-      collapsible: true,
-      items: [
         ...(isPlatformAdmin || agencyRole != null
           ? [{ href: '/dashboard/ads', label: 'Ad Manager', iconPath: 'M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z', matchPrefix: true, locked: adsLocked }]
           : []),
-        ...(canTeam
-          ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
-          : []),
-        ...(agencyRole != null && !isBusinessMode
-          ? [{ href: '/dashboard/webhooks', label: 'Webhooks', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', locked: webhooksLocked }]
-          : []),
       ],
     },
     {
-      label: 'Account',
+      label: 'Settings',
       collapsible: true,
       items: [
+        ...(canTeam
+          ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
+          : []),
         ...(canBilling
           ? [{ href: '/dashboard/usage', label: 'Credits & Plans', iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4' }]
           : []),
         ...(canApiInterface && !isBusinessMode
           ? [{ href: isPlatformAdmin ? '/admin/api-settings' : '/dashboard/api-settings', label: 'API Interface', iconPath: 'M17 8l4 4m0 0l-4 4m4-4H3' }]
+          : []),
+        ...(agencyRole != null && !isBusinessMode
+          ? [{ href: '/dashboard/webhooks', label: 'Webhooks', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', locked: webhooksLocked }]
           : []),
         ...(!isPlatformAdmin && !isBusinessMode
           ? [{ href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4' }]
@@ -112,6 +103,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
         !isBusinessMode ? (
           <a
             href="/dashboard/clients/new"
+            data-tour="create-client"
             className="flex items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium hover:opacity-95 transition"
           >
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -124,11 +116,19 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
       brandHref="/dashboard"
       brandLabel={brandLabel}
       brandLogo={brandLogo}
-      headerRight={<NotificationBell />}
+      headerRight={
+        <div className="flex items-center gap-0.5">
+          <CommandPaletteTrigger />
+          <NotificationBell />
+        </div>
+      }
       user={{ name: userName, email: userEmail }}
       mobileBottomBar={mobileBottomItems}
       bottomSlot={
         <>
+          <div className="flex items-center gap-1 px-3 py-1">
+            <ThemeToggle />
+          </div>
           <DashboardTourTrigger />
           {signOutHref ? (
             <a href={signOutHref} className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">

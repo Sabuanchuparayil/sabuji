@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ClientListSkeleton } from "@/components/ui/Skeleton";
 import { BrandLogoMark } from "@/components/ui/BrandLogoMark";
 import { useDashboardFetch } from "../DashboardTokenProvider";
-import { messageFromApi } from "@/lib/errors";
+import { useClientsList } from "@/hooks/use-clients-list";
+import { useAuthSessionCapabilities } from "@/hooks/use-auth-session-capabilities";
+import type { ClientsListItem } from "@/hooks/use-clients-list";
 
 function useDeployEnvironment(): "unknown" | "local" | "hosted" {
   const [env, setEnv] = useState<"unknown" | "local" | "hosted">("unknown");
@@ -18,79 +19,39 @@ function useDeployEnvironment(): "unknown" | "local" | "hosted" {
   return env;
 }
 
-interface Client {
-  id: string;
-  businessName: string;
-  industry: string;
-  createdAt: string;
-  healthScore?: number;
-  presenceScore?: number | null;
-  onboardingStatus?: string;
-  lifecycleStatus?: string;
-  marketingStrategy?: { id: string } | null;
-  agency?: { id: string; name: string; slug: string };
-  logoUrl?: string | null;
-  _count: { campaigns: number; contentCalendar: number };
-}
-
 export default function ClientsPage() {
   const apiFetch = useDashboardFetch();
   const deployEnv = useDeployEnvironment();
-  const [clients, setClients] = useState<Client[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ClientsListItem | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [canCreate, setCanCreate] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [archiveBusyId, setArchiveBusyId] = useState<string | null>(null);
-  const router = useRouter();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const { canCreate } = useAuthSessionCapabilities();
+  const {
+    data: clients = [],
+    isLoading: loading,
+    isError,
+    error: queryError,
+    refetch,
+    invalidate,
+  } = useClientsList(includeArchived);
 
-  useEffect(() => {
-    apiFetch('/api/auth/session').then((r) => { if (!r.ok) return; return r.json(); })
-      .then((d) => {
-        if (!d) return;
-        const perms: string[] = Array.isArray(d.permissions) ? d.permissions : [];
-        setCanCreate(d.isPlatformAdmin === true || perms.includes('clients.create'));
-      }).catch(() => {});
-  }, [apiFetch]);
+  const error =
+    queryError instanceof Error
+      ? queryError.message
+      : queryError != null
+        ? String(queryError)
+        : null;
+  const errorCode =
+    queryError && typeof queryError === "object" && "code" in queryError && typeof (queryError as { code?: string }).code === "string"
+      ? (queryError as { code: string }).code
+      : null;
 
-  const fetchClients = async (signal?: AbortSignal) => {
-    setErrorCode(null);
-    try {
-      const q = includeArchived ? "?includeArchived=1" : "";
-      const response = await apiFetch(`/api/clients${q}`, { signal });
-      if (!response.ok) {
-        if (response.status === 401) {
-          router.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/clients"));
-          return;
-        }
-        const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
-        if (typeof data.code === "string") setErrorCode(data.code);
-        throw new Error(messageFromApi(response.status, data?.error));
-      }
-      const data = await response.json();
-      setClients(Array.isArray(data) ? data : (data?.items ?? []));
-      setError(null);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setClients([]);
-      setError(err instanceof Error ? err.message : "Failed to fetch clients");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchClients(controller.signal);
-    return () => controller.abort();
-  }, [router, includeArchived]);
-
-  const setLifecycle = async (c: Client, lifecycleStatus: "active" | "archived") => {
+  const setLifecycle = async (c: ClientsListItem, lifecycleStatus: "active" | "archived") => {
     setArchiveBusyId(c.id);
     try {
       const res = await apiFetch(`/api/clients/${c.id}`, {
@@ -99,7 +60,7 @@ export default function ClientsPage() {
         body: JSON.stringify({ lifecycleStatus }),
       });
       if (res.ok) {
-        await fetchClients();
+        await refetch();
       }
     } finally {
       setArchiveBusyId(null);
@@ -114,7 +75,7 @@ export default function ClientsPage() {
     try {
       const res = await apiFetch(`/api/clients/${deleteTarget.id}`, { method: 'DELETE' });
       if (res.ok) {
-        setClients((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+        await invalidate();
         setDeleteTarget(null);
         setDeleteConfirm('');
       } else {
@@ -126,9 +87,37 @@ export default function ClientsPage() {
     } finally { setDeleting(false); }
   };
 
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+  const selectAll = (ids: string[]) => setSelected(new Set(ids));
+  const clearSelection = () => setSelected(new Set());
+
+  const handleBulkArchive = async () => {
+    if (selected.size === 0) return;
+    setBulkBusy(true);
+    try {
+      for (const id of selected) {
+        await apiFetch(`/api/clients/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lifecycleStatus: "archived" }),
+        });
+      }
+      clearSelection();
+      await invalidate();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   if (loading) return <ClientListSkeleton />;
 
-  if (error) {
+  if (isError && error) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
         <div className="text-center p-6 bg-amber-50 border border-amber-200 rounded-xl max-w-lg">
@@ -164,10 +153,7 @@ export default function ClientsPage() {
           <button
             type="button"
             onClick={() => {
-              setError(null);
-              setErrorCode(null);
-              setLoading(true);
-              fetchClients();
+              void refetch();
             }}
             className="mt-4 px-4 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700"
           >
@@ -249,6 +235,24 @@ export default function ClientsPage() {
           </label>
         </div>
 
+        {/* Bulk toolbar */}
+        {selected.size > 0 && (
+          <div className="sticky top-0 z-20 bg-indigo-600 text-white px-6 py-3 rounded-xl flex items-center justify-between mb-4 shadow-lg">
+            <span className="text-sm font-medium">{selected.size} selected</span>
+            <div className="flex items-center gap-2">
+              <button onClick={handleBulkArchive} disabled={bulkBusy} className="px-3 py-1.5 text-sm bg-white/20 rounded-lg hover:bg-white/30 disabled:opacity-50">
+                {bulkBusy ? "Archiving…" : "Archive"}
+              </button>
+              <button onClick={() => selectAll(filtered.map((c) => c.id))} className="px-3 py-1.5 text-sm bg-white/20 rounded-lg hover:bg-white/30">
+                Select all
+              </button>
+              <button onClick={clearSelection} className="px-3 py-1.5 text-sm text-white/80 hover:text-white">
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Brand Grid */}
         {clients.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center">
@@ -282,6 +286,14 @@ export default function ClientsPage() {
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(client.id)}
+                          onChange={() => toggleSelect(client.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="pointer-events-auto rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                          aria-label={`Select ${client.businessName}`}
+                        />
                         <BrandLogoMark logoUrl={client.logoUrl} businessName={client.businessName} />
                         <div className="min-w-0">
                           <h2 className="text-base font-semibold text-slate-900 truncate group-hover:text-indigo-600 transition-colors">{client.businessName}</h2>

@@ -57,4 +57,47 @@ router.get("/", async (req: any, res) => {
   return res.json(client);
 });
 
+const VALID_SCHEDULES = ["off", "weekly", "biweekly", "monthly"];
+
+/** GET /clients/:clientId/pulse/schedule */
+router.get("/schedule", async (req: any, res) => {
+  const { clientId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { pulseSchedule: true, pulseGeneratedAt: true },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+
+  return res.json({
+    schedule: client.pulseSchedule ?? "off",
+    lastRun: client.pulseGeneratedAt,
+  });
+});
+
+/** PATCH /clients/:clientId/pulse/schedule */
+router.patch("/schedule", async (req: any, res) => {
+  if (!canEditAsAgency(req.user))
+    return res.status(403).json({ error: "Only agency editors can change schedule" });
+
+  const { clientId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const { schedule } = req.body ?? {};
+  if (!VALID_SCHEDULES.includes(schedule)) {
+    return res.status(400).json({ error: `schedule must be one of: ${VALID_SCHEDULES.join(", ")}` });
+  }
+
+  const updated = await prisma.client.update({
+    where: { id: clientId },
+    data: { pulseSchedule: schedule },
+    select: { id: true, pulseSchedule: true },
+  });
+
+  return res.json(updated);
+});
+
 export { router as pulseRoutes };

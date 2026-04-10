@@ -1,21 +1,21 @@
-"use client";
+'use client';
 
-import { useParams } from "next/navigation";
-import Link from "next/link";
-import { CampaignsTab } from "@/components/dashboard/CampaignsTab";
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 
-export default function ClientCampaignsPage() {
+/** Canonical URL is `/dashboard/[clientId]?tab=campaigns` (Channels → Campaigns). */
+export default function ClientCampaignsRedirectPage() {
   const params = useParams();
+  const router = useRouter();
   const clientId = params.clientId as string;
 
+  useEffect(() => {
+    router.replace(`/dashboard/${clientId}?tab=campaigns`);
+  }, [clientId, router]);
+
   return (
-    <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-4">
-      <div className="flex items-center gap-3 text-sm text-slate-600">
-        <Link href={`/dashboard/${clientId}`} className="text-indigo-600 hover:underline">
-          ← Back to brand
-        </Link>
-      </div>
-      <CampaignsTab clientId={clientId} canEdit />
+    <div className="min-h-[40vh] flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+      Opening Campaigns…
     </div>
   );
 }

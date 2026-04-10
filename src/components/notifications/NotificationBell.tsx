@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { queryKeys } from "@/lib/query-client";
 
 interface Notification {
   id: string;
@@ -16,15 +18,77 @@ interface Notification {
 
 export function NotificationBell() {
   const apiFetch = useDashboardFetch();
-  const [count, setCount] = useState<number>(0);
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [list, setList] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const consecutiveFailsRef = useRef(0);
-  const backoffRef = useRef(60_000);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  const {
+    data: unreadData,
+    refetch: refetchUnreadCount,
+  } = useQuery({
+    queryKey: queryKeys.notificationUnread(),
+    queryFn: async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const prev = queryClient.getQueryData<number>(queryKeys.notificationUnread());
+        return typeof prev === "number" ? prev : 0;
+      }
+      const res = await apiFetch("/api/notifications/unread-count");
+      if (res.status === 401) {
+        throw new Error("UNAUTHORIZED");
+      }
+      if (!res.ok) {
+        throw new Error(`COUNT_${res.status}`);
+      }
+      const data = await res.json();
+      return (data.count ?? 0) as number;
+    },
+    refetchInterval: (query) => {
+      const err = query.state.error;
+      if (err instanceof Error && err.message === "UNAUTHORIZED") return false;
+      return 30_000;
+    },
+    refetchIntervalInBackground: false,
+    retry: (failureCount, error) => {
+      if (error instanceof Error && error.message === "UNAUTHORIZED") return false;
+      return failureCount < 2;
+    },
+  });
+
+  const count = unreadData ?? 0;
+
+  const listQuery = useQuery({
+    queryKey: queryKeys.notificationsList(),
+    queryFn: async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return [] as Notification[];
+      }
+      const res = await apiFetch("/api/notifications?limit=20");
+      if (!res.ok) return [] as Notification[];
+      const data = await res.json();
+      return (Array.isArray(data) ? data : []) as Notification[];
+    },
+    enabled: open,
+    staleTime: 0,
+  });
+
+  const list = listQuery.data ?? [];
+  const loading = open && listQuery.isFetching;
+
+  useEffect(() => {
+    const poll = () => void refetchUnreadCount();
+    const onVis = () => poll();
+    const onFocus = () => poll();
+    const onOnline = () => poll();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refetchUnreadCount]);
 
   const panelStyle = useMemo<React.CSSProperties>(() => {
     if (!open || !buttonRef.current) return {};
@@ -37,87 +101,15 @@ export function NotificationBell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const fetchCount = useCallback(async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-    if (consecutiveFailsRef.current >= 5) return;
-    try {
-      const res = await apiFetch("/api/notifications/unread-count");
-      if (res.ok) {
-        consecutiveFailsRef.current = 0;
-        backoffRef.current = 60_000;
-        const data = await res.json();
-        setCount(data.count ?? 0);
-      } else if (res.status === 401) {
-        consecutiveFailsRef.current = 5;
-      } else {
-        consecutiveFailsRef.current++;
-        backoffRef.current = Math.min(backoffRef.current * 2, 300_000);
-      }
-    } catch {
-      consecutiveFailsRef.current++;
-      backoffRef.current = Math.min(backoffRef.current * 2, 300_000);
-    }
-  }, [apiFetch]);
-
-  const fetchList = useCallback(async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setList([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await apiFetch("/api/notifications?limit=20");
-      if (res.ok) {
-        const data = await res.json();
-        setList(Array.isArray(data) ? data : []);
-      }
-    } catch {
-      setList([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [apiFetch]);
-
-  useEffect(() => {
-    fetchCount();
-    const poll = () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      fetchCount();
-    };
-    const intervalMs = 12_000;
-    const id = setInterval(poll, intervalMs);
-    const onVis = () => {
-      consecutiveFailsRef.current = 0;
-      backoffRef.current = 60_000;
-      poll();
-    };
-    const onFocus = () => poll();
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("focus", onFocus);
-    const onOnline = () => {
-      consecutiveFailsRef.current = 0;
-      backoffRef.current = 60_000;
-      fetchCount();
-    };
-    window.addEventListener("online", onOnline);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("online", onOnline);
-    };
-  }, [fetchCount]);
-
-  useEffect(() => {
-    if (open) fetchList();
-  }, [open, fetchList]);
-
   const markRead = async (id: string) => {
     try {
       await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
-      setList((prev) => prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)));
-      setCount((c) => Math.max(0, c - 1));
+      queryClient.setQueryData(queryKeys.notificationsList(), (prev: Notification[] | undefined) =>
+        (prev ?? []).map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
+      );
+      queryClient.setQueryData(queryKeys.notificationUnread(), (c: number | undefined) =>
+        Math.max(0, (c ?? count) - 1),
+      );
     } catch {
       // ignore
     }
@@ -126,8 +118,10 @@ export function NotificationBell() {
   const markAllRead = async () => {
     try {
       await apiFetch("/api/notifications/read-all", { method: "PATCH" });
-      setList((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
-      setCount(0);
+      queryClient.setQueryData(queryKeys.notificationsList(), (prev: Notification[] | undefined) =>
+        (prev ?? []).map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })),
+      );
+      queryClient.setQueryData(queryKeys.notificationUnread(), 0);
     } catch {
       // ignore
     }
@@ -163,11 +157,7 @@ export function NotificationBell() {
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm">Pulse Alerts</h3>
               {count > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="text-xs text-indigo-600 hover:underline"
-                >
+                <button type="button" onClick={markAllRead} className="text-xs text-indigo-600 hover:underline">
                   Mark all read
                 </button>
               )}
@@ -184,7 +174,7 @@ export function NotificationBell() {
                       <Link
                         href={n.link || "#"}
                         onClick={() => {
-                          if (!n.readAt) markRead(n.id);
+                          if (!n.readAt) void markRead(n.id);
                           setOpen(false);
                         }}
                         className={`block px-4 py-3 hover:bg-slate-50 transition-colors ${!n.readAt ? "bg-indigo-50/50" : ""}`}
@@ -192,7 +182,12 @@ export function NotificationBell() {
                         <p className="font-medium text-slate-900 text-sm truncate">{n.title}</p>
                         {n.body && <p className="text-slate-600 text-xs mt-0.5 line-clamp-2 break-words">{n.body}</p>}
                         <p className="text-slate-400 text-[10px] mt-1">
-                          {new Date(n.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                          {new Date(n.createdAt).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </p>
                       </Link>
                     </li>

@@ -5,6 +5,7 @@ import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
+import { fetchWithRetry } from "@/lib/fetch-with-retry";
 
 export async function proxyToAuth(
   request: NextRequest,
@@ -53,13 +54,17 @@ export async function proxyToAuth(
   }
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
-      method: request.method,
-      headers,
-      body: body || undefined,
-      redirect: "manual",
-      signal: AbortSignal.timeout(60_000),
-    });
+    res = await fetchWithRetry(
+      url.toString(),
+      {
+        method: request.method,
+        headers,
+        body: body || undefined,
+        redirect: "manual",
+        signal: AbortSignal.timeout(60_000),
+      },
+      { maxRetries: 2, baseDelayMs: 500 },
+    );
   } catch (err) {
     console.error("[proxy-to-auth] fetch failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(

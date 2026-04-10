@@ -56,6 +56,7 @@ model Client {
   pulseGeneratedAt     DateTime? // when last pulse check was run
   pulseReport          Json?     // { inPlace: { website: [], social: [], brand: [] }, improvements: { website: [], social: [], brand: [] }, assetsCrawled: [] }
   pulseInputFingerprint String?  // hash of inputs used for last pulse scan; enables cache
+  pulseSchedule        String?   @default("off") // off | weekly | biweekly | monthly
   contactEmail         String?
   contactName          String?
   legalName            String?

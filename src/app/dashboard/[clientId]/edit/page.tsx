@@ -1,11 +1,12 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState, useCallback } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { notify } from '@/lib/notify';
 import Link from 'next/link';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 
 interface ClientProfile {
   id: string;
@@ -83,6 +84,42 @@ export default function ClientEditPage() {
   const [editSocialHandle, setEditSocialHandle] = useState('');
   const [editSocialProfileUrl, setEditSocialProfileUrl] = useState('');
   const [pulseProfilesHint, setPulseProfilesHint] = useState(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipAutosaveRef = useRef(true);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  const debouncedSave = useCallback(
+    (formData: Record<string, unknown>) => {
+      if (skipAutosaveRef.current) return;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      setAutoSaveStatus('idle');
+      saveTimerRef.current = setTimeout(async () => {
+        setAutoSaveStatus('saving');
+        try {
+          const res = await apiFetch(`/api/clients/${clientId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData),
+          });
+          if (res.ok) {
+            setAutoSaveStatus('saved');
+            setTimeout(() => setAutoSaveStatus('idle'), 2000);
+          } else {
+            setAutoSaveStatus('idle');
+          }
+        } catch {
+          setAutoSaveStatus('idle');
+        }
+      }, 2000);
+    },
+    [apiFetch, clientId]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   const loadSocialHandles = useCallback(async () => {
     setSocialLoading(true);
@@ -108,6 +145,7 @@ export default function ClientEditPage() {
       if (!res.ok) throw new Error('Failed to load client');
       const data = await res.json();
       setProfile(data);
+      skipAutosaveRef.current = true;
       setForm({
         businessName: data.businessName ?? '',
         industry: data.industry ?? '',
@@ -134,13 +172,20 @@ export default function ClientEditPage() {
       setError('Failed to load client details');
     } finally {
       setLoading(false);
+      setTimeout(() => {
+        skipAutosaveRef.current = false;
+      }, 400);
     }
   }, [apiFetch, clientId]);
 
   useEffect(() => { fetchClient(); }, [fetchClient]);
 
   const updateField = (field: string, value: unknown) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      debouncedSave(next);
+      return next;
+    });
     setSuccess('');
   };
 
@@ -212,7 +257,7 @@ export default function ClientEditPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
           <div className="space-y-2">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-slate-500">
               <Link href="/dashboard" className="hover:text-indigo-600 transition-colors">Dashboard</Link>
@@ -225,13 +270,31 @@ export default function ClientEditPage() {
             </nav>
             <h1 className="text-2xl font-bold text-gray-900">Edit Client Profile</h1>
           </div>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-6 py-2.5 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
-          >
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-400 min-h-[1.25rem]">
+              {autoSaveStatus === 'saving' && (
+                <>
+                  <div className="w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+                  Saving…
+                </>
+              )}
+              {autoSaveStatus === 'saved' && (
+                <>
+                  <svg className="w-3 h-3 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  Saved
+                </>
+              )}
+            </div>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="px-6 py-2.5 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
         </div>
 
         {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">{error}</div>}
@@ -239,8 +302,7 @@ export default function ClientEditPage() {
 
         <div className="space-y-6">
           {/* Basic Info */}
-          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Basic Information</h2>
+          <CollapsibleSection title="Basic Information" defaultOpen>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Business Name *</label>
@@ -306,14 +368,14 @@ export default function ClientEditPage() {
                 />
               </div>
             </div>
-          </section>
+          </CollapsibleSection>
 
           {/* Social media profiles (saved immediately; not part of main Save) */}
-          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-1">Social Media Profiles</h2>
-            <p className="text-sm text-gray-500 mb-4">
-              Add or edit handles for this brand. Changes apply right away when you add, save, or remove a profile.
-            </p>
+          <CollapsibleSection
+            title="Social Media Profiles"
+            subtitle="Add or edit handles for this brand. Changes apply right away when you add, save, or remove a profile."
+            defaultOpen
+          >
             {pulseProfilesHint && (
               <p className="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-4">
                 Re-run Pulse to include updated social profiles in your report.
@@ -382,13 +444,13 @@ export default function ClientEditPage() {
                                     });
                                     if (!res.ok) {
                                       const d = await res.json().catch(() => ({}));
-                                      toast.error(typeof d.error === 'string' ? d.error : 'Could not update profile');
+                                      notify.error(typeof d.error === 'string' ? d.error : 'Could not update profile');
                                       return;
                                     }
                                     setEditingSocialId(null);
                                     await loadSocialHandles();
                                     setPulseProfilesHint(true);
-                                    toast.success('Profile updated');
+                                    notify.success('Profile updated');
                                   } finally {
                                     setSocialBusy(false);
                                   }
@@ -441,12 +503,12 @@ export default function ClientEditPage() {
                                   try {
                                     const res = await apiFetch(`/api/clients/${clientId}/social-handles/${row.id}`, { method: 'DELETE' });
                                     if (!res.ok) {
-                                      toast.error('Could not remove profile');
+                                      notify.error('Could not remove profile');
                                       return;
                                     }
                                     await loadSocialHandles();
                                     setPulseProfilesHint(true);
-                                    toast.success('Profile removed');
+                                    notify.success('Profile removed');
                                   } finally {
                                     setSocialBusy(false);
                                   }
@@ -515,14 +577,14 @@ export default function ClientEditPage() {
                         });
                         if (!res.ok) {
                           const d = await res.json().catch(() => ({}));
-                          toast.error(typeof d.error === 'string' ? d.error : 'Could not add profile');
+                          notify.error(typeof d.error === 'string' ? d.error : 'Could not add profile');
                           return;
                         }
                         setNewSocialHandle('');
                         setNewSocialProfileUrl('');
                         await loadSocialHandles();
                         setPulseProfilesHint(true);
-                        toast.success('Profile added');
+                        notify.success('Profile added');
                       } finally {
                         setSocialBusy(false);
                       }
@@ -534,11 +596,10 @@ export default function ClientEditPage() {
                 </div>
               </div>
             )}
-          </section>
+          </CollapsibleSection>
 
           {/* Contact Info */}
-          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Contact & Location</h2>
+          <CollapsibleSection title="Contact & Location" defaultOpen>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Contact Name</label>
@@ -599,11 +660,10 @@ export default function ClientEditPage() {
                 />
               </div>
             </div>
-          </section>
+          </CollapsibleSection>
 
           {/* Brand & Strategy */}
-          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Brand & Strategy</h2>
+          <CollapsibleSection title="Brand & Strategy" subtitle="Tone, platforms, goals, competitors, and markets" defaultOpen={false}>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Brand Tone</label>
@@ -688,10 +748,10 @@ export default function ClientEditPage() {
                         });
                         setSuggestSelected(sel);
                         if (typeof data.error === 'string' && items.length === 0) {
-                          toast.message(data.error);
+                          notify.info(data.error);
                         }
                       } catch {
-                        toast.error('Could not load suggestions');
+                        notify.error('Could not load suggestions');
                       } finally {
                         setSuggestLoading(false);
                       }
@@ -747,7 +807,7 @@ export default function ClientEditPage() {
                               }
                             }
                             updateField('competitorWebsites', next);
-                            toast.success('Added to list — save to apply.');
+                            notify.success('Added to list — save to apply.');
                             setSuggestOpen(false);
                           }}
                           className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
@@ -841,14 +901,14 @@ export default function ClientEditPage() {
                 </div>
               </div>
             </div>
-          </section>
+          </CollapsibleSection>
 
           {/* Client Notes / Marketing Vision */}
-          <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-1">Marketing Vision & Notes</h2>
-            <p className="text-sm text-gray-500 mb-4">
-              Context from the client about their marketing vision, upcoming launches, seasonal priorities, or anything that should shape the strategy. This is fed directly into AI strategy generation.
-            </p>
+          <CollapsibleSection
+            title="Marketing Vision & Notes"
+            subtitle="Context for AI strategy: launches, seasons, founder positioning, and priorities."
+            defaultOpen
+          >
             <textarea
               rows={5}
               value={(form.clientNotes as string) ?? ''}
@@ -856,7 +916,7 @@ export default function ClientEditPage() {
               placeholder="e.g., We have a product launch in September. Ramadan is our peak season. We want our founder positioned as a thought leader on LinkedIn..."
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
             />
-          </section>
+          </CollapsibleSection>
         </div>
 
         <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200">

@@ -22,6 +22,7 @@ import { culturalEventRoutes } from "./routes/cultural-events";
 import { pulseLeadsPublicRoutes } from "./routes/pulse-leads-public";
 import { pulseLeadsRoutes } from "./routes/pulse-leads";
 import { requireInternalToken } from "./middleware/internal";
+import { activityRoutes } from "./routes/activity";
 
 if (!process.env.JWT_SECRET?.trim()) {
   console.error("FATAL: JWT_SECRET environment variable is required");
@@ -73,6 +74,7 @@ app.use("/portal", portalRoutes);
 app.use("/invites", invitesRoutes);
 app.use("/webhooks", webhookRoutes);
 app.use("/cultural-events", culturalEventRoutes);
+app.use("/activity", activityRoutes);
 
 if (sentryDsn) {
   Sentry.setupExpressErrorHandler(app);

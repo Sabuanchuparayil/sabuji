@@ -5,6 +5,7 @@ import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { LocaleProvider } from "@/components/providers/LocaleProvider";
 import { Toaster } from "sonner";
+import { WebVitalsReporter } from "@/components/analytics/WebVitalsReporter";
 import { getServerBranding } from "@/lib/server-branding";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -45,6 +46,11 @@ export default async function RootLayout({
       style={primary ? ({ ["--brand-primary" as string]: primary } as React.CSSProperties) : undefined}
     >
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('sabuji_theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.classList.add('dark')}catch(e){}})()`,
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -67,6 +73,7 @@ export default async function RootLayout({
               </main>
             </CsrfProvider>
           </LocaleProvider>
+          <WebVitalsReporter />
           <Toaster
             position="top-right"
             closeButton

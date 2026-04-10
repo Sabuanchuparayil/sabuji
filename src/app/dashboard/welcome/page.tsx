@@ -1,5 +1,167 @@
-import { redirect } from "next/navigation";
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
+
+interface ClientRow {
+  id: string;
+  businessName: string;
+  presenceScore?: number | null;
+  marketingStrategy?: { id: string } | null;
+}
 
 export default function WelcomePage() {
-  redirect("/dashboard");
+  const router = useRouter();
+  const apiFetch = useDashboardFetch();
+  const { brandLabel } = useWhiteLabel();
+  const [userName, setUserName] = useState("");
+  const [clients, setClients] = useState<ClientRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const c = new AbortController();
+    apiFetch("/api/auth/session", { signal: c.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { user?: { name?: string | null } } | null) => {
+        if (d?.user?.name) setUserName(d.user.name);
+      })
+      .catch(() => {});
+    apiFetch("/api/clients", { signal: c.signal })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setClients(Array.isArray(data) ? data : data?.items ?? []))
+      .catch(() => setClients([]))
+      .finally(() => setLoading(false));
+    return () => c.abort();
+  }, [apiFetch]);
+
+  const hasBrand = clients.length > 0;
+  const first = clients[0];
+  const hasPulse =
+    hasBrand &&
+    clients.some((c) => (c.presenceScore != null && c.presenceScore > 0) || false);
+  const hasStrategy = hasBrand && clients.some((c) => c.marketingStrategy != null);
+
+  useEffect(() => {
+    if (loading) return;
+    if (hasBrand && hasPulse && hasStrategy) {
+      router.replace("/dashboard");
+    }
+  }, [loading, hasBrand, hasPulse, hasStrategy, router]);
+
+  if (loading) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <div className="flex items-center gap-3 text-slate-400">
+          <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          <span className="font-medium">Loading…</span>
+        </div>
+      </div>
+    );
+  }
+
+  const steps = [
+    {
+      id: "brand",
+      label: "Add your first brand",
+      description: "Create a brand profile — takes about a minute.",
+      done: hasBrand,
+      href: "/dashboard/clients/new",
+      action: "Add brand",
+    },
+    {
+      id: "pulse",
+      label: "Run your first Pulse scan",
+      description: "See digital health across web, social, and brand signals.",
+      done: hasPulse,
+      href: first ? `/dashboard/${first.id}` : "/dashboard/clients/new",
+      action: "Open Pulse",
+    },
+    {
+      id: "strategy",
+      label: "Review your strategy",
+      description: "Generate a 90-day plan from your brand data.",
+      done: hasStrategy,
+      href: first ? `/dashboard/${first.id}?tab=strategy` : "/dashboard/clients/new",
+      action: "View strategy",
+    },
+  ];
+
+  const progress = steps.filter((s) => s.done).length;
+
+  return (
+    <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
+      <div className="max-w-2xl mx-auto">
+        <div className="mb-8 rounded-3xl border border-indigo-100 bg-white/80 p-6 shadow-sm backdrop-blur">
+          <h1 className="text-2xl font-bold text-slate-900">
+            Welcome to {brandLabel}
+            {userName ? `, ${userName.split(" ")[0]}` : ""}!
+          </h1>
+          <p className="text-slate-500 mt-1">Complete these steps to get the most from your workspace.</p>
+        </div>
+
+        <div className="rounded-2xl border border-indigo-100 bg-white/90 shadow-sm overflow-hidden mb-8">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Setup checklist</h2>
+              <p className="text-sm text-slate-500 mt-0.5">
+                {progress} of {steps.length} complete
+              </p>
+            </div>
+            <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-indigo-500 rounded-full transition-all"
+                style={{ width: `${(progress / steps.length) * 100}%` }}
+              />
+            </div>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {steps.map((step, i) => (
+              <div key={step.id} className="px-6 py-4 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                      step.done ? "bg-emerald-100 text-emerald-600" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {step.done ? (
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    ) : (
+                      <span className="text-xs font-bold">{i + 1}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p
+                      className={`text-sm font-medium ${step.done ? "text-slate-400 line-through" : "text-slate-800"}`}
+                    >
+                      {step.label}
+                    </p>
+                    <p className="text-xs text-slate-400">{step.description}</p>
+                  </div>
+                </div>
+                {!step.done && (
+                  <Link
+                    href={step.href}
+                    className="px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors shrink-0"
+                  >
+                    {step.action}
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="text-center">
+          <Link href="/dashboard" className="text-sm font-medium text-indigo-600 hover:underline">
+            Skip to dashboard
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
 }

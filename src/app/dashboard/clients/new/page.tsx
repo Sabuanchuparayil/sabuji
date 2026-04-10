@@ -245,9 +245,34 @@ function OnboardingWizardContent() {
 
   const discoveryClientId = searchParams.get('step') === 'discovery' ? (clientId || existingClientId) : null;
   if (discoveryClientId) {
+    const skipDiscovery = async () => {
+      try {
+        await apiFetch(`/api/clients/${discoveryClientId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ onboardingStatus: 'discovery_skipped' }),
+        });
+      } catch {
+        /* still navigate */
+      }
+      router.push(`/dashboard/${discoveryClientId}`);
+    };
     return (
       <div className="min-h-screen flex flex-col bg-gray-100">
         <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50/80">
+            <p className="text-sm text-slate-700">
+              <span className="font-semibold text-slate-900">Discovery</span>
+              <span className="text-slate-500"> — optional; skip anytime and continue from your brand dashboard.</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void skipDiscovery()}
+              className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg border border-slate-200 transition-colors"
+            >
+              Skip for now — I&apos;ll do this later
+            </button>
+          </div>
           <DiscoveryChat clientId={discoveryClientId} onComplete={() => router.push(`/dashboard/${discoveryClientId}?section=strategy&generate=1`)} />
         </div>
       </div>

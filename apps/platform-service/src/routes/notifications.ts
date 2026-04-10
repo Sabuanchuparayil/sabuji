@@ -56,4 +56,46 @@ router.patch("/:id/read", async (req: any, res) => {
   return res.json({ ok: true });
 });
 
+/** GET /notifications/stream - SSE real-time notification stream */
+router.get("/stream", async (req: any, res) => {
+  const userId = req.user?.sub;
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.write(":ok\n\n");
+
+  let lastCount = -1;
+
+  const poll = async () => {
+    try {
+      const count = await prisma.notification.count({
+        where: { userId, readAt: null },
+      });
+      if (count !== lastCount) {
+        lastCount = count;
+        res.write(`event: unread\ndata: ${JSON.stringify({ count })}\n\n`);
+      }
+    } catch {
+      /* db error — skip this tick */
+    }
+  };
+
+  void poll();
+  const interval = setInterval(poll, 10_000);
+
+  const heartbeat = setInterval(() => {
+    res.write(":heartbeat\n\n");
+  }, 30_000);
+
+  req.on("close", () => {
+    clearInterval(interval);
+    clearInterval(heartbeat);
+  });
+});
+
 export { router as notificationsRoutes };

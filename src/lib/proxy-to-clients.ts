@@ -5,6 +5,7 @@ import { extractToken } from "@/lib/extract-token";
 import { getOrCreateCorrelationId, mergeCorrelationResponseHeaders } from "@/lib/correlation-id";
 import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets";
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
+import { fetchWithRetry } from "@/lib/fetch-with-retry";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -92,12 +93,16 @@ export async function proxyToClients(
   const timeoutMs = 180_000;
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
-      method: request.method,
-      headers,
-      body: body || undefined,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    res = await fetchWithRetry(
+      url.toString(),
+      {
+        method: request.method,
+        headers,
+        body: body || undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+      { maxRetries: 2, baseDelayMs: 500 },
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown";
     console.error("[proxy-to-clients] fetch failed:", msg, "url:", url.toString());

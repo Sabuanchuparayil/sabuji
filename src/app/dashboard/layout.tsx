@@ -8,6 +8,10 @@ import { FeaturesProvider } from "./FeaturesProvider";
 import { WhiteLabelProvider } from "@/components/providers/WhiteLabelProvider";
 import { SessionGuard } from "@/components/auth/SessionGuard";
 import { getServerBranding } from "@/lib/server-branding";
+import { DashboardFloatingWidgets } from "@/components/dashboard/DashboardFloatingWidgets";
+import { DashboardShortcuts } from "@/components/dashboard/DashboardShortcuts";
+import { DashboardProviders } from "./DashboardProviders";
+import { CommandPaletteProvider } from "@/hooks/use-command-palette";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +38,8 @@ export default async function DashboardLayout({
     <div className="min-h-screen flex flex-col bg-gray-50">
       <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
+        <DashboardProviders>
+        <CommandPaletteProvider>
         <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
         <WhiteLabelProvider platformDefaults={platformBranding}>
         <LowCreditBanner />
@@ -51,9 +57,13 @@ export default async function DashboardLayout({
           }}
         />
         <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0">{children}</main>
+        <DashboardFloatingWidgets />
+        <DashboardShortcuts />
         </div>
         </WhiteLabelProvider>
         </FeaturesProvider>
+        </CommandPaletteProvider>
+        </DashboardProviders>
         </DashboardTokenProvider>
       </div>
     </div>

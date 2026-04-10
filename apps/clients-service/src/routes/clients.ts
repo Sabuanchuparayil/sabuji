@@ -28,6 +28,7 @@ import { hashtagSetRoutes } from "./hashtag-sets";
 import { creditAllocationRoutes } from "./credit-allocations";
 import { abTestRoutes } from "./ab-tests";
 import { reportRoutes } from "./reports";
+import { presenceRoutes } from "./presence";
 import campaignRequirementRoutes from "./campaign-requirements";
 import { adCopyRoutes } from "./ad-copy";
 import { audienceRoutes } from "./audience";
@@ -239,6 +240,7 @@ router.use("/:clientId/media", mediaRoutes);
 router.use("/:clientId/credit-allocation", creditAllocationRoutes);
 router.use("/:clientId/ab-tests", abTestRoutes);
 router.use("/:clientId/reports", reportRoutes);
+router.use("/:clientId/presence", presenceRoutes);
 
 /** GET /clients/:clientId/social-handles */
 router.get("/:clientId/social-handles", async (req: any, res) => {
@@ -417,6 +419,10 @@ router.patch("/:clientId", async (req: any, res) => {
   if (body.clientNotes !== undefined) {
     const notes = typeof body.clientNotes === "string" ? body.clientNotes.trim() : "";
     data.clientNotes = notes.length > 0 ? notes.slice(0, 10000) : null;
+  }
+  if (body.onboardingStatus !== undefined) {
+    const v = String(body.onboardingStatus).trim().slice(0, 64);
+    if (v) data.onboardingStatus = v;
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);

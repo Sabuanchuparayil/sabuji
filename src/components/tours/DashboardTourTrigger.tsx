@@ -1,25 +1,12 @@
 "use client";
 
 import { useEffect, useCallback } from "react";
-import { driver } from "driver.js";
-import "driver.js/dist/driver.css";
-import { agencyTourSteps, AGENCY_TOUR_STORAGE_KEY } from "@/lib/tours/agencyTour";
+import { AGENCY_TOUR_STORAGE_KEY } from "@/lib/tours/agencyTour";
+import { runAgencyTour } from "@/lib/tours/runAgencyTour";
 
 export function DashboardTourTrigger() {
   const runTour = useCallback(() => {
-    const d = driver({
-      showProgress: true,
-      steps: agencyTourSteps,
-      onDestroyStarted: () => {
-        if (typeof window !== "undefined") {
-          try {
-            window.localStorage.setItem(AGENCY_TOUR_STORAGE_KEY, "true");
-          } catch {}
-        }
-        d.destroy();
-      },
-    });
-    d.drive();
+    runAgencyTour();
   }, []);
 
   useEffect(() => {
@@ -29,7 +16,7 @@ export function DashboardTourTrigger() {
       const t = setTimeout(runTour, 800);
       return () => clearTimeout(t);
     } catch {
-      // no auto-run
+      /* no auto-run */
     }
   }, [runTour]);
 
