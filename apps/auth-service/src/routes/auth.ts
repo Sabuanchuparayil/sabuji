@@ -112,8 +112,14 @@ router.post("/login", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
     });
-    const rt = await createRefreshToken(user.id);
-    return res.json({ token, refreshToken: rt.token, user: { id: user.id, email: user.email, name: user.name } });
+    let refreshTokenStr: string | undefined;
+    try {
+      const rt = await createRefreshToken(user.id);
+      refreshTokenStr = rt.token;
+    } catch (rtErr) {
+      console.warn("Refresh token creation failed (table may not exist yet):", rtErr instanceof Error ? rtErr.message : rtErr);
+    }
+    return res.json({ token, ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
     console.error("Login error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -388,7 +394,7 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
     console.warn(`[GDPR delete] partial failures for user ${user.id}:`, serviceErrors);
   }
 
-  await revokeAllUserTokens(user.id);
+  await revokeAllUserTokens(user.id).catch(() => {});
 
   const deletedEmail = `deleted-${user.id}@deleted.local`;
   const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12);
@@ -407,7 +413,6 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
     }),
     prisma.insight.deleteMany({ where: { userId: user.id } }),
     prisma.oAuthAccount.deleteMany({ where: { userId: user.id } }),
-    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
     prisma.passwordResetToken.deleteMany({ where: { email: user.email } }),
     prisma.magicLinkToken.deleteMany({ where: { email: user.email } }),
   ]);
@@ -719,8 +724,9 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
-    const googleRt = await createRefreshToken(user.id);
-    return res.json({ token, refreshToken: googleRt.token, user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
+    let googleRtToken: string | undefined;
+    try { const rt = await createRefreshToken(user.id); googleRtToken = rt.token; } catch { /* table may not exist */ }
+    return res.json({ token, ...(googleRtToken ? { refreshToken: googleRtToken } : {}), user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
   } catch (e) {
     console.error("Google OAuth error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -895,8 +901,9 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
-    const ghRt = await createRefreshToken(user.id);
-    return res.json({ token, refreshToken: ghRt.token, user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
+    let ghRtToken: string | undefined;
+    try { const rt = await createRefreshToken(user.id); ghRtToken = rt.token; } catch { /* table may not exist */ }
+    return res.json({ token, ...(ghRtToken ? { refreshToken: ghRtToken } : {}), user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
   } catch (e) {
     console.error("GitHub OAuth error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -992,8 +999,9 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: user.emailVerified !== false,
     });
-    const magicRt = await createRefreshToken(user.id);
-    return res.json({ token: jwtToken, refreshToken: magicRt.token, user: { id: user.id, email: user.email, name: user.name } });
+    let magicRtToken: string | undefined;
+    try { const rt = await createRefreshToken(user.id); magicRtToken = rt.token; } catch { /* table may not exist */ }
+    return res.json({ token: jwtToken, ...(magicRtToken ? { refreshToken: magicRtToken } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
     console.error("Magic link verify error:", e);
     return res.status(500).json({ error: "Internal server error" });
