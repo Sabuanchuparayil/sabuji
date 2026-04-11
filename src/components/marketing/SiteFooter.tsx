@@ -122,7 +122,8 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4">
+        {/* z-[995] above Pulse chatbot / float CTAs (z-990–991), below SiteNav (z-999) so Privacy/Terms stay clickable */}
+        <div className="relative z-[995] flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4 bg-[var(--background-secondary)]">
           <span>© {new Date().getFullYear()} Futureglob · All rights reserved</span>
           <div className="flex gap-4">
             {[
