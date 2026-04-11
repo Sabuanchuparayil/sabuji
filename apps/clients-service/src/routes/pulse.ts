@@ -2,6 +2,8 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { executePulseScan, PulseScanHttpError } from "../lib/pulse-engine";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -11,19 +13,31 @@ router.post("/", async (req: any, res) => {
   const { clientId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("pulse");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
   try {
     const force = req.body?.force === true;
-    const updated = await executePulseScan(clientId, req.user.agencyId ?? null, "user", { force });
+    const updated = await executePulseScan(clientId, agencyId, "user", { force });
     const isCached = "_pulseCached" in (updated as Record<string, unknown>);
     if (isCached) {
+      if (agencyId) await refundCredits(agencyId, creditCost);
       return res.json({
         ...updated,
         _pulseCached: true,
         _cacheMessage: "Pulse is up to date. Update your profile or social handles to trigger a fresh scan.",
       });
     }
+    if (agencyId) recordUsage(agencyId, "pulse");
+    incrementClientSpent(clientId, creditCost);
     return res.json(updated);
   } catch (e: unknown) {
+    if (agencyId) await refundCredits(agencyId, creditCost);
     if (e instanceof PulseScanHttpError) {
       return res.status(e.statusCode).json((e.payload ?? { error: e.message }) as Record<string, unknown>);
     }

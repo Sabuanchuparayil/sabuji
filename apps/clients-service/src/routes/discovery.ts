@@ -4,6 +4,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -13,6 +15,14 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+    const agencyId: string | null = req.user?.agencyId ?? null;
+    const creditCost = getCreditWeight("discovery_followups");
+    if (agencyId) {
+      const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+      if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+    }
+
     const { lastKey, lastValue, businessProfile } = req.body ?? {};
     if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
     const profile = typeof businessProfile === "object" ? businessProfile : {};
@@ -32,6 +42,8 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     const questions: string[] = jsonMatch ? (JSON.parse(jsonMatch[0]) as { questions?: string[] }).questions ?? [] : [];
+    if (agencyId) recordUsage(agencyId, "discovery_followups");
+    incrementClientSpent(req.params.clientId, creditCost);
     return res.json({ questions: Array.isArray(questions) ? questions.slice(0, 2) : [] });
   } catch (e) {
     console.error("Follow-ups error:", e);

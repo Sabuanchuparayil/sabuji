@@ -3,6 +3,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -56,6 +58,13 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("brand_voice");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     include: {
@@ -98,8 +107,11 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       },
     });
 
+    if (agencyId) recordUsage(agencyId, "brand_voice");
+    incrementClientSpent(clientId, creditCost);
     return res.json({ voiceDna, language });
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost);
     console.error("Brand voice generation error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });

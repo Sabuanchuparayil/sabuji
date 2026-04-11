@@ -3,7 +3,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkAddonEnabled, checkCreditsAndDeduct } from "../lib/plan-limits-check";
+import { checkAddonEnabled, checkCreditsAndDeduct, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router({ mergeParams: true });
@@ -167,6 +167,8 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
         firstSeen: i.first_seen,
       })),
     };
+    recordUsage(req.user.agencyId, "seo_analysis");
+    incrementClientSpent(req.params.clientId, SEO_CREDIT_COST);
     return res.json(summary);
   } catch (e) {
     console.error("[backlinks] error:", e instanceof Error ? e.message : e);
@@ -214,6 +216,8 @@ router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Res
       cpcHigh: i.high_top_of_page_bid,
       monthlySearches: i.monthly_searches,
     }));
+    recordUsage(req.user.agencyId, "seo_analysis");
+    incrementClientSpent(req.params.clientId, SEO_CREDIT_COST);
     return res.json({ keywords: results });
   } catch (e) {
     console.error("[keywords] error:", e instanceof Error ? e.message : e);

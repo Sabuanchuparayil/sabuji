@@ -5,7 +5,7 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkContentLimit } from "../lib/plan-limits-check";
+import { checkContentLimit, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 
 const router = Router({ mergeParams: true });
 
@@ -206,6 +206,8 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
       return rows;
     });
 
+    if (agencyId) recordUsage(agencyId, "swipe", saved.length);
+    incrementClientSpent(clientId, Math.ceil(saved.length / 5));
     return res.status(201).json({
       sessionId,
       count: saved.length,

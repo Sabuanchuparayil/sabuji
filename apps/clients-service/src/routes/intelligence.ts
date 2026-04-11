@@ -3,6 +3,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -85,6 +87,13 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   const { clientId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("intelligence");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
@@ -184,8 +193,11 @@ Return JSON with:
       await prisma.clientInsight.createMany({ data: insightsToCreate });
     }
 
+    if (agencyId) recordUsage(agencyId, "intelligence");
+    incrementClientSpent(clientId, creditCost);
     return res.json({ brief });
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost);
     console.error("Intelligence brief error:", e);
     const { status, body } = intelligenceBriefErrorPayload(e);
     return res.status(status).json(body);

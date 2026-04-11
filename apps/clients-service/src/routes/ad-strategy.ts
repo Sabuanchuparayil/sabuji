@@ -3,6 +3,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -15,6 +17,14 @@ async function ensureWrite(req: any, res: any, next: () => void) {
 
 router.post("/plan", ensureWrite, aiRateLimit("strategy"), async (req: any, res: Response) => {
   const { clientId } = req.params;
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("ad_strategy");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
   const b = req.body ?? {};
 
   const client = await prisma.client.findUnique({
@@ -98,8 +108,11 @@ Return ONLY valid JSON:
       if (!jsonMatch) throw new Error("No JSON");
       return JSON.parse(jsonMatch[0]);
     });
+    if (agencyId) recordUsage(agencyId, "ad_strategy");
+    incrementClientSpent(clientId, creditCost);
     return res.json(result);
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost);
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     console.error("[ad-strategy] plan error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate ad strategy" });

@@ -45,6 +45,39 @@ export async function checkAddonEnabled(agencyId: string, addon: "seo_tools" | "
   }
 }
 
+/** Fire-and-forget: record credit usage on the platform ApiUsage table. */
+export function recordUsage(agencyId: string, action: string, count = 1): void {
+  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  internalFetch(`${url}/internal/api-usage/record`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agencyId, action, count }),
+  }).catch(() => {});
+}
+
+/** Fire-and-forget: refund credits back to the agency after a failed action. */
+export async function refundCredits(agencyId: string, amount: number): Promise<void> {
+  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  await internalFetch(`${url}/internal/credits/refund`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agencyId, amount }),
+  }).catch(() => {});
+}
+
+/** Fire-and-forget: increment spentThisMonth on the ClientCreditAllocation.
+ *  Only operates if the client has an allocation row. */
+export function incrementClientSpent(clientId: string, amount: number): void {
+  import("./db").then(({ prisma }) => {
+    prisma.clientCreditAllocation
+      .updateMany({
+        where: { clientId },
+        data: { spentThisMonth: { increment: amount } },
+      })
+      .catch(() => {});
+  });
+}
+
 const CREDIT_UNREACHABLE = "Unable to verify credits. Try again shortly.";
 
 export async function checkCreditsAndDeduct(agencyId: string, amount: number): Promise<{ allowed: boolean; reason?: string }> {

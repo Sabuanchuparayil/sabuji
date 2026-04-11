@@ -5,6 +5,7 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 
 const router = Router({ mergeParams: true });
 
@@ -181,9 +182,13 @@ Return ONLY a JSON array:
           });
           createdItems.push(item);
         }
+        if (agencyId) recordUsage(agencyId, "content_repurpose", createdItems.length);
+        incrementClientSpent(clientId, createdItems.length);
         return res.status(201).json({ adaptations, createdItems });
       }
 
+      if (agencyId) recordUsage(agencyId, "content_repurpose", adaptations.length);
+      incrementClientSpent(clientId, adaptations.length);
       return res.json({ adaptations });
     } catch (genErr) {
       if (agencyId) {

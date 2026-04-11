@@ -9,6 +9,7 @@ import { generateStrategyChain } from "../lib/strategy-chain";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { getCreditWeight } from "../lib/credit-weights";
+import { recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 
 const router = Router({ mergeParams: true });
 
@@ -339,6 +340,8 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       strategyId: saved.id, clientId, title: saved.strategyTitle,
     }).catch(() => {});
 
+    if (agencyId) recordUsage(agencyId, "strategy");
+    incrementClientSpent(clientId, getCreditWeight("strategy"));
     return res.status(201).json(saved);
   } catch (e) {
     console.error("Strategy error:", e);

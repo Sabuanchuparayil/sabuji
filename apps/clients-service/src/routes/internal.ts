@@ -1122,4 +1122,18 @@ router.get("/clients/:clientId/pulse-badge-data", async (req, res) => {
   });
 });
 
+/** POST /internal/credit-allocations/monthly-reset — reset spentThisMonth on all allocations. */
+router.post("/credit-allocations/monthly-reset", async (_req, res) => {
+  try {
+    const result = await prisma.clientCreditAllocation.updateMany({
+      data: { spentThisMonth: 0 },
+    });
+    console.log(`[credit-allocations/monthly-reset] Reset ${result.count} allocations`);
+    return res.json({ ok: true, resetCount: result.count });
+  } catch (e) {
+    console.error("[credit-allocations/monthly-reset]", e);
+    return res.status(500).json({ error: "Monthly allocation reset failed" });
+  }
+});
+
 export { router as internalRoutes };

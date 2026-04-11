@@ -5,6 +5,8 @@ import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } fr
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { runWithAiFallback } from "../lib/ai";
 import { searchImages, trackDownload } from "../lib/media-service";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -101,6 +103,12 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const name = typeof body.name === "string" ? body.name.trim() || null : null;
   const agencyId = req.user.agencyId ?? null;
 
+  const creditCost = getCreditWeight("creatives_generate");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
   let imageUrl: string | null = null;
   let source: "dall-e" | "unsplash" | "placeholder" = "placeholder";
 
@@ -143,6 +151,8 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       uploadedBy: req.user.sub,
     },
   });
+  if (agencyId) recordUsage(agencyId, "creatives_generate");
+  incrementClientSpent(clientId, creditCost);
   return res.status(201).json({ ...creative, source });
 });
 

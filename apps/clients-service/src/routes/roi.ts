@@ -5,6 +5,8 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -170,6 +172,14 @@ router.get("/report", ensureAgencyRead, async (req: any, res) => {
 /** POST /clients/:clientId/roi/generate — AI-generated executive ROI narrative */
 router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (req: any, res) => {
   const { clientId } = req.params;
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("roi_generate");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
   const days = Math.min(Math.max(Number(req.body.days) || 30, 7), 365);
 
   const now = new Date();
@@ -192,7 +202,6 @@ router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (r
   if (!client) return res.status(404).json({ error: "Client not found" });
 
   const roiMetrics = computeROIMetrics(current, previous);
-  const agencyId = req.user.agencyId ?? null;
 
   const prompt = `You are a digital marketing ROI analyst creating an executive summary for a client.
 
@@ -247,6 +256,8 @@ Return ONLY valid JSON (no markdown) with this structure:
     if (!match) return res.status(500).json({ error: "AI returned no valid JSON" });
     const narrative = JSON.parse(match[0]);
 
+    if (agencyId) recordUsage(agencyId, "roi_generate");
+    incrementClientSpent(clientId, creditCost);
     return res.json({
       period: { days, from: currentStart.toISOString(), to: now.toISOString() },
       metrics: roiMetrics,
@@ -254,6 +265,7 @@ Return ONLY valid JSON (no markdown) with this structure:
       generatedAt: new Date().toISOString(),
     });
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost);
     console.error("ROI narrative generation failed:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });

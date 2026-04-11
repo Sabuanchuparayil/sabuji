@@ -6,10 +6,13 @@ export const CREDIT_WEIGHTS: Record<string, number> = {
   creatives_generate: 2,  // image generation is expensive
   roi_generate: 2,
   voice_check: 1,
+  brand_voice: 1,
+  ad_strategy: 2,
   trend_analysis: 2,
   content_repurpose: 1,   // per platform
   intelligence: 2,
   swipe: 1,               // per variation
+  pulse: 2,               // Pulse scan (website crawl + AI analysis)
 };
 
 export function getCreditWeight(action: string): number {

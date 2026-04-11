@@ -5,7 +5,7 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkContentLimit } from "../lib/plan-limits-check";
+import { checkContentLimit, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 
 const router = Router({ mergeParams: true });
@@ -270,6 +270,8 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       const webhookEvent = contentStatus === "scheduled" ? "content.scheduled" as const : "content.created" as const;
       dispatchWebhook(clientId, webhookEvent, { contentId: item.id, platform, status: contentStatus }).catch(() => {});
 
+      if (agencyId) recordUsage(agencyId, "content");
+      incrementClientSpent(clientId, 1);
       return res.status(201).json({
         ...item,
         ...(voiceScore !== undefined ? { voiceScore, voiceNotes } : {}),
@@ -473,6 +475,8 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       }).catch(() => {});
     }
 
+    if (agencyId) recordUsage(agencyId, "content_batch", created.length);
+    incrementClientSpent(clientId, created.length);
     return res.status(201).json(created);
   } catch (e) {
     console.error("Batch content error:", e);

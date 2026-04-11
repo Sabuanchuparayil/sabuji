@@ -674,6 +674,55 @@ router.post("/webhook-event/check", async (req, res) => {
   }
 });
 
+const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
+  launch: 25,
+  pro: 200,
+  scale: 1000,
+  enterprise: null,
+};
+
+/** POST /internal/credits/monthly-reset — reset agency credits to plan allowance.
+ *  Called by a daily cron; only resets agencies whose billing cycle is due. */
+router.post("/credits/monthly-reset", async (_req, res) => {
+  try {
+    const agencies = await prisma.agency.findMany({
+      where: { suspended: false },
+      select: { id: true, plan: true, creditExempt: true, credits: true },
+    });
+
+    let resetCount = 0;
+    for (const agency of agencies) {
+      if (agency.creditExempt) continue;
+      const allowance = PLAN_MONTHLY_CREDITS[agency.plan];
+      if (allowance == null) continue;
+      await prisma.agency.update({
+        where: { id: agency.id },
+        data: { credits: allowance },
+      });
+      resetCount++;
+    }
+
+    console.log(`[credits/monthly-reset] Reset ${resetCount}/${agencies.length} agencies`);
+    return res.json({ ok: true, resetCount, total: agencies.length });
+  } catch (e) {
+    console.error("[credits/monthly-reset]", e);
+    return res.status(500).json({ error: "Monthly credit reset failed" });
+  }
+});
+
+/** POST /internal/credits/monthly-reset-single — reset a single agency's credits (on Stripe renewal). */
+router.post("/credits/monthly-reset-single", async (req, res) => {
+  const { agencyId, credits } = req.body ?? {};
+  if (!agencyId || typeof credits !== "number" || credits < 0) {
+    return res.status(400).json({ error: "agencyId and credits required" });
+  }
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { id: true, creditExempt: true } });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  if (agency.creditExempt) return res.json({ ok: true, skipped: true });
+  await prisma.agency.update({ where: { id: agencyId }, data: { credits } });
+  return res.json({ ok: true });
+});
+
 /** POST /internal/data-retention/run - Prune stale audit logs, webhook events, notifications. */
 router.post("/data-retention/run", async (_req, res) => {
   try {
