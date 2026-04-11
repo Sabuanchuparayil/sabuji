@@ -12,10 +12,14 @@ const PUBLIC_PATHS = [
   "/auth/reset-password",
   "/auth/magic-link",
   "/auth/callback",
+  "/auth/accept-invite",
+  "/auth/accept-agency-invite",
   "/pricing",
   "/privacy",
   "/terms",
   "/pulse",
+  "/pulse-scan",
+  "/onboard",
 ];
 
 function isPublicPath(pathname: string): boolean {

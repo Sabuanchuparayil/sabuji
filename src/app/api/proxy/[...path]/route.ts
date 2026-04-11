@@ -59,17 +59,34 @@ async function proxyRequest(
   if (!token && service !== "auth") {
     return NextResponse.json({ error: "Session expired. Please sign in again.", code: "NO_TOKEN" }, { status: 401 });
   }
-  const body = method !== "GET" ? await request.text() : undefined;
-  const res = await proxyToService(service, path, {
-    method,
-    headers: Object.fromEntries(request.headers.entries()),
-    body,
-    token,
-  });
-  const data = await res.text();
-  const contentType = res.headers.get("content-type") ?? "application/json";
-  return new NextResponse(data, {
-    status: res.status,
-    headers: { "Content-Type": contentType },
-  });
+
+  let body: string | undefined;
+  if (method !== "GET") {
+    try {
+      body = await request.text();
+    } catch {
+      return NextResponse.json({ error: "Bad request body" }, { status: 400 });
+    }
+  }
+
+  try {
+    const res = await proxyToService(service, path, {
+      method,
+      headers: Object.fromEntries(request.headers.entries()),
+      body,
+      token,
+    });
+    const data = await res.text();
+    const contentType = res.headers.get("content-type") ?? "application/json";
+    return new NextResponse(data, {
+      status: res.status,
+      headers: { "Content-Type": contentType },
+    });
+  } catch (err) {
+    const isTimeout = err instanceof DOMException && err.name === "TimeoutError";
+    return NextResponse.json(
+      { error: isTimeout ? "Upstream timeout" : "Service unavailable" },
+      { status: 503 },
+    );
+  }
 }

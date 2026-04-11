@@ -29,6 +29,9 @@ export default function SignupPage() {
   const [couponMessage, setCouponMessage] = useState('');
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
+  const pulseLeadParam = searchParams.get('pulseLead') ?? '';
+  const [pulseLeadToken, setPulseLeadToken] = useState<string | null>(null);
+  const [inviteHint, setInviteHint] = useState<string | null>(null);
   const { errors, validate } = useFormValidation({
     email: true,
     password: true,
@@ -67,6 +70,38 @@ export default function SignupPage() {
     return () => clearTimeout(timer);
   }, [couponCode]);
 
+  useEffect(() => {
+    if (!pulseLeadParam || pulseLeadParam.length < 32) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const r = await fetch(
+          `/api/public/pulse-leads/registration-preview?token=${encodeURIComponent(pulseLeadParam)}`
+        );
+        const data = await r.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!r.ok) {
+          setError(typeof data.error === 'string' ? data.error : 'This signup link is invalid or expired.');
+          return;
+        }
+        setPulseLeadToken(pulseLeadParam);
+        if (typeof data.name === 'string') setName(data.name);
+        if (typeof data.email === 'string') setEmail(data.email);
+        if (data.mode === 'agency' || data.mode === 'business') setMode(data.mode);
+        if (typeof data.businessName === 'string' && data.businessName) {
+          setInviteHint(
+            `${data.businessName}${typeof data.industry === 'string' && data.industry ? ` · ${data.industry}` : ''}`
+          );
+        }
+      } catch {
+        if (!cancelled) setError('Could not load invitation details.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pulseLeadParam]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const { valid } = validate({ email, password });
@@ -85,8 +120,9 @@ export default function SignupPage() {
 
     try {
       const payload: Record<string, string | boolean> = { name, email, password, mode, gdprConsent: true };
-      if (ref) payload.ref = ref;
+      if (ref && !pulseLeadToken) payload.ref = ref;
       if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
+      if (pulseLeadToken) payload.pulseLeadToken = pulseLeadToken;
 
       const response = await fetch('/api/auth/signup', {
         method: 'POST',
@@ -126,7 +162,29 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
         <h1 className="text-2xl font-bold text-slate-900 mb-6">Create your account</h1>
 
-        {ref && (
+        {pulseLeadToken && (
+          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0" aria-hidden>
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-emerald-900">Pulse chat invitation</p>
+              <p className="text-xs text-emerald-800">
+                {inviteHint ? (
+                  <>
+                    Complete signup for <span className="font-medium">{inviteHint}</span>. Use the invited email address.
+                  </>
+                ) : (
+                  <>Complete your account using the email you gave in the chat.</>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {ref && !pulseLeadToken && (
           <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-indigo-50 to-violet-50 border border-indigo-200 p-3">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
@@ -140,15 +198,16 @@ export default function SignupPage() {
 
         <div className="mb-5">
           <label className="block text-gray-700 font-semibold mb-2">I am a...</label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid grid-cols-2 gap-3 ${pulseLeadToken ? 'opacity-90' : ''}`}>
             <button
               type="button"
               onClick={() => setMode('business')}
+              disabled={!!pulseLeadToken}
               className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
                 mode === 'business'
                   ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
                   : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
+              } ${pulseLeadToken ? 'cursor-not-allowed' : ''}`}
             >
               <span className="text-2xl" role="img" aria-label="Business">&#x1F3E2;</span>
               <span className="text-sm font-semibold text-slate-800">Business Owner</span>
@@ -157,11 +216,12 @@ export default function SignupPage() {
             <button
               type="button"
               onClick={() => setMode('agency')}
+              disabled={!!pulseLeadToken}
               className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
                 mode === 'agency'
                   ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
                   : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
+              } ${pulseLeadToken ? 'cursor-not-allowed' : ''}`}
             >
               <span className="text-2xl" role="img" aria-label="Agency">&#x1F3D7;&#xFE0F;</span>
               <span className="text-sm font-semibold text-slate-800">Agency / Freelancer</span>
@@ -197,7 +257,8 @@ export default function SignupPage() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            readOnly={!!pulseLeadToken}
+            className={`w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${pulseLeadToken ? 'bg-slate-50 text-slate-700' : ''}`}
           />
           {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
         </div>

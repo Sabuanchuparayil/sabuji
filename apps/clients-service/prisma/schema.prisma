@@ -726,6 +726,9 @@ model PulseLead {
   confirmCodeExp DateTime?
   magicToken     String?   @unique
   magicLinkSentAt DateTime?
+  emailVerifiedAt DateTime?
+  emailVerifyToken String? @unique
+  registeredAt   DateTime?
   adminNotes     String?   @db.Text
   reviewedBy     String?
   reviewedAt     DateTime?

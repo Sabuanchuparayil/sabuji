@@ -209,15 +209,17 @@ export function PulseChatbot() {
       }
       const code = typeof data.confirmCode === "string" ? data.confirmCode : null;
       setConfirmCode(code);
+      const emailVerifyHint =
+        " We also sent a short email to confirm your address — please click the link there (check spam).";
       if (code && waNumber) {
         setPulseChatEnabled(false);
         pushBot(
-          `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!`
+          `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!${emailVerifyHint}`
         );
       } else {
         setPulseChatEnabled(false);
         pushBot(
-          `${name.trim()}, your request has been submitted! Our team will review your details and send you an access link at ${email.trim()} within 48 hours. Thank you!`
+          `${name.trim()}, your request has been submitted!${emailVerifyHint} Our team will review your details and send you an access link at ${email.trim()} after approval. Thank you!`
         );
       }
       setStep(code && waNumber ? "whatsapp" : "done");

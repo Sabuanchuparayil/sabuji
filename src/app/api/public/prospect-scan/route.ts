@@ -37,7 +37,12 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
   }
-  const body = await request.text();
+  let body: string;
+  try {
+    body = await request.text();
+  } catch {
+    return NextResponse.json({ error: "Bad request body" }, { status: 400 });
+  }
   const url = `${base}/public/prospect-scan`;
   try {
     const res = await fetch(url, {

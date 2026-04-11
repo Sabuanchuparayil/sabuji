@@ -177,6 +177,10 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     const mode = req.body.mode === "agency" ? "agency" : "business";
     const ref = typeof req.body.ref === "string" ? req.body.ref.trim() : undefined;
     const couponCode = typeof req.body.couponCode === "string" ? req.body.couponCode.trim() : undefined;
+    const pulseLeadToken =
+      typeof req.body.pulseLeadToken === "string" && req.body.pulseLeadToken.trim().length >= 32
+        ? req.body.pulseLeadToken.trim()
+        : undefined;
     const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
       method: "POST",
@@ -188,6 +192,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
         mode,
         ...(ref ? { ref } : {}),
         ...(couponCode ? { couponCode } : {}),
+        ...(pulseLeadToken ? { pulseLeadToken } : {}),
       }),
     });
     if (!createRes.ok) {

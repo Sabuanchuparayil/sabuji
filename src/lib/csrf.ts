@@ -54,6 +54,12 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
   if (pathname === '/api/auth/login' || pathname === '/api/auth/signup') return null;
   if (pathname === '/api/auth/forgot-password' || pathname === '/api/auth/reset-password') return null;
   if (pathname === '/api/auth/refresh') return null;
+  if (pathname === '/api/auth/signout') return null;
+  if (pathname.startsWith('/api/auth/oauth/')) return null;
+  if (pathname.startsWith('/api/auth/signin')) return null;
+
+  // Public endpoints called before CSRF cookie may be set
+  if (pathname.startsWith('/api/public/')) return null;
 
   // Webhooks use their own signature verification (Stripe HMAC)
   if (pathname.startsWith('/api/billing/webhook')) return null;

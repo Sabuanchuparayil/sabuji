@@ -8,6 +8,7 @@ import { isFeatureEnabled, getAllFeaturesForAgency } from "../lib/feature-access
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { agencyAddonColumnForParam } from "../lib/agency-addon";
+import { mergePulseLeadTemplates, type PulseLeadMessageTemplates } from "../lib/pulse-lead-template-defaults";
 
 const router = Router();
 
@@ -284,10 +285,12 @@ router.post("/credits/add", async (req, res) => {
 /** POST /internal/create-agency-with-user — atomic B2B/B2C signup. Creates agency + user in auth-service.
  *  Accepts optional `ref` (referral slug) and `couponCode` for signup attribution. */
 router.post("/create-agency-with-user", async (req, res) => {
-  const { name, email, password, mode = "business", profileImage, ref, couponCode } = req.body ?? {};
+  const { name, email, password, mode = "business", profileImage, ref, couponCode, pulseLeadToken } = req.body ?? {};
   if (!name || !email) return res.status(400).json({ error: "name and email required" });
 
   const normalizedEmail = String(email).trim().toLowerCase();
+  const pulseToken =
+    typeof pulseLeadToken === "string" && pulseLeadToken.trim().length >= 32 ? pulseLeadToken.trim() : "";
   const slug = normalizedEmail.split("@")[0].replace(/[^a-z0-9-]/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
   const agencyMode = mode === "agency" ? "AGENCY" : "BUSINESS";
   const plan = "launch";
@@ -300,6 +303,19 @@ router.post("/create-agency-with-user", async (req, res) => {
       select: { id: true },
     });
     if (referrer) referrerAgencyId = referrer.id;
+  }
+
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003").replace(/\/$/, "");
+  if (pulseToken) {
+    const assertRes = await internalFetch(`${clientsUrl}/internal/pulse-leads/assert-valid-signup-token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
+    });
+    if (!assertRes.ok) {
+      const err = await assertRes.json().catch(() => ({}));
+      return res.status(assertRes.status).json(err);
+    }
   }
 
   try {
@@ -371,6 +387,13 @@ router.post("/create-agency-with-user", async (req, res) => {
     }
 
     const userData = await createUserRes.json();
+    if (pulseToken) {
+      await internalFetch(`${clientsUrl}/internal/pulse-leads/complete-signup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
+      }).catch((e: unknown) => console.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
+    }
     return res.status(201).json({ agency: { id: agency.id, name: agency.name, mode: agencyMode }, user: userData });
   } catch (e) {
     console.error("[create-agency-with-user] error:", e);
@@ -632,6 +655,21 @@ router.get("/roles/:id", async (req, res) => {
   const role = await prisma.customRole.findUnique({ where: { id } });
   if (!role) return res.status(404).json({ error: "Role not found" });
   return res.json({ id: role.id, name: role.name, permissions: role.permissions, tier: role.tier, isActive: role.isActive });
+});
+
+/** GET /internal/pulse-lead-message-templates — for clients-service transactional email content */
+router.get("/pulse-lead-message-templates", async (_req, res) => {
+  const row = await prisma.platformSetting.findUnique({ where: { key: "pulse_lead_message_templates" } });
+  if (!row?.value) {
+    return res.json(mergePulseLeadTemplates(null));
+  }
+  try {
+    const raw = decrypt(row.value);
+    const parsed = JSON.parse(raw) as Partial<PulseLeadMessageTemplates>;
+    return res.json(mergePulseLeadTemplates(parsed));
+  } catch {
+    return res.json(mergePulseLeadTemplates(null));
+  }
 });
 
 /** GET /internal/settings/:keys — resolve one or more platform setting values (decrypted).

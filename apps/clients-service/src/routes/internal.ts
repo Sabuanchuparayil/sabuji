@@ -924,6 +924,45 @@ router.post("/pulse-leads/confirm", async (req, res) => {
   return res.json({ ok: true, sessionId: match.sessionId });
 });
 
+/** POST /internal/pulse-leads/assert-valid-signup-token — validate before platform creates agency */
+router.post("/pulse-leads/assert-valid-signup-token", async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!token || !email) return res.status(400).json({ error: "token and email required" });
+  const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
+  if (!row || row.status !== "approved") {
+    return res.status(400).json({ error: "Invalid invitation" });
+  }
+  if (row.email.toLowerCase() !== email) {
+    return res.status(400).json({ error: "Email must match the invited address" });
+  }
+  if (!row.phoneConfirmed) return res.status(400).json({ error: "Invitation not active" });
+  if (!row.emailVerifiedAt) return res.status(400).json({ error: "Verify your email first" });
+  return res.json({ ok: true });
+});
+
+/** POST /internal/pulse-leads/complete-signup — mark lead as registered after successful signup */
+router.post("/pulse-leads/complete-signup", async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!token || !email) return res.status(400).json({ error: "token and email required" });
+  const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
+  if (!row || row.status !== "approved") {
+    return res.status(400).json({ error: "Invalid invitation" });
+  }
+  if (row.email.toLowerCase() !== email) {
+    return res.status(400).json({ error: "Email mismatch" });
+  }
+  if (!row.emailVerifiedAt) {
+    return res.status(400).json({ error: "Email not verified" });
+  }
+  await prisma.pulseLead.update({
+    where: { id: row.id },
+    data: { status: "registered", magicToken: null, registeredAt: new Date() },
+  });
+  return res.json({ ok: true });
+});
+
 /** GET /internal/listening/active-keywords — for mention poll (social-service / cron) */
 router.get("/listening/active-keywords", async (_req, res) => {
   try {

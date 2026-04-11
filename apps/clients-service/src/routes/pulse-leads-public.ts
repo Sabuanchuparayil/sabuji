@@ -10,6 +10,12 @@ import {
 } from "../lib/pulse-lead-validation";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
+import {
+  generateEmailVerifyToken,
+  sendPulseLeadEmailVerification,
+  tryDeliverPulseLeadRegistrationEmail,
+} from "../lib/pulse-lead-messaging";
+import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router();
 
@@ -141,6 +147,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
   const short = generateConfirmCode();
   const confirmCode = `SABUJI-${short}`;
   const confirmCodeExp = new Date(Date.now() + 10 * 60 * 1000);
+  const emailVerifyToken = generateEmailVerifyToken();
 
   const row = await prisma.pulseLead.create({
     data: {
@@ -158,15 +165,24 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
       sessionId,
       confirmCode,
       confirmCodeExp,
+      emailVerifyToken,
       status: "pending",
     },
   });
+
+  void sendPulseLeadEmailVerification({
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    emailVerifyToken,
+  }).catch(() => {});
 
   return res.status(201).json({
     id: row.id,
     sessionId: row.sessionId,
     confirmCode,
     confirmCodeExp: row.confirmCodeExp?.toISOString(),
+    emailVerificationSent: true,
   });
 });
 
@@ -181,6 +197,68 @@ router.get("/pulse-leads/confirm-status", async (req: Request, res: Response) =>
   const row = await prisma.pulseLead.findUnique({ where: { sessionId } });
   if (!row) return res.status(404).json({ error: "Not found" });
   return res.json({ confirmed: row.phoneConfirmed, status: row.status });
+});
+
+/** GET /public/pulse-leads/verify-email?token= — double opt-in; may send registration email if already approved */
+router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!confirmRateLimitOk(ip)) {
+    return res.status(429).send("Too many requests. Please try again later.");
+  }
+  const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
+  if (token.length < 32) {
+    return res.status(400).send("Invalid verification link.");
+  }
+  const row = await prisma.pulseLead.findUnique({ where: { emailVerifyToken: token } });
+  if (!row) {
+    return res.status(404).send("This verification link is invalid or was already used.");
+  }
+
+  await prisma.pulseLead.update({
+    where: { id: row.id },
+    data: { emailVerifiedAt: new Date(), emailVerifyToken: null },
+  });
+
+  await tryDeliverPulseLeadRegistrationEmail(row.id).catch(() => {});
+
+  let base =
+    (await resolveSetting("APP_URL"))?.replace(/\/$/, "") ||
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    process.env.BASE_URL?.replace(/\/$/, "") ||
+    "";
+  if (!base) {
+    base = "http://localhost:3000";
+  }
+  return res.redirect(302, `${base}/pulse?emailVerified=1`);
+});
+
+/** GET /public/pulse-leads/registration-preview?token= — prefill signup after admin approval (magic token) */
+router.get("/pulse-leads/registration-preview", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!confirmRateLimitOk(ip)) {
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
+  if (token.length < 32) {
+    return res.status(400).json({ error: "Invalid token" });
+  }
+  const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
+  if (!row || row.status !== "approved") {
+    return res.status(404).json({ error: "Invalid or expired invitation" });
+  }
+  if (!row.emailVerifiedAt) {
+    return res.status(403).json({ error: "Verify your email first (check your inbox for the confirmation message)" });
+  }
+  if (!row.phoneConfirmed) {
+    return res.status(403).json({ error: "This invitation is not active yet" });
+  }
+  return res.json({
+    name: row.name,
+    email: row.email,
+    businessName: row.businessName,
+    industry: row.industry,
+    mode: row.businessType === "agency" ? "agency" : "business",
+  });
 });
 
 /** POST /public/pulse-leads/chat — AI reply only after phone confirmed */

@@ -52,8 +52,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "plan required" }, { status: 400 });
   }
 
-  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
-  const plansRes = await fetch(`${platformUrl}/plans`);
+  let platformUrl: string;
+  try {
+    platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
+  } catch {
+    return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
+  }
+  const plansRes = await fetch(`${platformUrl}/plans`, { signal: AbortSignal.timeout(10_000) });
   if (!plansRes.ok) {
     return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
   }

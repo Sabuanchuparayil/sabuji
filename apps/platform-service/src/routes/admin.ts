@@ -10,6 +10,7 @@ import { ROLE_TEMPLATES, PERMISSIONS, ALL_PERMISSIONS } from "@sabuji/types";
 import { testProviderConnection } from "../lib/test-provider";
 import { syncPlanFeatures } from "../lib/plan-limits";
 import { isSchemaDriftError } from "../lib/prisma-errors";
+import { mergePulseLeadTemplates, type PulseLeadMessageTemplates } from "../lib/pulse-lead-template-defaults";
 
 const router = Router();
 router.use(requireAuth);
@@ -824,6 +825,59 @@ router.put("/pulse-chatbot", async (req: any, res) => {
   });
   await logAdminAction(req.user.sub, "pulse_chatbot.agents", "PlatformSetting", "pulse_chatbot_agent_names", { count: cleaned.length });
   return res.json({ agentNames: cleaned });
+});
+
+/** GET /admin/pulse-lead-templates — email + WhatsApp copy for Pulse chatbot lead flow */
+router.get("/pulse-lead-templates", async (_req, res) => {
+  const row = await prisma.platformSetting.findUnique({ where: { key: "pulse_lead_message_templates" } });
+  if (!row?.value) {
+    return res.json(mergePulseLeadTemplates(null));
+  }
+  try {
+    const raw = decrypt(row.value);
+    const parsed = JSON.parse(raw) as Partial<PulseLeadMessageTemplates>;
+    return res.json(mergePulseLeadTemplates(parsed));
+  } catch {
+    return res.json(mergePulseLeadTemplates(null));
+  }
+});
+
+/** PUT /admin/pulse-lead-templates — save templates (placeholders: {{name}}, {{email}}, {{brand}}, {{businessName}}, {{verifyUrl}}, {{signupUrl}}) */
+router.put("/pulse-lead-templates", async (req: any, res) => {
+  const b = req.body ?? {};
+  const partial: Partial<PulseLeadMessageTemplates> = {};
+  for (const k of [
+    "emailVerifySubject",
+    "emailVerifyHtml",
+    "registrationSubject",
+    "registrationHtml",
+    "whatsappText",
+  ] as const) {
+    if (typeof b[k] === "string") partial[k] = b[k];
+  }
+  const merged = mergePulseLeadTemplates(partial);
+  if (!merged.emailVerifySubject.trim() || !merged.registrationSubject.trim()) {
+    return res.status(400).json({ error: "emailVerifySubject and registrationSubject are required" });
+  }
+  const encrypted = encrypt(JSON.stringify(merged));
+  await prisma.platformSetting.upsert({
+    where: { key: "pulse_lead_message_templates" },
+    update: {
+      value: encrypted,
+      label: "Pulse lead email & WhatsApp templates",
+      category: "marketing",
+      updatedBy: req.user?.sub ?? null,
+    },
+    create: {
+      key: "pulse_lead_message_templates",
+      value: encrypted,
+      label: "Pulse lead email & WhatsApp templates",
+      category: "marketing",
+      updatedBy: req.user?.sub ?? null,
+    },
+  });
+  await logAdminAction(req.user.sub, "pulse_lead_templates.update", "PlatformSetting", "pulse_lead_message_templates", {});
+  return res.json(merged);
 });
 
 /** GET /admin/roles - list custom roles */

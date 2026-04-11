@@ -198,6 +198,12 @@ export async function POST(
         { status: 401 }
       );
     }
+    if (e instanceof Error && e.message === "SERVICE_CONFIG_MISSING") {
+      return NextResponse.json(
+        { error: "Upload service is unavailable" },
+        { status: 503 }
+      );
+    }
     console.error("[upload] error:", e);
     return NextResponse.json(
       { error: "Upload failed" },

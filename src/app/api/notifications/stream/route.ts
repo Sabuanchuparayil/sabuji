@@ -44,10 +44,15 @@ export async function GET(request: NextRequest) {
   const ist = bffInternalServiceToken();
   if (ist) headers["x-internal-token"] = ist;
 
-  const upstream = await fetch(`${base}/notifications/stream`, {
-    headers,
-    signal: request.signal,
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${base}/notifications/stream`, {
+      headers,
+      signal: request.signal,
+    });
+  } catch {
+    return new Response("Service unavailable", { status: 503 });
+  }
 
   if (!upstream.ok || !upstream.body) {
     return new Response("Upstream error", { status: upstream.status });
@@ -56,8 +61,9 @@ export async function GET(request: NextRequest) {
   return new Response(upstream.body as ReadableStream, {
     headers: {
       "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
     },
   });
 }

@@ -24,5 +24,6 @@ export async function proxyToService(
   if (!headers.has("Content-Type") && rest.body && typeof rest.body === "string") {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(url, { ...rest, headers });
+  const signal = rest.signal ?? AbortSignal.timeout(30_000);
+  return fetch(url, { ...rest, headers, signal });
 }
