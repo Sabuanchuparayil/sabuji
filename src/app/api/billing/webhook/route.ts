@@ -37,9 +37,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing stripe-signature" }, { status: 400 });
   }
 
+  const stripeKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!stripeKey) {
+    console.error("STRIPE_SECRET_KEY not set");
+    return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
+  }
+
   let event: Stripe.Event;
   try {
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!.trim());
+    const stripe = new Stripe(stripeKey);
     event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   } catch (e: unknown) {
     const err = e as { message?: string };
@@ -86,7 +92,7 @@ export async function POST(req: NextRequest) {
           addonSlug: session.metadata.addonSlug,
         });
       } else if (session.mode === "subscription" && session.subscription) {
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!.trim());
+        const stripe = new Stripe(stripeKey);
         const sub = await stripe.subscriptions.retrieve(session.subscription as string);
         const plan = session.metadata?.plan ?? "launch";
         let customerId: string | null = null;

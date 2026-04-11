@@ -4,6 +4,7 @@
  */
 
 import { fetchFollowerCounts } from "./follower-fetcher";
+import { validateExternalUrlWithDns } from "./url-validator";
 
 export function normalizeUrl(url: string): string {
   let u = url.trim();
@@ -72,6 +73,10 @@ export async function fetchSocialHandlesFromWebsiteUrl(rawUrl: string): Promise<
   followerCounts: Record<string, number | null>;
 }> {
   const url = normalizeUrl(rawUrl);
+  const urlCheck = await validateExternalUrlWithDns(url);
+  if (!urlCheck.valid) {
+    throw new Error(urlCheck.error ?? "URL is not reachable or points to a private network");
+  }
   const response = await fetch(url, {
     method: "GET",
     headers: { "User-Agent": "SabujiBot/2.0 (PreviewSocial)" },

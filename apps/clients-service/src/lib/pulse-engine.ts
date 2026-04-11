@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/clients-client/client";
 import { createHash } from "crypto";
 import { prisma } from "./db";
 import { fetchFollowerCounts } from "./follower-fetcher";
+import { validateExternalUrlWithDns } from "./url-validator";
 import { runWithAiFallback } from "./ai";
 import {
   scanCompetitorWebsite,
@@ -688,7 +689,11 @@ export async function executePulseScan(
   const websiteIsSocialUrl = client.websiteUrl ? isSocialProfileUrl(client.websiteUrl) : false;
   if (client.websiteUrl && !websiteIsSocialUrl) {
     const url = normalizeUrl(client.websiteUrl);
-    try {
+    const urlSafe = await validateExternalUrlWithDns(url).catch(() => ({ valid: false }));
+    if (!urlSafe.valid) {
+      console.warn(`[pulse] Skipping unsafe/private URL for ${client.id}: ${url}`);
+    }
+    if (urlSafe.valid) try {
       const response = await fetch(url, {
         method: "GET",
         headers: { "User-Agent": "SabujiBot/2.0 (PulseCheck)" },

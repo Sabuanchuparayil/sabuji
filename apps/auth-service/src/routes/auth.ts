@@ -207,7 +207,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
 });
 
 /** POST /refresh - Rotating refresh token flow. Body: { refreshToken }. Returns new access + refresh tokens. */
-router.post("/refresh", async (req, res) => {
+router.post("/refresh", loginRateLimit, async (req, res) => {
   try {
     const incomingRefreshToken = req.body?.refreshToken;
     if (!incomingRefreshToken || typeof incomingRefreshToken !== "string") {

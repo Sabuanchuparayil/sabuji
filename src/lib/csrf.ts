@@ -53,6 +53,13 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
   if (pathname === '/api/login') return null;
   if (pathname === '/api/auth/login' || pathname === '/api/auth/signup') return null;
   if (pathname === '/api/auth/forgot-password' || pathname === '/api/auth/reset-password') return null;
+  if (pathname === '/api/auth/refresh') return null;
+
+  // Webhooks use their own signature verification (Stripe HMAC)
+  if (pathname.startsWith('/api/billing/webhook')) return null;
+
+  // Cron jobs use Bearer CRON_SECRET, not browser cookies
+  if (pathname.startsWith('/api/cron/')) return null;
 
   if (!pathname.startsWith('/api/')) return null;
 
