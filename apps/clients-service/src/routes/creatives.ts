@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { createHash } from "crypto";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { runWithAiFallback } from "../lib/ai";
+import { generateImage } from "../lib/image-generation";
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
@@ -48,57 +48,7 @@ async function extractSearchQuery(
   return prompt.replace(/[^\w\s]/g, " ").split(/\s+/).filter((w) => w.length > 3).slice(0, 3).join(" ");
 }
 
-async function generateImageDallE(
-  prompt: string,
-  template: (typeof CREATIVE_TEMPLATES)[number],
-): Promise<string | null> {
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!openaiKey) {
-    console.warn("[creatives/generate] OPENAI_API_KEY not set — skipping DALL-E");
-    return null;
-  }
-  const size =
-    template.width === template.height
-      ? "1024x1024"
-      : template.width > template.height
-        ? "1792x1024"
-        : "1024x1792";
-  const r = await fetch("https://api.openai.com/v1/images/generations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-    signal: AbortSignal.timeout(60_000),
-    body: JSON.stringify({
-      model: "dall-e-3",
-      prompt: `${prompt}. Professional quality, suitable for social media.`,
-      n: 1,
-      size,
-      response_format: "url",
-    }),
-  });
-  if (!r.ok) {
-    const errBody = await r.text().catch(() => "");
-    console.error(`[creatives/generate] DALL-E API error ${r.status}: ${errBody.slice(0, 500)}`);
-    return null;
-  }
-  const data = (await r.json()) as { data?: { url?: string }[] };
-  const imageUrl = data.data?.[0]?.url ?? null;
-  if (!imageUrl) {
-    console.warn("[creatives/generate] DALL-E returned no image URL");
-    return null;
-  }
-
-  // DALL-E URLs expire after ~1 hour; download to a data URI for persistence
-  try {
-    const imgRes = await fetch(imageUrl, { signal: AbortSignal.timeout(30_000) });
-    if (!imgRes.ok) return imageUrl;
-    const contentType = imgRes.headers.get("content-type") ?? "image/png";
-    const buf = Buffer.from(await imgRes.arrayBuffer());
-    return `data:${contentType};base64,${buf.toString("base64")}`;
-  } catch (err) {
-    console.warn("[creatives/generate] Failed to download DALL-E image for persistence:", err instanceof Error ? err.message : err);
-    return imageUrl;
-  }
-}
+// Image generation is handled by ../lib/image-generation.ts with multi-provider fallback
 
 async function findUnsplashImage(
   query: string,
@@ -140,15 +90,20 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   }
 
   let imageUrl: string | null = null;
-  let source: "dall-e" | "unsplash" | "placeholder" = "placeholder";
+  let source = "placeholder";
 
+  // 1. Try AI image generation (multi-provider fallback chain)
   try {
-    imageUrl = await generateImageDallE(prompt, template);
-    if (imageUrl) source = "dall-e";
-  } catch (e: any) {
-    console.warn("[creatives/generate] DALL-E failed:", e?.message);
+    const result = await generateImage(agencyId, prompt, { width: template.width, height: template.height });
+    if (result) {
+      imageUrl = result.url;
+      source = result.source;
+    }
+  } catch (e: unknown) {
+    console.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
   }
 
+  // 2. Fallback: Unsplash stock photo
   if (!imageUrl) {
     try {
       const query = await extractSearchQuery(prompt, agencyId);
@@ -158,24 +113,19 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
         source = "unsplash";
         if (result.downloadUrl) trackDownload(result.downloadUrl).catch(() => {});
       }
-    } catch (e: any) {
-      console.warn("[creatives/generate] Unsplash search failed:", e?.message);
+    } catch (e: unknown) {
+      console.warn("[creatives/generate] Unsplash search failed:", e instanceof Error ? (e as Error).message : e);
     }
   }
 
+  // 3. Nothing worked — refund credits, return warning
   if (!imageUrl) {
-    const w = Math.min(template.width, 1024);
-    const h = Math.min(template.height, 1024);
-    imageUrl = `https://placehold.co/${w}x${h}/e2e8f0/475569?text=${encodeURIComponent(prompt.slice(0, 30))}`;
-    source = "placeholder";
-
     if (agencyId) {
       refundCredits(agencyId, creditCost).catch(() => {});
     }
-
     return res.status(200).json({
-      source,
-      warning: "AI image generation is not available. Please ask your administrator to configure the OPENAI_API_KEY.",
+      source: "placeholder",
+      warning: "AI image generation is not available. Configure an OpenAI or Google AI key in Admin → API Settings.",
     });
   }
 
