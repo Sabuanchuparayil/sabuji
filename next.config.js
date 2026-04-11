@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ["@sabuji/types"],
+  experimental: {
+    optimizePackageImports: ["driver.js"],
+  },
   async redirects() {
     return [{ source: "/favicon.ico", destination: "/sabuji-logo.svg", permanent: false }];
   },

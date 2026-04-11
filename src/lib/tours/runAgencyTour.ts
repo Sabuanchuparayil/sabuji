@@ -1,10 +1,11 @@
-import { driver } from "driver.js";
-import "driver.js/dist/driver.css";
 import { agencyTourSteps, AGENCY_TOUR_STORAGE_KEY } from "./agencyTour";
 
-/** Run the agency dashboard tour (driver.js). Safe to call from Help menu or tour button. */
-export function runAgencyTour() {
+export async function runAgencyTour() {
   if (typeof window === "undefined") return;
+  const [{ driver }] = await Promise.all([
+    import("driver.js"),
+    import("driver.js/dist/driver.css"),
+  ]);
   const d = driver({
     showProgress: true,
     steps: agencyTourSteps.filter((s) => {
