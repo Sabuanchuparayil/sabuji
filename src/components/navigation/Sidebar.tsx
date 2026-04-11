@@ -86,7 +86,7 @@ export function Sidebar({
   const renderItem = (item: NavItem) => {
     const active = isActive(item.href, item.matchPrefix);
     const locked = item.locked === true;
-    const baseClass = `flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
+    const baseClass = `font-brand flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
       locked
         ? 'text-slate-400 opacity-60 cursor-not-allowed pointer-events-none'
         : active
@@ -189,7 +189,7 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.label)}
-                  className="flex items-center justify-between w-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:text-slate-600 transition-colors"
+                  className="font-brand flex items-center justify-between w-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   <span className="flex items-center gap-1.5">
                     {group.label}
@@ -202,7 +202,7 @@ export function Sidebar({
                   </svg>
                 </button>
               ) : (
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                <div className="font-brand px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                   {group.label}
                 </div>
               )}
@@ -295,7 +295,7 @@ export function Sidebar({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
+                className={`font-brand flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
                   active ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
                 }`}
               >

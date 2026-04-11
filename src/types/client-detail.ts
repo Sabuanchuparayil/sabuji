@@ -124,7 +124,7 @@ export interface Client {
       generatedAt?: string;
       activeIntegrations?: {
         wikipedia?: boolean;
-        googleCse?: boolean;
+        webSearch?: boolean;
         newsApi?: boolean;
         youtubeDataApi?: boolean;
       };

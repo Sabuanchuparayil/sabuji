@@ -499,7 +499,7 @@ Discovery session notes (from onboarding Q&A, if any): ${context.discoverySummar
 
 Competitive scan summary (crawled competitor sites from discovery — SEO signals & discovered social URLs; follower counts when available): ${context.competitorDigest ?? "No competitor URLs configured or scans unavailable."}
 
-Broader online footprint (Wikipedia free lookup; optional Google Programmable Search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
+Broader online footprint (Wikipedia free lookup; optional Serper web search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
 
 Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
 Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
@@ -800,7 +800,7 @@ export async function executePulseScan(
           }
         }
 
-        // Fallback: Serper / Google CSE when HTML has no social URLs (SPAs, client-rendered footers, etc.)
+        // Fallback: Serper web search when HTML has no social URLs (SPAs, client-rendered footers, etc.)
         if (meta.socialLinks.length === 0) {
           try {
             const searchUrls = await discoverSocialProfilesViaWebSearch(client.businessName);
@@ -1520,18 +1520,18 @@ export async function executePulseScan(
       })(),
     },
     {
-      id: "footprint_google_cse",
+      id: "footprint_web_search",
       label: "Google web search mentions",
-      completed: footprintIntegrations.googleCse && footprintChannels.some((c) => (c.provider === "google_cse" || c.provider === "serper") && c.status === "ok"),
-      detail: footprintIntegrations.googleCse
+      completed: footprintIntegrations.webSearch && footprintChannels.some((c) => c.provider === "serper" && c.status === "ok"),
+      detail: footprintIntegrations.webSearch
         ? (() => {
-            const isSearch = (c: { provider?: string }) => c.provider === "google_cse" || c.provider === "serper";
+            const isSearch = (c: { provider?: string }) => c.provider === "serper";
             const okCount = footprintChannels.filter((c) => isSearch(c) && c.status === "ok").length;
             const errCount = footprintChannels.filter((c) => isSearch(c) && c.status === "error").length;
-            if (errCount > 0 && okCount === 0) return "Search queries failed — check API key configuration";
+            if (errCount > 0 && okCount === 0) return "Search queries failed — check SERPER_API_KEY configuration";
             return `${okCount} search quer${okCount !== 1 ? "ies" : "y"} returned results`;
           })()
-        : "Not enabled — configure in server settings to expand coverage",
+        : "Not enabled — set SERPER_API_KEY in server settings to expand coverage",
     },
     {
       id: "footprint_newsapi",

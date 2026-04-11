@@ -12,8 +12,7 @@
     "db:migrate:status": "prisma migrate status",
     "db:push": "prisma db push",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "test:google-cse": "vitest run src/lib/google-cse.integration.test.ts"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",

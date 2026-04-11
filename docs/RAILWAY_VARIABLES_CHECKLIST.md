@@ -109,24 +109,16 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 
 | Variable | Service | Notes |
 |----------|---------|--------|
-| `GOOGLE_CSE_API_KEY` | clients-service | Google Programmable Search JSON API |
-| `GOOGLE_CSE_CX` | clients-service | Search engine ID (cx) |
+| `SERPER_API_KEY` | clients-service | Serper.dev — web search mentions in Pulse footprint (Google results API) |
 | `NEWS_API_KEY` | clients-service | newsapi.org |
 | `YOUTUBE_DATA_API_KEY` | clients-service | YouTube Data API v3 (not the same as `YOUTUBE_CLIENT_ID` / OAuth on social-service) |
-| `GOOGLE_CSE_FILTER` | clients-service | Optional: `0` turns off Google’s duplicate filter (`filter=0`) — can change counts/results |
 | `NEWS_API_FROM_DAYS` | clients-service | Optional: NewsAPI `from=` lookback in days — unset → **14**; **0** → omit `from` (no date floor); else clamp **1–30** |
 
 Outbound footprint calls use **`cache: no-store`** + **`Cache-Control: no-cache`** so your app does not reuse stale HTTP responses; Google’s index and NewsAPI’s own rules can still make totals feel “laggy” — that’s upstream, not Sabuji disk cache.
 
-**CLI — apply freshness defaults on Railway:** `./scripts/railway-footprint-freshness.sh` (sets `GOOGLE_CSE_FILTER=0`, `NEWS_API_FROM_DAYS=14` on **clients-service**).
+**CLI — apply NewsAPI lookback on Railway:** `./scripts/railway-footprint-freshness.sh` (sets `NEWS_API_FROM_DAYS` on **clients-service**).
 
-Set with: `export GOOGLE_CSE_API_KEY=... GOOGLE_CSE_CX=... NEWS_API_KEY=... YOUTUBE_DATA_API_KEY=... && ./scripts/railway-set-api-keys.sh`
-
-**Verify Google CSE locally** (same code path as Pulse): add `GOOGLE_CSE_API_KEY` and `GOOGLE_CSE_CX` to repo root `.env` or `apps/clients-service/.env`, then:
-
-`pnpm --filter clients-service test:google-cse`
-
-The live test is skipped if those vars are missing; when set, it calls `fetchOnlineFootprint` and fails with a clear message if the API returns errors.
+Set with: `export SERPER_API_KEY=... NEWS_API_KEY=... YOUTUBE_DATA_API_KEY=... && ./scripts/railway-set-api-keys.sh`
 
 **Verify `YOUTUBE_DATA_API_KEY` (Pulse “YouTube video mentions”):** In Google Cloud Console, ensure **YouTube Data API v3** is enabled for the project that owns the key, and that API key restrictions allow `youtube.googleapis.com` (or unrestricted for testing). Quick check (replace `YOUR_KEY`):
 
@@ -238,8 +230,7 @@ export EMAIL_FROM="Sabuji <noreply@sabujipro.com>"
 export OPENAI_API_KEY="sk-..."
 
 # Optional: Pulse online footprint (clients-service)
-export GOOGLE_CSE_API_KEY="..."
-export GOOGLE_CSE_CX="..."
+export SERPER_API_KEY="..."
 export NEWS_API_KEY="..."
 export YOUTUBE_DATA_API_KEY="..."
 

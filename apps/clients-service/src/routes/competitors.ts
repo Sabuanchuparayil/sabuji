@@ -257,15 +257,14 @@ function normalizeCompetitorUrl(u: string): string {
   return u.trim().toLowerCase().replace(/\/+$/, "");
 }
 
-async function verifySuggestionWithCse(
+async function verifySuggestionWithSerper(
   name: string,
   industry: string,
   location: string,
   websiteUrl: string
 ): Promise<boolean> {
-  const key = await resolveSetting("GOOGLE_CSE_API_KEY");
-  const cx = await resolveSetting("GOOGLE_CSE_CX");
-  if (!key?.trim() || !cx?.trim()) return false;
+  const serperKey = await resolveSetting("SERPER_API_KEY");
+  if (!serperKey?.trim()) return false;
   let domain: string;
   try {
     domain = new URL(websiteUrl).hostname.replace(/^www\./i, "");
@@ -273,16 +272,19 @@ async function verifySuggestionWithCse(
     return false;
   }
   const q = `"${name}" ${industry} ${location}`.slice(0, 200);
-  const url = new URL("https://www.googleapis.com/customsearch/v1");
-  url.searchParams.set("key", key);
-  url.searchParams.set("cx", cx);
-  url.searchParams.set("q", q);
-  url.searchParams.set("num", "5");
   try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+    const res = await fetch("https://google.serper.dev/search", {
+      method: "POST",
+      headers: {
+        "X-API-KEY": serperKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ q, num: 8 }),
+      signal: AbortSignal.timeout(8000),
+    });
     if (!res.ok) return false;
-    const data = (await res.json()) as { items?: Array<{ link?: string }> };
-    const items = data.items ?? [];
+    const data = (await res.json()) as { organic?: Array<{ link?: string }> };
+    const items = data.organic ?? [];
     return items.some((it) => {
       const link = it.link ?? "";
       try {
@@ -377,11 +379,10 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
       const reasoning = typeof row.reasoning === "string" ? row.reasoning.trim() : "";
       const mkt = typeof row.market === "string" ? row.market.trim() : market;
 
-      const cseKey = await resolveSetting("GOOGLE_CSE_API_KEY");
-      const cseCx = await resolveSetting("GOOGLE_CSE_CX");
+      const serperKey = await resolveSetting("SERPER_API_KEY");
       let verified = false;
-      if (cseKey?.trim() && cseCx?.trim()) {
-        verified = await verifySuggestionWithCse(name, client.industry, location, websiteUrl);
+      if (serperKey?.trim()) {
+        verified = await verifySuggestionWithSerper(name, client.industry, location, websiteUrl);
       }
 
       out.push({ name, websiteUrl: norm, reasoning, market: mkt, verified });

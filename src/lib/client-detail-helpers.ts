@@ -39,7 +39,7 @@ export function fmtFollowers(count: number | null | undefined): string {
 
 export function groupPulseFootprintChannels(channels: PulseFootprintChannel[]) {
   const free = channels.filter((c) => c.provider === 'free');
-  const google = channels.filter((c) => c.provider === 'google_cse');
+  const google = channels.filter((c) => c.provider === 'serper');
   const newsapi = channels.filter((c) => c.provider === 'newsapi');
   const youtube = channels.filter((c) => c.provider === 'youtube_data');
   const other = channels.filter((c) => !c.provider);

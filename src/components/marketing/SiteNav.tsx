@@ -73,7 +73,7 @@ export function SiteNav() {
               key={href}
               href={href}
               className={[
-                "text-[15px] font-normal no-underline transition-colors duration-200",
+                "font-brand text-[15px] font-normal no-underline transition-colors duration-200",
                 "relative",
                 active
                   ? "text-[var(--foreground)] after:absolute after:bottom-[-4px] after:left-0 after:right-0 after:h-[2px] after:rounded-[1px] after:bg-[var(--primary)]"
@@ -90,13 +90,13 @@ export function SiteNav() {
         <MarketingThemeToggle />
         <Link
           href="/auth/login"
-          className="hidden md:inline-block px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium no-underline transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)]"
+          className="font-brand hidden md:inline-block px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium no-underline transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)]"
         >
           Sign in
         </Link>
         <Link
           href="/auth/signup"
-          className="hidden md:inline-block relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
+          className="font-brand hidden md:inline-block relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
         >
           Start free →
         </Link>
@@ -127,7 +127,7 @@ export function SiteNav() {
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
-                className="text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors"
+                className="font-brand text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors"
               >
                 {label}
               </a>
@@ -137,14 +137,14 @@ export function SiteNav() {
               <Link
                 href="/auth/login"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
+                className="font-brand flex-1 text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
               >
                 Sign in
               </Link>
               <Link
                 href="/auth/signup"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 text-center py-2.5 text-[13px] font-semibold text-white bg-[var(--primary)] rounded-lg no-underline shadow-[0_0_20px_rgba(108,71,255,0.35)]"
+                className="font-brand flex-1 text-center py-2.5 text-[13px] font-semibold text-white bg-[var(--primary)] rounded-lg no-underline shadow-[0_0_20px_rgba(108,71,255,0.35)]"
               >
                 Start free
               </Link>

@@ -270,7 +270,7 @@ Check:
 - **Scan coverage:** The Pulse report lists every major check Sabuji ran (website, your socials, competitor sites, discovery Q&A context, benchmarks, Wikipedia, and each optional API).
 - **Online footprint (multi-source):** **clients-service** runs these in parallel when a business name exists:
   - **Wikipedia** (free): English Wikipedia OpenSearch title matches—no API key.
-  - **Google Programmable Search** (optional): `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX` — open-web query, news-oriented query, YouTube via Google, and (if the brand has a website URL) a `site:yourdomain` sample.
+  - **Web search via Serper** (optional): `SERPER_API_KEY` — open-web and news-oriented queries; YouTube sample results come from the **YouTube Data API** when configured.
   - **NewsAPI** (optional): `NEWS_API_KEY` from [newsapi.org](https://newsapi.org) — recent article search; respect their pricing and attribution rules.
   - **YouTube Data API v3** (optional): `YOUTUBE_DATA_API_KEY` — video search totals and sample videos (enable the API in Google Cloud).
   - Any source without keys is reported as “not configured”—Sabuji does not invent counts.

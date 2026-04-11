@@ -31,7 +31,7 @@ Client.businessDescription → full text
 ### Existing patterns to follow
 
 - AI calls: use `runWithAiFallback(agencyId, purpose, callback)` from `apps/clients-service/src/lib/ai.ts` (same pattern as `discovery.ts` follow-ups and `pulse-engine.ts` narrative)
-- Google CSE: use `resolveSetting("GOOGLE_CSE_API_KEY")` and `resolveSetting("GOOGLE_CSE_CX")` from `apps/clients-service/src/lib/platform-settings.ts` (same pattern as `online-footprint.ts`)
+- Web search verification: use `resolveSetting("SERPER_API_KEY")` from `apps/clients-service/src/lib/platform-settings.ts` (same pattern as `online-footprint.ts`)
 - Market inference: use `getClientMarket()` from `apps/clients-service/src/lib/pulse-engine.ts` (already exported)
 - Auth: competitor routes use `ensureAgencyWrite` middleware (see existing `competitors.ts`)
 - Frontend fetch: use `useDashboardFetch()` hook (same as all dashboard pages)

@@ -1027,7 +1027,7 @@ router.post("/integrations/test", async (req, res) => {
     }
   }
 
-  if (integration === "google_cse" || integration === "news_api" || integration === "youtube_data") {
+  if (integration === "serper" || integration === "news_api" || integration === "youtube_data") {
     const clientsUrl = process.env.CLIENTS_SERVICE_URL?.trim();
     const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
     if (clientsUrl && token) {
@@ -1060,9 +1060,7 @@ router.post("/integrations/test", async (req, res) => {
 // ---------------------------------------------------------------------------
 
 const SETTING_DEFINITIONS: Record<string, { label: string; category: string; envKey?: string; service?: string; sensitive?: boolean }> = {
-  GOOGLE_CSE_API_KEY:  { label: "Google Web Search API Key", category: "pulse", envKey: "GOOGLE_CSE_API_KEY", service: "clients", sensitive: true },
-  GOOGLE_CSE_CX:       { label: "Google CSE Search Engine ID", category: "pulse", envKey: "GOOGLE_CSE_CX", service: "clients" },
-  SERPER_API_KEY:       { label: "Serper.dev API Key (Google Search fallback)", category: "pulse", envKey: "SERPER_API_KEY", service: "clients", sensitive: true },
+  SERPER_API_KEY:       { label: "Serper.dev API Key (web search / Pulse footprint)", category: "pulse", envKey: "SERPER_API_KEY", service: "clients", sensitive: true },
   NEWS_API_KEY:         { label: "NewsAPI Key", category: "pulse", envKey: "NEWS_API_KEY", service: "clients", sensitive: true },
   YOUTUBE_DATA_API_KEY: { label: "YouTube Data API Key", category: "pulse", envKey: "YOUTUBE_DATA_API_KEY", service: "clients", sensitive: true },
   GOOGLE_PSI_API_KEY:   { label: "Google PageSpeed Insights API Key", category: "seo", envKey: "GOOGLE_PSI_API_KEY", service: "clients", sensitive: true },

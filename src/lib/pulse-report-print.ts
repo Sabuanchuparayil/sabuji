@@ -103,11 +103,12 @@ export function buildPulseReportPrintHtml(
       </div>`;
   };
   const byProv = (p: string) => fpCh.filter((c: { provider?: string }) => c.provider === p);
+  const googleWebSearchRows = fpCh.filter((c: { provider?: string }) => c.provider === 'serper');
   const footprintHtml = fpCh.length > 0 ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Online footprint & mentions</h2>
     <p style="font-size:0.8rem;color:#64748b;margin:0 0 0.75rem">Multi-source scan across web search, news coverage, Wikipedia, and video platforms.</p>
     ${byProv('free').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Free sources</h3>${byProv('free').map(fpRow).join('')}` : ''}
-    ${byProv('google_cse').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Google Web Search</h3>${byProv('google_cse').map(fpRow).join('')}` : ''}
+    ${googleWebSearchRows.length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Web search</h3>${googleWebSearchRows.map(fpRow).join('')}` : ''}
     ${byProv('newsapi').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">News Coverage</h3>${byProv('newsapi').map(fpRow).join('')}` : ''}
     ${byProv('youtube_data').length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">YouTube</h3>${byProv('youtube_data').map(fpRow).join('')}` : ''}
     ${fpCh.filter((c: { provider?: string }) => !c.provider).length ? `<h3 style="font-size:0.95rem;color:#475569;margin:0.75rem 0 0.25rem">Other</h3>${fpCh.filter((c: { provider?: string }) => !c.provider).map(fpRow).join('')}` : ''}

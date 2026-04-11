@@ -86,6 +86,7 @@ export function SiteFooter() {
           {Object.entries(FOOTER_LINKS).map(([title, links]) => (
             <div key={title}>
               <div
+                className="font-brand"
                 style={{
                   fontSize: "12px",
                   fontWeight: 700,
@@ -111,7 +112,7 @@ export function SiteFooter() {
                         textDecoration: "none",
                         transition: "color .2s",
                       }}
-                      className="hover:!text-[var(--muted-foreground)]"
+                      className="font-brand hover:!text-[var(--muted-foreground)]"
                     >
                       {label}
                     </Tag>

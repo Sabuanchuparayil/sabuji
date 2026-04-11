@@ -2,16 +2,15 @@
 
 Run these from your machine with the [Railway CLI](https://docs.railway.app/develop/cli) logged in (`railway login`).
 
-## 1–2. Google Custom Search & YouTube Data API keys (`clients-service`)
+## 1–2. Serper (web search) & YouTube Data API keys (`clients-service`)
 
-- In **Google Cloud Console**, create or verify:
-  - **API key** (`AIza…`) for Custom Search API and enable **Custom Search API**.
-  - **API key** for **YouTube Data API v3** (can be the same key if both APIs are enabled on the project).
-- **Do not** use an OAuth client secret (`GOCSPX-…`) as `GOOGLE_CSE_API_KEY`.
+- **Serper.dev:** Obtain `SERPER_API_KEY` for Pulse web search (optional).
+- In **Google Cloud Console**, create or verify an **API key** for **YouTube Data API v3** (Pulse video search; optional).
+- **Do not** use an OAuth client secret (`GOCSPX-…`) as `YOUTUBE_DATA_API_KEY` or other server API keys.
 
 ```bash
 railway service clients-service
-railway variables set GOOGLE_CSE_API_KEY="AIza..."
+railway variables set SERPER_API_KEY="..."
 railway variables set YOUTUBE_DATA_API_KEY="AIza..."
 ```
 

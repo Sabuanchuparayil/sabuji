@@ -3,8 +3,7 @@
  *
  * Providers:
  * - Free: Wikipedia OpenSearch (no API key)
- * - Google Programmable Search: GOOGLE_CSE_API_KEY + GOOGLE_CSE_CX (deprecated for new projects)
- * - Serper.dev: SERPER_API_KEY — Google Search API wrapper (fallback when CSE unavailable)
+ * - Serper.dev: SERPER_API_KEY — Google Search API wrapper (web search mentions)
  * - NewsAPI: NEWS_API_KEY (https://newsapi.org)
  * - YouTube Data API v3: YOUTUBE_DATA_API_KEY
  *
@@ -14,7 +13,7 @@
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
-export type FootprintProvider = "free" | "google_cse" | "serper" | "newsapi" | "youtube_data";
+export type FootprintProvider = "free" | "serper" | "newsapi" | "youtube_data";
 
 export type FootprintChannel = {
   id: string;
@@ -28,8 +27,6 @@ export type FootprintChannel = {
   /** Short label for badges, e.g. "NewsAPI.org" */
   providerLabel?: string;
 };
-
-const CSE_BASE = "https://www.googleapis.com/customsearch/v1";
 
 const UA = `SabujiBot/2.0 (Pulse; +${CANONICAL_SITE_ORIGIN})`;
 
@@ -68,93 +65,6 @@ function hostnameFromWebsite(websiteUrl?: string | null): string | null {
     return new URL(withProto).hostname.replace(/^www\./i, "");
   } catch {
     return null;
-  }
-}
-
-async function runCseQuery(
-  key: string,
-  cx: string,
-  q: string,
-  label: string,
-  id: string,
-  brandName?: string
-): Promise<FootprintChannel> {
-  try {
-    const url = new URL(CSE_BASE);
-    url.searchParams.set("key", key);
-    url.searchParams.set("cx", cx);
-    url.searchParams.set("q", q);
-    url.searchParams.set("num", "5");
-    const filterRaw = process.env.GOOGLE_CSE_FILTER?.trim().toLowerCase();
-    if (filterRaw === "0" || filterRaw === "off" || filterRaw === "false") {
-      url.searchParams.set("filter", "0");
-    }
-    const res = await fetch(url.toString(), {
-      ...NO_STORE_FETCH,
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      let friendlyNote = `Google returned HTTP ${res.status}.`;
-      try {
-        const errBody = JSON.parse(text) as { error?: { message?: string; errors?: Array<{ reason?: string }> } };
-        const msg = errBody?.error?.message;
-        const reason = errBody?.error?.errors?.[0]?.reason;
-        if (msg?.toLowerCase().includes("api key not valid") || reason === "badRequest") {
-          friendlyNote = "Search API credentials are invalid or expired. Please contact your administrator to update the configuration.";
-        } else if (msg?.toLowerCase().includes("billing") || reason === "accessNotConfigured") {
-          friendlyNote = "Web search service is not enabled. Please contact your administrator.";
-        } else if (msg?.toLowerCase().includes("cx") || msg?.toLowerCase().includes("search engine")) {
-          friendlyNote = "Search engine configuration is invalid. Please contact your administrator.";
-        } else if (msg) {
-          friendlyNote = `Web search returned an error. Please try again later.`;
-        }
-      } catch {
-        if (text.length > 0 && text.length < 200) friendlyNote += ` ${text.slice(0, 120)}`;
-      }
-      return {
-        id,
-        label,
-        status: "error",
-        provider: "google_cse",
-        providerLabel: "Google",
-        note: friendlyNote,
-      };
-    }
-    const data = (await res.json()) as {
-      searchInformation?: { totalResults?: string };
-      items?: Array<{ title?: string; link?: string }>;
-    };
-    const total = parseInt(data.searchInformation?.totalResults ?? "0", 10) || 0;
-    const items = data.items ?? [];
-    const allLinks = items
-      .slice(0, 10)
-      .map((i) => ({ title: (i.title ?? "").slice(0, 200), url: i.link ?? "" }))
-      .filter((x) => x.url.length > 0);
-    const topLinks = brandName
-      ? allLinks.filter((l) => isBrandRelevant(l.title, brandName))
-      : allLinks;
-    return {
-      id,
-      label,
-      status: "ok",
-      provider: "google_cse",
-      providerLabel: "Google",
-      count: total,
-      note: topLinks.length > 0
-        ? "Web search results matching your brand."
-        : "No exact brand matches in top results.",
-      topLinks: topLinks.slice(0, 5),
-    };
-  } catch (e) {
-    return {
-      id,
-      label,
-      status: "error",
-      provider: "google_cse",
-      providerLabel: "Google",
-      note: e instanceof Error ? e.message : "Request failed",
-    };
   }
 }
 
@@ -228,22 +138,17 @@ async function fetchWebSearchChannels(params: {
   industry: string;
   siteHost: string | null;
 }): Promise<FootprintChannel[]> {
-  const cseKey = await resolveSetting("GOOGLE_CSE_API_KEY");
-  const cseCx = await resolveSetting("GOOGLE_CSE_CX");
   const serperKey = await resolveSetting("SERPER_API_KEY");
 
-  const hasCse = Boolean(cseKey && cseCx);
-  const hasSerper = Boolean(serperKey);
-
-  if (!hasCse && !hasSerper) {
+  if (!serperKey) {
     return [
       {
-        id: "google_cse_bundle",
+        id: "web_search_bundle",
         label: "Web search mentions",
         status: "not_configured",
-        provider: "google_cse",
+        provider: "serper",
         providerLabel: "Google",
-        note: "Web search integration is not configured. Contact your administrator to enable Google CSE or Serper API.",
+        note: "Web search is not configured. Set SERPER_API_KEY (Serper.dev) in platform settings or environment.",
       },
     ];
   }
@@ -266,18 +171,8 @@ async function fetchWebSearchChannels(params: {
     });
   }
 
-  if (hasCse) {
-    const results = await Promise.all(
-      queries.map((x) => runCseQuery(cseKey!, cseCx!, x.q, x.label, x.id, safeName))
-    );
-    const allFailed = results.every((r) => r.status === "error");
-    if (!allFailed || !hasSerper) return results;
-    // CSE failed entirely — fall through to Serper
-    console.warn("[online-footprint] Google CSE failed on all queries, falling back to Serper");
-  }
-
   return Promise.all(
-    queries.map((x) => runSerperQuery(serperKey!, x.q, x.label, x.id, safeName))
+    queries.map((x) => runSerperQuery(serperKey, x.q, x.label, x.id, safeName))
   );
 }
 
@@ -574,14 +469,15 @@ export type OnlineFootprintResult = {
   /** Which integrations had keys at run time (for scan coverage UI). */
   activeIntegrations: {
     wikipedia: boolean;
-    googleCse: boolean;
+    /** Serper.dev web search configured */
+    webSearch: boolean;
     newsApi: boolean;
     youtubeDataApi: boolean;
   };
 };
 
 /**
- * Aggregate footprint from Wikipedia (free), Google CSE / Serper, NewsAPI, and YouTube Data API.
+ * Aggregate footprint from Wikipedia (free), Serper web search, NewsAPI, and YouTube Data API.
  */
 export async function fetchOnlineFootprint(params: {
   businessName: string;
@@ -592,14 +488,12 @@ export async function fetchOnlineFootprint(params: {
   const industry = (params.industry ?? "").trim();
   const siteHost = hostnameFromWebsite(params.websiteUrl ?? null);
 
-  const [cseKey, cseCx, serperKey, newsKey, ytKey] = await Promise.all([
-    resolveSetting("GOOGLE_CSE_API_KEY"),
-    resolveSetting("GOOGLE_CSE_CX"),
+  const [serperKey, newsKey, ytKey] = await Promise.all([
     resolveSetting("SERPER_API_KEY"),
     resolveSetting("NEWS_API_KEY"),
     resolveSetting("YOUTUBE_DATA_API_KEY"),
   ]);
-  const hasWebSearch = Boolean(cseKey && cseCx) || Boolean(serperKey);
+  const hasWebSearch = Boolean(serperKey);
   const hasNews = Boolean(newsKey);
   const hasYt = Boolean(ytKey);
 
@@ -615,7 +509,7 @@ export async function fetchOnlineFootprint(params: {
       ],
       activeIntegrations: {
         wikipedia: false,
-        googleCse: hasWebSearch,
+        webSearch: hasWebSearch,
         newsApi: hasNews,
         youtubeDataApi: hasYt,
       },
@@ -635,7 +529,7 @@ export async function fetchOnlineFootprint(params: {
     channels,
     activeIntegrations: {
       wikipedia: true,
-      googleCse: hasWebSearch,
+      webSearch: hasWebSearch,
       newsApi: hasNews,
       youtubeDataApi: hasYt,
     },

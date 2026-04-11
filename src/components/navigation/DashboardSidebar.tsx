@@ -104,7 +104,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
           <a
             href="/dashboard/clients/new"
             data-tour="create-client"
-            className="flex items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium hover:opacity-95 transition"
+            className="font-brand flex items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium hover:opacity-95 transition"
           >
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -131,7 +131,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
           </div>
           <DashboardTourTrigger />
           {signOutHref ? (
-            <a href={signOutHref} className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+            <a href={signOutHref} className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
               <span className="text-base w-5 text-center">&#x1F6AA;</span>
               <span>Sign out</span>
             </a>
@@ -139,7 +139,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
             <form action={signOutAction}>
               <button
                 type="submit"
-                className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all"
+                className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all"
               >
                 <span className="text-base w-5 text-center">&#x1F6AA;</span>
                 <span>Sign out</span>

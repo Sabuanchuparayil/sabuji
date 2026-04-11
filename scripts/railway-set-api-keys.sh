@@ -22,8 +22,7 @@
 #   OPENAI_API_KEY (clients-service, for creatives)
 #   GOOGLE_AI_KEY or GEMINI_API_KEY (clients-service, if using Google AI provider)
 #   Pulse “online footprint” on clients-service (optional; configure any subset):
-#     GOOGLE_CSE_API_KEY, GOOGLE_CSE_CX (Programmable Search JSON API)
-#     GOOGLE_CSE_FILTER=0 (optional — turns off Google duplicate filter; can surface more results)
+#     SERPER_API_KEY (Serper.dev — web search in Pulse footprint)
 #     NEWS_API_KEY (newsapi.org)
 #     NEWS_API_FROM_DAYS=14 (optional — /everything “from” window: unset=14, 0=omit from, else 1–30)
 #     YOUTUBE_DATA_API_KEY (YouTube Data API v3 — not the same as OAuth client secrets)
@@ -97,20 +96,14 @@ if [[ -n "$GEMINI_API_KEY" ]]; then
 fi
 
 # --- Pulse online footprint (optional: clients-service only; not stored in Admin UI) ---
-if [[ -n "$GOOGLE_CSE_API_KEY" ]]; then
-  set_var "clients-service" "GOOGLE_CSE_API_KEY" "$GOOGLE_CSE_API_KEY"
-fi
-if [[ -n "$GOOGLE_CSE_CX" ]]; then
-  set_var "clients-service" "GOOGLE_CSE_CX" "$GOOGLE_CSE_CX"
+if [[ -n "$SERPER_API_KEY" ]]; then
+  set_var "clients-service" "SERPER_API_KEY" "$SERPER_API_KEY"
 fi
 if [[ -n "$NEWS_API_KEY" ]]; then
   set_var "clients-service" "NEWS_API_KEY" "$NEWS_API_KEY"
 fi
 if [[ -n "$YOUTUBE_DATA_API_KEY" ]]; then
   set_var "clients-service" "YOUTUBE_DATA_API_KEY" "$YOUTUBE_DATA_API_KEY"
-fi
-if [[ -n "$GOOGLE_CSE_FILTER" ]]; then
-  set_var "clients-service" "GOOGLE_CSE_FILTER" "$GOOGLE_CSE_FILTER"
 fi
 if [[ -n "$NEWS_API_FROM_DAYS" ]]; then
   set_var "clients-service" "NEWS_API_FROM_DAYS" "$NEWS_API_FROM_DAYS"
@@ -179,4 +172,4 @@ fi
 echo ""
 echo "Done. Verify with: railway variable list -s <service>"
 echo "Required for AI: CLAUDE_API_KEY on clients-service (and optionally social-service)."
-echo "Optional: RESEND_API_KEY, OPENAI_API_KEY, footprint keys (GOOGLE_CSE_*, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, GOOGLE_CSE_FILTER, NEWS_API_FROM_DAYS), and social OAuth keys as above."
+echo "Optional: RESEND_API_KEY, OPENAI_API_KEY, footprint keys (SERPER_API_KEY, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, NEWS_API_FROM_DAYS), and social OAuth keys as above."
