@@ -612,8 +612,17 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
                   : platform === "threads"
                     ? []
                     : [];
-  const url = adapter.getAuthUrl(state, scopes, redirectUri);
-  res.json({ url, state });
+  try {
+    const url = adapter.getAuthUrl(state, scopes, redirectUri);
+    res.json({ url, state });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("must be set")) {
+      console.error(`[auth-url] ${platform} adapter not configured: ${msg}`);
+      return res.status(503).json({ error: `${platform} integration is not configured. Contact your administrator to set up the OAuth credentials.` });
+    }
+    throw err;
+  }
 });
 
 /** POST /connections/bluesky — connect with Bluesky handle + app password (editors only) */
