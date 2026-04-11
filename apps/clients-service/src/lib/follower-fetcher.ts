@@ -4,6 +4,8 @@
  * Falls back gracefully — returns null when extraction fails.
  */
 
+import { resolveSetting } from "./platform-settings";
+
 const FETCH_TIMEOUT = 8000;
 
 const BROWSER_UA =
@@ -127,8 +129,8 @@ async function fetchTwitterFollowers(handle: string): Promise<number | null> {
 async function fetchYouTubeFollowers(handle: string): Promise<number | null> {
   const cleanHandle = handle.replace(/^@/, "");
 
-  // Try YouTube Data API first if key is available
-  const ytKey = process.env.YOUTUBE_DATA_API_KEY?.trim();
+  // Try YouTube Data API first if key is available (platform admin settings → env)
+  const ytKey = (await resolveSetting("YOUTUBE_DATA_API_KEY"))?.trim();
   if (ytKey) {
     try {
       const searchUrl = `https://www.googleapis.com/youtube/v3/channels?part=statistics&forHandle=${encodeURIComponent(cleanHandle)}&key=${ytKey}`;

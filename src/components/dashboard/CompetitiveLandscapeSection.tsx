@@ -1,7 +1,7 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -148,6 +148,17 @@ export function CompetitiveLandscapeSection({
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
 }) {
   const comp = competitorAnalysis ?? [];
+  /** Hide broken og:image thumbnails (connection reset, 404, etc.) and show letter fallback */
+  const [competitorThumbFailed, setCompetitorThumbFailed] = useState<Set<number>>(() => new Set());
+  const onCompetitorThumbError = useCallback((idx: number) => {
+    setCompetitorThumbFailed((prev) => {
+      if (prev.has(idx)) return prev;
+      const next = new Set(prev);
+      next.add(idx);
+      return next;
+    });
+  }, []);
+
   const crawled = comp.filter((c) => c.crawlOk && c.seoScore != null);
   const yourSeo = breakdown.seoHealth ?? 0;
   const yourContent = breakdown.contentQuality ?? 0;
@@ -613,6 +624,7 @@ export function CompetitiveLandscapeSection({
             {comp.map((c, idx) => {
               const expanded = competitorCardExpanded.has(idx);
               const thumb = c.ogImage;
+              const showThumb = thumb && !competitorThumbFailed.has(idx);
               return (
                 <div
                   key={`${c.url}-${idx}`}
@@ -624,9 +636,14 @@ export function CompetitiveLandscapeSection({
                     className="w-full flex items-start gap-3 p-4 text-left"
                   >
                     <div className="h-9 w-9 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
-                      {thumb ? (
+                      {showThumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" className="h-full w-full object-cover" />
+                        <img
+                          src={thumb}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          onError={() => onCompetitorThumbError(idx)}
+                        />
                       ) : (
                         <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-500">
                           {c.host.slice(0, 1).toUpperCase()}
