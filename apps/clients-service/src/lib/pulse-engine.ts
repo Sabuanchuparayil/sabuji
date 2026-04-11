@@ -901,8 +901,11 @@ export async function executePulseScan(
         }
       }
     } catch (err) {
-      console.warn("[pulse] Follower count fetch failed:", err);
+      console.warn("[pulse] Follower count fetch failed:", err instanceof Error ? err.message : err);
     }
+  }
+  if (handlesWithFollowers.length > 0 && followerResults.filter((f) => f.followers != null).length === 0) {
+    console.warn(`[pulse] Follower estimates: 0/${handlesWithFollowers.length} returned data. Handles: ${handlesWithFollowers.map((h) => `${h.platform}:${h.handle}`).join(", ")}`);
   }
 
   const MAX_COMPETITORS_IN_PULSE = 5;
@@ -1069,6 +1072,11 @@ export async function executePulseScan(
         failedSources: failedFootprintChannels.map((c) => ({ label: c.label, note: c.note })),
       },
     });
+  }
+
+  const crawledOk = scanOutputs.filter((o) => o.base.crawlOk).length;
+  if (competitorUrls.length > 0 && crawledOk === 0) {
+    console.warn(`[pulse] Competitor crawl: 0/${competitorUrls.length} succeeded. URLs: ${competitorUrls.join(", ")}. Errors: ${scanOutputs.map((o) => o.base.error ?? "empty page").join("; ")}`);
   }
 
   const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];

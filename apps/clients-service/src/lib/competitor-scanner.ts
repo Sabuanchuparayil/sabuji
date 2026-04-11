@@ -263,6 +263,7 @@ export async function scanCompetitorWebsite(
 ): Promise<CompetitorScanResult> {
   const validation = await validateExternalUrlWithDns(url);
   if (!validation.valid) {
+    console.warn(`[competitor-scanner] URL validation failed for ${url}: ${validation.error}`);
     return {
       url,
       changes: [],
@@ -285,20 +286,38 @@ export async function scanCompetitorWebsite(
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        "User-Agent": "SabujiBot/1.0 (competitor-monitor)",
-        Accept: "text/html",
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-Dest": "document",
+        "Cache-Control": "no-cache",
       },
-      // Follow HTTP redirects (www/https) so we get real HTML, not empty 301 bodies
       redirect: "follow",
     });
+    if (!res.ok) {
+      clearTimeout(timer);
+      console.warn(`[competitor-scanner] HTTP ${res.status} for ${url}`);
+      return {
+        url,
+        changes: [],
+        snapshot: emptyPageSnapshot(),
+        socialLinks: [],
+        responseTimeMs: Date.now() - t0,
+        pageSizeKb: 0,
+      };
+    }
     const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
     if (contentLength > 5_000_000) throw new Error("Response too large");
     html = await res.text();
     responseTimeMs = Date.now() - t0;
     html = html.slice(0, 5_000_000);
     pageSizeKb = html.length / 1024;
-  } catch {
+  } catch (err) {
     clearTimeout(timer);
+    console.warn(`[competitor-scanner] Fetch failed for ${url}:`, err instanceof Error ? err.message : err);
     return {
       url,
       changes: [],

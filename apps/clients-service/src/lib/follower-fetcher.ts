@@ -51,9 +51,13 @@ async function fetchHtml(url: string): Promise<string | null> {
       redirect: "follow",
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[follower-fetcher] HTTP ${res.status} for ${url}`);
+      return null;
+    }
     return await res.text();
-  } catch {
+  } catch (err) {
+    console.warn(`[follower-fetcher] Fetch failed for ${url}:`, err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -98,9 +102,11 @@ async function fetchInstagramFollowers(handle: string): Promise<number | null> {
       const data = await res.json();
       const count = data?.data?.user?.edge_followed_by?.count ?? data?.data?.user?.follower_count;
       if (typeof count === "number" && count > 0) return count;
+    } else {
+      console.warn(`[follower-fetcher] Instagram API ${res.status} for @${cleanHandle}`);
     }
-  } catch {
-    /* fallback failed */
+  } catch (err) {
+    console.warn(`[follower-fetcher] Instagram API fallback failed for @${cleanHandle}:`, err instanceof Error ? err.message : err);
   }
 
   return null;
@@ -140,7 +146,7 @@ async function fetchYouTubeFollowers(handle: string): Promise<number | null> {
         const subs = parseInt(data?.items?.[0]?.statistics?.subscriberCount ?? "", 10);
         if (Number.isFinite(subs) && subs > 0) return subs;
       }
-    } catch { /* fall through to HTML */ }
+    } catch (err) { console.warn(`[follower-fetcher] YouTube API failed for @${cleanHandle}:`, err instanceof Error ? err.message : err); }
   }
 
   const url = `https://www.youtube.com/@${cleanHandle}`;
@@ -231,9 +237,15 @@ export async function fetchFollowerCounts(
     })
   );
 
-  return results.map((r, i) =>
+  const out = results.map((r, i) =>
     r.status === "fulfilled"
       ? r.value
       : { platform: handles[i].platform, handle: handles[i].handle, followers: null, profileUrl: handles[i].profileUrl ?? "" }
   );
+
+  const ok = out.filter((r) => r.followers != null).length;
+  if (ok === 0 && out.length > 0) {
+    console.warn(`[follower-fetcher] 0/${out.length} platforms returned follower data: ${out.map((r) => r.platform).join(", ")}`);
+  }
+  return out;
 }
