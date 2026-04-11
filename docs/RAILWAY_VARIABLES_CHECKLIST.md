@@ -145,8 +145,12 @@ The live test is skipped if those vars are missing; when set, it calls `fetchOnl
 | `ENCRYPTION_SALT` | ✅ Yes | Same as platform |
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
+| `META_APP_SECRET` | ✅ Yes (production) | **Required** for WhatsApp webhooks (`POST /webhooks/whatsapp` signature verification). Without it, Pulse lead WhatsApp confirmation never completes. |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | ✅ Yes (production) | Must match Meta’s webhook verify token for `GET/POST …/webhooks/whatsapp`. If unset, `META_WEBHOOK_VERIFY_TOKEN` is used. |
 
-**Optional:** `CLAUDE_API_KEY`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_APP_SECRET`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+**Optional:** `CLAUDE_API_KEY`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+
+**Pulse marketing chatbot:** See [WHATSAPP_PULSE_LEADS_WEBHOOK.md](./WHATSAPP_PULSE_LEADS_WEBHOOK.md) for the full WhatsApp → social-service → clients-service flow.
 
 ---
 

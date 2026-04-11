@@ -49,6 +49,10 @@ type Step =
   | "whatsapp"
   | "done";
 
+/** Poll interval + max wait before we show a friendly timeout (WhatsApp webhook may be slow or misconfigured). */
+const WHATSAPP_POLL_MS = 3000;
+const WHATSAPP_TIMEOUT_MS = 2 * 60 * 1000;
+
 const DISPOSABLE_BLOCK = new Set([
   "yopmail.com",
   "guerrillamail.com",
@@ -96,6 +100,8 @@ export function PulseChatbot() {
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: "bot" | "user"; text: string }[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
+  /** True only after WhatsApp confirmation (server marks `phoneConfirmed`). Skip/timeout/email-only paths stay false. */
+  const [pulseChatEnabled, setPulseChatEnabled] = useState(false);
   const confirmHandled = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -117,6 +123,7 @@ export function PulseChatbot() {
     setStep("name");
     setError("");
     confirmHandled.current = false;
+    setPulseChatEnabled(false);
   }, [agentPool]);
 
   useEffect(() => {
@@ -203,10 +210,12 @@ export function PulseChatbot() {
       const code = typeof data.confirmCode === "string" ? data.confirmCode : null;
       setConfirmCode(code);
       if (code && waNumber) {
+        setPulseChatEnabled(false);
         pushBot(
           `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!`
         );
       } else {
+        setPulseChatEnabled(false);
         pushBot(
           `${name.trim()}, your request has been submitted! Our team will review your details and send you an access link at ${email.trim()} within 48 hours. Thank you!`
         );
@@ -218,17 +227,48 @@ export function PulseChatbot() {
     }
   };
 
+  const skipWhatsappVerification = useCallback(() => {
+    if (confirmHandled.current) return;
+    confirmHandled.current = true;
+    setPulseChatEnabled(false);
+    setChatMessages((m) => [
+      ...m,
+      {
+        role: "bot",
+        text: `No problem — you can skip WhatsApp for now. Our team will still review your request and contact you at ${email.trim()} within 48 hours.\n\n— ${agentName}, Sabuji`,
+      },
+    ]);
+    setStep("done");
+  }, [email, agentName, name]);
+
   useEffect(() => {
     if (step !== "whatsapp" || !sessionId) return;
-    const t = setInterval(async () => {
+    const startedAt = Date.now();
+
+    const tick = async () => {
       if (confirmHandled.current) return;
+
+      if (Date.now() - startedAt >= WHATSAPP_TIMEOUT_MS) {
+        confirmHandled.current = true;
+        setPulseChatEnabled(false);
+        setChatMessages((m) => [
+          ...m,
+          {
+            role: "bot",
+            text: `We haven't detected your WhatsApp confirmation yet (this can take a minute, or the message may not have reached us). No worries — our team will review your request and you'll hear from us at ${email.trim()} within 48 hours.\n\n— ${agentName}, Sabuji`,
+          },
+        ]);
+        setStep("done");
+        return;
+      }
+
       try {
         const r = await fetch(`/api/public/pulse-leads/confirm-status?sessionId=${encodeURIComponent(sessionId)}`);
         if (!r.ok) return;
         const d = await r.json();
         if (d.confirmed) {
           confirmHandled.current = true;
-          clearInterval(t);
+          setPulseChatEnabled(true);
           setChatMessages((m) => [
             ...m,
             {
@@ -241,8 +281,11 @@ export function PulseChatbot() {
       } catch {
         /* network error — retry on next interval */
       }
-    }, 3000);
-    return () => clearInterval(t);
+    };
+
+    const id = setInterval(() => void tick(), WHATSAPP_POLL_MS);
+    void tick();
+    return () => clearInterval(id);
   }, [step, sessionId, name, email, businessName, agentName]);
 
   const sendChat = async () => {
@@ -323,6 +366,7 @@ export function PulseChatbot() {
             setStep("closed");
             setChatMessages([]);
             confirmHandled.current = false;
+            setPulseChatEnabled(false);
           }}
           className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg px-2"
         >
@@ -576,20 +620,32 @@ export function PulseChatbot() {
         {step === "submitting" && <p className="text-xs text-slate-400">Saving…</p>}
 
         {step === "whatsapp" && confirmCode && waNumber && (
-          <a
-            href={`https://wa.me/${waNumber}?text=${encodeURIComponent(confirmCode)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block w-full text-center py-3 rounded-xl bg-emerald-600 text-white font-medium"
-          >
-            Confirm on WhatsApp
-          </a>
+          <div className="space-y-2 mt-2">
+            <a
+              href={`https://wa.me/${waNumber}?text=${encodeURIComponent(confirmCode)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-full text-center py-3 rounded-xl bg-emerald-600 text-white font-medium"
+            >
+              Confirm on WhatsApp
+            </a>
+            <p className="text-xs text-slate-400 text-center animate-pulse">
+              Waiting for confirmation… we&apos;ll detect your message automatically.
+            </p>
+            <button
+              type="button"
+              onClick={() => skipWhatsappVerification()}
+              className="w-full text-center text-xs text-slate-400 underline hover:text-slate-300"
+            >
+              Skip for now — contact me by email only
+            </button>
+          </div>
         )}
         {step === "whatsapp" && confirmCode && !waNumber && (
           <p className="text-xs text-amber-400">WhatsApp number is not configured. Please contact support.</p>
         )}
 
-        {step === "done" && (
+        {step === "done" && pulseChatEnabled && (
           <div className="mt-2 space-y-2 border-t border-slate-700 pt-2">
             <p className="text-xs text-slate-400">Ask anything about Sabuji (after confirmation).</p>
             <div className="flex gap-2">
@@ -605,6 +661,15 @@ export function PulseChatbot() {
               </button>
             </div>
           </div>
+        )}
+        {step === "done" && !pulseChatEnabled && (
+          <p className="mt-2 pt-2 border-t border-slate-700 text-xs text-slate-400">
+            Learn more at{" "}
+            <a href={CANONICAL_SITE_ORIGIN} className="text-sky-400 underline" target="_blank" rel="noopener noreferrer">
+              {CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "")}
+            </a>
+            .
+          </p>
         )}
       </div>
     </div>
