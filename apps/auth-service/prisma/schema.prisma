@@ -33,11 +33,14 @@ model User {
   agencyRole   AgencyRole @default(AGENCY_VIEWER)
   customRoleId String?
   emailVerified Boolean @default(true)
+  gdprConsentAt  DateTime?
+  termsAcceptedAt DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
   oauthAccounts OAuthAccount[]
   insights      Insight[]
+  consentLogs   ConsentLog[]
 
   @@index([agencyId])
   @@index([email])
@@ -91,6 +94,20 @@ model Insight {
   description String   @db.Text
   category    String
   createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@schema("auth")
+}
+
+model ConsentLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  ip        String?
+  userAgent String?  @db.Text
+  metadata  String?  @db.Text
+  createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
   @@schema("auth")

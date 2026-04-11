@@ -410,14 +410,21 @@ export function PulseReportSection({
                     <style>
                       body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem 2rem 3rem; max-width: 800px; margin: 0 auto; color: #334155; font-size: 14px; position: relative; }
                       h1 { font-size: 1.5rem; color: #0f172a; margin-bottom: 0.5rem; }
-                      h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; }
-                      h3 { font-size: 0.95rem; color: #475569; margin: 1rem 0 0.5rem; }
+                      h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; break-after: avoid; }
+                      h3 { font-size: 0.95rem; color: #475569; margin: 1rem 0 0.5rem; break-after: avoid; }
                       p, li { font-size: 0.9rem; line-height: 1.5; margin: 0.25rem 0; }
                       ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+                      .card, .improvement { break-inside: avoid; }
                       .watermark { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 9999; }
                       .watermark span { font-size: 8rem; font-weight: 700; color: #e2e8f0; opacity: 0.25; transform: rotate(-30deg); letter-spacing: 0.5rem; white-space: nowrap; }
                       .report-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 0.5rem 2rem; font-size: 0.75rem; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; background: #fff; z-index: 9998; }
-                      @media print { .watermark span { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+                      @media print {
+                        .watermark span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                        h2, h3 { break-after: avoid; }
+                        .card, .improvement { break-inside: avoid; }
+                        ul { break-inside: avoid; }
+                        body { padding-bottom: 3rem; }
+                      }
                     </style>
                   </head>
                   <body>
@@ -992,30 +999,6 @@ export function PulseReportSection({
             </div>
           </div>
 
-          {/* Brand assets crawled */}
-          {client.pulseReport.assetsCrawled && client.pulseReport.assetsCrawled.length > 0 && (
-            <div className="mt-8 pt-8 border-t border-slate-200/80">
-              <h4 className="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                </span>
-                Brand assets crawled from website
-              </h4>
-              <div className="flex flex-wrap gap-3">
-                {client.pulseReport.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a, i) => (
-                  <div key={i} className="flex items-center gap-3 px-3 py-2.5 bg-white rounded-xl text-sm border border-slate-200/90 shadow-sm hover:border-slate-300 transition-colors">
-                    {a.url && (a.type === 'logo' || a.type === 'og-image') ? (
-                      <img src={a.url} alt={a?.name ?? ''} className="w-8 h-8 object-contain rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                    ) : null}
-                    <div>
-                      <p className="font-medium text-slate-800">{a?.name ?? ''}</p>
-                      <p className="text-sm text-slate-500">{a.stored ? 'Stored in Brand Vault' : 'Could not store'}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
             </>
           )}
           </div>

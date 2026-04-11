@@ -131,7 +131,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
           </div>
           <DashboardTourTrigger />
           {signOutHref ? (
-            <a href={signOutHref} className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+            <a href={signOutHref} className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all">
               <span className="text-base w-5 text-center">&#x1F6AA;</span>
               <span>Sign out</span>
             </a>
@@ -139,7 +139,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
             <form action={signOutAction}>
               <button
                 type="submit"
-                className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all"
+                className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all"
               >
                 <span className="text-base w-5 text-center">&#x1F6AA;</span>
                 <span>Sign out</span>

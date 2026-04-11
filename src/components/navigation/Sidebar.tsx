@@ -91,7 +91,7 @@ export function Sidebar({
         ? 'text-slate-400 opacity-60 cursor-not-allowed pointer-events-none'
         : active
           ? 'bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-100'
-          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          : 'text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700'
     }`;
     const iconEl = (
       <span className="text-base w-5 text-center shrink-0">
@@ -223,8 +223,8 @@ export function Sidebar({
               {(user.name ?? user.email ?? '?').charAt(0)}
             </span>
             <div className="min-w-0">
-              {user.name && <p className="text-sm font-semibold text-slate-800 truncate">{user.name}</p>}
-              {user.email && <p className="text-[11px] text-slate-400 truncate">{user.email}</p>}
+              {user.name && <p className="text-sm font-semibold text-indigo-900/80 truncate">{user.name}</p>}
+              {user.email && <p className="text-[11px] text-indigo-400 truncate">{user.email}</p>}
             </div>
           </div>
         )}

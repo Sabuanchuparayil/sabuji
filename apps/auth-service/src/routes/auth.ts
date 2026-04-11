@@ -119,9 +119,12 @@ const MIN_PASSWORD_LENGTH = 8;
 /** POST /signup */
 router.post("/signup", loginRateLimit, async (req, res) => {
   try {
-    const { name, email, password } = req.body ?? {};
+    const { name, email, password, gdprConsent } = req.body ?? {};
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Missing required fields" });
+    }
+    if (!gdprConsent) {
+      return res.status(400).json({ error: "You must accept the privacy policy and terms of service to create an account" });
     }
     if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
       return res.status(400).json({ error: "Password must be at least 8 characters" });
@@ -136,6 +139,10 @@ router.post("/signup", loginRateLimit, async (req, res) => {
 
     const count = await prisma.user.count();
 
+    const consentNow = new Date();
+    const consentIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ?? req.ip ?? null;
+    const consentUa = req.headers["user-agent"] ?? null;
+
     if (count === 0) {
       const hashed = await bcrypt.hash(String(password), 12);
       const user = await prisma.user.create({
@@ -145,7 +152,12 @@ router.post("/signup", loginRateLimit, async (req, res) => {
           password: hashed,
           agencyId: null,
           agencyRole: "PLATFORM_ADMIN",
+          gdprConsentAt: consentNow,
+          termsAcceptedAt: consentNow,
         },
+      });
+      await prisma.consentLog.create({
+        data: { userId: user.id, action: "signup_gdpr_terms", ip: consentIp, userAgent: consentUa },
       });
       return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
     }
@@ -171,6 +183,16 @@ router.post("/signup", loginRateLimit, async (req, res) => {
       return res.status(createRes.status).json(err);
     }
     const result = await createRes.json();
+    const userId = result.user?.id;
+    if (userId) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { gdprConsentAt: consentNow, termsAcceptedAt: consentNow },
+      }).catch(() => {});
+      await prisma.consentLog.create({
+        data: { userId, action: "signup_gdpr_terms", ip: consentIp, userAgent: consentUa },
+      }).catch(() => {});
+    }
     return res.status(201).json({ user: result.user });
   } catch (e) {
     console.error("Signup error:", e);

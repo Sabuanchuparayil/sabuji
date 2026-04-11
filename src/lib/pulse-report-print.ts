@@ -40,7 +40,7 @@ export function buildPulseReportPrintHtml(
     return `
       <h3 style="font-size:0.9rem;color:#475569;margin:1rem 0 0.5rem">${esc(label)}</h3>
       ${filtered.map((i) => `
-        <div class="improvement" style="background:#fef3c7;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #f59e0b">
+        <div class="card improvement" style="background:#fef3c7;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #f59e0b">
           <p style="margin:0;font-weight:600">${i.platform ? `[${esc(i.platform)}] ` : ''}${esc(i.area)}</p>
           ${i.detail ? `<p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(i.detail)}</p>` : ''}
           ${i.recommendation ? `<p style="margin:0.5rem 0 0;font-size:0.9rem;border-top:1px solid #fde68a;padding-top:0.5rem"><strong>Recommendation:</strong> ${esc(i.recommendation)}</p>` : ''}
@@ -55,7 +55,7 @@ export function buildPulseReportPrintHtml(
   const contentFlawsHtml = (r.contentFlaws && r.contentFlaws.length > 0) ? `
     <h2 style="font-size:1.1rem;color:#be123c;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Content Flaws</h2>
     ${r.contentFlaws.map((f: { area: string; issue: string; fix: string; severity: string }) => `
-      <div style="background:#fff1f2;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${f.severity === 'high' ? '#e11d48' : f.severity === 'medium' ? '#f59e0b' : '#6b7280'}">
+      <div class="card" style="background:#fff1f2;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${f.severity === 'high' ? '#e11d48' : f.severity === 'medium' ? '#f59e0b' : '#6b7280'}">
         <p style="margin:0;font-weight:600">${esc(f.area)} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${f.severity === 'high' ? '#fecdd3' : f.severity === 'medium' ? '#fde68a' : '#e5e7eb'};color:${f.severity === 'high' ? '#9f1239' : f.severity === 'medium' ? '#92400e' : '#374151'}">${esc(f.severity)}</span></p>
         <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(f.issue)}</p>
         <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Fix:</strong> ${esc(f.fix)}</p>
@@ -66,7 +66,7 @@ export function buildPulseReportPrintHtml(
   const areasHtml = (r.areasToStrengthen && r.areasToStrengthen.length > 0) ? `
     <h2 style="font-size:1.1rem;color:#7c3aed;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Areas to Strengthen</h2>
     ${r.areasToStrengthen.map((a: { area: string; description: string; example: string; before?: string; after?: string; impact: string }) => `
-      <div style="background:#f5f3ff;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #7c3aed">
+      <div class="card" style="background:#f5f3ff;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #7c3aed">
         <p style="margin:0;font-weight:600">${esc(a.area)} <span style="font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:${a.impact === 'high' ? '#ddd6fe' : a.impact === 'medium' ? '#e9d5ff' : '#f3e8ff'};color:#5b21b6">${esc(a.impact)} impact</span></p>
         <p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(a.description)}</p>
         <p style="margin:0.5rem 0 0;font-size:0.9rem"><strong>Example:</strong> ${esc(a.example)}</p>
@@ -95,7 +95,7 @@ export function buildPulseReportPrintHtml(
     const borderColor = isErr ? '#f43f5e' : ch.status === 'not_configured' ? '#f59e0b' : '#6366f1';
     const bgColor = isErr ? '#fff1f2' : ch.status === 'not_configured' ? '#fffbeb' : '#f8fafc';
     return `
-      <div style="background:${bgColor};padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${borderColor}">
+      <div class="card" style="background:${bgColor};padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid ${borderColor}">
         ${ch.providerLabel ? `<p style="margin:0;font-size:0.65rem;color:#64748b;text-transform:uppercase;letter-spacing:0.04em">${esc(ch.providerLabel)}</p>` : ''}
         <p style="margin:0;font-weight:600">${esc(ch.label)}</p>
         <p style="margin:0.25rem 0 0;font-size:0.85rem;color:${isErr ? '#be123c' : '#64748b'}">${ch.status === 'ok' && ch.count != null ? `~${ch.count.toLocaleString()} results` : esc(ch.note || ch.status.replace(/_/g, ' '))}${ch.status === 'ok' && ch.note ? ` — ${esc(ch.note)}` : ''}</p>
@@ -120,7 +120,7 @@ export function buildPulseReportPrintHtml(
   const compHtml = compRows.length > 0 ? `
     <h2 style="font-size:1.1rem;color:#0f172a;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Competitive landscape</h2>
     ${compRows.map((c: { host: string; url: string; crawlOk: boolean; error?: string; seoScore: number | null; title: string | null; techStack: string[]; vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number }; socialProfiles: Array<{ platform: string; handle: string; followers: number | null }> }) => `
-      <div style="background:#fffbeb;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border:1px solid #fde68a">
+      <div class="card" style="background:#fffbeb;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border:1px solid #fde68a">
         <p style="margin:0;font-weight:600">${esc(c.host)}</p>
         <p style="margin:0.25rem 0 0;font-size:0.8rem;color:#64748b"><a href="${esc(c.url)}">${esc(c.url)}</a></p>
         <p style="margin:0.5rem 0 0;font-size:0.85rem">${c.crawlOk ? `SEO checklist ~${c.seoScore ?? '—'}/100` : 'Data unavailable — competitor page could not be fully analyzed.'}${c.crawlOk && c.title ? ` · ${esc(c.title.slice(0, 100))}` : ''}</p>
@@ -182,11 +182,6 @@ export function buildPulseReportPrintHtml(
     ${contentFlawsHtml}
     ${areasHtml}
     ${socialReachHtml}
-
-    ${r.assetsCrawled && r.assetsCrawled.length > 0 ? `
-      <h2 style="font-size:1.1rem;color:#1e293b;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Brand assets crawled</h2>
-      <ul style="margin:0.25rem 0;padding-left:1.25rem">${r.assetsCrawled.filter((a): a is NonNullable<typeof a> => a != null).map((a) => sb(`${esc(a?.name ?? '')} (${a?.stored ? 'stored' : 'could not store'})`)).join('')}</ul>
-    ` : ''}
 
     ${printSourcesNote ? `<p style="margin-top:1.5rem;font-size:0.75rem;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:0.75rem">Some data sources encountered temporary issues during this scan. Re-run Pulse for updated coverage.</p>` : ''}
   `;

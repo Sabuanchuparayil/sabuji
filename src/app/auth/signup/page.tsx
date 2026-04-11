@@ -23,6 +23,7 @@ export default function SignupPage() {
   const [mode, setMode] = useState<'business' | 'agency'>('business');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [gdprConsent, setGdprConsent] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [couponStatus, setCouponStatus] = useState<'idle' | 'valid' | 'invalid' | 'checking'>('idle');
   const [couponMessage, setCouponMessage] = useState('');
@@ -70,6 +71,10 @@ export default function SignupPage() {
     e.preventDefault();
     const { valid } = validate({ email, password });
     if (!valid) return;
+    if (!gdprConsent) {
+      setError('You must accept the privacy policy and terms of service to create an account.');
+      return;
+    }
     const pwCheck = validatePassword(password);
     if (!pwCheck.valid) {
       setError(pwCheck.message ?? 'Invalid password');
@@ -79,7 +84,7 @@ export default function SignupPage() {
     setError('');
 
     try {
-      const payload: Record<string, string> = { name, email, password, mode };
+      const payload: Record<string, string | boolean> = { name, email, password, mode, gdprConsent: true };
       if (ref) payload.ref = ref;
       if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
 
@@ -244,9 +249,27 @@ export default function SignupPage() {
           )}
         </div>
 
+        <div className="mb-6">
+          <label className="flex items-start gap-3 cursor-pointer group">
+            <input
+              type="checkbox"
+              checked={gdprConsent}
+              onChange={(e) => setGdprConsent(e.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+            />
+            <span className="text-sm text-gray-600 leading-relaxed">
+              I agree to the{' '}
+              <Link href="/terms" target="_blank" className="text-indigo-600 hover:underline">Terms of Service</Link>
+              {' '}and{' '}
+              <Link href="/privacy" target="_blank" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
+              I consent to the processing of my data as described in the Privacy Policy.
+            </span>
+          </label>
+        </div>
+
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !gdprConsent}
           className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
         >
           {loading ? 'Signing up...' : 'Sign Up'}

@@ -12,7 +12,7 @@ import {
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
-import { canRunPulseCheck } from "./pulse-prerequisites";
+import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
 
 const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
@@ -685,7 +685,8 @@ export async function executePulseScan(
   let clientSiteHeadings: string[] = [];
 
   // --- Website crawl ---
-  if (client.websiteUrl) {
+  const websiteIsSocialUrl = client.websiteUrl ? isSocialProfileUrl(client.websiteUrl) : false;
+  if (client.websiteUrl && !websiteIsSocialUrl) {
     const url = normalizeUrl(client.websiteUrl);
     try {
       const response = await fetch(url, {
@@ -853,6 +854,8 @@ export async function executePulseScan(
       websiteScore = 0;
       insights.push({ insightType: "seo_gap", title: "Website unreachable", description: "Could not connect to website. Check the URL is correct.", platform: "website", confidence: 1.0 });
     }
+  } else if (websiteIsSocialUrl) {
+    insights.push({ insightType: "seo_gap", title: "Website URL is a social profile", description: "The website URL points to a social media profile (e.g. Instagram, Facebook). Add your actual website domain to get a full presence analysis.", platform: "website", confidence: 1.0 });
   } else {
     insights.push({ insightType: "social_gap", title: "No website URL", description: "Add your website URL to get a full presence analysis.", platform: "website", confidence: 1.0 });
   }
@@ -1391,6 +1394,7 @@ export async function executePulseScan(
     "Website returned error": { detail: "The website returned an HTTP error when accessed.", recommendation: "Fix the server error or check your hosting. Search engines may not index pages that return errors.", priority: "high" },
     "Website unreachable": { detail: "Could not connect to the website URL.", recommendation: "Verify the URL is correct, the site is online, and not blocking automated requests. Ensure SSL certificate is valid.", priority: "high" },
     "No website URL": { detail: "No website URL has been added for this brand.", recommendation: "Add the brand's website URL in profile settings to enable full presence analysis and SEO checks.", priority: "medium" },
+    "Website URL is a social profile": { detail: "The website URL points to a social media profile instead of an actual website.", recommendation: "Update the website URL field to your actual business domain (e.g. yourbrand.com). Social profiles are analyzed separately.", priority: "high" },
     "No Instagram presence": { detail: "No Instagram account linked.", recommendation: "Create an Instagram business account and connect it. Instagram is essential for visual brands and B2C engagement.", priority: "medium" },
     "No Facebook presence": { detail: "No Facebook page linked.", recommendation: "Create a Facebook business page and connect it. Facebook offers broad reach and targeted advertising.", priority: "medium" },
     "No LinkedIn presence": { detail: "No LinkedIn company page linked.", recommendation: "Create a LinkedIn company page for B2B credibility and professional networking.", priority: "medium" },
@@ -1465,8 +1469,12 @@ export async function executePulseScan(
     {
       id: "website",
       label: "Primary website HTML & SEO meta crawl",
-      completed: Boolean(client.websiteUrl),
-      detail: client.websiteUrl ? normalizeUrl(client.websiteUrl) : undefined,
+      completed: Boolean(client.websiteUrl) && !websiteIsSocialUrl,
+      detail: client.websiteUrl
+        ? websiteIsSocialUrl
+          ? `${normalizeUrl(client.websiteUrl)} (social profile, not crawled as website)`
+          : normalizeUrl(client.websiteUrl)
+        : undefined,
     },
     {
       id: "social_registry",
