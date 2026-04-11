@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getServiceBaseUrl } from "@/lib/env";
+import { PLAN_MONTHLY_CREDITS } from "@/lib/plans-public-fallback";
 
 export const runtime = "nodejs";
 
@@ -167,9 +168,7 @@ export async function POST(req: NextRequest) {
           stripeSubscriptionId: sub.id,
           plan,
         });
-        // On renewal / plan change, reset credits to plan allowance
-        const PLAN_CREDITS: Record<string, number> = { launch: 25, pro: 200, scale: 1000 };
-        const allowance = PLAN_CREDITS[plan];
+        const allowance = PLAN_MONTHLY_CREDITS[plan];
         if (allowance != null) {
           await callPlatform("/internal/credits/monthly-reset-single", { agencyId, credits: allowance });
         }

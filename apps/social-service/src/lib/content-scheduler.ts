@@ -119,5 +119,7 @@ async function updateContentStatus(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, publishError: error }),
     });
-  } catch {}
+  } catch (e) {
+    console.error(`[content-scheduler] Failed to update content ${contentId} status to "${status}":`, e instanceof Error ? e.message : e);
+  }
 }

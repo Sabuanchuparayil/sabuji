@@ -2,6 +2,12 @@ import { prisma } from "./db";
 import { canRunPulseCheck } from "./pulse-prerequisites";
 import { executePulseScan, PulseScanHttpError } from "./pulse-engine";
 
+const SCHEDULE_HOURS: Record<string, number> = {
+  weekly: 7 * 24,
+  biweekly: 14 * 24,
+  monthly: 30 * 24,
+};
+
 function pulseSortKey(pulseGeneratedAt: Date | null): number {
   return pulseGeneratedAt ? pulseGeneratedAt.getTime() : Number.NEGATIVE_INFINITY;
 }
@@ -28,7 +34,6 @@ export async function runPulseRefreshCron(now = new Date()): Promise<{
   const multRaw = parseInt(process.env.PULSE_CRON_FETCH_MULTIPLIER ?? "6", 10);
   const mult = Number.isFinite(multRaw) ? Math.min(20, Math.max(2, multRaw)) : 6;
 
-  const cutoff = new Date(now.getTime() - minHours * 60 * 60 * 1000);
   const take = Math.min(500, max * mult);
 
   const rows = await prisma.client.findMany({
@@ -45,6 +50,7 @@ export async function runPulseRefreshCron(now = new Date()): Promise<{
       websiteUrl: true,
       lifecycleStatus: true,
       pulseGeneratedAt: true,
+      pulseSchedule: true,
       socialHandles: { select: { handle: true, profileUrl: true } },
       connectedPlatforms: { select: { accountHandle: true } },
     },
@@ -72,7 +78,9 @@ export async function runPulseRefreshCron(now = new Date()): Promise<{
       skippedPrerequisites++;
       continue;
     }
-    if (c.pulseGeneratedAt && c.pulseGeneratedAt > cutoff) {
+    const scheduleHours = SCHEDULE_HOURS[c.pulseSchedule ?? ""] ?? minHours;
+    const clientCutoff = new Date(now.getTime() - scheduleHours * 60 * 60 * 1000);
+    if (c.pulseGeneratedAt && c.pulseGeneratedAt > clientCutoff) {
       skippedTooRecent++;
       continue;
     }
