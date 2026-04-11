@@ -288,7 +288,8 @@ export async function scanCompetitorWebsite(
         "User-Agent": "SabujiBot/1.0 (competitor-monitor)",
         Accept: "text/html",
       },
-      redirect: "manual",
+      // Follow HTTP redirects (www/https) so we get real HTML, not empty 301 bodies
+      redirect: "follow",
     });
     const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
     if (contentLength > 5_000_000) throw new Error("Response too large");

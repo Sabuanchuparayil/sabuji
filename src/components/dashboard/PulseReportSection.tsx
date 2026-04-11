@@ -115,7 +115,7 @@ export function PulseReportSection({
           </div>
           <div className="min-w-0 text-left">
             <p className="text-sm font-semibold text-slate-900">Listening</p>
-            <p className="text-xs text-slate-500 mt-0.5">Mentions, sentiment &amp; crisis alerts</p>
+            <p className="text-sm text-slate-500 mt-0.5">Mentions, sentiment &amp; crisis alerts</p>
           </div>
           <svg className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -132,7 +132,7 @@ export function PulseReportSection({
           </div>
           <div className="min-w-0 text-left">
             <p className="text-sm font-semibold text-slate-900">Benchmark</p>
-            <p className="text-xs text-slate-500 mt-0.5">Compare vs industry &amp; embed badge</p>
+            <p className="text-sm text-slate-500 mt-0.5">Compare vs industry &amp; embed badge</p>
           </div>
           <svg className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -155,7 +155,7 @@ export function PulseReportSection({
               >
                 <div>
                   <p className="text-sm font-medium text-slate-800">Connect social accounts</p>
-                  <p className="text-xs text-slate-500">Add Instagram, YouTube, etc. for better scoring</p>
+                  <p className="text-sm text-slate-500">Add Instagram, YouTube, etc. for better scoring</p>
                 </div>
                 <span className="text-indigo-500 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </Link>
@@ -167,7 +167,7 @@ export function PulseReportSection({
               >
                 <div>
                   <p className="text-sm font-medium text-slate-800">Add competitors</p>
-                  <p className="text-xs text-slate-500">See how you compare in your market</p>
+                  <p className="text-sm text-slate-500">See how you compare in your market</p>
                 </div>
                 <span className="text-indigo-500 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </Link>
@@ -179,7 +179,7 @@ export function PulseReportSection({
               >
                 <div>
                   <p className="text-sm font-medium text-slate-800">Generate a strategy</p>
-                  <p className="text-xs text-slate-500">AI creates a 90-day plan from your Pulse data</p>
+                  <p className="text-sm text-slate-500">AI creates a 90-day plan from your Pulse data</p>
                 </div>
                 <span className="text-indigo-500 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </Link>
@@ -191,7 +191,7 @@ export function PulseReportSection({
               >
                 <div>
                   <p className="text-sm font-medium text-slate-800">Add your website URL</p>
-                  <p className="text-xs text-slate-500">Enables SEO analysis and online footprint scanning</p>
+                  <p className="text-sm text-slate-500">Enables SEO analysis and online footprint scanning</p>
                 </div>
                 <span className="text-indigo-500 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </Link>
@@ -205,9 +205,9 @@ export function PulseReportSection({
         <div className="p-6">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600/80 mb-1">Digital presence</p>
+            <p className="text-sm font-bold uppercase tracking-[0.18em] text-indigo-600/80 mb-1">Digital presence</p>
             <h2 className="text-lg font-semibold text-slate-900">Presence Score</h2>
-            {client.pulseGeneratedAt && <p className="text-xs text-slate-400 mt-0.5">Last scan: {new Date(client.pulseGeneratedAt).toLocaleDateString()}</p>}
+            {client.pulseGeneratedAt && <p className="text-sm text-slate-400 mt-0.5">Last scan: {new Date(client.pulseGeneratedAt).toLocaleDateString()}</p>}
           </div>
           {canEdit && (
             <button
@@ -226,7 +226,7 @@ export function PulseReportSection({
           )}
         </div>
         {!pulseAllowed && canEdit && (
-          <div className="flex items-start gap-3 text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mt-3">
+          <div className="flex items-start gap-3 text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mt-3">
             <svg className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
             <span>Add a <strong>website URL</strong> (Edit Profile) or at least one <strong>social handle</strong> / connected account (Channels) before running Pulse.</span>
           </div>
@@ -268,7 +268,7 @@ export function PulseReportSection({
                         />
                       </div>
                     </div>
-                    <div className="text-xs text-slate-600 space-y-2 border-t border-slate-200/80 pt-3 md:border-t-0 md:border-s md:pt-0 md:ps-4 leading-relaxed">
+                    <div className="text-sm text-slate-600 space-y-2 border-t border-slate-200/80 pt-3 md:border-t-0 md:border-s md:pt-0 md:ps-4 leading-relaxed">
                       <p>
                         <span className="font-semibold text-slate-700">Finding: </span>
                         {finding}
@@ -305,7 +305,7 @@ export function PulseReportSection({
               </span>
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Pulse Trend</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Monthly snapshots; dashed line is industry median when available.</p>
+                <p className="text-sm text-slate-500 mt-0.5">Monthly snapshots; dashed line is industry median when available.</p>
               </div>
             </div>
             <Link
@@ -345,7 +345,7 @@ export function PulseReportSection({
             <div className="flex flex-wrap gap-3 mt-4">
               {pulseDelta.deltaVsPrevious != null && (
                 <span
-                  className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                  className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${
                     pulseDelta.deltaVsPrevious >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
                   }`}
                 >
@@ -355,7 +355,7 @@ export function PulseReportSection({
               )}
               {pulseDelta.deltaVs3MonthsAgo != null && (
                 <span
-                  className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                  className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${
                     pulseDelta.deltaVs3MonthsAgo >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
                   }`}
                 >
@@ -382,10 +382,10 @@ export function PulseReportSection({
           <div className="p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 mb-8">
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-600/90">Brand intelligence</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-600/90">Brand intelligence</p>
               <h3 className="text-2xl font-bold tracking-tight text-slate-900">Pulse Report</h3>
               {client.pulseReport.generatedAt && (
-                <p className="inline-flex items-center gap-2 text-xs text-slate-500 bg-slate-100/90 px-3 py-1.5 rounded-full border border-slate-200/80">
+                <p className="inline-flex items-center gap-2 text-sm text-slate-500 bg-slate-100/90 px-3 py-1.5 rounded-full border border-slate-200/80">
                   <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
@@ -450,7 +450,7 @@ export function PulseReportSection({
                   >
                     <div className="text-center leading-none">
                       <span className="block text-2xl font-bold tabular-nums text-white">{client.pulseReport.score ?? score}</span>
-                      <span className="text-[9px] font-semibold uppercase tracking-widest text-white/60">/ 100</span>
+                      <span className="text-sm font-semibold uppercase tracking-widest text-white/60">/ 100</span>
                     </div>
                   </div>
                   <div>
@@ -461,7 +461,7 @@ export function PulseReportSection({
                       <p className="text-sm text-indigo-300/90 truncate max-w-md mt-0.5">{client.pulseReport.websiteUrl}</p>
                     )}
                     {client.pulseReport.scoreLabel && (
-                      <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-white/10 text-white/80 border border-white/10">
+                      <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-sm font-bold uppercase tracking-wide bg-white/10 text-white/80 border border-white/10">
                         {client.pulseReport.scoreLabel}
                       </span>
                     )}
@@ -483,7 +483,7 @@ export function PulseReportSection({
                         className="flex items-center gap-2 rounded-xl bg-white/[0.08] backdrop-blur-sm border border-white/10 px-3.5 py-2"
                       >
                         <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden />
-                        <span className="text-[11px] font-medium text-white/60">{row.label}</span>
+                        <span className="text-sm font-medium text-white/60">{row.label}</span>
                         <span className="text-sm font-bold tabular-nums text-white">{row.val}</span>
                       </div>
                     ))}
@@ -501,7 +501,7 @@ export function PulseReportSection({
                   <svg className="w-5 h-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold uppercase tracking-wider text-blue-700/90 mb-2">Executive summary</p>
+                  <p className="text-sm font-bold uppercase tracking-wider text-blue-700/90 mb-2">Executive summary</p>
                   <p className="text-sm text-slate-700 leading-relaxed">{client.pulseReport.narrative}</p>
                 </div>
               </div>
@@ -527,7 +527,7 @@ export function PulseReportSection({
                 <ol className="space-y-2">
                   {allItems.map((item, i) => (
                     <li key={i} className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-5 h-5 bg-amber-200 text-amber-800 rounded-full flex items-center justify-center text-xs font-bold mt-0.5">
+                      <span className="flex-shrink-0 w-5 h-5 bg-amber-200 text-amber-800 rounded-full flex items-center justify-center text-sm font-bold mt-0.5">
                         {i + 1}
                       </span>
                       <div>
@@ -535,7 +535,7 @@ export function PulseReportSection({
                           {typeof item === 'string' ? item : isObj(item) ? item.area ?? '' : ''}
                         </p>
                         {typeof item !== 'string' && isObj(item) && item.recommendation && (
-                          <p className="text-xs text-slate-600 mt-0.5">{item.recommendation}</p>
+                          <p className="text-sm text-slate-600 mt-0.5">{item.recommendation}</p>
                         )}
                       </div>
                     </li>
@@ -574,7 +574,7 @@ export function PulseReportSection({
                   </span>
                   Scan coverage
                   {failedScanItems.length > 0 && (
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                    <span className="text-sm font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
                       {failedScanItems.length} incomplete
                     </span>
                   )}
@@ -584,7 +584,7 @@ export function PulseReportSection({
                     type="button"
                     onClick={handleRunPulse}
                     disabled={runningPulse}
-                    className="px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg disabled:opacity-50 transition-colors"
+                    className="px-3 py-1.5 text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg disabled:opacity-50 transition-colors"
                   >
                     {runningPulse ? 'Scanning...' : 'Re-scan'}
                   </button>
@@ -618,51 +618,51 @@ export function PulseReportSection({
                 </span>
                 Online footprint & mentions
               </h4>
-              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+              <p className="text-sm text-slate-500 mb-4 leading-relaxed">
                 Multi-source scan across public databases, web search, news, and video platforms. Counts are estimates — not every mention on the internet.
               </p>
               {integ && (
                 <div className="flex flex-wrap gap-2 mb-4">
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.wikipedia ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Wikipedia</span>
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.googleCse ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Web Search</span>
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.newsApi ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>News</span>
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${integ.youtubeDataApi ? 'bg-red-50 text-red-800 border-red-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>YouTube</span>
+                  <span className={`text-sm font-medium px-2 py-0.5 rounded-full border ${integ.wikipedia ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Wikipedia</span>
+                  <span className={`text-sm font-medium px-2 py-0.5 rounded-full border ${integ.googleCse ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>Web Search</span>
+                  <span className={`text-sm font-medium px-2 py-0.5 rounded-full border ${integ.newsApi ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>News</span>
+                  <span className={`text-sm font-medium px-2 py-0.5 rounded-full border ${integ.youtubeDataApi ? 'bg-red-50 text-red-800 border-red-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>YouTube</span>
                 </div>
               )}
               <div className="space-y-5">
                 {groups.free.length > 0 && (
                   <div>
-                    <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Free sources</h5>
+                    <h5 className="text-sm font-semibold text-slate-600 uppercase tracking-wide mb-2">Free sources</h5>
                     <FootprintChannelCards channels={groups.free} accentClass="bg-slate-50/90 border-slate-200" />
                   </div>
                 )}
                 {groups.google.length > 0 && (
                   <div>
-                    <h5 className="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-2">Google Web Search</h5>
+                    <h5 className="text-sm font-semibold text-violet-700 uppercase tracking-wide mb-2">Google Web Search</h5>
                     <FootprintChannelCards channels={groups.google} accentClass="bg-violet-50/80 border-violet-100" />
                   </div>
                 )}
                 {groups.newsapi.length > 0 && (
                   <div>
-                    <h5 className="text-xs font-semibold text-sky-700 uppercase tracking-wide mb-2">News Coverage</h5>
+                    <h5 className="text-sm font-semibold text-sky-700 uppercase tracking-wide mb-2">News Coverage</h5>
                     <FootprintChannelCards channels={groups.newsapi} accentClass="bg-sky-50/80 border-sky-100" />
                   </div>
                 )}
                 {groups.youtube.length > 0 && (
                   <div>
-                    <h5 className="text-xs font-semibold text-red-700 uppercase tracking-wide mb-2">YouTube</h5>
+                    <h5 className="text-sm font-semibold text-red-700 uppercase tracking-wide mb-2">YouTube</h5>
                     <FootprintChannelCards channels={groups.youtube} accentClass="bg-red-50/60 border-red-100" />
                   </div>
                 )}
                 {groups.other.length > 0 && (
                   <div>
-                    <h5 className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Other</h5>
+                    <h5 className="text-sm font-semibold text-slate-600 uppercase tracking-wide mb-2">Other</h5>
                     <FootprintChannelCards channels={groups.other} accentClass="bg-indigo-50/80 border-indigo-100" />
                   </div>
                 )}
               </div>
               {showNewsAttribution && (
-                <p className="text-[10px] text-slate-400 mt-3">
+                <p className="text-sm text-slate-400 mt-3">
                   News article data provided by third-party sources. Coverage may vary by region and plan.
                 </p>
               )}
@@ -706,15 +706,15 @@ export function PulseReportSection({
                 </span>
                 Social Reach
                 {client.pulseReport.totalFollowers != null && client.pulseReport.totalFollowers > 0 && (
-                  <span className="text-xs font-medium text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">{fmtFollowers(client.pulseReport.totalFollowers)} total</span>
+                  <span className="text-sm font-medium text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">{fmtFollowers(client.pulseReport.totalFollowers)} total</span>
                 )}
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {client.pulseReport.socialProfiles.filter((p) => p.followers && p.followers > 0).map((p, i) => (
                   <div key={i} className="bg-white rounded-xl p-3 text-center border border-violet-100/80 shadow-sm hover:border-violet-200 transition-colors">
-                    <p className="text-xs text-slate-500 capitalize mb-1">{p.platform}</p>
+                    <p className="text-sm text-slate-500 capitalize mb-1">{p.platform}</p>
                     <p className="text-lg font-bold text-slate-900">{fmtFollowers(p.followers)}</p>
-                    {p.handle && <p className="text-xs text-slate-400">@{p.handle}</p>}
+                    {p.handle && <p className="text-sm text-slate-400">@{p.handle}</p>}
                   </div>
                 ))}
               </div>
@@ -737,14 +737,14 @@ export function PulseReportSection({
                       <div className="flex-1">
                         <p className="text-sm font-medium text-slate-800 flex items-center gap-2">
                           {flaw.area}
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                          <span className={`text-sm font-semibold px-1.5 py-0.5 rounded-full ${
                             flaw.severity === 'high' ? 'bg-rose-200 text-rose-800' :
                             flaw.severity === 'medium' ? 'bg-amber-200 text-amber-800' :
                             'bg-slate-200 text-slate-700'
                           }`}>{flaw.severity}</span>
                         </p>
-                        <p className="text-xs text-slate-600 mt-0.5">{flaw.issue}</p>
-                        <p className="text-xs text-rose-700 mt-1.5 pt-1.5 border-t border-rose-100"><strong>Fix:</strong> {flaw.fix}</p>
+                        <p className="text-sm text-slate-600 mt-0.5">{flaw.issue}</p>
+                        <p className="text-sm text-rose-700 mt-1.5 pt-1.5 border-t border-rose-100"><strong>Fix:</strong> {flaw.fix}</p>
                       </div>
                     </div>
                   </div>
@@ -767,20 +767,20 @@ export function PulseReportSection({
                   <div key={i} className="p-4 bg-violet-50 rounded-xl border border-violet-100">
                     <div className="flex items-center gap-2 mb-1.5">
                       <p className="text-sm font-semibold text-slate-800">{area.area}</p>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                      <span className={`text-sm font-semibold px-1.5 py-0.5 rounded-full ${
                         area.impact === 'high' ? 'bg-violet-200 text-violet-800' :
                         area.impact === 'medium' ? 'bg-purple-100 text-purple-700' :
                         'bg-slate-200 text-slate-600'
                       }`}>{area.impact} impact</span>
                     </div>
-                    <p className="text-xs text-slate-600 mb-2">{area.description}</p>
+                    <p className="text-sm text-slate-600 mb-2">{area.description}</p>
                     <div className="bg-white rounded-lg p-2.5 border border-violet-100">
-                      <p className="text-xs text-violet-700"><strong>Example:</strong> {area.example}</p>
+                      <p className="text-sm text-violet-700"><strong>Example:</strong> {area.example}</p>
                       {area.before && (
-                        <p className="text-xs mt-1"><span className="text-rose-600 font-medium">Before:</span> <span className="text-slate-600">{area.before}</span></p>
+                        <p className="text-sm mt-1"><span className="text-rose-600 font-medium">Before:</span> <span className="text-slate-600">{area.before}</span></p>
                       )}
                       {area.after && (
-                        <p className="text-xs mt-0.5"><span className="text-emerald-600 font-medium">After:</span> <span className="text-slate-600">{area.after}</span></p>
+                        <p className="text-sm mt-0.5"><span className="text-emerald-600 font-medium">After:</span> <span className="text-slate-600">{area.after}</span></p>
                       )}
                     </div>
                   </div>
@@ -798,7 +798,7 @@ export function PulseReportSection({
               <div className="space-y-4">
                 {(client.pulseReport.strengths?.website?.length ?? client.pulseReport.inPlace?.website?.length) ? (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Website</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {(client.pulseReport.strengths?.website ?? client.pulseReport.inPlace?.website ?? []).filter(Boolean).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -811,7 +811,7 @@ export function PulseReportSection({
                 ) : null}
                 {(client.pulseReport.strengths?.social?.length ?? client.pulseReport.inPlace?.social?.length) ? (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Social media</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {(client.pulseReport.strengths?.social ?? client.pulseReport.inPlace?.social ?? []).filter(Boolean).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -824,7 +824,7 @@ export function PulseReportSection({
                 ) : null}
                 {(client.pulseReport.strengths?.brand?.length ?? client.pulseReport.inPlace?.brand?.length) ? (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Brand</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {(client.pulseReport.strengths?.brand ?? client.pulseReport.inPlace?.brand ?? []).filter(Boolean).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -849,7 +849,7 @@ export function PulseReportSection({
               <div className="space-y-4">
                 {client.pulseReport.weaknesses?.website && client.pulseReport.weaknesses.website.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Website</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {client.pulseReport.weaknesses.website.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -862,7 +862,7 @@ export function PulseReportSection({
                 )}
                 {client.pulseReport.weaknesses?.social && client.pulseReport.weaknesses.social.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Social media</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {client.pulseReport.weaknesses.social.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -872,13 +872,13 @@ export function PulseReportSection({
                       ))}
                     </ul>
                     {showSocialPrompt && (
-                      <button onClick={goToChannels} className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline">Connect missing platforms →</button>
+                      <button onClick={goToChannels} className="mt-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline">Connect missing platforms →</button>
                     )}
                   </div>
                 )}
                 {client.pulseReport.weaknesses?.brand && client.pulseReport.weaknesses.brand.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
+                    <p className="text-sm font-medium text-slate-500 uppercase mb-1">Brand</p>
                     <ul className="text-sm text-slate-700 space-y-1.5">
                       {client.pulseReport.weaknesses.brand.filter((item): item is NonNullable<typeof item> => item != null).map((item, i) => (
                         <li key={i} className="flex gap-2">
@@ -911,7 +911,7 @@ export function PulseReportSection({
                     <>
                       {websiteItems.length > 0 && (
                         <div>
-                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Website</p>
+                          <p className="text-sm font-medium text-slate-500 uppercase mb-1">Website</p>
                           <div className="space-y-3">
                             {websiteItems.map((item, i) => {
                               const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; priority?: string }) : null;
@@ -920,9 +920,9 @@ export function PulseReportSection({
                                 {obj ? (
                                   <>
                                     <p className="font-medium text-slate-800">{obj.area ?? ''}</p>
-                                    <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                    <p className="text-sm text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
                                     <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
-                                    {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
+                                    {obj.priority ? <span className="inline-block mt-1 text-sm px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                   </>
                                 ) : (
                                   <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
@@ -935,7 +935,7 @@ export function PulseReportSection({
                       )}
                       {socialItems.length > 0 && (
                         <div>
-                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Social media</p>
+                          <p className="text-sm font-medium text-slate-500 uppercase mb-1">Social media</p>
                           <div className="space-y-3">
                             {socialItems.map((item, i) => {
                               const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; platform?: string; priority?: string }) : null;
@@ -944,9 +944,9 @@ export function PulseReportSection({
                                 {obj ? (
                                   <>
                                     <p className="font-medium text-slate-800">{obj.platform ? `[${obj.platform}] ` : ''}{obj.area ?? ''}</p>
-                                    <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                    <p className="text-sm text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
                                     <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
-                                    {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
+                                    {obj.priority ? <span className="inline-block mt-1 text-sm px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                   </>
                                 ) : (
                                   <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
@@ -955,12 +955,12 @@ export function PulseReportSection({
                               );
                             })}
                           </div>
-                          {showSocialPrompt && <button onClick={goToChannels} className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline">Connect missing platforms →</button>}
+                          {showSocialPrompt && <button onClick={goToChannels} className="mt-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline">Connect missing platforms →</button>}
                         </div>
                       )}
                       {brandItems.length > 0 && (
                         <div>
-                          <p className="text-xs font-medium text-slate-500 uppercase mb-1">Brand</p>
+                          <p className="text-sm font-medium text-slate-500 uppercase mb-1">Brand</p>
                           <div className="space-y-3">
                             {brandItems.map((item, i) => {
                               const obj = typeof item === 'object' && item !== null ? (item as { area?: string; detail?: string; recommendation?: string; priority?: string }) : null;
@@ -969,9 +969,9 @@ export function PulseReportSection({
                                 {obj ? (
                                   <>
                                     <p className="font-medium text-slate-800">{obj.area ?? ''}</p>
-                                    <p className="text-xs text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
+                                    <p className="text-sm text-slate-600 mt-0.5">{obj.detail ?? ''}</p>
                                     <p className="text-sm text-amber-800 mt-2 border-t border-amber-200 pt-2"><strong>Recommendation:</strong> {obj.recommendation ?? ''}</p>
-                                    {obj.priority ? <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
+                                    {obj.priority ? <span className="inline-block mt-1 text-sm px-2 py-0.5 rounded bg-amber-200 text-amber-900">{String(obj.priority)} priority</span> : null}
                                   </>
                                 ) : (
                                   <p className="text-sm text-slate-700">{typeof item === 'string' ? item : ''}</p>
@@ -1009,7 +1009,7 @@ export function PulseReportSection({
                     ) : null}
                     <div>
                       <p className="font-medium text-slate-800">{a?.name ?? ''}</p>
-                      <p className="text-xs text-slate-500">{a.stored ? 'Stored in Brand Vault' : 'Could not store'}</p>
+                      <p className="text-sm text-slate-500">{a.stored ? 'Stored in Brand Vault' : 'Could not store'}</p>
                     </div>
                   </div>
                 ))}
@@ -1037,7 +1037,7 @@ export function PulseReportSection({
               </h3>
               {canEdit && (
                 <button onClick={() => onOpenEditModal()}
-                  className="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+                  className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
                   Update website & profile
                 </button>
               )}
@@ -1046,14 +1046,14 @@ export function PulseReportSection({
               {gaps.filter((g): g is NonNullable<typeof g> => g != null).slice(0, 6).map((g, i) => (
                 <div key={i} className="p-3 bg-amber-50 rounded-xl border border-amber-100">
                   <p className="text-sm font-medium text-slate-800">{g?.title ?? ''}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{g?.description ?? ''}</p>
+                  <p className="text-sm text-slate-500 mt-0.5">{g?.description ?? ''}</p>
                 </div>
               ))}
             </div>
             {showSocialPrompt && (
               <div className="mt-4 p-4 bg-indigo-50 rounded-xl border border-indigo-200">
                 <p className="text-sm font-medium text-indigo-900 mb-1">Add missing social platforms</p>
-                <p className="text-xs text-indigo-700 mb-3">Connect accounts to schedule and publish content for this brand.</p>
+                <p className="text-sm text-indigo-700 mb-3">Connect accounts to schedule and publish content for this brand.</p>
                 <button onClick={goToChannels}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition-colors">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
@@ -1072,7 +1072,7 @@ export function PulseReportSection({
               {wins.filter((w): w is NonNullable<typeof w> => w != null).map((w, i) => (
                 <div key={i} className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
                   <p className="text-sm font-medium text-slate-800">{w?.title ?? ''}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{w?.description ?? ''}</p>
+                  <p className="text-sm text-slate-500 mt-0.5">{w?.description ?? ''}</p>
                 </div>
               ))}
             </div>
@@ -1089,7 +1089,7 @@ export function PulseReportSection({
             <h3 className="text-sm font-semibold text-slate-900">Business profile</h3>
             {canEdit && (
               <button onClick={() => onOpenEditModal()}
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
+                className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors">
                 Edit profile
               </button>
             )}
@@ -1113,7 +1113,7 @@ export function PulseReportSection({
             ].map((s) => (
               <div key={s.label} className="bg-slate-50 rounded-xl p-3 text-center">
                 <p className="text-lg font-bold text-slate-900">{s.value}</p>
-                <p className="text-xs text-slate-500">{s.label}</p>
+                <p className="text-sm text-slate-500">{s.label}</p>
               </div>
             ))}
           </div>
@@ -1126,7 +1126,7 @@ export function PulseReportSection({
           {client.marketingStrategy && (
             <div className="mt-4 p-3 bg-emerald-50 rounded-xl border border-emerald-200">
               <p className="text-sm font-medium text-emerald-800">Strategy active</p>
-              <p className="text-xs text-emerald-600">{client.marketingStrategy.strategyTitle}</p>
+              <p className="text-sm text-emerald-600">{client.marketingStrategy.strategyTitle}</p>
             </div>
           )}
         </div>
@@ -1141,7 +1141,7 @@ export function PulseReportSection({
               <div key={a.id} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-100">
                 <div>
                   <p className="text-sm font-medium text-slate-800 truncate max-w-xs">{a?.title ?? a?.url ?? ''}</p>
-                  <p className="text-xs text-slate-400">{a.type} &middot; {new Date(a.crawledAt).toLocaleDateString()}</p>
+                  <p className="text-sm text-slate-400">{a.type} &middot; {new Date(a.crawledAt).toLocaleDateString()}</p>
                 </div>
                 {a.seoScore != null && (
                   <span className={`text-sm font-bold ${a.seoScore >= 70 ? 'text-emerald-600' : a.seoScore >= 50 ? 'text-amber-600' : 'text-rose-600'}`}>{a.seoScore}</span>

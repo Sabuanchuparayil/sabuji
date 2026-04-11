@@ -128,6 +128,12 @@ Set with: `export GOOGLE_CSE_API_KEY=... GOOGLE_CSE_CX=... NEWS_API_KEY=... YOUT
 
 The live test is skipped if those vars are missing; when set, it calls `fetchOnlineFootprint` and fails with a clear message if the API returns errors.
 
+**Verify `YOUTUBE_DATA_API_KEY` (Pulse “YouTube video mentions”):** In Google Cloud Console, ensure **YouTube Data API v3** is enabled for the project that owns the key, and that API key restrictions allow `youtube.googleapis.com` (or unrestricted for testing). Quick check (replace `YOUR_KEY`):
+
+`curl -s "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test&key=YOUR_KEY" | head -c 400`
+
+A valid key returns JSON with `items` or a structured `error` (e.g. quota exceeded). `403` with “API key not valid” means rotate/fix restrictions. Set the same value on **clients-service** in Railway (`railway service link clients-service` then `railway variables`).
+
 ---
 
 ## social-service

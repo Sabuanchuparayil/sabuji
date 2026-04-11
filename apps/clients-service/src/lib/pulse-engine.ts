@@ -11,6 +11,7 @@ import {
 } from "./competitor-scanner";
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
+import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
 
@@ -796,6 +797,46 @@ export async function executePulseScan(
               }).catch(() => {});
               insights.push({ insightType: "social_discovered", title: `${platform} found on website`, description: `Social profile @${handle} discovered from website links.`, platform, confidence: 0.9 });
             }
+          }
+        }
+
+        // Fallback: Serper / Google CSE when HTML has no social URLs (SPAs, client-rendered footers, etc.)
+        if (meta.socialLinks.length === 0) {
+          try {
+            const searchUrls = await discoverSocialProfilesViaWebSearch(client.businessName);
+            const existingPlatforms = new Set(
+              (await prisma.clientSocialHandle.findMany({ where: { clientId }, select: { platform: true } }))
+                .map((h) => h.platform.toLowerCase()),
+            );
+            for (const socialUrl of searchUrls) {
+              const platform = platformFromUrl(socialUrl);
+              const handle = handleFromUrl(socialUrl);
+              if (!platform || !handle) continue;
+              if (existingPlatforms.has(platform.toLowerCase())) continue;
+              const created = await prisma.clientSocialHandle
+                .create({
+                  data: {
+                    clientId,
+                    platform,
+                    handle,
+                    profileUrl: socialUrl,
+                    notes: "auto-discovered from web search",
+                  },
+                })
+                .catch(() => null);
+              if (created) {
+                existingPlatforms.add(platform.toLowerCase());
+                insights.push({
+                  insightType: "social_discovered",
+                  title: `${platform} found via web search`,
+                  description: `Social profile @${handle} matched from public search (website had no discoverable social links in HTML).`,
+                  platform,
+                  confidence: 0.75,
+                });
+              }
+            }
+          } catch (err) {
+            console.warn("[pulse] Web search social discovery failed:", err);
           }
         }
 

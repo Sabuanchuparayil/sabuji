@@ -59,7 +59,7 @@ export function ScoreRing({ score, size = 80 }: { score: number; size?: number }
       />
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
         <span className="font-bold tabular-nums" style={{ fontSize: size >= 100 ? 28 : 16, color: gradFrom }}>{score}</span>
-        {showLabel && <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mt-0.5">{label}</span>}
+        {showLabel && <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-0.5">{label}</span>}
       </div>
     </div>
   );
