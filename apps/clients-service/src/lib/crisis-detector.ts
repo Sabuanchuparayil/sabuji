@@ -73,6 +73,16 @@ export async function checkForCrisis(clientId: string, agencyId: string): Promis
       windowMinutes,
       title,
     }).catch(() => {});
+    await dispatchWebhook(clientId, "alert.triggered", {
+      clientId,
+      agencyId,
+      alertType: "crisis",
+      severity,
+      mentionCount,
+      windowMinutes,
+      title,
+      description,
+    }).catch(() => {});
   };
 
   if (count > critThreshold) {

@@ -15,6 +15,11 @@ import {
   signPkceState,
   verifyPkceState,
 } from "../lib/oauth-pkce";
+import {
+  createRefreshToken,
+  rotateRefreshToken,
+  revokeAllUserTokens,
+} from "../lib/refresh-tokens";
 
 const router = Router();
 
@@ -107,7 +112,8 @@ router.post("/login", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
     });
-    return res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
+    const rt = await createRefreshToken(user.id);
+    return res.json({ token, refreshToken: rt.token, user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
     console.error("Login error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -200,21 +206,32 @@ router.post("/signup", loginRateLimit, async (req, res) => {
   }
 });
 
-/** POST /refresh - body: { token } or Authorization Bearer; returns new token with fresh memberships */
+/** POST /refresh - Rotating refresh token flow. Body: { refreshToken }. Returns new access + refresh tokens. */
 router.post("/refresh", async (req, res) => {
   try {
-    const token = req.body?.token ?? req.headers.authorization?.replace(/^Bearer\s+/i, "");
-    if (!token) return res.status(401).json({ error: "Token required" });
-    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] }) as JwtPayload;
+    const incomingRefreshToken = req.body?.refreshToken;
+    if (!incomingRefreshToken || typeof incomingRefreshToken !== "string") {
+      return res.status(401).json({ error: "Refresh token required" });
+    }
+
+    const rotated = await rotateRefreshToken(incomingRefreshToken);
+    if (!rotated) {
+      return res.status(401).json({ error: "Invalid or expired refresh token" });
+    }
+
     const user = await prisma.user.findUnique({
-      where: { id: decoded.sub },
+      where: { id: rotated.userId },
       select: { id: true, email: true, name: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
     if (!user) return res.status(401).json({ error: "User not found" });
+
     const suspended = await isAgencySuspended(user.agencyId);
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
-    const memberships = await getStakeholderMemberships(user.id);
-    const customPerms = await getCustomRolePermissions(user.customRoleId);
+
+    const [memberships, customPerms] = await Promise.all([
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
     const refreshPerms = resolvePermissions(user.agencyRole, {
       customPermissions: customPerms,
     });
@@ -229,9 +246,10 @@ router.post("/refresh", async (req, res) => {
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
     });
-    return res.json({ token: newToken });
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
+    return res.json({ token: newToken, refreshToken: rotated.token });
+  } catch (e) {
+    console.error("Refresh error:", e);
+    return res.status(401).json({ error: "Invalid or expired refresh token" });
   }
 });
 
@@ -340,6 +358,7 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
 
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
 
   const serviceErrors: string[] = [];
   try {
@@ -354,10 +373,22 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
   } catch (e) {
     serviceErrors.push(`clients: ${e instanceof Error ? e.message : "unreachable"}`);
   }
+  try {
+    const sRes = await internalFetch(`${socialUrl}/internal/users/${user.id}/delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agencyId: payload.agencyId }),
+    });
+    if (!sRes.ok) serviceErrors.push(`social: ${sRes.status}`);
+  } catch (e) {
+    serviceErrors.push(`social: ${e instanceof Error ? e.message : "unreachable"}`);
+  }
 
   if (serviceErrors.length > 0) {
     console.warn(`[GDPR delete] partial failures for user ${user.id}:`, serviceErrors);
   }
+
+  await revokeAllUserTokens(user.id);
 
   const deletedEmail = `deleted-${user.id}@deleted.local`;
   const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12);
@@ -376,6 +407,7 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
     }),
     prisma.insight.deleteMany({ where: { userId: user.id } }),
     prisma.oAuthAccount.deleteMany({ where: { userId: user.id } }),
+    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
     prisma.passwordResetToken.deleteMany({ where: { email: user.email } }),
     prisma.magicLinkToken.deleteMany({ where: { email: user.email } }),
   ]);
@@ -400,12 +432,14 @@ router.post("/me/export", requireAuth as any, async (req: any, res) => {
 
   const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
   let platformData: { agency: unknown; notifications: unknown[] } = { agency: null, notifications: [] };
   let clientsData: { stakeholderMemberships: unknown[]; clientsCreated: unknown[]; approvalRequests: unknown[] } = {
     stakeholderMemberships: [],
     clientsCreated: [],
     approvalRequests: [],
   };
+  let socialData: { connections: unknown[]; publishJobs: unknown[] } = { connections: [], publishJobs: [] };
 
   try {
     const platformRes = await internalFetch(
@@ -418,6 +452,14 @@ router.post("/me/export", requireAuth as any, async (req: any, res) => {
   try {
     const clientsRes = await internalFetch(`${clientsUrl}/internal/users/${userId}/export-data`);
     if (clientsRes.ok) clientsData = await clientsRes.json();
+  } catch {
+    /* continue with partial export */
+  }
+  try {
+    const socialRes = await internalFetch(
+      `${socialUrl}/internal/users/${userId}/export-data${user.agencyId ? `?agencyId=${encodeURIComponent(user.agencyId)}` : ""}`
+    );
+    if (socialRes.ok) socialData = await socialRes.json();
   } catch {
     /* continue with partial export */
   }
@@ -438,6 +480,7 @@ router.post("/me/export", requireAuth as any, async (req: any, res) => {
     insights,
     platform: platformData,
     clients: clientsData,
+    social: socialData,
   };
 
   res.setHeader("Content-Type", "application/json");
@@ -676,7 +719,8 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
-    return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
+    const googleRt = await createRefreshToken(user.id);
+    return res.json({ token, refreshToken: googleRt.token, user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
   } catch (e) {
     console.error("Google OAuth error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -851,7 +895,8 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
     });
-    return res.json({ token, user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
+    const ghRt = await createRefreshToken(user.id);
+    return res.json({ token, refreshToken: ghRt.token, user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
   } catch (e) {
     console.error("GitHub OAuth error:", e);
     return res.status(500).json({ error: "Internal server error" });
@@ -947,7 +992,8 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as any,
       emailVerified: user.emailVerified !== false,
     });
-    return res.json({ token: jwtToken, user: { id: user.id, email: user.email, name: user.name } });
+    const magicRt = await createRefreshToken(user.id);
+    return res.json({ token: jwtToken, refreshToken: magicRt.token, user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
     console.error("Magic link verify error:", e);
     return res.status(500).json({ error: "Internal server error" });

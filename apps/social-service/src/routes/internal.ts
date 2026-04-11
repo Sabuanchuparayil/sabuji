@@ -162,4 +162,79 @@ router.post("/cron/enqueue-client-trends", async (req, res) => {
   return res.json({ ok: true, queued, platforms: targets });
 });
 
+/** POST /internal/users/:userId/delete — GDPR: revoke and remove OAuth tokens for all connections owned by the user's agency */
+router.post("/users/:userId/delete", async (req, res) => {
+  const { userId } = req.params;
+  const agencyId = req.body?.agencyId;
+  if (!agencyId) {
+    return res.json({ ok: true, message: "No agencyId provided, nothing to clean" });
+  }
+
+  try {
+    // Scrub access/refresh tokens for all connections in this agency
+    const connections = await prisma.platformConnection.findMany({
+      where: { agencyId },
+      select: { id: true },
+    });
+    if (connections.length > 0) {
+      await prisma.platformConnection.updateMany({
+        where: { agencyId },
+        data: { accessToken: "REDACTED", refreshToken: null, isActive: false },
+      });
+    }
+
+    // Also scrub Google integrations
+    await prisma.googleIntegration.updateMany({
+      where: { agencyId },
+      data: { accessToken: "REDACTED", refreshToken: null, isActive: false },
+    });
+
+    return res.json({ ok: true, connectionsRedacted: connections.length });
+  } catch (e) {
+    console.error("[internal/users/delete] GDPR cleanup failed:", e);
+    return res.status(500).json({ error: "GDPR cleanup failed" });
+  }
+});
+
+/** GET /internal/users/:userId/export-data — GDPR: export social connections and publish jobs */
+router.get("/users/:userId/export-data", async (req, res) => {
+  const agencyId = (req.query.agencyId as string) || undefined;
+  if (!agencyId) {
+    return res.json({ connections: [], publishJobs: [] });
+  }
+
+  try {
+    const connections = await prisma.platformConnection.findMany({
+      where: { agencyId },
+      select: {
+        id: true,
+        platform: true,
+        accountName: true,
+        accountHandle: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+
+    const publishJobs = await prisma.publishJob.findMany({
+      where: { connection: { agencyId } },
+      select: {
+        id: true,
+        platform: true,
+        status: true,
+        platformPostUrl: true,
+        publishedAt: true,
+        createdAt: true,
+      },
+      take: 500,
+      orderBy: { createdAt: "desc" },
+    });
+
+    return res.json({ connections, publishJobs });
+  } catch (e) {
+    console.error("[internal/users/export-data] GDPR export failed:", e);
+    return res.status(500).json({ error: "Export failed" });
+  }
+});
+
 export { router as internalRoutes };

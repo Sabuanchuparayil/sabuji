@@ -201,6 +201,27 @@ export default function UsagePage() {
 
   const openPlanPicker = () => { loadPlans(); setShowPlanPicker(true); };
 
+  const [portalLoading, setPortalLoading] = useState(false);
+  const handleManageSubscription = async () => {
+    setPortalLoading(true);
+    try {
+      const res = await apiFetch("/api/billing/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.url) {
+        window.location.href = json.url;
+        return;
+      }
+      setTopupMessage(json?.error ?? "Failed to open billing portal.");
+    } catch {
+      setTopupMessage("Failed to open billing portal.");
+    } finally {
+      setPortalLoading(false);
+    }
+  };
+
   const handleAdminPlanChange = async (planSlug: string) => {
     if (!data?.agency?.id) return;
     setChangingPlan(true);
@@ -295,6 +316,11 @@ export default function UsagePage() {
               <p className="text-lg font-bold text-slate-900 capitalize">{currentPlan}</p>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                 <button type="button" onClick={openPlanPicker} className="text-sm font-medium text-indigo-600 hover:text-indigo-700">Change plan</button>
+                {currentPlan !== "free" && currentPlan !== "starter" && (
+                  <button type="button" onClick={handleManageSubscription} disabled={portalLoading} className="text-sm font-medium text-slate-600 hover:text-slate-800 disabled:opacity-50">
+                    {portalLoading ? "Opening..." : "Manage billing"}
+                  </button>
+                )}
               </div>
             </div>
 

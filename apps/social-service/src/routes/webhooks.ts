@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
+import { prisma } from "../lib/db";
 
 const router = Router();
 
@@ -12,6 +13,20 @@ function verifyMetaSignature(payload: string, signature: string | undefined, sec
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
   } catch {
     return false;
+  }
+}
+
+async function forwardMentionsToClients(mentions: { platform: string; text: string; author: string; externalId: string; url?: string; sentiment?: string }[]): Promise<void> {
+  if (mentions.length === 0) return;
+  const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  try {
+    await internalFetch(`${clientsUrl}/internal/mentions/ingest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mentions }),
+    });
+  } catch (e) {
+    console.warn("[webhooks] Failed to forward mentions to clients-service:", e);
   }
 }
 
@@ -27,7 +42,7 @@ router.get("/meta", (req, res) => {
   res.status(403).send("Forbidden");
 });
 
-/** POST /webhooks/meta — Meta webhook events (signature always verified) */
+/** POST /webhooks/meta — Meta webhook events: processes comments, mentions, messages */
 router.post("/meta", async (req: Request, res: Response) => {
   const secret = process.env.META_APP_SECRET;
   if (!secret) {
@@ -38,7 +53,88 @@ router.post("/meta", async (req: Request, res: Response) => {
   if (!verifyMetaSignature(rawBody, sig, secret)) {
     return res.status(401).send("Invalid signature");
   }
+
+  // Respond immediately to avoid Meta timeout, process in background
   res.status(200).send("OK");
+
+  try {
+    const body = Buffer.isBuffer(req.body) ? JSON.parse(rawBody || "{}") : (req.body as any);
+    const entries = body?.entry ?? [];
+    const mentions: { platform: string; text: string; author: string; externalId: string; url?: string }[] = [];
+
+    for (const entry of entries) {
+      const pageId = entry.id;
+      const changes = entry?.changes ?? [];
+
+      for (const change of changes) {
+        const field = change.field;
+        const value = change.value;
+
+        if (field === "feed" && value) {
+          // Post comments and mentions on page
+          const item = value.item; // "comment" | "post" | "status"
+          const verb = value.verb; // "add" | "edited" | "remove"
+          if (verb === "remove") continue;
+
+          if (item === "comment" || item === "post") {
+            const platformPostId = value.post_id ?? value.comment_id;
+            if (platformPostId) {
+              const job = await prisma.publishJob.findFirst({
+                where: { platformPostId: String(platformPostId), platform: "facebook" },
+                select: { contentItemId: true, clientId: true },
+              });
+
+              if (job?.clientId) {
+                mentions.push({
+                  platform: "facebook",
+                  text: value.message ?? value.text ?? "",
+                  author: value.sender_name ?? value.from?.name ?? "Unknown",
+                  externalId: String(value.comment_id ?? value.post_id ?? ""),
+                  url: value.link ?? undefined,
+                });
+              }
+            }
+          }
+        }
+
+        if (field === "mention" && value) {
+          mentions.push({
+            platform: "instagram",
+            text: value.text ?? value.caption ?? "",
+            author: value.username ?? "Unknown",
+            externalId: String(value.media_id ?? value.comment_id ?? ""),
+          });
+        }
+
+        if (field === "comments" && value) {
+          const mediaId = value.media?.id;
+          if (mediaId) {
+            const job = await prisma.publishJob.findFirst({
+              where: { platformPostId: String(mediaId), platform: "instagram" },
+              select: { contentItemId: true, clientId: true },
+            });
+            if (job) {
+              console.log(`[meta-webhook] Instagram comment on post ${mediaId}: "${(value.text ?? "").slice(0, 100)}"`);
+            }
+          }
+        }
+
+        if (field === "messages" && value) {
+          // DMs / Messenger messages
+          const messages = value.messages ?? [];
+          for (const msg of messages) {
+            console.log(`[meta-webhook] Message from ${msg.from ?? pageId}: ${(msg.text?.body ?? msg.message?.text ?? "").slice(0, 100)}`);
+          }
+        }
+      }
+    }
+
+    if (mentions.length > 0) {
+      await forwardMentionsToClients(mentions);
+    }
+  } catch (e) {
+    console.error("[meta-webhook] Error processing event:", e);
+  }
 });
 
 /** GET /webhooks/twitter — Twitter CRC verification */
@@ -63,7 +159,7 @@ function verifyTwitterSignature(payload: string | Buffer, signature: string | un
   }
 }
 
-/** POST /webhooks/twitter — Twitter webhook events (signature always verified) */
+/** POST /webhooks/twitter — Twitter webhook events: processes tweets, mentions, DMs */
 router.post("/twitter", async (req: Request, res: Response) => {
   const secret = process.env.TWITTER_CONSUMER_SECRET;
   if (!secret) {
@@ -74,7 +170,70 @@ router.post("/twitter", async (req: Request, res: Response) => {
   if (!verifyTwitterSignature(rawBody, sig, secret)) {
     return res.status(401).send("Invalid signature");
   }
+
+  // Respond immediately to avoid Twitter timeout, process in background
   res.status(200).send("OK");
+
+  try {
+    const body = Buffer.isBuffer(req.body) ? JSON.parse(rawBody || "{}") : (req.body as any);
+    const mentions: { platform: string; text: string; author: string; externalId: string; url?: string }[] = [];
+
+    // Tweet creation events (mentions / replies)
+    const tweetEvents = body?.tweet_create_events ?? [];
+    for (const tweet of tweetEvents) {
+      const authorScreenName = tweet.user?.screen_name ?? "unknown";
+      const tweetId = String(tweet.id_str ?? tweet.id ?? "");
+      const text = tweet.extended_tweet?.full_text ?? tweet.text ?? "";
+
+      // Check if this mentions any of our connected accounts
+      const userMentions = tweet.entities?.user_mentions ?? [];
+      if (userMentions.length > 0) {
+        const mentionedScreenNames = userMentions.map((u: any) => String(u.screen_name ?? "").toLowerCase());
+        const connectedAccounts = await prisma.platformConnection.findMany({
+          where: { platform: "twitter", isActive: true },
+          select: { accountHandle: true, clientId: true },
+        });
+
+        for (const conn of connectedAccounts) {
+          const handle = conn.accountHandle.replace(/^@/, "").toLowerCase();
+          if (mentionedScreenNames.includes(handle)) {
+            mentions.push({
+              platform: "twitter",
+              text,
+              author: `@${authorScreenName}`,
+              externalId: tweetId,
+              url: `https://twitter.com/${authorScreenName}/status/${tweetId}`,
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    // Direct message events
+    const dmEvents = body?.direct_message_events ?? [];
+    for (const dm of dmEvents) {
+      if (dm.type === "message_create") {
+        const senderId = dm.message_create?.sender_id;
+        const text = dm.message_create?.message_data?.text ?? "";
+        console.log(`[twitter-webhook] DM from ${senderId}: "${text.slice(0, 100)}"`);
+      }
+    }
+
+    // Follow events
+    const followEvents = body?.follow_events ?? [];
+    for (const follow of followEvents) {
+      if (follow.type === "follow") {
+        console.log(`[twitter-webhook] New follower: @${follow.source?.screen_name}`);
+      }
+    }
+
+    if (mentions.length > 0) {
+      await forwardMentionsToClients(mentions);
+    }
+  } catch (e) {
+    console.error("[twitter-webhook] Error processing event:", e);
+  }
 });
 
 /** GET /webhooks/whatsapp — WhatsApp webhook verification (same Meta endpoint pattern) */

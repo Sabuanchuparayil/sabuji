@@ -6,6 +6,7 @@
 import { cookies } from "next/headers";
 
 export const TOKEN_COOKIE = "sabuji_token";
+export const REFRESH_TOKEN_COOKIE = "sabuji_refresh";
 
 function parseDurationToSeconds(duration: string): number {
   const match = duration.match(/^(\d+)([smhd])$/);
@@ -61,6 +62,27 @@ export function setTokenCookie(value: string): {
     httpOnly: true,
     path: "/",
     maxAge: getCookieMaxAge(),
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  };
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return cookieStore.get(REFRESH_TOKEN_COOKIE)?.value ?? null;
+}
+
+export function getRefreshTokenCookieOptions(): {
+  httpOnly: boolean;
+  path: string;
+  maxAge: number;
+  secure: boolean;
+  sameSite: "lax";
+} {
+  return {
+    httpOnly: true,
+    path: "/",
+    maxAge: 30 * 24 * 60 * 60, // 30 days
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
   };

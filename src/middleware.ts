@@ -1,0 +1,104 @@
+import { NextRequest, NextResponse } from "next/server";
+import { validateCsrf, ensureCsrfCookie } from "@/lib/csrf";
+
+const TOKEN_COOKIE = "sabuji_token";
+
+const PUBLIC_PATHS = [
+  "/",
+  "/auth",
+  "/auth/login",
+  "/auth/signup",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/magic-link",
+  "/auth/callback",
+  "/pricing",
+  "/privacy",
+  "/terms",
+  "/pulse",
+];
+
+function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_PATHS.includes(pathname)) return true;
+  return PUBLIC_PATHS.some((p) => pathname.startsWith(p + "/"));
+}
+
+function isApiOrAssetPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/static/") ||
+    pathname.includes(".")
+  );
+}
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Skip API routes and static assets for auth check (API routes handle their own auth)
+  if (isApiOrAssetPath(pathname)) {
+    const csrfError = validateCsrf(request);
+    if (csrfError) return csrfError;
+
+    const response = NextResponse.next();
+    return ensureCsrfCookie(request, response);
+  }
+
+  // Public pages — let through
+  if (isPublicPath(pathname)) {
+    const response = NextResponse.next();
+    return ensureCsrfCookie(request, response);
+  }
+
+  // Protected pages: /dashboard/*, /admin/*
+  const token = request.cookies.get(TOKEN_COOKIE)?.value;
+  if (!token) {
+    const loginUrl = new URL("/auth/login", request.url);
+    loginUrl.searchParams.set("callbackUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Validate JWT expiry in edge runtime (without full verification, since
+  // we can't access the secret in edge middleware — the server layout
+  // does full verification). This catches obviously expired tokens early.
+  try {
+    const parts = token.split(".");
+    if (parts.length === 3) {
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      if (payload.exp && payload.exp * 1000 < Date.now()) {
+        const loginUrl = new URL("/auth/login", request.url);
+        loginUrl.searchParams.set("callbackUrl", pathname);
+        loginUrl.searchParams.set("reason", "expired");
+        const response = NextResponse.redirect(loginUrl);
+        response.cookies.set(TOKEN_COOKIE, "", { path: "/", maxAge: 0 });
+        return response;
+      }
+    }
+  } catch {
+    // Can't parse — let server-side handle it
+  }
+
+  // Admin routes require platform admin
+  if (pathname.startsWith("/admin")) {
+    try {
+      const parts = token.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+        if (!payload.isPlatformAdmin) {
+          return NextResponse.redirect(new URL("/dashboard", request.url));
+        }
+      }
+    } catch {
+      // Fallback to server check
+    }
+  }
+
+  const response = NextResponse.next();
+  return ensureCsrfCookie(request, response);
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff2?|ttf|eot)$).*)",
+  ],
+};

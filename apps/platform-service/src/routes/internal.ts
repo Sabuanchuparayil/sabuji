@@ -63,6 +63,17 @@ router.get("/agency/:id/suspended", async (req, res) => {
   return res.json({ suspended: agency.suspended });
 });
 
+/** GET /internal/agency/:agencyId — basic agency info including billing identifiers */
+router.get("/agency/:agencyId", async (req, res) => {
+  const { agencyId } = req.params;
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { id: true, name: true, slug: true, plan: true, credits: true, stripeCustomerId: true, stripeSubscriptionId: true, suspended: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  return res.json(agency);
+});
+
 /** GET /internal/agency/:agencyId/client-portal — whether stakeholder Brand Portal is enabled (clients-service) */
 router.get("/agency/:agencyId/client-portal", async (req, res) => {
   const { agencyId } = req.params;

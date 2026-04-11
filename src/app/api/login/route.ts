@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { proxyToService } from "@/lib/bff-proxy";
-import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
+import { TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, getTokenCookieOptions, getRefreshTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 
@@ -108,5 +108,9 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.json(session);
   response.cookies.set(TOKEN_COOKIE, token, cookieOpts);
+  const refreshToken = data.refreshToken as string | undefined;
+  if (refreshToken) {
+    response.cookies.set(REFRESH_TOKEN_COOKIE, refreshToken, getRefreshTokenCookieOptions());
+  }
   return response;
 }

@@ -20,6 +20,7 @@ import { referralRoutes } from "./routes/referrals";
 import { supportRoutes } from "./routes/support";
 import { couponRoutes } from "./routes/coupons";
 import { requireInternalToken } from "./middleware/internal";
+import { rateLimit } from "./middleware/rate-limit";
 import { isSchemaDriftError } from "./lib/prisma-errors";
 
 process.on("unhandledRejection", (reason) => {
@@ -66,14 +67,17 @@ app.use(requestLogMiddleware);
 
 app.use("/internal", requireInternalToken, internalRoutes);
 
+app.use("/benchmarks", rateLimit({ keyPrefix: "bench", max: 30 }));
 app.use("/benchmarks", benchmarksPublicRouter);
 app.use("/leaderboard", leaderboardRoutes);
+app.use("/public", rateLimit({ keyPrefix: "public", max: 30 }));
 app.use("/public", publicPulseRoutes);
 
 // Public onboarding endpoints (no JWT required)
+app.use("/onboarding", rateLimit({ keyPrefix: "onboard", max: 20 }));
 app.use("/onboarding", onboardingPublicRoutes);
 
-app.get("/plans", async (_req, res) => {
+app.get("/plans", rateLimit({ keyPrefix: "plans", max: 30 }), async (_req, res) => {
   try {
     const plans = await prisma.planLimit.findMany({
       where: { isActive: true },
@@ -114,6 +118,7 @@ app.use("/notifications", notificationsRoutes);
 app.use("/onboarding", onboardingRoutes);
 app.use("/referrals", referralRoutes);
 app.use("/support", supportRoutes);
+app.use("/coupons", rateLimit({ keyPrefix: "coupons", max: 20 }));
 app.use("/coupons", couponRoutes);
 
 if (sentryDsn) Sentry.setupExpressErrorHandler(app);

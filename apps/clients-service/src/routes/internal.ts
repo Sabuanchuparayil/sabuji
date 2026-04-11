@@ -621,6 +621,14 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
         newScore,
         businessName: client.businessName,
       });
+      await dispatchWebhook(client.id, "alert.triggered", {
+        clientId: client.id,
+        alertType: "pulse_score_drop",
+        severity: "warning",
+        oldScore,
+        newScore,
+        businessName: client.businessName,
+      }).catch(() => {});
       alerts += 1;
     }
     return res.json({ rescanned, alerts });

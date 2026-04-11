@@ -79,6 +79,8 @@ model Agency {
   referralsGiven   Referral[]     @relation("ReferrerAgency")
   leaderboardOptIn LeaderboardOptIn?
   prospectScans    ProspectScan[]
+  features         AgencyFeature[]
+  apiConfigs       AgencyApiConfig[]
 
   @@index([stripeCustomerId])
   @@index([partnerStatus])
@@ -233,6 +235,7 @@ model AgencyInvite {
 model AgencyFeature {
   id        String   @id @default(cuid())
   agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   feature   String
   enabled   Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -245,6 +248,7 @@ model AgencyFeature {
 model AgencyApiConfig {
   id          String   @id @default(cuid())
   agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   provider    String
   displayName String
   apiKey      String   @db.Text

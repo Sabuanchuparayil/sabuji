@@ -635,6 +635,8 @@ model CulturalEvent {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+  campaigns             CampaignRequirement[]
+
   @@index([agencyId])
   @@index([date])
   @@schema("clients")
@@ -654,6 +656,7 @@ model CampaignRequirement {
   endDate          DateTime?
   budget           Float?
   culturalEventId  String?
+  culturalEvent    CulturalEvent? @relation(fields: [culturalEventId], references: [id], onDelete: SetNull)
   hashtags         String[] @default([])
   tone             String?  // professional | casual | fun | urgent | inspirational
   contentTypes     String[] @default([])  // image_post | video | story | reel | carousel | text_post
@@ -666,6 +669,7 @@ model CampaignRequirement {
 
   @@index([clientId])
   @@index([agencyId])
+  @@index([culturalEventId])
   @@schema("clients")
 }
 

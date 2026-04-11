@@ -41,6 +41,7 @@ model User {
   oauthAccounts OAuthAccount[]
   insights      Insight[]
   consentLogs   ConsentLog[]
+  refreshTokens RefreshToken[]
 
   @@index([agencyId])
   @@index([email])
@@ -110,5 +111,21 @@ model ConsentLog {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@schema("auth")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  family    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([family])
+  @@index([expiresAt])
   @@schema("auth")
 }
