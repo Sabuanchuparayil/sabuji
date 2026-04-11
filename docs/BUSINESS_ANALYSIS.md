@@ -1,4 +1,4 @@
-# Sabuji by Futureglob — Business Analysis & Enhancement Suggestions
+# Sabuji — Business Analysis & Enhancement Suggestions
 
 ## Purpose
 

@@ -186,7 +186,7 @@ async function run() {
     await page.waitForTimeout(2000);
 
     // Step 1: Business Profile
-    const nameField = page.locator('input[placeholder*="FutureGlob"]').first()
+    const nameField = page.locator('input[placeholder*="Acme"]').first()
       .or(page.locator('input').first());
     await nameField.fill(MOCK.brandName);
     info(`Business name: ${MOCK.brandName}`);

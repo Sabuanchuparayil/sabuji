@@ -49,14 +49,14 @@ export default function PrivacyPage() {
         </h2>
         <p style={{ marginBottom: 16 }}>
           You may export or delete your data at any time from your Settings page. Contact us at
-          privacy@futureglob.com for any data-related requests.
+          privacy@sabujipro.com for any data-related requests.
         </p>
 
         <h2 style={{ fontSize: 20, fontWeight: 600, color: "var(--foreground)", marginTop: 32, marginBottom: 12 }}>
           6. Contact
         </h2>
         <p>
-          For privacy questions, contact us at <strong>privacy@futureglob.com</strong>.
+          For privacy questions, contact us at <strong>privacy@sabujipro.com</strong>.
         </p>
       </div>
     </div>

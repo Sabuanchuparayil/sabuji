@@ -124,11 +124,12 @@ export function SiteFooter() {
 
         {/* z-[995] above Pulse chatbot / float CTAs (z-990–991), below SiteNav (z-999) so Privacy/Terms stay clickable */}
         <div className="relative z-[995] flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4 bg-[var(--background-secondary)]">
-          <span>© {new Date().getFullYear()} Futureglob · All rights reserved</span>
+          <span>© {new Date().getFullYear()} Sabuji · All rights reserved</span>
           <div className="flex gap-4">
             {[
               { label: "Privacy", href: "/privacy" },
               { label: "Terms", href: "/terms" },
+              { label: "Data deletion", href: "/data-deletion" },
             ].map((item) => (
               <Link
                 key={item.label}

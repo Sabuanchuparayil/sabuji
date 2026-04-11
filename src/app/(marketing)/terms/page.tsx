@@ -48,7 +48,7 @@ export default function TermsPage() {
         </h2>
         <p style={{ marginBottom: 16 }}>
           Content you create using our tools remains yours. Our platform, branding, and technology
-          remain the property of Futureglob.
+          remain the property of Sabuji.
         </p>
 
         <h2 style={{ fontSize: 20, fontWeight: 600, color: "var(--foreground)", marginTop: 32, marginBottom: 12 }}>
@@ -63,7 +63,7 @@ export default function TermsPage() {
           7. Contact
         </h2>
         <p>
-          For questions about these terms, contact us at <strong>legal@futureglob.com</strong>.
+          For questions about these terms, contact us at <strong>legal@sabujipro.com</strong>.
         </p>
       </div>
     </div>

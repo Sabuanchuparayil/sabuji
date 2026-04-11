@@ -1,4 +1,4 @@
-# Sabuji by Futureglob — Features & Functions
+# Sabuji — Features & Functions
 
 This document describes the **current features and functions** of the Sabuji application: a multi-tenant, AI-powered social media management platform for agencies and their clients.
 
