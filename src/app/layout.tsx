@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "Digital Presence Intelligence Platform — capture, monitor, and grow your entire digital presence in one place.",
     icons: b.faviconUrl
       ? { icon: b.faviconUrl }
-      : { icon: "/sabuji-icon.svg" },
+      : { icon: "/sabuji-icon.png" },
     openGraph: {
       title: `${b.name} — ${subtitle}`,
       description: b.tagline || undefined,
