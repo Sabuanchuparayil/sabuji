@@ -364,7 +364,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 3. PULSE (How it works) ═══ */}
-      <section id="pulse" style={{ padding: "110px 0", background: "var(--background)" }}>
+      <section id="pulse" style={{ padding: "72px 0", background: "var(--background)" }}>
         <div className="mkt-container">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
             <div>
@@ -422,7 +422,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 4. FEATURES ═══ */}
-      <section id="features" style={{ padding: "110px 0", background: "var(--background-secondary)" }}>
+      <section id="features" style={{ padding: "72px 0", background: "var(--background-secondary)" }}>
         <div className="mkt-container">
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-[52px]">
             <div>
@@ -449,7 +449,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 5. INTELLIGENCE ═══ */}
-      <section id="intelligence" style={{ padding: "110px 0", background: "var(--background)" }}>
+      <section id="intelligence" style={{ padding: "72px 0", background: "var(--background)" }}>
         <div className="mkt-container">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
             <div>
@@ -498,7 +498,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 6. PREVIEW (Dashboard) ═══ */}
-      <section id="preview" style={{ padding: "110px 0", background: "var(--background-secondary)", overflow: "hidden" }}>
+      <section id="preview" style={{ padding: "72px 0", background: "var(--background-secondary)", overflow: "hidden" }}>
         <div className="mkt-container">
           <div className="text-center mb-14">
             <SectionEyebrow>{content.preview.eyebrow}</SectionEyebrow>
@@ -564,7 +564,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 7. REGIONS ═══ */}
-      <section id="regions" style={{ padding: "110px 0", background: "var(--background-secondary)" }}>
+      <section id="regions" style={{ padding: "72px 0", background: "var(--background-secondary)" }}>
         <div className="mkt-container">
           <div className="text-center mb-[52px]">
             <SectionEyebrow>{content.regions.eyebrow}</SectionEyebrow>
@@ -589,7 +589,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 9. PROOF (Testimonials) ═══ */}
-      <section id="proof" style={{ padding: "110px 0", background: "var(--background)" }}>
+      <section id="proof" style={{ padding: "72px 0", background: "var(--background)" }}>
         <div className="mkt-container">
           <div className="text-center mb-[52px]">
             <SectionEyebrow>{content.proof.eyebrow}</SectionEyebrow>
@@ -616,7 +616,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 10. PRICING ═══ */}
-      <section id="pricing" style={{ padding: "110px 0", background: "var(--background-secondary)" }}>
+      <section id="pricing" style={{ padding: "72px 0", background: "var(--background-secondary)" }}>
         <div className="mkt-container">
           <div className="text-center mb-12">
             <SectionEyebrow>{content.pricing.eyebrow}</SectionEyebrow>
@@ -630,7 +630,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
       </section>
 
       {/* ═══ 11. CTA ═══ */}
-      <section id="cta" className="relative overflow-hidden" style={{ padding: "110px 0", background: "var(--background)" }}>
+      <section id="cta" className="relative overflow-hidden" style={{ padding: "72px 0", background: "var(--background)" }}>
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] pointer-events-none" style={{ background: "radial-gradient(ellipse, rgba(108,71,255,0.15) 0%, transparent 70%)" }} aria-hidden />
         <div className="mkt-container relative z-10 text-center max-w-[680px] mx-auto">
           <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(34px, 5vw, 54px)", fontWeight: 800, letterSpacing: "-1.5px", color: "var(--foreground)", marginBottom: 14, lineHeight: 1.1 }}>
