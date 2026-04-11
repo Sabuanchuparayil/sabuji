@@ -173,6 +173,13 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
         setGenError(messageFromApi(res.status, data?.error));
         return;
       }
+      if (data?.source === "placeholder" || data?.warning) {
+        setGenError(data.warning ?? "AI image generation is not available right now. No credits were charged.");
+        return;
+      }
+      if (data?.source && data.source !== "dall-e") {
+        toast(`Image sourced from ${data.source} (DALL·E unavailable)`, { duration: 5000 });
+      }
       setGenPrompt("");
       setGenName("");
       fetchList();

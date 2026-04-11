@@ -53,21 +53,51 @@ async function generateImageDallE(
   template: (typeof CREATIVE_TEMPLATES)[number],
 ): Promise<string | null> {
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!openaiKey) return null;
-  const size = template.width === template.height ? "1024x1024" : template.width > template.height ? "1024x1792" : "1792x1024";
+  if (!openaiKey) {
+    console.warn("[creatives/generate] OPENAI_API_KEY not set — skipping DALL-E");
+    return null;
+  }
+  const size =
+    template.width === template.height
+      ? "1024x1024"
+      : template.width > template.height
+        ? "1792x1024"
+        : "1024x1792";
   const r = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
+    signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({
       model: "dall-e-3",
       prompt: `${prompt}. Professional quality, suitable for social media.`,
       n: 1,
       size,
+      response_format: "url",
     }),
   });
-  if (!r.ok) return null;
+  if (!r.ok) {
+    const errBody = await r.text().catch(() => "");
+    console.error(`[creatives/generate] DALL-E API error ${r.status}: ${errBody.slice(0, 500)}`);
+    return null;
+  }
   const data = (await r.json()) as { data?: { url?: string }[] };
-  return data.data?.[0]?.url ?? null;
+  const imageUrl = data.data?.[0]?.url ?? null;
+  if (!imageUrl) {
+    console.warn("[creatives/generate] DALL-E returned no image URL");
+    return null;
+  }
+
+  // DALL-E URLs expire after ~1 hour; download to a data URI for persistence
+  try {
+    const imgRes = await fetch(imageUrl, { signal: AbortSignal.timeout(30_000) });
+    if (!imgRes.ok) return imageUrl;
+    const contentType = imgRes.headers.get("content-type") ?? "image/png";
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    return `data:${contentType};base64,${buf.toString("base64")}`;
+  } catch (err) {
+    console.warn("[creatives/generate] Failed to download DALL-E image for persistence:", err instanceof Error ? err.message : err);
+    return imageUrl;
+  }
 }
 
 async function findUnsplashImage(
@@ -134,11 +164,19 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   }
 
   if (!imageUrl) {
-    const seed = createHash("md5").update(prompt).digest("hex").slice(0, 8);
     const w = Math.min(template.width, 1024);
     const h = Math.min(template.height, 1024);
     imageUrl = `https://placehold.co/${w}x${h}/e2e8f0/475569?text=${encodeURIComponent(prompt.slice(0, 30))}`;
     source = "placeholder";
+
+    if (agencyId) {
+      refundCredits(agencyId, creditCost).catch(() => {});
+    }
+
+    return res.status(200).json({
+      source,
+      warning: "AI image generation is not available. Please ask your administrator to configure the OPENAI_API_KEY.",
+    });
   }
 
   const creative = await prisma.creative.create({
