@@ -16,7 +16,7 @@ export default function SignupPage() {
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
     brand.logoUrl?.trim() ||
-    '/sabuji-icon.png';
+    '/sabuji-icon.svg';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

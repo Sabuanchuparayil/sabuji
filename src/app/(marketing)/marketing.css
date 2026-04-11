@@ -60,6 +60,13 @@
 
   --border: rgba(0, 0, 0, 0.08);
   --border-focus: rgba(108, 71, 255, 0.35);
+
+  background-color: #ede9f4;
+  background-image:
+    radial-gradient(ellipse 105% 58% at 12% -18%, rgba(108, 71, 255, 0.12) 0%, transparent 58%),
+    radial-gradient(ellipse 72% 46% at 92% 6%, rgba(56, 189, 248, 0.09) 0%, transparent 52%),
+    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(108, 71, 255, 0.04) 0%, transparent 55%),
+    linear-gradient(162deg, #fdfcff 0%, #f4f1fb 38%, #ebe7f2 100%);
 }
 
 /* Note: the light class on <html> also needs to affect marketing */
@@ -75,6 +82,14 @@ html.light .marketing-theme {
 
   --border: rgba(0, 0, 0, 0.08);
   --border-focus: rgba(108, 71, 255, 0.35);
+
+  /* Soft mesh + diagonal wash (no flat lavender slab) */
+  background-color: #ede9f4;
+  background-image:
+    radial-gradient(ellipse 105% 58% at 12% -18%, rgba(108, 71, 255, 0.12) 0%, transparent 58%),
+    radial-gradient(ellipse 72% 46% at 92% 6%, rgba(56, 189, 248, 0.09) 0%, transparent 52%),
+    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(108, 71, 255, 0.04) 0%, transparent 55%),
+    linear-gradient(162deg, #fdfcff 0%, #f4f1fb 38%, #ebe7f2 100%);
 }
 
 html.light .marketing-theme ::-webkit-scrollbar-thumb {

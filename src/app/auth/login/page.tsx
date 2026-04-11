@@ -29,7 +29,7 @@ function LoginForm() {
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
     brand.logoUrl?.trim() ||
-    '/sabuji-icon.png';
+    '/sabuji-icon.svg';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');

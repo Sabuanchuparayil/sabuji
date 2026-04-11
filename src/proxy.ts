@@ -83,6 +83,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|images/|uploads/|sabuji-icon\\.png|sabuji-logo\\.png|sabuji-logo\\.svg).*)',
+    '/((?!_next/static|_next/image|favicon.ico|images/|uploads/|sabuji-icon\\.png|sabuji-icon\\.svg|sabuji-logo\\.png|sabuji-logo\\.svg).*)',
   ],
 };

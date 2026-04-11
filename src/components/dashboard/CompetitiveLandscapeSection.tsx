@@ -148,13 +148,12 @@ export function CompetitiveLandscapeSection({
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
 }) {
   const comp = competitorAnalysis ?? [];
-  /** Hide broken og:image thumbnails (connection reset, 404, etc.) and show letter fallback */
-  const [competitorThumbFailed, setCompetitorThumbFailed] = useState<Set<number>>(() => new Set());
-  const onCompetitorThumbError = useCallback((idx: number) => {
-    setCompetitorThumbFailed((prev) => {
-      if (prev.has(idx)) return prev;
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
+  const onThumbError = useCallback((src: string) => {
+    setFailedThumbs((prev) => {
+      if (prev.has(src)) return prev;
       const next = new Set(prev);
-      next.add(idx);
+      next.add(src);
       return next;
     });
   }, []);
@@ -624,7 +623,7 @@ export function CompetitiveLandscapeSection({
             {comp.map((c, idx) => {
               const expanded = competitorCardExpanded.has(idx);
               const thumb = c.ogImage;
-              const showThumb = thumb && !competitorThumbFailed.has(idx);
+              const showThumb = thumb && !failedThumbs.has(thumb);
               return (
                 <div
                   key={`${c.url}-${idx}`}
@@ -642,7 +641,7 @@ export function CompetitiveLandscapeSection({
                           src={thumb}
                           alt=""
                           className="h-full w-full object-cover"
-                          onError={() => onCompetitorThumbError(idx)}
+                          onError={() => onThumbError(thumb!)}
                         />
                       ) : (
                         <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-500">

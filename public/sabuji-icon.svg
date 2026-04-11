@@ -1,27 +1,33 @@
-<svg width="180" height="180" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="35 18 130 135" fill="none" aria-hidden="true">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%"   stop-color="#1240AB"/>
+    <linearGradient id="sabuji-smark" gradientUnits="userSpaceOnUse" x1="60" y1="148" x2="138" y2="28">
+      <stop offset="0%" stop-color="#1240AB"/>
+      <stop offset="55%" stop-color="#2768E6"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="sabuji-dot-top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
       <stop offset="100%" stop-color="#2768E6"/>
     </linearGradient>
-    <linearGradient id="smark" gradientUnits="userSpaceOnUse" x1="60" y1="140" x2="130" y2="40">
-      <stop offset="0%"   stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#c7d2fe"/>
+    <linearGradient id="sabuji-dot-bot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1240AB"/>
+      <stop offset="100%" stop-color="#0A2F8A"/>
     </linearGradient>
-    <linearGradient id="dot-top" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%"   stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#a5b4fc"/>
-    </linearGradient>
-    <linearGradient id="dot-bot" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%"   stop-color="#e0e7ff"/>
-      <stop offset="100%" stop-color="#ffffff"/>
-    </linearGradient>
+    <filter id="sabuji-halo" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
   </defs>
-  <rect width="180" height="180" rx="40" fill="url(#bg)"/>
-  <path d="M 52,138 C 116,138 134,104 108,88 C 88,75 48,80 50,55 C 52,34 72,28 102,34"
-        fill="none" stroke="url(#smark)" stroke-width="15" stroke-linecap="round"/>
-  <circle cx="102" cy="34"  r="9" fill="url(#dot-top)"/>
-  <circle cx="102" cy="34"  r="3.5" fill="#1240AB"/>
-  <circle cx="52"  cy="138" r="9" fill="url(#dot-bot)"/>
-  <circle cx="52"  cy="138" r="3.5" fill="#1240AB"/>
+  <!-- Soft glow (transparent canvas — no white plate) -->
+  <ellipse cx="100" cy="90" rx="62" ry="62" fill="#1240AB" opacity="0.08" filter="url(#sabuji-halo)"/>
+  <path
+    d="M 62,148 C 130,148 150,110 122,92 C 100,78 54,84 56,56 C 58,32 80,26 114,32"
+    stroke="url(#sabuji-smark)"
+    stroke-width="13"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <circle cx="114" cy="32" r="8.5" fill="url(#sabuji-dot-top)"/>
+  <circle cx="114" cy="32" r="3.2" fill="#E8F4FF"/>
+  <circle cx="62" cy="148" r="8.5" fill="url(#sabuji-dot-bot)"/>
+  <circle cx="62" cy="148" r="3.2" fill="#E8F4FF"/>
 </svg>

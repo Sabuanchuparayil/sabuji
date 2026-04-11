@@ -51,7 +51,7 @@ export function SiteNav() {
         "transition-all duration-300",
         scrolled
           ? "bg-[var(--background)]/88 backdrop-blur-[20px] border-b border-[var(--border)]"
-          : "border-b border-transparent",
+          : "border-b border-transparent bg-gradient-to-b from-white/[0.06] to-transparent dark:from-transparent",
       ].join(" ")}
     >
       <Link href="/" className="flex items-center gap-2.5 no-underline">

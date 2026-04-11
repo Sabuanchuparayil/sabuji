@@ -13,11 +13,11 @@ export function SabujiLogo({
 }: SabujiLogoProps) {
   return (
     <img
-      src="/sabuji-icon.png"
+      src="/sabuji-icon.svg"
       alt="Sabuji"
       width={size}
       height={size}
-      className={`object-contain ${className}`}
+      className={`object-contain shrink-0 [filter:drop-shadow(0_1px_2px_rgba(18,64,171,0.12))] ${className}`}
       style={{ width: size, height: size }}
     />
   );
@@ -31,7 +31,7 @@ export function SabujiLogoDeco({
 }) {
   return (
     <img
-      src="/sabuji-icon.png"
+      src="/sabuji-icon.svg"
       alt=""
       aria-hidden
       width={size}
