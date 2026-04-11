@@ -13,7 +13,7 @@ export function SabujiLogo({
 }: SabujiLogoProps) {
   return (
     <img
-      src="/sabuji-icon.svg"
+      src="/sabuji-icon.png"
       alt="Sabuji"
       width={size}
       height={size}
@@ -31,7 +31,7 @@ export function SabujiLogoDeco({
 }) {
   return (
     <img
-      src="/sabuji-icon.svg"
+      src="/sabuji-icon.png"
       alt=""
       aria-hidden
       width={size}

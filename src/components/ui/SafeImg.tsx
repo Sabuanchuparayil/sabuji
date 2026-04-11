@@ -18,7 +18,7 @@ export function SafeImg({
   src,
   alt = "",
   className,
-  fallbackSrc = "/sabuji-icon.svg",
+  fallbackSrc = "/sabuji-icon.png",
   onError: onErrorProp,
   ...rest
 }: Props) {

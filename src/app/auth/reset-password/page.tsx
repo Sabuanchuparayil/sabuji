@@ -145,7 +145,7 @@ export default function ResetPasswordPage() {
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? "") ||
     brand.logoUrl?.trim() ||
-    "/sabuji-icon.svg";
+    "/sabuji-icon.png";
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
       <Link href="/" prefetch={false} className="flex items-center gap-3 mb-8">

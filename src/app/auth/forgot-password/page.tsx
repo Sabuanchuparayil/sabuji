@@ -11,7 +11,7 @@ export default function ForgotPasswordPage() {
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? '') ||
     brand.logoUrl?.trim() ||
-    '/sabuji-icon.svg';
+    '/sabuji-icon.png';
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');

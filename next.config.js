@@ -5,7 +5,7 @@ const nextConfig = {
     optimizePackageImports: ["driver.js"],
   },
   async redirects() {
-    return [{ source: "/favicon.ico", destination: "/sabuji-icon.svg", permanent: false }];
+    return [{ source: "/favicon.ico", destination: "/sabuji-icon.png", permanent: false }];
   },
   images: {
     contentDispositionType: "attachment",

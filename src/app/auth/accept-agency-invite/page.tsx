@@ -15,7 +15,7 @@ function AcceptAgencyInviteContent() {
   const logoSrc =
     normalizeExternalImageUrlForDisplay(brand.logoUrl ?? "") ||
     brand.logoUrl?.trim() ||
-    "/sabuji-icon.svg";
+    "/sabuji-icon.png";
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");
