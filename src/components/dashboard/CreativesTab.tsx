@@ -41,6 +41,8 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const [genPrompt, setGenPrompt] = useState("");
   const [genTemplateId, setGenTemplateId] = useState("square");
   const [genName, setGenName] = useState("");
+  const [genRefFile, setGenRefFile] = useState<File | null>(null);
+  const [genRefPreview, setGenRefPreview] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -153,20 +155,58 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
     }
   };
 
+  const readFileAsBase64 = (f: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        resolve(result.includes(",") ? result.split(",")[1] : result);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(f);
+    });
+
+  const handleRefFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    if (f && f.size > 4 * 1024 * 1024) {
+      setGenError("Reference image must be under 4 MB.");
+      setGenRefFile(null);
+      setGenRefPreview(null);
+      return;
+    }
+    setGenRefFile(f);
+    if (f) {
+      const url = URL.createObjectURL(f);
+      setGenRefPreview(url);
+    } else {
+      setGenRefPreview(null);
+    }
+  };
+
+  const clearRefImage = () => {
+    setGenRefFile(null);
+    setGenRefPreview(null);
+  };
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!genPrompt.trim()) return;
     setGenerating(true);
     setGenError(null);
     try {
+      const payload: Record<string, unknown> = {
+        prompt: genPrompt.trim(),
+        templateId: genTemplateId,
+        name: genName.trim() || undefined,
+      };
+      if (genRefFile) {
+        payload.referenceImage = await readFileAsBase64(genRefFile);
+        payload.referenceImageMime = genRefFile.type || "image/png";
+      }
       const res = await apiFetch(`/api/clients/${clientId}/creatives/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: genPrompt.trim(),
-          templateId: genTemplateId,
-          name: genName.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -178,10 +218,11 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
         return;
       }
       if (data?.source && data.source !== "dall-e") {
-        toast(`Image sourced from ${data.source} (DALL·E unavailable)`, { duration: 5000 });
+        toast(`Image sourced from ${data.source}`, { duration: 5000 });
       }
       setGenPrompt("");
       setGenName("");
+      clearRefImage();
       fetchList();
     } finally {
       setGenerating(false);
@@ -249,6 +290,26 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
               placeholder="e.g. Modern minimalist product shot on white background, soft lighting"
               required
             />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Reference image (optional)</label>
+            <p className="text-xs text-gray-500 mb-1.5">Attach an image for the AI to use as visual reference — e.g. a logo, product photo, or style sample.</p>
+            {genRefPreview ? (
+              <div className="flex items-start gap-3">
+                <img src={genRefPreview} alt="Reference preview" className="w-20 h-20 object-cover rounded-lg border border-gray-200" />
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-gray-600 truncate max-w-[200px]">{genRefFile?.name}</span>
+                  <button type="button" onClick={clearRefImage} className="text-xs text-red-600 hover:underline self-start">Remove</button>
+                </div>
+              </div>
+            ) : (
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleRefFileChange}
+                className="w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+              />
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Name (optional)</label>

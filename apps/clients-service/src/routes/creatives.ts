@@ -83,6 +83,18 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const name = typeof body.name === "string" ? body.name.trim() || null : null;
   const agencyId = req.user.agencyId ?? null;
 
+  const MAX_REF_BYTES = 4 * 1024 * 1024;
+  let referenceImage: string | undefined;
+  let referenceImageMime: string | undefined;
+  if (typeof body.referenceImage === "string" && body.referenceImage.length > 0) {
+    const b64Bytes = Math.ceil(body.referenceImage.length * 0.75);
+    if (b64Bytes > MAX_REF_BYTES) {
+      return res.status(400).json({ error: "Reference image must be under 4 MB" });
+    }
+    referenceImage = body.referenceImage;
+    referenceImageMime = typeof body.referenceImageMime === "string" ? body.referenceImageMime : "image/png";
+  }
+
   const creditCost = getCreditWeight("creatives_generate");
   if (agencyId) {
     const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
@@ -94,7 +106,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   // 1. Try AI image generation (multi-provider fallback chain)
   try {
-    const result = await generateImage(agencyId, prompt, { width: template.width, height: template.height });
+    const result = await generateImage(agencyId, prompt, { width: template.width, height: template.height }, referenceImage ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" } : undefined);
     if (result) {
       imageUrl = result.url;
       source = result.source;
