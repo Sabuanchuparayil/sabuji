@@ -106,7 +106,7 @@ async function generateWithOpenAIEdit(
   const imgBuf = Buffer.from(ref.base64, "base64");
   const form = new FormData();
   form.append("image", new Blob([imgBuf], { type: ref.mimeType }), `reference.png`);
-  form.append("prompt", `Create a professional social media graphic based on this prompt: ${prompt}. Place the brand logo from the reference image subtly in a corner. Do not alter or redraw the logo text.`);
+  form.append("prompt", `Create a professional social media graphic inspired by the reference image. ${prompt}. Professional quality, suitable for social media.`);
   form.append("model", "dall-e-2");
   form.append("n", "1");
   form.append("size", "1024x1024");
@@ -186,17 +186,13 @@ async function generateWithGeminiMultimodal(
   ref: ReferenceImage,
 ): Promise<string | null> {
   const multimodalPrompt = [
-    `You are a professional graphic designer. The attached image is a brand logo.`,
+    `You are a professional graphic designer.`,
+    `The attached image is a visual reference to inspire the style and mood.`,
     `Create a new, original social media graphic for this prompt: ${prompt}`,
     ``,
-    `CRITICAL RULES for the logo:`,
-    `- Place the logo EXACTLY as-is in one corner (bottom-right preferred) at a small, tasteful size`,
-    `- Do NOT redraw, recreate, or modify the logo — copy it pixel-perfect`,
-    `- Do NOT attempt to spell out or render any text from the logo — use the original image`,
-    `- The logo should be a subtle brand watermark, not the focal point`,
-    `- If the logo contains text, do NOT try to reproduce that text anywhere else in the image`,
-    ``,
-    `The main image should be a professional, high-quality graphic suitable for social media.`,
+    `Use the reference image for style/color/mood inspiration only.`,
+    `Do NOT copy any text from the reference image.`,
+    `The output should be a professional, high-quality graphic suitable for social media.`,
   ].join("\n");
 
   const r = await fetch(

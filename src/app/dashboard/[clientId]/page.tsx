@@ -458,6 +458,7 @@ export default function ClientDetailPage() {
             client={client}
             brandLabel={brandLabel}
             isEnterprise={isEnterprise}
+            agencyName={agencyMeData?.name ?? agencyMeData?.agency?.name}
             canEdit={canEdit}
             pulseAllowed={pulseAllowed}
             handleRunPulse={handleRunPulse}

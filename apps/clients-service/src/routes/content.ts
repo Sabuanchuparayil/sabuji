@@ -5,8 +5,26 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkContentLimit, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import {
+  checkContentLimit,
+  checkCreditsAndDeduct,
+  incrementClientSpent,
+  recordUsage,
+  refundCredits,
+} from "../lib/plan-limits-check";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
+import { generateImage } from "../lib/image-generation";
+import { overlayLogoOnImage } from "../lib/logo-overlay";
+import { buildEnrichedImagePrompt, type ClientImageContext } from "../lib/brand-image-context";
+import { getCreditWeight } from "../lib/credit-weights";
+import {
+  assignContentFormat,
+  estimateBatchMediaCredits,
+  formatForStorage,
+  normalizeContentFormat,
+} from "../lib/content-format";
+import { executeVideoGeneration } from "./video-creatives";
+import { CREATIVE_TEMPLATES } from "./creatives";
 
 const router = Router({ mergeParams: true });
 
@@ -28,10 +46,37 @@ function contentAiErrorPayload(e: unknown): { status: number; body: Record<strin
   return { status: 500, body: { error: "Failed to generate content", code: "CONTENT_FAILED" } };
 }
 
+function formatInstructionsForPrompt(contentFormat: string, platform: string): string {
+  const f = normalizeContentFormat(contentFormat);
+  const pl = platform.toLowerCase();
+  switch (f) {
+    case "reel":
+      return `Content format: short-form VERTICAL REEL for ${pl}. Structure the caption as a shootable outline: Hook (0–2s) — Main beats — On-screen text ideas — Strong CTA. Mention pacing and music/mood if relevant.`;
+    case "video":
+      return `Content format: VIDEO for ${pl}. Structure the caption as a simple production script: Intro — 2–4 key sections — Outro/CTA. If ${pl} is YouTube, suggest title-friendly chapters.`;
+    case "carousel":
+      return `Content format: CAROUSEL / multi-slide post for ${pl}. The "caption" should include numbered Slide 1, Slide 2, … each with short copy. Also fill "slides" array with one string per slide (same language).`;
+    case "story":
+      return `Content format: ephemeral STORY for ${pl}. Keep caption short; suggest stickers/polls/questions where natural.`;
+    case "text_post":
+      return `Content format: text-first post for ${pl} (minimal reliance on media). Prioritize clarity and a strong hook in the first line.`;
+    case "image_post":
+      return `Content format: single image post for ${pl}. Caption should complement one strong hero image (describe mood/subject briefly in caption).`;
+    default:
+      return `Content format: social post for ${pl}.`;
+  }
+}
+
+function mergeCaptionWithSlides(caption: string, slides?: string[]): string {
+  if (!slides?.length) return caption;
+  const slideBlock = slides.map((s, i) => `Slide ${i + 1}: ${s}`).join("\n");
+  return `${caption.trim()}\n\n---\n${slideBlock}`.trim();
+}
+
 async function generateContent(params: {
   agencyId: string | null;
   platform: string;
-  contentType: string;
+  contentFormat: string;
   contentTheme: string;
   businessDescription: string;
   targetAudience: string;
@@ -40,8 +85,18 @@ async function generateContent(params: {
   keyMessages?: string[];
   language?: string;
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
-}): Promise<{ caption: string; hashtags: string[]; cta: string; language: string; title?: string }> {
+}): Promise<{
+  caption: string;
+  hashtags: string[];
+  cta: string;
+  language: string;
+  title?: string;
+  slides?: string[];
+  mediaType?: "image" | "video" | "none";
+}> {
   const langCode = params.language || "en";
+  const fmt = formatForStorage(params.contentFormat);
+  const fmtLabel = fmt.replace(/_/g, " ");
 
   let langPrefix = "";
   try {
@@ -49,7 +104,21 @@ async function generateContent(params: {
     langPrefix = buildContentPromptPrefix(langCode, params.brandVoiceDna);
   } catch { /* regional-data not available — proceed without lang prefix */ }
 
-  const prompt = `${langPrefix}Create ${params.contentType} for ${params.platform}. Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""} The "title" must be a short headline (max ~80 chars) and "caption" the main post text — both MUST be in language "${langCode}". Return ONLY JSON: { "title": "...", "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}" }`;
+  const formatBlock = formatInstructionsForPrompt(fmt, params.platform);
+  const mediaHint =
+    fmt === "image_post" || fmt === "carousel"
+      ? 'Set "mediaType" to "image".'
+      : fmt === "reel" || fmt === "video"
+        ? 'Set "mediaType" to "video".'
+        : 'Set "mediaType" to "none".';
+
+  const jsonShape = `{ "title": "...", "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}", "slides": ["optional — only for carousel"], "mediaType": "image" | "video" | "none" }`;
+
+  const prompt = `${langPrefix}Create ${fmtLabel} content for ${params.platform}. ${formatBlock}
+Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""}
+The "title" must be a short headline (max ~80 chars). "caption" is the main post text (or script outline for video/reel). Both MUST be in language "${langCode}". ${mediaHint}
+Return ONLY JSON: ${jsonShape}`;
+
   return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
     const response = await client.messages.create({
       model,
@@ -65,14 +134,181 @@ async function generateContent(params: {
       typeof titleRaw === "string" && titleRaw.trim()
         ? titleRaw.trim().slice(0, 200)
         : undefined;
+    const slides = Array.isArray(parsed.slides)
+      ? (parsed.slides as unknown[]).filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      : undefined;
+    let caption = typeof parsed.caption === "string" ? parsed.caption : "";
+    if (fmt === "carousel" && slides?.length) {
+      caption = mergeCaptionWithSlides(caption, slides);
+    }
+    const mediaRaw = parsed.mediaType;
+    const mediaType =
+      mediaRaw === "image" || mediaRaw === "video" || mediaRaw === "none" ? mediaRaw : undefined;
+
     return {
-      caption: typeof parsed.caption === "string" ? parsed.caption : "",
+      caption,
       hashtags: Array.isArray(parsed.hashtags) ? (parsed.hashtags as string[]) : [],
       cta: typeof parsed.cta === "string" ? parsed.cta : "",
       language: (typeof parsed.language === "string" ? parsed.language : langCode) || langCode,
       ...(title ? { title } : {}),
+      ...(slides?.length ? { slides } : {}),
+      ...(mediaType ? { mediaType } : {}),
     };
   });
+}
+
+function templateForCalendar(platform: string, contentFormat: string): (typeof CREATIVE_TEMPLATES)[number] {
+  const f = normalizeContentFormat(contentFormat);
+  if (f === "story") {
+    return CREATIVE_TEMPLATES.find((t) => t.id === "instagram_story") ?? CREATIVE_TEMPLATES[0];
+  }
+  const p = platform.toLowerCase();
+  if (p === "instagram") return CREATIVE_TEMPLATES.find((t) => t.id === "instagram_post") ?? CREATIVE_TEMPLATES[0];
+  if (p === "facebook") return CREATIVE_TEMPLATES.find((t) => t.id === "facebook_post") ?? CREATIVE_TEMPLATES[0];
+  if (p === "linkedin") return CREATIVE_TEMPLATES.find((t) => t.id === "linkedin_post") ?? CREATIVE_TEMPLATES[0];
+  if (p === "twitter") return CREATIVE_TEMPLATES.find((t) => t.id === "twitter_post") ?? CREATIVE_TEMPLATES[0];
+  return CREATIVE_TEMPLATES.find((t) => t.id === "square") ?? CREATIVE_TEMPLATES[0];
+}
+
+function videoAspectForPlatform(platform: string, contentFormat: string): "16:9" | "9:16" {
+  const f = normalizeContentFormat(contentFormat);
+  const p = platform.toLowerCase();
+  if (f === "reel" || p === "tiktok" || p === "instagram") return "9:16";
+  return "16:9";
+}
+
+/** Generate image creative and return public URL (uses creatives_generate credits). */
+async function generateCalendarAutoImage(params: {
+  clientId: string;
+  agencyId: string | null;
+  userId: string;
+  platform: string;
+  contentFormat: string;
+  title: string;
+  caption: string;
+  theme: string;
+}): Promise<string | null> {
+  const creditCost = getCreditWeight("creatives_generate");
+  if (params.agencyId) {
+    const check = await checkCreditsAndDeduct(params.agencyId, creditCost);
+    if (!check.allowed) {
+      console.warn("[content/batch] auto image skipped — credits:", check.reason);
+      return null;
+    }
+  }
+
+  const clientRow = await prisma.client.findUnique({
+    where: { id: params.clientId },
+    select: {
+      businessName: true,
+      industry: true,
+      brandKit: true,
+      businessLocation: true,
+      serviceArea: true,
+      targetGeographies: true,
+      brandAssets: {
+        where: { type: "logo" },
+        take: 1,
+        orderBy: { createdAt: "desc" },
+        select: { url: true },
+      },
+    },
+  });
+
+  const logoUrl = clientRow?.brandAssets?.[0]?.url?.trim() ?? null;
+  const promptSeed = [params.title, params.theme, params.caption.slice(0, 1200)].filter(Boolean).join("\n\n");
+  const imageCtx: ClientImageContext = {
+    name: clientRow?.businessName ?? null,
+    industry: clientRow?.industry ?? null,
+    brandKit: clientRow?.brandKit ?? null,
+    businessLocation: clientRow?.businessLocation ?? null,
+    serviceArea: clientRow?.serviceArea ?? null,
+    targetGeographies: clientRow?.targetGeographies ?? [],
+    logoUrl,
+  };
+  const enrichedPrompt = buildEnrichedImagePrompt(
+    `Social content for ${params.platform} (${params.contentFormat.replace(/_/g, " ")}): ${promptSeed}`,
+    {
+      name: imageCtx.name,
+      industry: imageCtx.industry,
+      brandKit: imageCtx.brandKit,
+      businessLocation: imageCtx.businessLocation,
+      serviceArea: imageCtx.serviceArea,
+      targetGeographies: imageCtx.targetGeographies,
+    },
+    true,
+  );
+
+  const template = templateForCalendar(params.platform, params.contentFormat);
+  let imageUrl: string | null = null;
+  try {
+    const result = await generateImage(params.agencyId, enrichedPrompt, { width: template.width, height: template.height }, undefined);
+    if (result?.url) {
+      imageUrl = result.url;
+      if (logoUrl && imageUrl.startsWith("data:")) {
+        try {
+          imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
+        } catch (e) {
+          console.warn("[content/batch] logo overlay failed:", e instanceof Error ? e.message : e);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("[content/batch] generateImage failed:", e instanceof Error ? e.message : e);
+  }
+
+  if (!imageUrl) {
+    if (params.agencyId) refundCredits(params.agencyId, creditCost).catch(() => {});
+    return null;
+  }
+
+  const creative = await prisma.creative.create({
+    data: {
+      clientId: params.clientId,
+      name: `Calendar: ${params.title.slice(0, 45)}${params.title.length > 45 ? "…" : ""}`,
+      type: "image",
+      url: imageUrl,
+      fileKey: null,
+      uploadedBy: params.userId,
+    },
+  });
+
+  if (params.agencyId) {
+    recordUsage(params.agencyId, "creatives_generate");
+    incrementClientSpent(params.clientId, creditCost);
+  }
+  return creative.url;
+}
+
+async function generateCalendarAutoVideo(params: {
+  clientId: string;
+  agencyId: string | null;
+  userId: string;
+  platform: string;
+  contentFormat: string;
+  title: string;
+  caption: string;
+}): Promise<string | null> {
+  if (!params.agencyId) {
+    console.warn("[content/batch] auto video skipped — agency required");
+    return null;
+  }
+  const prompt = [params.title, params.caption].filter(Boolean).join("\n\n").slice(0, 4000);
+  try {
+    const out = await executeVideoGeneration({
+      clientId: params.clientId,
+      agencyId: params.agencyId,
+      userId: params.userId,
+      prompt,
+      aspectRatio: videoAspectForPlatform(params.platform, params.contentFormat),
+      durationSeconds: 5,
+      name: `Calendar: ${params.title.slice(0, 40)}`,
+    });
+    return out.creative.url ?? null;
+  } catch (e) {
+    console.warn("[content/batch] auto video failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 async function checkVoiceAlignment(params: {
@@ -166,7 +402,6 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
     const body = req.body ?? {};
     const platform = body.platform ?? "instagram";
-    const contentType = body.contentType ?? "post";
     const goal = body.goal ?? "engagement";
     const theme =
       body.contentTheme ??
@@ -175,11 +410,26 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     const brandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
     const brandVoiceDna = (brandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
+    const ps =
+      client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
+        ? (client.marketingStrategy.platformStrategies as Record<string, { contentTypes?: string[] }>)
+        : null;
+    const strategyTypes = ps?.[platform]?.contentTypes;
+
+    let effectiveFormat: string;
+    if (typeof body.contentFormat === "string" && body.contentFormat.trim()) {
+      effectiveFormat = formatForStorage(body.contentFormat);
+    } else if (typeof body.contentType === "string" && body.contentType !== "post" && body.contentType.trim()) {
+      effectiveFormat = formatForStorage(body.contentType);
+    } else {
+      effectiveFormat = assignContentFormat(platform, strategyTypes);
+    }
+
     try {
       let generated = await generateContent({
         agencyId: req.user.agencyId ?? null,
         platform,
-        contentType,
+        contentFormat: effectiveFormat,
         contentTheme: theme,
         businessDescription: client.businessDescription,
         targetAudience: client.targetAudience,
@@ -210,7 +460,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
             generated = await generateContent({
               agencyId: req.user.agencyId ?? null,
               platform,
-              contentType,
+              contentFormat: effectiveFormat,
               contentTheme: `CRITICAL: The content MUST use these tone attributes: ${toneAttrs}. ${preferred ? `Use these preferred words where natural: ${preferred}.` : ""} ${avoid ? `NEVER use: ${avoid}.` : ""} Theme: ${theme}`,
               businessDescription: client.businessDescription,
               targetAudience: client.targetAudience,
@@ -241,7 +491,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       const item = await prisma.contentItem.create({
         data: {
           clientId,
-          contentType,
+          contentType: effectiveFormat,
           platform,
           title: body.title ?? generated.title ?? theme,
           caption: generated.caption,
@@ -300,14 +550,14 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
  *   Legacy:  { platform, count, spreadDays }          → single-platform batch
  *   New:     { slots: [{ platform, postsPerWeek },...], spreadDays, useStrategy } → multi-platform
  *
- * Returns an ordered array of { platform, dayOffset, theme } ready for generation.
+ * Returns an ordered array of { platform, dayOffset, theme, contentFormat } ready for generation.
  */
 function buildSlots(
   body: Record<string, unknown>,
-  platformStrategies: Record<string, { postsPerWeek?: number }> | null,
+  platformStrategies: Record<string, { postsPerWeek?: number; contentTypes?: string[] }> | null,
   themes: string[],
   spreadDays: number,
-): { platform: string; dayOffset: number; theme: string }[] {
+): { platform: string; dayOffset: number; theme: string; contentFormat: string }[] {
   type SlotDef = { platform: string; postsPerWeek: number };
 
   let slotDefs: SlotDef[];
@@ -332,7 +582,7 @@ function buildSlots(
   if (slotDefs.length === 0) slotDefs = [{ platform: "instagram", postsPerWeek: 3 }];
 
   const weeks = Math.max(1, Math.ceil(spreadDays / 7));
-  const slots: { platform: string; dayOffset: number; theme: string }[] = [];
+  const raw: { platform: string; dayOffset: number; theme: string }[] = [];
 
   let themeIdx = 0;
   for (const { platform, postsPerWeek } of slotDefs) {
@@ -343,14 +593,19 @@ function buildSlots(
           : Math.round((p / Math.max(postsPerWeek - 1, 1)) * 6);
         const dayOffset = w * 7 + dayInWeek;
         if (dayOffset >= spreadDays) continue;
-        slots.push({ platform, dayOffset, theme: themes[themeIdx % themes.length] });
+        raw.push({ platform, dayOffset, theme: themes[themeIdx % themes.length] });
         themeIdx++;
       }
     }
   }
 
-  slots.sort((a, b) => a.dayOffset - b.dayOffset || a.platform.localeCompare(b.platform));
-  return slots;
+  raw.sort((a, b) => a.dayOffset - b.dayOffset || a.platform.localeCompare(b.platform));
+
+  return raw.map((slot) => {
+    const strategyTypes = platformStrategies?.[slot.platform]?.contentTypes;
+    const contentFormat = assignContentFormat(slot.platform, strategyTypes);
+    return { ...slot, contentFormat };
+  });
 }
 
 /** POST /clients/:clientId/content/batch — agency only; supports multi-platform strategy-driven generation */
@@ -380,11 +635,16 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
 
     const platformStrategies = (client.marketingStrategy?.platformStrategies &&
       typeof client.marketingStrategy.platformStrategies === "object")
-      ? client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number }>
+      ? client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number; contentTypes?: string[] }>
       : null;
+
+    const autoGenerateMedia = body.autoGenerateMedia === true;
 
     const slots = buildSlots(body, platformStrategies, themes, spreadDays);
     const totalCount = Math.min(slots.length, 60);
+    const slotsForBatch = slots.slice(0, totalCount);
+    const estimatedMediaCredits = autoGenerateMedia ? estimateBatchMediaCredits(slotsForBatch).totalCredits : 0;
+    const requiredPoolCredits = totalCount + estimatedMediaCredits;
 
     const agencyId = req.user.agencyId;
     const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
@@ -399,10 +659,17 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       const checkRes = await internalFetch(`${url}/internal/credits/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, required: totalCount }),
+        body: JSON.stringify({ agencyId, required: requiredPoolCredits }),
       });
       const checkData = await checkRes.json();
-      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      if (!checkData.allowed) {
+        return res.status(402).json({
+          error: checkData.reason ?? "Insufficient credits",
+          hint: autoGenerateMedia
+            ? `Batch needs ~${totalCount} content credit(s) plus ~${estimatedMediaCredits} for optional AI media (images/videos).`
+            : undefined,
+        });
+      }
       const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -415,15 +682,18 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     const startDate = new Date();
     startDate.setHours(10, 0, 0, 0);
 
+    const userId = req.user.sub ?? req.user.id ?? "system";
+
     for (let i = 0; i < totalCount; i++) {
-      const { platform, dayOffset, theme } = slots[i];
+      const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
+      const storedFormat = formatForStorage(contentFormat);
       try {
         const scheduledFor = new Date(startDate);
         scheduledFor.setDate(startDate.getDate() + dayOffset);
         const generated = await generateContent({
           agencyId: req.user.agencyId ?? null,
           platform,
-          contentType: "post",
+          contentFormat: storedFormat,
           contentTheme: theme,
           businessDescription: client.businessDescription,
           targetAudience: client.targetAudience,
@@ -434,10 +704,10 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
           brandVoiceDna: batchVoiceDna,
         });
         const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
-        const item = await prisma.contentItem.create({
+        let item = await prisma.contentItem.create({
           data: {
             clientId,
-            contentType: "post",
+            contentType: storedFormat,
             platform,
             title: generated.title ?? theme,
             caption: generated.caption,
@@ -448,6 +718,44 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
             status: batchScheduledFor ? "scheduled" : "draft",
           },
         });
+
+        if (autoGenerateMedia) {
+          const fmt = normalizeContentFormat(storedFormat);
+          let imageUrl: string | null = null;
+          let videoUrl: string | null = null;
+          if (fmt === "image_post" || fmt === "carousel") {
+            imageUrl = await generateCalendarAutoImage({
+              clientId,
+              agencyId,
+              userId,
+              platform,
+              contentFormat: storedFormat,
+              title: item.title,
+              caption: generated.caption,
+              theme,
+            });
+          } else if (fmt === "video" || fmt === "reel") {
+            videoUrl = await generateCalendarAutoVideo({
+              clientId,
+              agencyId,
+              userId,
+              platform,
+              contentFormat: storedFormat,
+              title: item.title,
+              caption: generated.caption,
+            });
+          }
+          if (imageUrl || videoUrl) {
+            item = await prisma.contentItem.update({
+              where: { id: item.id },
+              data: {
+                ...(imageUrl ? { imageUrl } : {}),
+                ...(videoUrl ? { videoUrl } : {}),
+              },
+            });
+          }
+        }
+
         created.push(item);
       } catch (itemErr) {
         console.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);

@@ -22,6 +22,8 @@ interface MediaPickerProps {
   placeholder?: string;
   /** Show inline AI image generator (uses creatives/generate; images are saved to library) */
   enableAiGenerate?: boolean;
+  /** Show inline AI video generator (uses creatives/video/generate) */
+  enableAiVideoGenerate?: boolean;
   /** Prefill the AI prompt (e.g. from post title + caption) */
   aiContextHint?: string;
   /** Extra lines for suggested prompt (industry, geography — from client profile) */
@@ -36,6 +38,7 @@ export function MediaPicker({
   label = "Image",
   placeholder = "Select from library or paste URL",
   enableAiGenerate = false,
+  enableAiVideoGenerate = false,
   aiContextHint = "",
   aiBrandHint = "",
 }: MediaPickerProps) {
@@ -99,23 +102,31 @@ export function MediaPicker({
   };
 
   const handleAiGenerate = async () => {
-    if (!aiPrompt.trim() || accept !== "image") return;
+    if (!aiPrompt.trim()) return;
     setAiGenerating(true);
     setAiError(null);
     try {
-      const res = await apiFetch(`/api/clients/${clientId}/creatives/generate`, {
+      const isVideo = accept === "video" && enableAiVideoGenerate;
+      const endpoint = isVideo
+        ? `/api/clients/${clientId}/creatives/video/generate`
+        : `/api/clients/${clientId}/creatives/generate`;
+      const body = isVideo
+        ? { prompt: aiPrompt.trim(), aspectRatio: "16:9", durationSeconds: 5 }
+        : {
+            prompt: aiPrompt.trim(),
+            templateId: "square",
+            name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
+            includeBrandLogo,
+            includeMarketContext,
+          };
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: aiPrompt.trim(),
-          templateId: "square",
-          name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
-          includeBrandLogo,
-          includeMarketContext,
-        }),
+        body: JSON.stringify(body),
       });
       const data = (await res.json().catch(() => ({}))) as {
         url?: string;
+        creative?: { url?: string };
         source?: string;
         warning?: string;
         error?: string;
@@ -125,17 +136,17 @@ export function MediaPicker({
         return;
       }
       if (data?.source === "placeholder" || data?.warning) {
-        setAiError(data.warning ?? "AI image generation is not available. Configure API keys in Admin → API Settings.");
+        setAiError(data.warning ?? `AI ${isVideo ? "video" : "image"} generation is not available. Configure API keys in Admin → API Settings.`);
         return;
       }
-      const url = typeof data.url === "string" ? data.url : null;
+      const url = typeof data.url === "string" ? data.url : data.creative?.url ?? null;
       if (url) {
         handleSelect(url);
         refreshLibrary();
         setShowAiPanel(false);
         setAiPrompt("");
       } else {
-        setAiError("No image URL returned");
+        setAiError(`No ${isVideo ? "video" : "image"} URL returned`);
       }
     } catch {
       setAiError("Generation failed");
@@ -214,7 +225,7 @@ export function MediaPicker({
         </button>
       </div>
       {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
-      {enableAiGenerate && accept === "image" && (
+      {((enableAiGenerate && accept === "image") || (enableAiVideoGenerate && accept === "video")) && (
         <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-3">
           <button
             type="button"
@@ -235,39 +246,42 @@ export function MediaPicker({
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
             </svg>
-            {showAiPanel ? "Hide" : "Generate with AI"}
+            {showAiPanel ? "Hide" : accept === "video" ? "Generate video with AI" : "Generate with AI"}
           </button>
           {showAiPanel && (
             <div className="mt-3 space-y-2">
               <p className="text-xs text-violet-900/80">
-                Creates an image from your prompt, saves it to your library, and attaches it here (uses the same credits as Creatives).
-                When enabled, your brand logo and market/geography from the client profile are applied on the server.
+                {accept === "video"
+                  ? "Creates a short video from your prompt using AI (Veo/Kling), saves it to your library, and attaches it here. Uses video generation credits."
+                  : "Creates an image from your prompt, saves it to your library, and attaches it here (uses the same credits as Creatives). When enabled, your brand logo and market/geography from the client profile are applied on the server."}
               </p>
-              <div className="flex flex-wrap gap-4 text-xs text-violet-900">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeBrandLogo}
-                    onChange={(e) => setIncludeBrandLogo(e.target.checked)}
-                    className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
-                  />
-                  Use brand logo in generation
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeMarketContext}
-                    onChange={(e) => setIncludeMarketContext(e.target.checked)}
-                    className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
-                  />
-                  Add geography &amp; market context
-                </label>
-              </div>
+              {accept === "image" && (
+                <div className="flex flex-wrap gap-4 text-xs text-violet-900">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeBrandLogo}
+                      onChange={(e) => setIncludeBrandLogo(e.target.checked)}
+                      className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                    />
+                    Use brand logo in generation
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeMarketContext}
+                      onChange={(e) => setIncludeMarketContext(e.target.checked)}
+                      className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                    />
+                    Add geography &amp; market context
+                  </label>
+                </div>
+              )}
               <textarea
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 rows={4}
-                placeholder="Describe the image for this post…"
+                placeholder={accept === "video" ? "Describe the video you want to create…" : "Describe the image for this post…"}
                 className="w-full px-3 py-2 text-sm border border-violet-200 rounded-lg focus:ring-2 focus:ring-violet-500"
               />
               {aiError && <p className="text-xs text-red-600">{aiError}</p>}
@@ -277,7 +291,7 @@ export function MediaPicker({
                 disabled={aiGenerating || !aiPrompt.trim()}
                 className="px-3 py-2 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 disabled:opacity-50"
               >
-                {aiGenerating ? "Generating…" : "Generate & attach"}
+                {aiGenerating ? "Generating…" : accept === "video" ? "Generate video & attach" : "Generate & attach"}
               </button>
             </div>
           )}

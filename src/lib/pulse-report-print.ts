@@ -14,7 +14,8 @@ export function escapeHtml(str: unknown): string {
 export function buildPulseReportPrintHtml(
   client: Client,
   score: number,
-  breakdown: Record<string, unknown>
+  breakdown: Record<string, unknown>,
+  opts?: { agencyName?: string },
 ): string {
   const r = client.pulseReport!;
   const rd = r.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {} as Record<string, unknown>;

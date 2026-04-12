@@ -6,9 +6,9 @@ import { runWithAiFallback } from "../lib/ai";
 import { generateImage } from "../lib/image-generation";
 import {
   buildEnrichedImagePrompt,
-  fetchLogoAsReference,
   type ClientImageContext,
 } from "../lib/brand-image-context";
+import { overlayLogoOnImage } from "../lib/logo-overlay";
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
@@ -148,17 +148,9 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     includeMarketContext,
   );
 
-  let refForGen = referenceImage
+  const refForGen = referenceImage
     ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" }
     : undefined;
-
-  let brandLogoRef: typeof refForGen | undefined;
-  if (!refForGen && includeBrandLogo && logoUrl) {
-    const logoRef = await fetchLogoAsReference(logoUrl);
-    if (logoRef) {
-      brandLogoRef = logoRef;
-    }
-  }
 
   const creditCost = getCreditWeight("creatives_generate");
   if (agencyId) {
@@ -171,11 +163,19 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   // 1. Try AI image generation (multi-provider fallback chain)
   try {
-    const genRef = refForGen ?? brandLogoRef;
-    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, genRef);
+    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, refForGen);
     if (result) {
       imageUrl = result.url;
       source = result.source;
+
+      // Overlay brand logo programmatically (reliable pixel-perfect placement)
+      if (includeBrandLogo && logoUrl && imageUrl.startsWith("data:")) {
+        try {
+          imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
+        } catch (err) {
+          console.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
+        }
+      }
     }
   } catch (e: unknown) {
     console.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);

@@ -7,7 +7,7 @@ import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
 import { SocialPostPreview } from '@/components/content/SocialPostPreview';
 
-const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
+const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English',
@@ -67,6 +67,8 @@ function GenerateContentButton({
   const hasStrategy = !!(platformStrategies && Object.keys(platformStrategies).length > 0);
   const [mode, setMode] = useState<GenMode>(hasStrategy ? 'recommended' : 'custom');
   const [spreadDays, setSpreadDays] = useState<7 | 30>(7);
+  /** Opt-in: server generates AI images (~2 credits) or videos (~5 credits) per slot when the assigned format needs media. */
+  const [autoGenerateMedia, setAutoGenerateMedia] = useState(false);
 
   const defaultSlots = useMemo<SlotOverride[]>(() => {
     if (!platformStrategies) return [];
@@ -139,10 +141,10 @@ function GenerateContentButton({
     try {
       let payload: Record<string, unknown>;
       if (mode === 'recommended' && slots.length > 0) {
-        payload = { slots, spreadDays: days, useStrategy: true, language };
+        payload = { slots, spreadDays: days, useStrategy: true, language, autoGenerateMedia };
       } else {
         const weeks = Math.max(1, Math.ceil(days / 7));
-        payload = { platform, count: 7 * weeks, spreadDays: days, language };
+        payload = { platform, count: 7 * weeks, spreadDays: days, language, autoGenerateMedia };
       }
       const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
         method: 'POST',
@@ -238,6 +240,22 @@ function GenerateContentButton({
             </div>
             <span className="text-xs text-slate-500 ml-auto">{totalPosts} post{totalPosts !== 1 ? 's' : ''} total</span>
           </div>
+          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={autoGenerateMedia}
+              onChange={(e) => setAutoGenerateMedia(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>
+              <span className="font-medium">Auto-generate AI media</span>
+              <span className="block text-slate-500 mt-0.5">
+                Sabuji assigns formats per platform (e.g. reels on Instagram, video on TikTok/YouTube). When enabled, we also create matching
+                images (~2 credits each) or short videos (~5 credits each). Your balance must cover all content credits ({totalPosts}) plus
+                estimated media — worst case up to {totalPosts * 5} extra if every slot needs video.
+              </span>
+            </span>
+          </label>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
             <select
@@ -298,6 +316,21 @@ function GenerateContentButton({
               )}
             </div>
           </div>
+          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700 mb-2">
+            <input
+              type="checkbox"
+              checked={autoGenerateMedia}
+              onChange={(e) => setAutoGenerateMedia(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>
+              <span className="font-medium">Auto-generate AI media</span>
+              <span className="block text-slate-500 mt-0.5">
+                Adds images/videos for formats that need them. Requires extra credits (see Recommended mode for details). Week/30-day batches
+                use smart formats per platform.
+              </span>
+            </span>
+          </label>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -372,7 +405,22 @@ const PLATFORM_COLORS: Record<string, string> = {
   tiktok: 'bg-gray-900 text-white',
   twitter: 'bg-sky-100 text-sky-800',
   linkedin: 'bg-blue-200 text-blue-900',
+  youtube: 'bg-red-100 text-red-900',
 };
+
+/** Human-readable badge for AI-assigned content formats (ContentItem.contentType). */
+function contentFormatBadgeLabel(contentType: string | undefined): string | null {
+  if (!contentType || contentType === 'post') return null;
+  const map: Record<string, string> = {
+    image_post: 'Image',
+    reel: 'Reel',
+    carousel: 'Carousel',
+    story: 'Story',
+    text_post: 'Text',
+    video: 'Video',
+  };
+  return map[contentType] ?? contentType.replace(/_/g, ' ');
+}
 
 function getWeekDates(from: Date): Date[] {
   const start = new Date(from);
@@ -667,7 +715,14 @@ export function ContentCalendar({
               } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
               title={item.title || item.caption}
             >
-              <span className="block font-medium">{item.platform}</span>
+              <span className="flex items-center gap-1 flex-wrap">
+                <span className="font-medium capitalize">{item.platform}</span>
+                {contentFormatBadgeLabel(item.contentType) && (
+                  <span className="text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200/80">
+                    {contentFormatBadgeLabel(item.contentType)}
+                  </span>
+                )}
+              </span>
               <span className="block text-[10px] opacity-90 truncate">{firstLinePreview(item)}</span>
               {item.posted && ' ✓'}
             </button>
@@ -752,7 +807,34 @@ export function ContentCalendar({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Preview &amp; edit</h3>
-            <p className="text-xs text-gray-500 mb-4">{previewItem.platform} · {previewItem.contentType}</p>
+            <p className="text-xs text-gray-500 mb-1 capitalize">
+              {previewItem.platform}
+              {contentFormatBadgeLabel(previewItem.contentType)
+                ? ` · ${contentFormatBadgeLabel(previewItem.contentType)}`
+                : previewItem.contentType && previewItem.contentType !== 'post'
+                  ? ` · ${previewItem.contentType.replace(/_/g, ' ')}`
+                  : ''}
+            </p>
+            {canEdit && ['reel', 'video'].includes(previewItem.contentType) && (
+              <p className="text-xs text-violet-800 bg-violet-50 border border-violet-100 rounded-lg px-2 py-1.5 mb-4">
+                This slot is planned as <strong>video</strong>. Add or generate a clip in &quot;Video URL&quot; below — short-form platforms need motion, not only a static image.
+              </p>
+            )}
+            {canEdit && ['image_post', 'carousel'].includes(previewItem.contentType) && (
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5 mb-4">
+                This slot is planned as <strong>image / carousel</strong>. Attach a hero image or use AI image generation in the Image section.
+              </p>
+            )}
+            {canEdit && previewItem.contentType === 'story' && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1.5 mb-4">
+                Story format — keep copy short; vertical imagery works best.
+              </p>
+            )}
+            {canEdit && previewItem.contentType === 'text_post' && (
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5 mb-4">
+                Text-first post — optional image for engagement.
+              </p>
+            )}
 
             <div className="flex flex-col lg:flex-row gap-6 mb-4">
               <div className="flex-1 min-w-0 flex justify-center lg:justify-start">
@@ -811,6 +893,9 @@ export function ContentCalendar({
                 accept="video"
                 label="Video URL (optional)"
                 placeholder="Select from library or paste URL"
+                enableAiVideoGenerate={canEdit}
+                aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
+                aiBrandHint={aiImageBrandHint}
               />
             </div>
             <label className="block text-sm font-medium text-gray-700 mt-2">Schedule for</label>
