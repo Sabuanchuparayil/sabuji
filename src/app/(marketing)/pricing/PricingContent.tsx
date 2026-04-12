@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
-import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import { toast } from "sonner";
 import {
   PUBLIC_PLANS_FALLBACK,
@@ -205,7 +204,6 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       <div className="grid gap-5 max-w-[1100px] mx-auto sm:grid-cols-2 lg:grid-cols-4">
         {plansToShow.map((p, idx) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
-          const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
           const isFree = price != null && price === 0;
           const isPopular = idx === 1;
           const isEnt = isEnterprise(p);
@@ -316,7 +314,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                   Start free
                 </Link>
               )}
-              {hasStripe && !isEnt && (
+              {!isFree && (
                 <button
                   type="button"
                   onClick={() => handleSubscribe(p.plan)}
@@ -328,34 +326,14 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                       : { background: "#4f46e5", color: "#fff", border: "none", cursor: "pointer" }
                   }
                 >
-                  {subscribing === p.plan ? "Redirecting…" : hasSession === true ? "Subscribe" : hasSession === false ? "Sign in to subscribe" : "Loading…"}
+                  {subscribing === p.plan
+                    ? "Redirecting…"
+                    : hasSession === true
+                      ? "Subscribe now"
+                      : hasSession === false
+                        ? "Sign in to subscribe"
+                        : "Loading…"}
                 </button>
-              )}
-              {isEnt && (
-                <Link
-                  href={enterprisePlanMailto()}
-                  className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
-                  style={
-                    embedded
-                      ? { background: "transparent", color: "var(--primary)", border: "2px solid var(--primary)" }
-                      : { background: "transparent", color: "#4f46e5", border: "2px solid #4f46e5" }
-                  }
-                >
-                  Talk to us
-                </Link>
-              )}
-              {!hasStripe && !isFree && !isEnt && (
-                <Link
-                  href={enterprisePlanMailto()}
-                  className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
-                  style={
-                    embedded
-                      ? { background: "transparent", color: "var(--muted-foreground)", border: "1px solid var(--border)" }
-                      : { background: "transparent", color: "#475569", border: "1px solid #e2e8f0" }
-                  }
-                >
-                  Contact us
-                </Link>
               )}
             </div>
           );
