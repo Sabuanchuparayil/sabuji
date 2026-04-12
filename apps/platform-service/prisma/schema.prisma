@@ -419,6 +419,8 @@ model DiscountCoupon {
   applicablePlans String?
   /** "subscription" | "credit_pack" | "addon" | "all" */
   applicableTo    String    @default("all")
+  /** "all" | "monthly" | "annual" — restrict to a specific billing interval */
+  billingCycle    String    @default("all")
   maxRedemptions  Int?
   redemptionCount Int       @default(0)
   /** Per-agency usage limit (e.g. 1 = each agency can use once). Null = unlimited per agency. */

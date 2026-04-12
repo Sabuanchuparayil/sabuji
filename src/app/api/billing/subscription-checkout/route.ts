@@ -107,6 +107,17 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const couponCycle = couponData.billingCycle ?? "all";
+        if (couponCycle !== "all") {
+          const expected = couponCycle === "annual" ? "annual" : "monthly";
+          if (interval !== expected) {
+            return NextResponse.json(
+              { error: `This coupon is only valid for ${expected} subscriptions` },
+              { status: 400 }
+            );
+          }
+        }
+
         if (couponData.valid && couponData.discountType === "percent") {
           const stripeCoupon = await stripe.coupons.create({
             percent_off: couponData.discountValue,

@@ -11,6 +11,7 @@ interface Coupon {
   discountValue: number;
   applicablePlans: string | null;
   applicableTo: string;
+  billingCycle: string;
   maxRedemptions: number | null;
   redemptionCount: number;
   maxPerAgency: number | null;
@@ -30,6 +31,12 @@ const APPLICABLE_TO = [
   { value: "subscription", label: "Subscription only" },
   { value: "credit_pack", label: "Credit packs only" },
   { value: "addon", label: "Add-ons only" },
+] as const;
+
+const BILLING_CYCLES = [
+  { value: "all", label: "Both (monthly & annual)" },
+  { value: "monthly", label: "Monthly only" },
+  { value: "annual", label: "Annual only" },
 ] as const;
 
 export default function AdminCouponsPage() {
@@ -58,6 +65,7 @@ export default function AdminCouponsPage() {
   const [discountType, setDiscountType] = useState("percent");
   const [discountValue, setDiscountValue] = useState("");
   const [applicableTo, setApplicableTo] = useState("all");
+  const [billingCycle, setBillingCycle] = useState("all");
   const [applicablePlans, setApplicablePlans] = useState("");
   const [maxRedemptions, setMaxRedemptions] = useState("");
   const [maxPerAgency, setMaxPerAgency] = useState("1");
@@ -95,6 +103,7 @@ export default function AdminCouponsPage() {
           discountType,
           discountValue: Number(discountValue),
           applicableTo,
+          billingCycle,
           applicablePlans: applicablePlans.trim() || null,
           maxRedemptions: maxRedemptions.trim() ? Number(maxRedemptions) : null,
           maxPerAgency: maxPerAgency.trim() ? Number(maxPerAgency) : null,
@@ -106,6 +115,8 @@ export default function AdminCouponsPage() {
         setCode("");
         setDescription("");
         setDiscountValue("");
+        setApplicableTo("all");
+        setBillingCycle("all");
         setApplicablePlans("");
         setMaxRedemptions("");
         setMaxPerAgency("1");
@@ -176,7 +187,7 @@ export default function AdminCouponsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-1">Discount Type</label>
               <select
@@ -211,6 +222,18 @@ export default function AdminCouponsPage() {
               >
                 {APPLICABLE_TO.map((at) => (
                   <option key={at.value} value={at.value}>{at.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1">Billing Cycle</label>
+              <select
+                value={billingCycle}
+                onChange={(e) => setBillingCycle(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                {BILLING_CYCLES.map((bc) => (
+                  <option key={bc.value} value={bc.value}>{bc.label}</option>
                 ))}
               </select>
             </div>
@@ -287,6 +310,7 @@ export default function AdminCouponsPage() {
                 <th className="text-left px-4 py-3 font-semibold text-slate-700">Code</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-700">Discount</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-700">Applies to</th>
+                <th className="text-left px-4 py-3 font-semibold text-slate-700">Cycle</th>
                 <th className="text-center px-4 py-3 font-semibold text-slate-700">Used</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-700">Expires</th>
                 <th className="text-center px-4 py-3 font-semibold text-slate-700">Status</th>
@@ -296,11 +320,11 @@ export default function AdminCouponsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">Loading coupons...</td>
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500">Loading coupons...</td>
                 </tr>
               ) : coupons.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No coupons yet. Create one above.</td>
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500">No coupons yet. Create one above.</td>
                 </tr>
               ) : (
                 coupons.map((c) => (
@@ -308,6 +332,7 @@ export default function AdminCouponsPage() {
                     <td className="px-4 py-3 font-mono font-semibold text-slate-900">{c.code}</td>
                     <td className="px-4 py-3 text-slate-700">{discountLabel(c)}</td>
                     <td className="px-4 py-3 text-slate-600 capitalize">{c.applicableTo.replace("_", " ")}</td>
+                    <td className="px-4 py-3 text-slate-600 capitalize">{c.billingCycle === "all" ? "Both" : c.billingCycle}</td>
                     <td className="px-4 py-3 text-center text-slate-600">
                       {c.redemptionCount}{c.maxRedemptions != null ? `/${c.maxRedemptions}` : ""}
                     </td>

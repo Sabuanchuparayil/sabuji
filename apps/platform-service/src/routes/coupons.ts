@@ -29,6 +29,7 @@ router.get("/validate/:code", async (req, res) => {
     discountValue: coupon.discountValue,
     applicableTo: coupon.applicableTo,
     applicablePlans: coupon.applicablePlans,
+    billingCycle: coupon.billingCycle,
   });
 });
 
@@ -69,6 +70,7 @@ router.post("/validate", requireAuth, async (req: any, res) => {
     discountValue: coupon.discountValue,
     applicableTo: coupon.applicableTo,
     applicablePlans: coupon.applicablePlans,
+    billingCycle: coupon.billingCycle,
   });
 });
 
@@ -134,6 +136,7 @@ router.post("/", requireAuth, async (req: any, res) => {
     discountValue,
     applicablePlans,
     applicableTo = "all",
+    billingCycle = "all",
     maxRedemptions,
     maxPerAgency = 1,
     expiresAt,
@@ -151,6 +154,9 @@ router.post("/", requireAuth, async (req: any, res) => {
   const existing = await prisma.discountCoupon.findUnique({ where: { code } });
   if (existing) return res.status(409).json({ error: "Coupon code already exists" });
 
+  const validCycles = ["all", "monthly", "annual"];
+  const cycle = validCycles.includes(billingCycle) ? billingCycle : "all";
+
   const coupon = await prisma.discountCoupon.create({
     data: {
       code,
@@ -159,6 +165,7 @@ router.post("/", requireAuth, async (req: any, res) => {
       discountValue: Number(discountValue),
       applicablePlans: applicablePlans ?? null,
       applicableTo,
+      billingCycle: cycle,
       maxRedemptions: maxRedemptions != null ? Number(maxRedemptions) : null,
       maxPerAgency: maxPerAgency != null ? Number(maxPerAgency) : 1,
       expiresAt: expiresAt ? new Date(expiresAt) : null,
@@ -183,6 +190,10 @@ router.patch("/:id", requireAuth, async (req: any, res) => {
   if (body.expiresAt !== undefined) data.expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
   if (body.applicablePlans !== undefined) data.applicablePlans = body.applicablePlans;
   if (body.applicableTo !== undefined) data.applicableTo = body.applicableTo;
+  if (body.billingCycle !== undefined) {
+    const validCycles = ["all", "monthly", "annual"];
+    data.billingCycle = validCycles.includes(body.billingCycle) ? body.billingCycle : "all";
+  }
 
   const updated = await prisma.discountCoupon.update({ where: { id }, data: data as any });
   return res.json(updated);
