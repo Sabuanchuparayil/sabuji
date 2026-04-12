@@ -15,6 +15,7 @@ interface Agency {
   creditExempt?: boolean;
   suspended?: boolean;
   clientPortalAddOn?: boolean;
+  videoGenerationAddOn?: boolean;
   clientPortalGrandfathered?: boolean;
   logoUrl?: string | null;
   createdAt?: string;
@@ -64,6 +65,7 @@ export default function AdminPanel({ token }: { token: string }) {
   const [editPlan, setEditPlan] = useState("");
   const [editCreditExempt, setEditCreditExempt] = useState(false);
   const [editClientPortalAddOn, setEditClientPortalAddOn] = useState(false);
+  const [editVideoGenerationAddOn, setEditVideoGenerationAddOn] = useState(false);
   const [editSuspended, setEditSuspended] = useState(false);
   const [editFeatures, setEditFeatures] = useState<{
     own_api: boolean;
@@ -321,6 +323,7 @@ export default function AdminPanel({ token }: { token: string }) {
     setEditPlan(a.plan);
     setEditCreditExempt(Boolean(a.creditExempt));
     setEditClientPortalAddOn(Boolean(a.clientPortalAddOn));
+    setEditVideoGenerationAddOn(Boolean(a.videoGenerationAddOn));
     setEditSuspended(Boolean(a.suspended));
     setEditPartnerType(a.partnerType ?? "AGENCY");
     setEditCommissionModel(a.commissionModel ?? "");
@@ -473,6 +476,7 @@ export default function AdminPanel({ token }: { token: string }) {
           plan: editPlan.trim() || "starter",
           creditExempt: editCreditExempt,
           clientPortalAddOn: editClientPortalAddOn,
+          videoGenerationAddOn: editVideoGenerationAddOn,
           suspended: editSuspended,
           pulseBadgeEnabled: editPulseBadgeEnabled,
         }),
@@ -1087,6 +1091,19 @@ export default function AdminPanel({ token }: { token: string }) {
                                   />
                                   <span className="text-sm text-slate-700">
                                     Client Portal add-on (stakeholder invites + /portal)
+                                  </span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editVideoGenerationAddOn}
+                                    onChange={(e) =>
+                                      setEditVideoGenerationAddOn(e.target.checked)
+                                    }
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span className="text-sm text-slate-700">
+                                    AI Video Generation add-on (Veo / Kling)
                                   </span>
                                 </label>
                               </div>

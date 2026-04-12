@@ -62,7 +62,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "◉", color: "blue", title: "Multilingual Content Studio", desc: "Generate native-quality content in Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, and English — with full RTL support.", tag: "Live · 8 languages", tagClass: "live" },
         { icon: "▦", color: "red", title: "Content Swipe", desc: "Batch-generate 20 variations and swipe to approve. The fastest content review workflow available.", tag: "Live", tagClass: "live" },
         { icon: "⬡", color: "pink", title: "Agency OS", desc: "Full white-label platform with multi-client workspace, RBAC, approvals, and branded client portals.", tag: "Live", tagClass: "live" },
-        { icon: "▶", color: "green", title: "UGC Video Engine", desc: "AI-generated testimonial, unboxing, and lifestyle reel videos without real influencers or studios.", tag: "Coming soon", tagClass: "soon" },
+        { icon: "▶", color: "green", title: "AI video for social", desc: "Short clips from text or a reference image — Google Veo with Kling fallback — plus Launch-plan trials and a paid add-on with credit-based usage.", tag: "New", tagClass: "live" },
         { icon: "◆", color: "purple", title: "ROI & analytics", desc: "Channel performance, attribution-friendly reporting, and exports your clients can trust.", tag: "Live", tagClass: "live" },
         { icon: "◇", color: "orange", title: "Workflow automation", desc: "Approvals, handoffs, and notifications so nothing ships without the right sign-off.", tag: "Live", tagClass: "live" },
       ],

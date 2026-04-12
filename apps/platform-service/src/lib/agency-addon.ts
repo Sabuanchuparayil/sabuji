@@ -3,6 +3,7 @@ const ADDON_PARAM_TO_COLUMN: Record<string, string> = {
   seo_tools: "seoToolsAddOn",
   google_integration: "googleIntegrationAddOn",
   client_portal: "clientPortalAddOn",
+  video_generation: "videoGenerationAddOn",
 };
 
 export function agencyAddonColumnForParam(addon: string): string | null {

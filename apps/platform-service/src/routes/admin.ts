@@ -205,6 +205,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
     whiteLabelConfig,
     clientPortalAddOn,
     clientPortalGrandfathered,
+    videoGenerationAddOn,
     pulseBadgeEnabled,
   } = body;
   const data: Record<string, unknown> = {};
@@ -236,6 +237,7 @@ router.patch("/agencies/:agencyId", async (req: any, res) => {
   if (typeof suspended === "boolean") data.suspended = suspended;
   if (typeof clientPortalAddOn === "boolean") data.clientPortalAddOn = clientPortalAddOn;
   if (typeof clientPortalGrandfathered === "boolean") data.clientPortalGrandfathered = clientPortalGrandfathered;
+  if (typeof videoGenerationAddOn === "boolean") data.videoGenerationAddOn = videoGenerationAddOn;
   if (typeof pulseBadgeEnabled === "boolean") data.pulseBadgeEnabled = pulseBadgeEnabled;
   const updated = await prisma.agency.update({ where: { id: agencyId }, data: data as any });
   const action = data.suspended === true ? "agency.suspend" : data.suspended === false ? "agency.unsuspend" : "agency.update";
@@ -619,7 +621,9 @@ router.post("/plans", async (req: any, res) => {
     trendIntelligence,
     ownApiKeys,
     socialListening,
-    whiteLabel, prioritySupport, webhooks, clientPortal, isActive = true, sortOrder = 0,
+    whiteLabel, prioritySupport, webhooks, clientPortal,
+    videoTrialGenerationsPerMonth, videoTrialMaxSeconds, videoGenerationIncluded,
+    isActive = true, sortOrder = 0,
   } = body;
   if (!plan || !displayName) return res.status(400).json({ error: "plan and displayName required" });
   const key = String(plan).trim().toLowerCase();
@@ -653,6 +657,9 @@ router.post("/plans", async (req: any, res) => {
       prioritySupport: !!body.prioritySupport,
       webhooks: !!body.webhooks,
       clientPortal: !!clientPortal,
+      videoTrialGenerationsPerMonth: num(videoTrialGenerationsPerMonth),
+      videoTrialMaxSeconds: num(videoTrialMaxSeconds),
+      videoGenerationIncluded: !!videoGenerationIncluded,
       isActive: !!isActive,
       sortOrder: Number(sortOrder) || 0,
     },
@@ -692,6 +699,9 @@ router.patch("/plans/:id", async (req: any, res) => {
   if (body.prioritySupport !== undefined) data.prioritySupport = !!body.prioritySupport;
   if (body.webhooks !== undefined) data.webhooks = !!body.webhooks;
   if (body.clientPortal !== undefined) data.clientPortal = !!body.clientPortal;
+  if (body.videoTrialGenerationsPerMonth !== undefined) data.videoTrialGenerationsPerMonth = num(body.videoTrialGenerationsPerMonth);
+  if (body.videoTrialMaxSeconds !== undefined) data.videoTrialMaxSeconds = num(body.videoTrialMaxSeconds);
+  if (body.videoGenerationIncluded !== undefined) data.videoGenerationIncluded = !!body.videoGenerationIncluded;
   if (body.isActive !== undefined) data.isActive = !!body.isActive;
   if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder) || 0;
   const updated = await prisma.planLimit.update({
@@ -1139,6 +1149,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   AWS_REGION:           { label: "AWS Region", category: "storage", envKey: "AWS_REGION" },
   AWS_S3_PUBLIC_URL:    { label: "S3/CDN Public Base URL", category: "storage", envKey: "AWS_S3_PUBLIC_URL" },
   UPLOAD_DIR:           { label: "Local upload directory (relative)", category: "storage", envKey: "UPLOAD_DIR" },
+  KLING_API_KEY:        { label: "Kling AI API key (video fallback — Phase 2)", category: "ai", envKey: "KLING_API_KEY", sensitive: true, service: "clients" },
   LOGIN_RATE_LIMIT_MAX: { label: "Login: max attempts per IP (auth service)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_MAX" },
   LOGIN_RATE_LIMIT_WINDOW_MIN: { label: "Login: window (minutes)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_WINDOW_MIN" },
   API_RATE_LIMIT_MAX:   { label: "Social API: max requests per IP per window", category: "rate_limit", envKey: "API_RATE_LIMIT_MAX" },

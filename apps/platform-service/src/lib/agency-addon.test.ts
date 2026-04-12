@@ -6,6 +6,7 @@ describe("agencyAddonColumnForParam", () => {
     expect(agencyAddonColumnForParam("seo_tools")).toBe("seoToolsAddOn");
     expect(agencyAddonColumnForParam("google_integration")).toBe("googleIntegrationAddOn");
     expect(agencyAddonColumnForParam("client_portal")).toBe("clientPortalAddOn");
+    expect(agencyAddonColumnForParam("video_generation")).toBe("videoGenerationAddOn");
   });
 
   it("returns null for unknown params", () => {

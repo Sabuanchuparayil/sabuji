@@ -108,3 +108,24 @@ export async function checkCreditsAndDeduct(agencyId: string, amount: number): P
     return { allowed: false, reason: CREDIT_UNREACHABLE };
   }
 }
+
+export interface VideoPolicy {
+  allowed: boolean;
+  mode: "exempt" | "addon" | "trial" | null;
+  creditsRequired: number;
+  trialRemaining: number | null;
+  trialMaxSeconds: number | null;
+  creditWeight: number;
+  reason?: string;
+}
+
+export async function fetchVideoPolicy(agencyId: string): Promise<VideoPolicy | null> {
+  try {
+    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    const res = await internalFetch(`${url}/internal/agency/${agencyId}/video-policy`);
+    if (!res.ok) return null;
+    return (await res.json()) as VideoPolicy;
+  } catch {
+    return null;
+  }
+}

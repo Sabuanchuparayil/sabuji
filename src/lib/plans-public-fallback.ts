@@ -185,6 +185,13 @@ export const FEATURE_ADDONS: FeatureAddOn[] = [
     priceMonthlyCents: 1400,
     includedInPlans: ["scale", "enterprise"],
   },
+  {
+    slug: "video_generation",
+    displayName: "AI Video Generation",
+    description: "Short AI video clips (Google Veo + Kling fallback) for social — uses AI credits per generation",
+    priceMonthlyCents: 1900,
+    includedInPlans: ["enterprise"],
+  },
 ];
 
 /** AI credit cost per action — shown on marketing site and usage dashboard. */
@@ -206,6 +213,7 @@ export const CREDIT_WEIGHTS_PUBLIC: CreditWeight[] = [
   { action: "ad_strategy", label: "Ad strategy", credits: 2, description: "Paid media plan" },
   { action: "trend_analysis", label: "Trend analysis", credits: 2, description: "Market trend report" },
   { action: "creatives_generate", label: "Creative generation", credits: 2, description: "Image or visual asset" },
+  { action: "video_generate", label: "AI video generation", credits: 5, description: "Short video clip (Veo / Kling)" },
   { action: "intelligence", label: "Intelligence report", credits: 2, description: "Competitive analysis" },
   { action: "roi_generate", label: "ROI projection", credits: 2, description: "Revenue estimate" },
   { action: "strategy", label: "Strategy generation", credits: 3, description: "Full strategy build" },
@@ -214,10 +222,10 @@ export const CREDIT_WEIGHTS_PUBLIC: CreditWeight[] = [
 
 /** Plan-tier rate limits for AI endpoints (per 15-min window). */
 export const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
-  launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, discovery_followups: 10, competitor_suggest: 5 },
-  pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, discovery_followups: 30, competitor_suggest: 20 },
-  scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, discovery_followups: 50, competitor_suggest: 30 },
-  enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, discovery_followups: 100, competitor_suggest: 100 },
+  launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, video_generate: 2, discovery_followups: 10, competitor_suggest: 5 },
+  pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, video_generate: 5, discovery_followups: 30, competitor_suggest: 20 },
+  scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, video_generate: 10, discovery_followups: 50, competitor_suggest: 30 },
+  enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, video_generate: 30, discovery_followups: 100, competitor_suggest: 100 },
 };
 
 /** Monthly credit allocation per plan. */

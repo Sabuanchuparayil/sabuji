@@ -56,6 +56,8 @@ model Agency {
   seoToolsAddOn Boolean @default(false)
   /** Purchased add-on: Google Analytics, GSC, and Ads integration. */
   googleIntegrationAddOn Boolean @default(false)
+  /** Purchased add-on: AI video generation (Veo / fallback providers). */
+  videoGenerationAddOn Boolean @default(false)
   /** When true, agency may show public Pulse badge (opt-in). */
   pulseBadgeEnabled Boolean @default(false)
   createdAt        DateTime @default(now())
@@ -103,6 +105,12 @@ model PlanLimit {
   /** Stakeholder Brand Portal (invites + /portal); enterprise plan includes; others via add-on or grandfather. */
   clientPortal           Boolean  @default(false)
   socialListening        Boolean  @default(false)
+  /** Launch-plan trial: max AI video generations per month (short clips); null = no trial quota. */
+  videoTrialGenerationsPerMonth Int?
+  /** Max duration (seconds) for trial clips; paid add-on uses credit tiers separately. */
+  videoTrialMaxSeconds         Int?
+  /** When true, AI video is included in plan (no video add-on purchase). */
+  videoGenerationIncluded Boolean @default(false)
   isActive               Boolean  @default(true)
   sortOrder              Int      @default(0)
   createdAt              DateTime @default(now())

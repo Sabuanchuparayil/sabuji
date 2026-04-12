@@ -459,6 +459,7 @@ router.get("/addons", async (req: any, res) => {
       googleIntegrationAddOn: true,
       clientPortalAddOn: true,
       clientPortalGrandfathered: true,
+      videoGenerationAddOn: true,
       creditExempt: true,
     },
   });
@@ -466,13 +467,21 @@ router.get("/addons", async (req: any, res) => {
 
   const planRow = await prisma.planLimit.findUnique({
     where: { plan: agency.plan, isActive: true },
-    select: { clientPortal: true, whiteLabel: true, prioritySupport: true, ownApiKeys: true },
+    select: { clientPortal: true, whiteLabel: true, prioritySupport: true, ownApiKeys: true, videoGenerationIncluded: true },
   });
 
   const ADDON_CATALOG = [
     { slug: "seo_tools", displayName: "SEO Tools", description: "Backlink analysis, keyword research, and site audits", priceMonthlyCents: 900, planFlag: "ownApiKeys", purchasedCol: "seoToolsAddOn" },
     { slug: "google_integration", displayName: "Google Integration", description: "Google Analytics, Search Console, and Ads integration", priceMonthlyCents: 900, planFlag: "ownApiKeys", purchasedCol: "googleIntegrationAddOn" },
     { slug: "client_portal", displayName: "Client Brand Portal", description: "Branded portal for stakeholder approvals and reporting", priceMonthlyCents: 1400, planFlag: "clientPortal", purchasedCol: "clientPortalAddOn" },
+    {
+      slug: "video_generation",
+      displayName: "AI Video Generation",
+      description: "Short-form AI video (Veo / Kling) for social — billed in credits per clip",
+      priceMonthlyCents: 1900,
+      planFlag: "videoGenerationIncluded",
+      purchasedCol: "videoGenerationAddOn",
+    },
     { slug: "white_label", displayName: "White-label Reports", description: "Custom-branded PDF reports with your logo and domain", priceMonthlyCents: 1900, planFlag: "whiteLabel", purchasedCol: null },
     { slug: "priority_support", displayName: "Priority Support", description: "Dedicated email support with 4-hour response SLA", priceMonthlyCents: 1400, planFlag: "prioritySupport", purchasedCol: null },
   ];

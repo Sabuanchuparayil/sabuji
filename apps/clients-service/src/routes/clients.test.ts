@@ -424,6 +424,7 @@ describe("getCreditWeight", () => {
       "trend_analysis",
       "intelligence",
       "swipe",
+      "video_generate",
     ];
     for (const key of expectedKeys) {
       expect(CREDIT_WEIGHTS).toHaveProperty(key);

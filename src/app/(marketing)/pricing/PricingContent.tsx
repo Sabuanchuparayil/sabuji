@@ -124,6 +124,9 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       items.push("Dedicated account manager");
       items.push("SLA guarantee");
     }
+    if (p.plan === "launch") {
+      items.push("AI video trial: 2 short clips/mo (2–5s, Veo/Kling)");
+    }
     return items;
   };
 
@@ -174,7 +177,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     { id: "brand", q: "What counts as a brand?", a: "A brand is a single business profile that you manage on the platform — whether it's your own business or a client's. Each brand has its own social handles, content calendar, strategy, and analytics." },
     { id: "credits", q: "What happens when I hit my AI credit limit?", a: "You'll see a warning when you're running low. Once you've used all your monthly credits, you can top up instantly with a credit pack — no need to upgrade your plan. Unused credits do not roll over." },
     { id: "card", q: "Do I need a credit card for the free plan?", a: "No. The Launch plan is completely free — no credit card required. You can upgrade to a paid plan whenever you're ready." },
-    { id: "addons", q: "Can I add features without upgrading?", a: "Yes. Feature add-ons like SEO Tools, Google Integration, and Client Portal can be purchased separately on any plan. If the feature is already included in your plan, you won't be charged extra." },
+    { id: "addons", q: "Can I add features without upgrading?", a: "Yes. Feature add-ons like SEO Tools, Google Integration, Client Portal, and AI Video Generation can be purchased separately on any plan. If the feature is already included in your plan (for example Enterprise includes AI video), you won't be charged extra for the add-on." },
+    { id: "video", q: "How does AI video work on the Launch plan?", a: "Launch includes a small monthly trial of short AI clips (typically 2–5 seconds each) so you can try the feature. Full use is available with the AI Video add-on or on plans that include it; each generation consumes AI credits as shown in the credit table." },
     { id: "agency", q: "Is there a separate plan for agencies?", a: "No. All plans are universal — they work for solo business owners and agencies alike. The difference is how many brands, team members, and credits you need. Scale and Enterprise are designed for multi-brand operations." },
   ];
 

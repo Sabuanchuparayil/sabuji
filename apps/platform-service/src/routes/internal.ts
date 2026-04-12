@@ -113,6 +113,94 @@ router.get("/agency/:agencyId/plan-limits", async (req, res) => {
   return res.json(limits);
 });
 
+/** GET /internal/agency/:agencyId/video-policy — billing + Launch trial for AI video (clients-service). */
+router.get("/agency/:agencyId/video-policy", async (req, res) => {
+  const { agencyId } = req.params;
+  const creditWeight = Number(process.env.VIDEO_GENERATE_CREDIT_WEIGHT ?? "5");
+  const weight = Number.isFinite(creditWeight) && creditWeight > 0 ? creditWeight : 5;
+
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    select: { plan: true, creditExempt: true, videoGenerationAddOn: true },
+  });
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+
+  const planKey = (agency.plan || "launch").toLowerCase();
+  const planVideo = await prisma.planLimit.findUnique({
+    where: { plan: planKey, isActive: true },
+    select: { videoGenerationIncluded: true, videoTrialGenerationsPerMonth: true, videoTrialMaxSeconds: true },
+  });
+
+  if (agency.creditExempt) {
+    return res.json({
+      allowed: true,
+      mode: "exempt",
+      creditsRequired: 0,
+      trialRemaining: null,
+      trialMaxSeconds: null,
+      creditWeight: weight,
+    });
+  }
+
+  if (planVideo?.videoGenerationIncluded) {
+    return res.json({
+      allowed: true,
+      mode: "addon",
+      creditsRequired: weight,
+      trialRemaining: null,
+      trialMaxSeconds: null,
+      creditWeight: weight,
+    });
+  }
+
+  if (agency.videoGenerationAddOn) {
+    return res.json({
+      allowed: true,
+      mode: "addon",
+      creditsRequired: weight,
+      trialRemaining: null,
+      trialMaxSeconds: null,
+      creditWeight: weight,
+    });
+  }
+
+  const trialPerMonth = planVideo?.videoTrialGenerationsPerMonth ?? null;
+  const trialMaxSeconds = planVideo?.videoTrialMaxSeconds ?? 5;
+
+  if (trialPerMonth != null && trialPerMonth > 0) {
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const usage = await prisma.apiUsage.findUnique({
+      where: {
+        agencyId_action_month: { agencyId, action: "video_generate_trial", month },
+      },
+      select: { count: true },
+    });
+    const used = usage?.count ?? 0;
+    const remaining = Math.max(0, trialPerMonth - used);
+    if (remaining > 0) {
+      return res.json({
+        allowed: true,
+        mode: "trial",
+        creditsRequired: 0,
+        trialRemaining: remaining,
+        trialMaxSeconds: trialMaxSeconds > 0 ? trialMaxSeconds : 5,
+        creditWeight: weight,
+      });
+    }
+  }
+
+  return res.json({
+    allowed: false,
+    mode: null,
+    creditsRequired: weight,
+    trialRemaining: 0,
+    trialMaxSeconds: trialMaxSeconds > 0 ? trialMaxSeconds : 5,
+    creditWeight: weight,
+    reason: "AI video requires the Video Generation add-on or available Launch trial quota.",
+  });
+});
+
 /** POST /internal/notifications - create notifications. Body: { userIds: string[], type, title, body?, link?, metadata?, agencyId? } */
 router.post("/notifications", async (req, res) => {
   const { userIds, type, title, body, link, metadata, agencyId } = req.body ?? {};
@@ -424,11 +512,20 @@ router.get("/agency/:agencyId/addon/:addon", async (req, res) => {
     client_portal: "clientPortal",
     white_label: "whiteLabel",
     priority_support: "prioritySupport",
+    video_generation: "videoGenerationIncluded",
   };
 
   const agency = await prisma.agency.findUnique({
     where: { id: agencyId },
-    select: { plan: true, seoToolsAddOn: true, googleIntegrationAddOn: true, clientPortalAddOn: true, clientPortalGrandfathered: true, creditExempt: true },
+    select: {
+      plan: true,
+      seoToolsAddOn: true,
+      googleIntegrationAddOn: true,
+      clientPortalAddOn: true,
+      clientPortalGrandfathered: true,
+      videoGenerationAddOn: true,
+      creditExempt: true,
+    },
   });
   if (!agency) return res.status(404).json({ enabled: false });
 
@@ -691,6 +788,13 @@ const SETTINGS_ALLOWLIST = new Set([
   "RESEND_FROM_EMAIL", "SUPPORT_EMAIL", "BASE_URL",
   "OPENAI_MODEL", "ANTHROPIC_MODEL", "GEMINI_MODEL",
   "DEFAULT_AI_PROVIDER",
+  "AWS_S3_BUCKET",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_REGION",
+  "AWS_S3_PUBLIC_URL",
+  "UPLOAD_DIR",
+  "KLING_API_KEY",
 ]);
 
 router.get("/settings/:keys", async (req, res) => {

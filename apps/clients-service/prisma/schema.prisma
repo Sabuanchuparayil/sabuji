@@ -84,6 +84,7 @@ model Client {
   socialHandles       ClientSocialHandle[]
   brandAssets         ClientBrandAsset[]
   creatives           Creative[]
+  videoGenerationJobs VideoGenerationJob[]
   connectedPlatforms   PlatformConnection[]
   approvalRequests    ApprovalRequest[]
   clientShares        ClientShare[]
@@ -172,6 +173,32 @@ model Creative {
   updatedAt  DateTime @updatedAt
 
   @@index([clientId])
+  @@schema("clients")
+}
+
+/** Async AI video generation (Phase 3); polled until completed or failed. */
+model VideoGenerationJob {
+  id                 String   @id @default(cuid())
+  clientId           String
+  client             Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId           String
+  createdByUserId    String?
+  status             String   @default("pending") // pending | processing | completed | failed
+  prompt             String   @db.Text
+  aspectRatio        String   @default("16:9")
+  durationSeconds    Int      @default(5)
+  /** Source image creative for image-to-video (optional). */
+  referenceCreativeId String?
+  billingMode        String   @default("addon") // trial | addon
+  creditCost         Int      @default(0)
+  outputCreativeId   String?
+  errorMessage       String?  @db.Text
+  source             String?  // veo-2 | kling | ...
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([clientId, status])
+  @@index([agencyId, status])
   @@schema("clients")
 }
 

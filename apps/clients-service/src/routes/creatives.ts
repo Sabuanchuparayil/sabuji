@@ -12,8 +12,11 @@ import {
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
+import { videoCreativeRoutes } from "./video-creatives";
 
 const router = Router({ mergeParams: true });
+
+router.use("/video", videoCreativeRoutes);
 
 export const CREATIVE_TEMPLATES = [
   { id: "instagram_post", name: "Instagram Post", width: 1080, height: 1080 },

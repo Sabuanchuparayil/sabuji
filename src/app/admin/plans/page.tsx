@@ -29,6 +29,9 @@ interface PlanLimit {
   prioritySupport: boolean;
   webhooks: boolean;
   clientPortal: boolean;
+  videoTrialGenerationsPerMonth: number | null;
+  videoTrialMaxSeconds: number | null;
+  videoGenerationIncluded: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -36,6 +39,7 @@ interface PlanLimit {
 const NUM_FIELDS = [
   "maxClients", "maxContentPerMonth", "maxCampaigns", "maxTeamMembers",
   "maxPlatformConnections", "maxApiCallsPerMonth", "priceMonthlyCents", "priceAnnualCents",
+  "videoTrialGenerationsPerMonth", "videoTrialMaxSeconds",
 ] as const;
 const BOOL_FIELDS = [
   "adManagement",
@@ -46,6 +50,7 @@ const BOOL_FIELDS = [
   "prioritySupport",
   "webhooks",
   "clientPortal",
+  "videoGenerationIncluded",
 ] as const;
 
 type NumericFieldKey = (typeof NUM_FIELDS)[number];
@@ -60,6 +65,8 @@ const FIELD_LABELS: Record<NumericFieldKey, string> = {
   maxApiCallsPerMonth: "API calls / month",
   priceMonthlyCents: "Monthly (cents)",
   priceAnnualCents: "Annual (cents)",
+  videoTrialGenerationsPerMonth: "AI video trials / mo",
+  videoTrialMaxSeconds: "Trial clip max sec",
 };
 
 const FEATURE_LABELS: Record<BoolFieldKey, string> = {
@@ -71,6 +78,7 @@ const FEATURE_LABELS: Record<BoolFieldKey, string> = {
   prioritySupport: "Priority Support",
   webhooks: "Webhooks",
   clientPortal: "Client Portal",
+  videoGenerationIncluded: "AI video in plan",
 };
 
 /** Create-plan form: numeric limits as string inputs, flags as booleans */
@@ -97,6 +105,8 @@ function emptyNewPlan(): PlanFormCreateInput {
     maxApiCallsPerMonth: "",
     priceMonthlyCents: "",
     priceAnnualCents: "",
+    videoTrialGenerationsPerMonth: "",
+    videoTrialMaxSeconds: "",
     adManagement: false,
     trendIntelligence: false,
     socialListening: false,
@@ -105,6 +115,7 @@ function emptyNewPlan(): PlanFormCreateInput {
     prioritySupport: false,
     webhooks: false,
     clientPortal: false,
+    videoGenerationIncluded: false,
   };
 }
 
@@ -539,6 +550,9 @@ function PlanEditForm({
     prioritySupport: plan.prioritySupport,
     webhooks: plan.webhooks ?? false,
     clientPortal: plan.clientPortal ?? false,
+    videoTrialGenerationsPerMonth: plan.videoTrialGenerationsPerMonth ?? "",
+    videoTrialMaxSeconds: plan.videoTrialMaxSeconds ?? "",
+    videoGenerationIncluded: plan.videoGenerationIncluded ?? false,
     isActive: plan.isActive,
     sortOrder: plan.sortOrder,
   });
@@ -572,6 +586,9 @@ function PlanEditForm({
       prioritySupport: form.prioritySupport,
       webhooks: form.webhooks,
       clientPortal: form.clientPortal,
+      videoTrialGenerationsPerMonth: parseIntOrNull(form.videoTrialGenerationsPerMonth),
+      videoTrialMaxSeconds: parseIntOrNull(form.videoTrialMaxSeconds),
+      videoGenerationIncluded: form.videoGenerationIncluded,
       isActive: form.isActive,
       sortOrder: Number(form.sortOrder) || 0,
     };
