@@ -104,14 +104,12 @@ async function generateWithOpenAIEdit(
   ref: ReferenceImage,
 ): Promise<string | null> {
   const imgBuf = Buffer.from(ref.base64, "base64");
-  const ext = ref.mimeType.includes("png") ? "png" : "png";
   const form = new FormData();
-  form.append("image", new Blob([imgBuf], { type: ref.mimeType }), `reference.${ext}`);
-  form.append("prompt", `${prompt}. Professional quality, suitable for social media.`);
+  form.append("image", new Blob([imgBuf], { type: ref.mimeType }), `reference.png`);
+  form.append("prompt", `Create a professional social media graphic based on this prompt: ${prompt}. Place the brand logo from the reference image subtly in a corner. Do not alter or redraw the logo text.`);
   form.append("model", "dall-e-2");
   form.append("n", "1");
-  const sz = size.width === size.height ? "1024x1024" : "1024x1024";
-  form.append("size", sz);
+  form.append("size", "1024x1024");
 
   const r = await fetch("https://api.openai.com/v1/images/edits", {
     method: "POST",
@@ -187,6 +185,20 @@ async function generateWithGeminiMultimodal(
   prompt: string,
   ref: ReferenceImage,
 ): Promise<string | null> {
+  const multimodalPrompt = [
+    `You are a professional graphic designer. The attached image is a brand logo.`,
+    `Create a new, original social media graphic for this prompt: ${prompt}`,
+    ``,
+    `CRITICAL RULES for the logo:`,
+    `- Place the logo EXACTLY as-is in one corner (bottom-right preferred) at a small, tasteful size`,
+    `- Do NOT redraw, recreate, or modify the logo — copy it pixel-perfect`,
+    `- Do NOT attempt to spell out or render any text from the logo — use the original image`,
+    `- The logo should be a subtle brand watermark, not the focal point`,
+    `- If the logo contains text, do NOT try to reproduce that text anywhere else in the image`,
+    ``,
+    `The main image should be a professional, high-quality graphic suitable for social media.`,
+  ].join("\n");
+
   const r = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
     {
@@ -197,7 +209,7 @@ async function generateWithGeminiMultimodal(
         contents: [{
           parts: [
             { inlineData: { mimeType: ref.mimeType, data: ref.base64 } },
-            { text: `Using the attached image as a visual reference, generate a new professional-quality image for social media: ${prompt}` },
+            { text: multimodalPrompt },
           ],
         }],
         generationConfig: {

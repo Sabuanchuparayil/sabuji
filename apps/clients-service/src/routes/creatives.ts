@@ -152,11 +152,11 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" }
     : undefined;
 
+  let brandLogoRef: typeof refForGen | undefined;
   if (!refForGen && includeBrandLogo && logoUrl) {
     const logoRef = await fetchLogoAsReference(logoUrl);
     if (logoRef) {
-      refForGen = logoRef;
-      enrichedPrompt = `${enrichedPrompt}\n\nIncorporate the attached brand logo naturally (e.g. corner placement or tasteful integration); keep it legible and on-brand.`;
+      brandLogoRef = logoRef;
     }
   }
 
@@ -171,7 +171,8 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   // 1. Try AI image generation (multi-provider fallback chain)
   try {
-    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, refForGen);
+    const genRef = refForGen ?? brandLogoRef;
+    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, genRef);
     if (result) {
       imageUrl = result.url;
       source = result.source;
