@@ -177,7 +177,7 @@ function videoAspectForPlatform(platform: string, contentFormat: string): "16:9"
   return "16:9";
 }
 
-/** Generate image creative and return public URL (uses creatives_generate credits). */
+/** Generate image creative and return public URL. Credits handled by caller when `creditsPreDeducted`. */
 async function generateCalendarAutoImage(params: {
   clientId: string;
   agencyId: string | null;
@@ -187,9 +187,10 @@ async function generateCalendarAutoImage(params: {
   title: string;
   caption: string;
   theme: string;
+  creditsPreDeducted?: boolean;
 }): Promise<string | null> {
   const creditCost = getCreditWeight("creatives_generate");
-  if (params.agencyId) {
+  if (params.agencyId && !params.creditsPreDeducted) {
     const check = await checkCreditsAndDeduct(params.agencyId, creditCost);
     if (!check.allowed) {
       console.warn("[content/batch] auto image skipped — credits:", check.reason);
@@ -258,7 +259,7 @@ async function generateCalendarAutoImage(params: {
   }
 
   if (!imageUrl) {
-    if (params.agencyId) refundCredits(params.agencyId, creditCost).catch(() => {});
+    if (params.agencyId && !params.creditsPreDeducted) refundCredits(params.agencyId, creditCost).catch(() => {});
     return null;
   }
 
@@ -288,6 +289,7 @@ async function generateCalendarAutoVideo(params: {
   contentFormat: string;
   title: string;
   caption: string;
+  creditsPreDeducted?: boolean;
 }): Promise<string | null> {
   if (!params.agencyId) {
     console.warn("[content/batch] auto video skipped — agency required");
@@ -303,6 +305,7 @@ async function generateCalendarAutoVideo(params: {
       aspectRatio: videoAspectForPlatform(params.platform, params.contentFormat),
       durationSeconds: 5,
       name: `Calendar: ${params.title.slice(0, 40)}`,
+      skipCredits: params.creditsPreDeducted,
     });
     return out.creative.url ?? null;
   } catch (e) {
@@ -673,7 +676,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: totalCount }),
+        body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
       });
       if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
@@ -683,6 +686,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     startDate.setHours(10, 0, 0, 0);
 
     const userId = req.user.sub ?? req.user.id ?? "system";
+    let mediaCreditsUsed = 0;
 
     for (let i = 0; i < totalCount; i++) {
       const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
@@ -733,7 +737,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
               title: item.title,
               caption: generated.caption,
               theme,
+              creditsPreDeducted: true,
             });
+            if (imageUrl) mediaCreditsUsed += getCreditWeight("creatives_generate");
           } else if (fmt === "video" || fmt === "reel") {
             videoUrl = await generateCalendarAutoVideo({
               clientId,
@@ -743,7 +749,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
               contentFormat: storedFormat,
               title: item.title,
               caption: generated.caption,
+              creditsPreDeducted: true,
             });
+            if (videoUrl) mediaCreditsUsed += getCreditWeight("video_generate");
           }
           if (imageUrl || videoUrl) {
             item = await prisma.contentItem.update({
@@ -763,19 +771,22 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       }
     }
 
+    const contentCreditsUsed = created.length;
+    const totalCreditsUsed = contentCreditsUsed + mediaCreditsUsed;
+    const refundAmount = requiredPoolCredits - totalCreditsUsed;
+
     if (created.length === 0) {
       if (agencyId) {
         await internalFetch(`${url}/internal/credits/refund`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agencyId, amount: totalCount }),
+          body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
         }).catch(() => {});
       }
       return res.status(500).json({ error: "Failed to generate any content" });
     }
 
-    if (agencyId && created.length < totalCount) {
-      const refundAmount = totalCount - created.length;
+    if (agencyId && refundAmount > 0) {
       await internalFetch(`${url}/internal/credits/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

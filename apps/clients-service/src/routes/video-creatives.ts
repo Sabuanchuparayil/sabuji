@@ -30,6 +30,8 @@ export interface VideoGenContext {
   durationSeconds: number;
   referenceImage?: { base64: string; mimeType: string };
   name?: string | null;
+  /** When true, caller already deducted credits — skip per-item deduction/refund. */
+  skipCredits?: boolean;
 }
 
 export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
@@ -48,7 +50,7 @@ export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
   const creditCost = getCreditWeight("video_generate");
 
   let deducted = 0;
-  if (policy.mode === "addon") {
+  if (policy.mode === "addon" && !ctx.skipCredits) {
     const check = await checkCreditsAndDeduct(ctx.agencyId, creditCost);
     if (!check.allowed) {
       throw Object.assign(new Error(check.reason ?? "Insufficient credits"), { status: 402 });
