@@ -170,6 +170,11 @@ export async function POST(req: NextRequest) {
             agencyId,
             addonSlug: sub.metadata!.addonSlug,
           });
+        } else if (sub.status === "active") {
+          await callPlatform("/internal/addon/activate", {
+            agencyId,
+            addonSlug: sub.metadata!.addonSlug,
+          });
         }
       } else if (event.type === "customer.subscription.deleted" || sub.status === "canceled" || sub.status === "unpaid") {
         await callPlatform("/internal/subscription/sync", {
