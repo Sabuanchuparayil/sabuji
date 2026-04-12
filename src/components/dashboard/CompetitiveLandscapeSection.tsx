@@ -284,21 +284,36 @@ export function CompetitiveLandscapeSection({
       return;
     }
     try {
+      let added = 0;
+      let skipped = 0;
       for (const url of urls) {
         const res = await apiFetch(`/api/clients/${clientId}/competitors`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url }),
         });
+        if (res.status === 409) {
+          skipped += 1;
+          continue;
+        }
         if (!res.ok) {
           const d = await res.json().catch(() => ({}));
           throw new Error(typeof d?.error === 'string' ? d.error : 'Failed to add competitor');
         }
+        added += 1;
       }
-      toast.success('Competitors saved. Running Pulse…');
       setSuggestState(null);
       onRefresh();
-      onRunPulse();
+      if (added > 0) {
+        toast.success(
+          skipped > 0
+            ? `Added ${added} competitor${added === 1 ? '' : 's'} (${skipped} already tracked). Running Pulse…`
+            : 'Competitors saved. Running Pulse…',
+        );
+        onRunPulse();
+      } else if (skipped > 0) {
+        toast.info('Those competitors are already tracked.');
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not save');
     }
