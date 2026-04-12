@@ -910,9 +910,8 @@ export default function AdminPanel({ token }: { token: string }) {
                                   <label className="block text-xs text-slate-500 mb-1">Partner type</label>
                                   <select value={editPartnerType} onChange={(e) => setEditPartnerType(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-36 text-sm">
                                     <option value="AGENCY">Agency</option>
-                                    <option value="FREELANCER">Freelancer</option>
                                     <option value="RESELLER">Reseller</option>
-                                    <option value="AFFILIATE">Affiliate</option>
+                                    <option value="ENTERPRISE">Enterprise</option>
                                   </select>
                                 </div>
                                 <div>

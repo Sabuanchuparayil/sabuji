@@ -91,7 +91,6 @@ router.get("/me", async (req: any, res) => {
         name: true,
         slug: true,
         plan: true,
-        mode: true,
         credits: true,
         creditExempt: true,
         whiteLabelConfig: true,
@@ -103,8 +102,11 @@ router.get("/me", async (req: any, res) => {
       },
     });
     if (row) {
-      const clientPortalEnabled = await hasClientPortalAccess(agencyId);
-      agency = { ...row, clientPortalEnabled };
+      const [clientPortalEnabled, planLimits] = await Promise.all([
+        hasClientPortalAccess(agencyId),
+        getPlanLimitsForAgency(agencyId),
+      ]);
+      agency = { ...row, clientPortalEnabled, planLimits };
     }
   }
   return res.json({

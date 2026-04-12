@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 
-const PARTNER_TYPE_OPTIONS = ["AGENCY", "FREELANCER", "RESELLER", "AFFILIATE", "ENTERPRISE"] as const;
+const PARTNER_TYPE_OPTIONS = ["AGENCY", "RESELLER", "ENTERPRISE"] as const;
 
 interface OnboardingLink {
   id: string;

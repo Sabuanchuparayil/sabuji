@@ -340,8 +340,8 @@ const groups: NavGroup[] = [
   {
     label: 'Home',
     items: [
-      { href: '/dashboard', label: isBusinessMode ? 'My Brand' : 'Pulse Dashboard', iconPath: '...', matchPrefix: false },
-      ...(!isBusinessMode
+      { href: '/dashboard', label: 'Pulse Dashboard', iconPath: '...', matchPrefix: false },
+      ...(multiClient
         ? [{ href: '/dashboard/clients', label: 'Brands', iconPath: '...', dataTour: 'nav-clients', matchPrefix: true }]
         : []),
     ],
@@ -366,13 +366,13 @@ const groups: NavGroup[] = [
     items: [
       ...(canTeam ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: '...', dataTour: 'nav-team' }] : []),
       ...(canBilling ? [{ href: '/dashboard/usage', label: 'Credits & Plans', iconPath: '...' }] : []),
-      ...(canApiInterface && !isBusinessMode
+      ...(canApiInterface
         ? [{ href: isPlatformAdmin ? '/admin/api-settings' : '/dashboard/api-settings', label: 'API Interface', iconPath: '...' }]
         : []),
-      ...(agencyRole != null && !isBusinessMode
+      ...(agencyRole != null
         ? [{ href: '/dashboard/webhooks', label: 'Webhooks', iconPath: '...', locked: webhooksLocked }]
         : []),
-      ...(!isPlatformAdmin && !isBusinessMode
+      ...(!isPlatformAdmin
         ? [{ href: '/dashboard/referrals', label: 'Referrals', iconPath: '...' }]
         : []),
       { href: '/dashboard/support', label: 'Support', iconPath: '...', matchPrefix: true },

@@ -18,14 +18,12 @@ interface Agency {
   _count: { users: number; clients: number };
 }
 
-const PARTNER_TYPE_OPTIONS = ["AGENCY", "FREELANCER", "RESELLER", "AFFILIATE", "ENTERPRISE"] as const;
-const PARTNER_STATUS_OPTIONS = ["active", "pending", "suspended"] as const;
+const PARTNER_TYPE_OPTIONS = ["AGENCY", "RESELLER", "ENTERPRISE"] as const;
+const PARTNER_STATUS_OPTIONS = ["active", "pending", "suspended", "inactive"] as const;
 
 const TYPE_COLORS: Record<string, { bg: string; text: string }> = {
   AGENCY: { bg: "bg-blue-100", text: "text-blue-700" },
-  FREELANCER: { bg: "bg-emerald-100", text: "text-emerald-700" },
   RESELLER: { bg: "bg-purple-100", text: "text-purple-700" },
-  AFFILIATE: { bg: "bg-amber-100", text: "text-amber-700" },
   ENTERPRISE: { bg: "bg-slate-100", text: "text-slate-700" },
 };
 

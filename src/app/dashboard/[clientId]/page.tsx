@@ -27,6 +27,7 @@ import { CampaignRequirementsTab } from '@/components/dashboard/CampaignRequirem
 import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
 import { IntelligenceBrief } from '@/components/dashboard/IntelligenceBrief';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
+import { useAgencyMe } from '@/hooks/useAgencyMe';
 import { clientMayRunPulseUi } from '@/lib/pulse-gate';
 import { Breadcrumb } from '@/components/navigation/Breadcrumb';
 import type { Client, Section, SubTab } from '@/types/client-detail';
@@ -41,6 +42,8 @@ export default function ClientDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { brandLabel } = useWhiteLabel();
+  const { data: agencyMeData } = useAgencyMe();
+  const isEnterprise = agencyMeData?.agency?.partnerType === 'ENTERPRISE';
   const apiFetch = useDashboardFetch();
   const queryClient = useQueryClient();
   const clientId = params.clientId as string;
@@ -433,6 +436,7 @@ export default function ClientDetailPage() {
             clientId={clientId}
             client={client}
             brandLabel={brandLabel}
+            isEnterprise={isEnterprise}
             canEdit={canEdit}
             pulseAllowed={pulseAllowed}
             handleRunPulse={handleRunPulse}

@@ -66,12 +66,26 @@ router.get("/", async (req: any, res) => {
   const where: Record<string, unknown> = { referrerAgencyId: agencyId };
   if (status) where.status = status;
 
-  const referrals = await prisma.referral.findMany({
+  const rows = await prisma.referral.findMany({
     where: where as any,
     orderBy: { createdAt: "desc" },
     take: Math.min(Number(req.query.limit) || 50, 100),
     skip: Math.max(Number(req.query.offset) || 0, 0),
+    include: {
+      referredAgency: { select: { name: true, slug: true } },
+    },
   });
+
+  const referrals = rows.map((r: any) => ({
+    id: r.id,
+    referredAgencyName: r.referredAgency?.name ?? null,
+    status: r.status === "converted" ? "completed" : r.status,
+    reward: r.commissionAmount ?? 0,
+    createdAt: r.createdAt,
+    completedAt: r.convertedAt ?? r.paidAt ?? null,
+    referralCode: r.referralCode,
+    source: r.source,
+  }));
 
   return res.json({ referrals, count: referrals.length });
 });

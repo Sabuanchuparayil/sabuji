@@ -23,17 +23,8 @@ enum AgencyRole {
 
 enum PartnerType {
   AGENCY
-  FREELANCER
   RESELLER
-  AFFILIATE
   ENTERPRISE
-
-  @@schema("platform")
-}
-
-enum AgencyMode {
-  BUSINESS
-  AGENCY
 
   @@schema("platform")
 }
@@ -51,7 +42,6 @@ model Agency {
   stripeCustomerId String?
   stripeSubscriptionId String?
   whiteLabelConfig Json?    // { domain?, logoUrl?, brandName?, primaryColor? } for enterprise
-  mode             AgencyMode  @default(AGENCY) @map("business_mode")
   partnerType      PartnerType @default(AGENCY)
   referredBy       String?
   commissionPercent Float?
@@ -77,6 +67,7 @@ model Agency {
   customRoles      CustomRole[]
   onboardingLinks  OnboardingLink[]
   referralsGiven   Referral[]     @relation("ReferrerAgency")
+  referralsReceived Referral[]    @relation("ReferredAgency")
   leaderboardOptIn LeaderboardOptIn?
   prospectScans    ProspectScan[]
   features         AgencyFeature[]
@@ -304,6 +295,7 @@ model Referral {
   referrerAgencyId String
   referrerAgency  Agency    @relation("ReferrerAgency", fields: [referrerAgencyId], references: [id], onDelete: Cascade)
   referredAgencyId String?
+  referredAgency  Agency?   @relation("ReferredAgency", fields: [referredAgencyId], references: [id], onDelete: SetNull)
   referredClientId String?
   referralCode    String
   source          String?   // "onboarding_link" | "manual" | "affiliate_code"

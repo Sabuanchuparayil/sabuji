@@ -14,12 +14,13 @@ interface ReferralSummary {
 
 interface Referral {
   id: string;
-  referredEmail?: string;
-  referredAgencyName?: string;
+  referredAgencyName?: string | null;
   status: string;
   reward?: number;
   createdAt: string;
   completedAt?: string | null;
+  referralCode?: string;
+  source?: string;
 }
 
 export default function ReferralsPage() {
@@ -126,8 +127,10 @@ export default function ReferralsPage() {
   };
 
   const statusBadge = (status: string) => {
-    if (status === "completed") return "bg-emerald-50 text-emerald-700";
+    if (status === "completed" || status === "converted") return "bg-emerald-50 text-emerald-700";
+    if (status === "paid") return "bg-blue-50 text-blue-700";
     if (status === "pending") return "bg-amber-50 text-amber-700";
+    if (status === "expired") return "bg-red-50 text-red-700";
     return "bg-slate-100 text-slate-600";
   };
 
@@ -295,12 +298,13 @@ export default function ReferralsPage() {
             {referrals.map((r) => (
               <div key={r.id} className="px-4 py-3 flex items-center gap-3">
                 <div className={`w-2 h-2 rounded-full shrink-0 ${
-                  r.status === "completed" ? "bg-emerald-500" :
+                  r.status === "completed" || r.status === "converted" ? "bg-emerald-500" :
+                  r.status === "paid" ? "bg-blue-500" :
                   r.status === "pending" ? "bg-amber-500" : "bg-slate-400"
                 }`} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-900">
-                    {r.referredAgencyName || r.referredEmail || "Anonymous"}
+                    {r.referredAgencyName || "Pending signup"}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Referred {new Date(r.createdAt).toLocaleDateString()}

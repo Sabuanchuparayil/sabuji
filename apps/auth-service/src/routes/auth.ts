@@ -174,7 +174,6 @@ router.post("/signup", loginRateLimit, async (req, res) => {
       return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name } });
     }
 
-    const mode = req.body.mode === "agency" ? "agency" : "business";
     const ref = typeof req.body.ref === "string" ? req.body.ref.trim() : undefined;
     const couponCode = typeof req.body.couponCode === "string" ? req.body.couponCode.trim() : undefined;
     const pulseLeadToken =
@@ -189,7 +188,6 @@ router.post("/signup", loginRateLimit, async (req, res) => {
         name: String(name).trim(),
         email: String(email).trim().toLowerCase(),
         password: String(password),
-        mode,
         ...(ref ? { ref } : {}),
         ...(couponCode ? { couponCode } : {}),
         ...(pulseLeadToken ? { pulseLeadToken } : {}),

@@ -171,9 +171,7 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
 };
 
 export const PARTNER_TYPES: Record<string, { label: string; description: string }> = {
-  agency: { label: "Agency", description: "Full-service digital marketing agency" },
-  freelancer: { label: "Freelancer", description: "Individual social media manager" },
-  reseller: { label: "Reseller", description: "White-label reseller partner" },
-  affiliate: { label: "Affiliate", description: "Referral partner with commission tracking" },
-  enterprise: { label: "Enterprise", description: "Large in-house brand or enterprise team" },
+  agency: { label: "Agency", description: "Standard partner — agencies, freelancers, and referral partners" },
+  reseller: { label: "Reseller", description: "White-label reseller with own API keys" },
+  enterprise: { label: "Enterprise", description: "Enterprise partner with client portal included" },
 };

@@ -20,7 +20,6 @@ export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'business' | 'agency'>('business');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [gdprConsent, setGdprConsent] = useState(false);
@@ -87,7 +86,6 @@ export default function SignupPage() {
         setPulseLeadToken(pulseLeadParam);
         if (typeof data.name === 'string') setName(data.name);
         if (typeof data.email === 'string') setEmail(data.email);
-        if (data.mode === 'agency' || data.mode === 'business') setMode(data.mode);
         if (typeof data.businessName === 'string' && data.businessName) {
           setInviteHint(
             `${data.businessName}${typeof data.industry === 'string' && data.industry ? ` · ${data.industry}` : ''}`
@@ -119,7 +117,7 @@ export default function SignupPage() {
     setError('');
 
     try {
-      const payload: Record<string, string | boolean> = { name, email, password, mode, gdprConsent: true };
+      const payload: Record<string, string | boolean> = { name, email, password, gdprConsent: true };
       if (ref && !pulseLeadToken) payload.ref = ref;
       if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
       if (pulseLeadToken) payload.pulseLeadToken = pulseLeadToken;
@@ -195,40 +193,6 @@ export default function SignupPage() {
             </div>
           </div>
         )}
-
-        <div className="mb-5">
-          <label className="block text-gray-700 font-semibold mb-2">I am a...</label>
-          <div className={`grid grid-cols-2 gap-3 ${pulseLeadToken ? 'opacity-90' : ''}`}>
-            <button
-              type="button"
-              onClick={() => setMode('business')}
-              disabled={!!pulseLeadToken}
-              className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
-                mode === 'business'
-                  ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              } ${pulseLeadToken ? 'cursor-not-allowed' : ''}`}
-            >
-              <span className="text-2xl" role="img" aria-label="Business">&#x1F3E2;</span>
-              <span className="text-sm font-semibold text-slate-800">Business Owner</span>
-              <span className="text-xs text-slate-500 text-center">Manage my own brand</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('agency')}
-              disabled={!!pulseLeadToken}
-              className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
-                mode === 'agency'
-                  ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              } ${pulseLeadToken ? 'cursor-not-allowed' : ''}`}
-            >
-              <span className="text-2xl" role="img" aria-label="Agency">&#x1F3D7;&#xFE0F;</span>
-              <span className="text-sm font-semibold text-slate-800">Agency / Freelancer</span>
-              <span className="text-xs text-slate-500 text-center">Manage multiple brands</span>
-            </button>
-          </div>
-        </div>
 
         {error && (
           <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">

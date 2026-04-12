@@ -285,16 +285,15 @@ router.post("/credits/add", async (req, res) => {
 /** POST /internal/create-agency-with-user — atomic B2B/B2C signup. Creates agency + user in auth-service.
  *  Accepts optional `ref` (referral slug) and `couponCode` for signup attribution. */
 router.post("/create-agency-with-user", async (req, res) => {
-  const { name, email, password, mode = "business", profileImage, ref, couponCode, pulseLeadToken } = req.body ?? {};
+  const { name, email, password, profileImage, ref, couponCode, pulseLeadToken } = req.body ?? {};
   if (!name || !email) return res.status(400).json({ error: "name and email required" });
 
   const normalizedEmail = String(email).trim().toLowerCase();
   const pulseToken =
     typeof pulseLeadToken === "string" && pulseLeadToken.trim().length >= 32 ? pulseLeadToken.trim() : "";
   const slug = normalizedEmail.split("@")[0].replace(/[^a-z0-9-]/g, "-").slice(0, 40) + "-" + Date.now().toString(36);
-  const agencyMode = mode === "agency" ? "AGENCY" : "BUSINESS";
   const plan = "launch";
-  const agencyRole = mode === "agency" ? "AGENCY_SUPER_ADMIN" : "AGENCY_SUPER_ADMIN";
+  const agencyRole = "AGENCY_SUPER_ADMIN";
 
   let referrerAgencyId: string | null = null;
   if (ref && typeof ref === "string") {
@@ -331,10 +330,9 @@ router.post("/create-agency-with-user", async (req, res) => {
 
     const agency = await prisma.agency.create({
       data: {
-        name: mode === "agency" ? `${String(name).trim()}'s Agency` : `${String(name).trim()}'s Brand`,
+        name: `${String(name).trim()}'s Workspace`,
         slug,
         plan,
-        mode: agencyMode,
         credits: bonusCredits,
         creditExempt: false,
         referredBy: referrerAgencyId,
@@ -347,7 +345,7 @@ router.post("/create-agency-with-user", async (req, res) => {
           referrerAgencyId,
           referredAgencyId: agency.id,
           referralCode: ref as string,
-          source: "affiliate_code",
+          source: "referral_link",
           status: "pending",
         },
       }).catch((e: unknown) => console.warn("Referral tracking on signup failed:", e));
@@ -394,7 +392,7 @@ router.post("/create-agency-with-user", async (req, res) => {
         body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
       }).catch((e: unknown) => console.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
     }
-    return res.status(201).json({ agency: { id: agency.id, name: agency.name, mode: agencyMode }, user: userData });
+    return res.status(201).json({ agency: { id: agency.id, name: agency.name }, user: userData });
   } catch (e) {
     console.error("[create-agency-with-user] error:", e);
     return res.status(500).json({ error: "Failed to create account" });
@@ -505,7 +503,21 @@ router.post("/referral/reward", async (req, res) => {
     where: { referrerAgencyId, referredAgencyId, status: "pending" },
   });
 
-  const commissionAmount = referrer?.commissionPercent ? referrer.commissionPercent : 0;
+  let commissionAmount = 0;
+  const pct = referrer?.commissionPercent ?? 0;
+  const model = referrer?.commissionModel ?? "per_client";
+
+  if (pct > 0) {
+    if (model === "revenue_share" && plan) {
+      const planLimits = await prisma.planLimit.findUnique({ where: { plan: String(plan) } });
+      const monthlyPrice = (planLimits?.priceMonthlyCents ?? 0) / 100;
+      commissionAmount = Math.round(monthlyPrice * (pct / 100) * 100) / 100;
+    } else if (model === "flat_fee") {
+      commissionAmount = pct;
+    } else {
+      commissionAmount = pct;
+    }
+  }
 
   if (existing) {
     await prisma.referral.update({
@@ -518,7 +530,7 @@ router.post("/referral/reward", async (req, res) => {
         referrerAgencyId,
         referredAgencyId,
         referralCode: "subscription",
-        source: "affiliate_code",
+        source: "referral_link",
         status: "converted",
         convertedAt: new Date(),
         commissionAmount,

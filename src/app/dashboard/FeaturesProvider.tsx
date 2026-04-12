@@ -3,15 +3,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "./DashboardTokenProvider";
 
-export type AgencyMode = "BUSINESS" | "AGENCY";
-
 export type AgencyFeaturesState = {
   own_api: boolean;
   trend_intelligence: boolean;
   ad_management: boolean;
   webhooks: boolean;
   social_listening: boolean;
-  agencyMode: AgencyMode;
+  maxClients: number | null;
   loaded: boolean;
 };
 
@@ -21,7 +19,7 @@ const defaultFeatures: Omit<AgencyFeaturesState, "loaded"> = {
   ad_management: false,
   webhooks: false,
   social_listening: false,
-  agencyMode: "AGENCY",
+  maxClients: 1,
 };
 
 const FeaturesContext = createContext<AgencyFeaturesState>({
@@ -31,7 +29,6 @@ const FeaturesContext = createContext<AgencyFeaturesState>({
 
 export function FeaturesProvider({
   children,
-  /** Platform admins see all dashboard features unlocked (no agency context on /features). */
   treatAllEnabled = false,
 }: {
   children: React.ReactNode;
@@ -51,7 +48,7 @@ export function FeaturesProvider({
         ad_management: true,
         webhooks: true,
         social_listening: true,
-        agencyMode: "AGENCY",
+        maxClients: null,
         loaded: true,
       });
       return;
@@ -66,14 +63,15 @@ export function FeaturesProvider({
         ])) as [Record<string, unknown>, Record<string, unknown>];
         if (cancelled) return;
         const agency = (me.agency ?? {}) as Record<string, unknown>;
-        const mode = agency.mode === "BUSINESS" ? "BUSINESS" : "AGENCY";
+        const planLimits = (agency.planLimits ?? {}) as Record<string, unknown>;
+        const mc = planLimits.maxClients;
         setState({
           own_api: !!f.own_api,
           trend_intelligence: !!f.trend_intelligence,
           ad_management: !!f.ad_management,
           webhooks: !!f.webhooks,
           social_listening: !!f.social_listening,
-          agencyMode: mode,
+          maxClients: typeof mc === "number" ? mc : null,
           loaded: true,
         });
       } catch {

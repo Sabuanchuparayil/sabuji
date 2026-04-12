@@ -1,5 +1,5 @@
 /**
- * Data migration: renames old plans, sets agency mode, consolidates add-ons.
+ * Data migration: renames old plans, consolidates add-ons.
  * Run: npx tsx prisma/migrate-plans.ts
  *
  * Safe to run multiple times (idempotent).
@@ -17,8 +17,6 @@ const PLAN_RENAMES: Record<string, string> = {
   pro: "agency_scale",
   enterprise: "agency_unlimited",
 };
-
-const AGENCY_PLANS = new Set(["agency_starter", "agency_scale", "agency_unlimited"]);
 
 async function main() {
   console.log("=== Plan Data Migration ===\n");
@@ -60,38 +58,23 @@ async function main() {
     console.log("  apiAccess column already removed from schema, skipping merge step");
   }
 
-  // 3. Rename plans on Agency records
+  // 3. Rename plans on Agency records and consolidate client portal
   const agencies = await prisma.agency.findMany({
-    select: { id: true, plan: true, mode: true, clientPortalGrandfathered: true, clientPortalAddOn: true },
+    select: { id: true, plan: true, clientPortalGrandfathered: true, clientPortalAddOn: true },
   });
 
   let planRenameCount = 0;
-  let modeSetCount = 0;
   let portalMergeCount = 0;
 
   for (const a of agencies) {
     const updates: Record<string, unknown> = {};
 
-    // Rename plan if it's an old name
     const newPlan = PLAN_RENAMES[a.plan];
     if (newPlan) {
       updates.plan = newPlan;
       planRenameCount++;
     }
 
-    // Set mode based on plan name
-    const effectivePlan = (newPlan ?? a.plan).toLowerCase();
-    if (AGENCY_PLANS.has(effectivePlan)) {
-      if (a.mode !== "AGENCY") {
-        updates.mode = "AGENCY";
-        modeSetCount++;
-      }
-    } else if (a.mode !== "BUSINESS") {
-      updates.mode = "BUSINESS";
-      modeSetCount++;
-    }
-
-    // Merge clientPortalGrandfathered into clientPortalAddOn
     if (a.clientPortalGrandfathered && !a.clientPortalAddOn) {
       updates.clientPortalAddOn = true;
       portalMergeCount++;
@@ -107,7 +90,6 @@ async function main() {
 
   console.log(`\n  Agencies processed: ${agencies.length}`);
   console.log(`  Plans renamed: ${planRenameCount}`);
-  console.log(`  Modes set: ${modeSetCount}`);
   console.log(`  Client portal merged: ${portalMergeCount}`);
 
   console.log("\n=== Migration complete ===");

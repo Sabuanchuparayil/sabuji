@@ -225,14 +225,12 @@ export function hasPermission(
   return resolvePermissions(agencyRole, opts).has(permission);
 }
 
-export type PartnerType = "agency" | "freelancer" | "reseller" | "affiliate" | "enterprise";
+export type PartnerType = "agency" | "reseller" | "enterprise";
 
 export const PARTNER_TYPES: Record<PartnerType, { label: string; description: string }> = {
-  agency: { label: "Agency", description: "Full-service digital marketing agency" },
-  freelancer: { label: "Freelancer", description: "Individual social media manager" },
-  reseller: { label: "Reseller", description: "White-label reseller partner" },
-  affiliate: { label: "Affiliate", description: "Referral partner with commission tracking" },
-  enterprise: { label: "Enterprise", description: "Large in-house brand or enterprise team" },
+  agency: { label: "Agency", description: "Standard partner — agencies, freelancers, and referral partners" },
+  reseller: { label: "Reseller", description: "White-label reseller with own API keys" },
+  enterprise: { label: "Enterprise", description: "Enterprise partner with client portal included" },
 };
 
 export const COMMISSION_MODELS = ["revenue_share", "per_client", "flat_fee"] as const;

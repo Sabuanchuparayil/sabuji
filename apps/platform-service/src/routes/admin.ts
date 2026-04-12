@@ -950,7 +950,7 @@ router.patch("/agencies/:agencyId/partner", async (req: any, res) => {
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
   if (body.partnerType !== undefined) {
-    const valid = ["AGENCY", "FREELANCER", "RESELLER", "AFFILIATE"];
+    const valid = ["AGENCY", "RESELLER", "ENTERPRISE"];
     data.partnerType = valid.includes(body.partnerType) ? body.partnerType : "AGENCY";
   }
   if (body.commissionPercent !== undefined) {

@@ -26,9 +26,9 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
   const listeningLocked = features.loaded && !features.social_listening;
   const webhooksLocked = features.loaded && !features.webhooks;
   const adsLocked = features.loaded && !features.ad_management;
-  const isBusinessMode = features.loaded && features.agencyMode === "BUSINESS";
+  const multiClient = !features.loaded || features.maxClients === null || features.maxClients > 1;
 
-  const canTeam = isPlatformAdmin || (agencyRole != null && !isBusinessMode);
+  const canTeam = isPlatformAdmin || agencyRole != null;
   const canBilling = isPlatformAdmin || hasUiPermission(permissions, "settings.billing");
   const canApiInterface = isPlatformAdmin || hasUiPermission(permissions, "settings.api_keys");
 
@@ -42,8 +42,8 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     {
       label: 'Home',
       items: [
-        { href: '/dashboard', label: isBusinessMode ? 'My Brand' : 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
-        ...(!isBusinessMode
+        { href: '/dashboard', label: 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
+        ...(multiClient
           ? [{ href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', dataTour: 'nav-clients', matchPrefix: true }]
           : []),
       ],
@@ -72,13 +72,13 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
         ...(canBilling
           ? [{ href: '/dashboard/usage', label: 'Credits & Plans', iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4' }]
           : []),
-        ...(canApiInterface && !isBusinessMode
+        ...(canApiInterface
           ? [{ href: isPlatformAdmin ? '/admin/api-settings' : '/dashboard/api-settings', label: 'API Interface', iconPath: 'M17 8l4 4m0 0l-4 4m4-4H3' }]
           : []),
-        ...(agencyRole != null && !isBusinessMode
+        ...(agencyRole != null
           ? [{ href: '/dashboard/webhooks', label: 'Webhooks', iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', locked: webhooksLocked }]
           : []),
-        ...(!isPlatformAdmin && !isBusinessMode
+        ...(!isPlatformAdmin
           ? [{ href: '/dashboard/referrals', label: 'Referrals', iconPath: 'M12 3v18m0-18a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4m0 0a4 4 0 014 4v1a4 4 0 01-4 4m0-9a4 4 0 00-4 4v1a4 4 0 004 4' }]
           : []),
         { href: '/dashboard/support', label: 'Support', iconPath: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', matchPrefix: true },
@@ -89,7 +89,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
 
   const mobileBottomItems = [
     { href: '/dashboard', label: 'Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5' },
-    ...(!isBusinessMode
+    ...(multiClient
       ? [{ href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', matchPrefix: true }]
       : []),
     { href: '/dashboard/library', label: 'Library', iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z', matchPrefix: true },
@@ -100,7 +100,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
     <Sidebar
       groups={groups}
       topSlot={
-        !isBusinessMode ? (
+        multiClient ? (
           <a
             href="/dashboard/clients/new"
             data-tour="create-client"

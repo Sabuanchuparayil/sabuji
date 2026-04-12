@@ -257,7 +257,6 @@ router.get("/pulse-leads/registration-preview", async (req: Request, res: Respon
     email: row.email,
     businessName: row.businessName,
     industry: row.industry,
-    mode: row.businessType === "agency" ? "agency" : "business",
   });
 });
 
