@@ -111,7 +111,7 @@ export async function checkCreditsAndDeduct(agencyId: string, amount: number): P
 
 export interface VideoPolicy {
   allowed: boolean;
-  mode: "exempt" | "addon" | "trial" | null;
+  mode: "exempt" | "included" | "addon" | "trial" | null;
   creditsRequired: number;
   trialRemaining: number | null;
   trialMaxSeconds: number | null;

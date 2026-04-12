@@ -145,8 +145,8 @@ router.get("/agency/:agencyId/video-policy", async (req, res) => {
   if (planVideo?.videoGenerationIncluded) {
     return res.json({
       allowed: true,
-      mode: "addon",
-      creditsRequired: weight,
+      mode: "included",
+      creditsRequired: 0,
       trialRemaining: null,
       trialMaxSeconds: null,
       creditWeight: weight,

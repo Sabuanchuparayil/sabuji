@@ -110,6 +110,8 @@ export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
   } else if (policy.mode === "addon") {
     recordUsage(ctx.agencyId, "video_generate");
     incrementClientSpent(ctx.clientId, creditCost);
+  } else if (policy.mode === "included") {
+    recordUsage(ctx.agencyId, "video_generate");
   } else if (policy.mode === "exempt") {
     recordUsage(ctx.agencyId, "video_generate_exempt");
   }
