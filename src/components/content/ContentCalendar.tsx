@@ -361,6 +361,8 @@ interface ContentCalendarProps {
   languages?: string[];
   defaultLanguage?: string;
   platformStrategies?: Record<string, PlatformStrategy> | null;
+  /** Pre-suggested geography/market lines for AI image generation */
+  aiImageBrandHint?: string;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -431,6 +433,7 @@ export function ContentCalendar({
   languages,
   defaultLanguage,
   platformStrategies,
+  aiImageBrandHint = "",
 }: ContentCalendarProps) {
   const apiFetch = useDashboardFetch();
   const [viewMode, setViewMode] = useState<ViewMode>('week');
@@ -797,6 +800,7 @@ export function ContentCalendar({
                 placeholder="Select from library or paste URL"
                 enableAiGenerate={canEdit}
                 aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
+                aiBrandHint={aiImageBrandHint}
               />
             </div>
             <div className="mb-4">

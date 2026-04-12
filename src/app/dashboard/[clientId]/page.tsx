@@ -36,6 +36,7 @@ import { EditClientModal } from '@/components/dashboard/EditClientModal';
 import { DeleteClientModal } from '@/components/dashboard/DeleteClientModal';
 import { PulseReportSection } from '@/components/dashboard/PulseReportSection';
 import { CompetitorSectionTab } from '@/components/dashboard/CompetitorSectionTab';
+import { buildAiImageBrandHint } from '@/lib/build-ai-image-brand-hint';
 
 export default function ClientDetailPage() {
   const params = useParams();
@@ -565,10 +566,27 @@ export default function ClientDetailPage() {
                   languages={client.languages}
                   defaultLanguage={client.languages?.[0]}
                   platformStrategies={client.marketingStrategy?.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string; postsPerWeek?: number }> | null}
+                  aiImageBrandHint={buildAiImageBrandHint({
+                    industry: client.industry,
+                    businessLocation: client.businessLocation,
+                    serviceArea: client.serviceArea,
+                    targetGeographies: client.targetGeographies,
+                  })}
                 />
               </>
             )}
-            {subTab === 'creatives' && <CreativesTab clientId={clientId} canEdit={canEdit} />}
+            {subTab === 'creatives' && (
+              <CreativesTab
+                clientId={clientId}
+                canEdit={canEdit}
+                aiBrandHint={buildAiImageBrandHint({
+                  industry: client.industry,
+                  businessLocation: client.businessLocation,
+                  serviceArea: client.serviceArea,
+                  targetGeographies: client.targetGeographies,
+                })}
+              />
+            )}
             {subTab === 'brand-vault' && <BrandAssetsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'swipe' && (
               <ContentSwipeTab

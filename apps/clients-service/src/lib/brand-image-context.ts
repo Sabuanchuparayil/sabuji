@@ -1,0 +1,99 @@
+/**
+ * Enrich AI image prompts with client brand + geography, and optionally load the brand logo as a reference image.
+ */
+
+import type { ReferenceImage } from "./image-generation";
+
+const LOGO_FETCH_TIMEOUT_MS = 15_000;
+const MAX_LOGO_BYTES = 4 * 1024 * 1024;
+
+export type BrandKitJson = {
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  voiceSummary?: string;
+};
+
+export type ClientImageContext = {
+  name: string | null;
+  industry: string | null;
+  brandKit: unknown;
+  businessLocation: string | null;
+  serviceArea: string | null;
+  targetGeographies: string[];
+  logoUrl: string | null;
+};
+
+/**
+ * Appends market/geography and brand palette hints so generated imagery aligns with the client's positioning.
+ */
+export function buildEnrichedImagePrompt(
+  userPrompt: string,
+  ctx: Omit<ClientImageContext, "logoUrl">,
+  includeMarketContext: boolean,
+): string {
+  if (!includeMarketContext) return userPrompt;
+
+  const kit = ctx.brandKit as BrandKitJson | null | undefined;
+  const lines: string[] = [];
+
+  if (ctx.name?.trim()) lines.push(`Brand: ${ctx.name.trim()}`);
+  if (ctx.industry?.trim()) lines.push(`Industry: ${ctx.industry.trim()}`);
+
+  if (kit?.primaryColor) {
+    const colors = [kit.primaryColor, kit.secondaryColor, kit.accentColor].filter(Boolean).join(", ");
+    lines.push(`Brand color palette (visual inspiration only): ${colors}`);
+  }
+  if (kit?.voiceSummary?.trim()) {
+    lines.push(`Brand voice (mood): ${kit.voiceSummary.trim().slice(0, 200)}${kit.voiceSummary.length > 200 ? "…" : ""}`);
+  }
+
+  if (ctx.businessLocation?.trim()) lines.push(`Primary geography / market: ${ctx.businessLocation.trim()}`);
+  if (ctx.serviceArea?.trim()) lines.push(`Service reach: ${ctx.serviceArea.trim()}`);
+  if (ctx.targetGeographies?.length) {
+    const geo = ctx.targetGeographies.map((g) => g.trim()).filter(Boolean);
+    if (geo.length) lines.push(`Target regions / audiences: ${geo.join(", ")}`);
+  }
+
+  if (lines.length === 0) return userPrompt;
+
+  lines.push(
+    "Align visuals with the geography and cultural context above; avoid generic stock clichés where a locale-specific feel is appropriate.",
+  );
+  return `${userPrompt}\n\n---\n${lines.join("\n")}`;
+}
+
+/**
+ * Fetch brand logo from URL for use as an image-gen reference (OpenAI edits / Gemini multimodal).
+ */
+export async function fetchLogoAsReference(logoUrl: string): Promise<ReferenceImage | undefined> {
+  const trimmed = logoUrl.trim();
+  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return undefined;
+
+  try {
+    const res = await fetch(trimmed, {
+      signal: AbortSignal.timeout(LOGO_FETCH_TIMEOUT_MS),
+      redirect: "follow",
+    });
+    if (!res.ok) return undefined;
+    const len = res.headers.get("content-length");
+    if (len && Number(len) > MAX_LOGO_BYTES) return undefined;
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_LOGO_BYTES) return undefined;
+
+    const ct = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    let mime = ct && ct.startsWith("image/") ? ct : "image/png";
+    if (!ct.startsWith("image/")) {
+      const lower = trimmed.toLowerCase();
+      if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
+      else if (lower.endsWith(".webp")) mime = "image/webp";
+      else if (lower.endsWith(".gif")) mime = "image/gif";
+      else if (lower.endsWith(".png")) mime = "image/png";
+    }
+
+    return { base64: buf.toString("base64"), mimeType: mime };
+  } catch {
+    return undefined;
+  }
+}

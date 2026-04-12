@@ -24,6 +24,8 @@ interface MediaPickerProps {
   enableAiGenerate?: boolean;
   /** Prefill the AI prompt (e.g. from post title + caption) */
   aiContextHint?: string;
+  /** Extra lines for suggested prompt (industry, geography — from client profile) */
+  aiBrandHint?: string;
 }
 
 export function MediaPicker({
@@ -35,6 +37,7 @@ export function MediaPicker({
   placeholder = "Select from library or paste URL",
   enableAiGenerate = false,
   aiContextHint = "",
+  aiBrandHint = "",
 }: MediaPickerProps) {
   const apiFetch = useDashboardFetch();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +51,8 @@ export function MediaPicker({
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
+  const [includeMarketContext, setIncludeMarketContext] = useState(true);
 
   useEffect(() => {
     setManualUrl(value);
@@ -105,6 +110,8 @@ export function MediaPicker({
           prompt: aiPrompt.trim(),
           templateId: "square",
           name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
+          includeBrandLogo,
+          includeMarketContext,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -214,8 +221,11 @@ export function MediaPicker({
             onClick={() => {
               setShowAiPanel((s) => {
                 const next = !s;
-                if (next && aiContextHint.trim()) {
-                  setAiPrompt((p) => (p.trim() ? p : aiContextHint.trim().slice(0, 500)));
+                if (next && !aiPrompt.trim()) {
+                  const marketLine =
+                    "Visual style should fit the brand's geography and target markets (authentic, culturally aware, not generic stock).";
+                  const chunks = [aiContextHint.trim(), aiBrandHint.trim(), marketLine].filter(Boolean);
+                  if (chunks.length) setAiPrompt(chunks.join("\n\n").slice(0, 2000));
                 }
                 return next;
               });
@@ -231,11 +241,32 @@ export function MediaPicker({
             <div className="mt-3 space-y-2">
               <p className="text-xs text-violet-900/80">
                 Creates an image from your prompt, saves it to your library, and attaches it here (uses the same credits as Creatives).
+                When enabled, your brand logo and market/geography from the client profile are applied on the server.
               </p>
+              <div className="flex flex-wrap gap-4 text-xs text-violet-900">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeBrandLogo}
+                    onChange={(e) => setIncludeBrandLogo(e.target.checked)}
+                    className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                  />
+                  Use brand logo in generation
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeMarketContext}
+                    onChange={(e) => setIncludeMarketContext(e.target.checked)}
+                    className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                  />
+                  Add geography &amp; market context
+                </label>
+              </div>
               <textarea
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                rows={3}
+                rows={4}
                 placeholder="Describe the image for this post…"
                 className="w-full px-3 py-2 text-sm border border-violet-200 rounded-lg focus:ring-2 focus:ring-violet-500"
               />

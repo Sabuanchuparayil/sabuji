@@ -26,7 +26,16 @@ interface CreativeTemplate {
   height: number;
 }
 
-export function CreativesTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+export function CreativesTab({
+  clientId,
+  canEdit = true,
+  aiBrandHint = "",
+}: {
+  clientId: string;
+  canEdit?: boolean;
+  /** Geography / market summary — shown as guidance; server also applies full profile on generate */
+  aiBrandHint?: string;
+}) {
   const apiFetch = useDashboardFetch();
   const [list, setList] = useState<Creative[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
@@ -45,6 +54,8 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
   const [genRefPreview, setGenRefPreview] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
+  const [includeMarketContext, setIncludeMarketContext] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const fetchList = () => {
@@ -198,6 +209,8 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
         prompt: genPrompt.trim(),
         templateId: genTemplateId,
         name: genName.trim() || undefined,
+        includeBrandLogo,
+        includeMarketContext,
       };
       if (genRefFile) {
         payload.referenceImage = await readFileAsBase64(genRefFile);
@@ -259,7 +272,9 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
       {canEdit && (
       <div className="bg-white rounded-lg shadow p-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-2">Generate with AI</h2>
-        <p className="text-gray-600 mb-4">Create an image from a text prompt. Uses DALL·E 3 when configured, or a placeholder image.</p>
+        <p className="text-gray-600 mb-4">
+          Create an image from a text prompt. Brand logo and geography/market context from the client profile can be applied automatically (toggle below).
+        </p>
         {genError && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{genError}</div>
         )}
@@ -282,14 +297,37 @@ export function CreativesTab({ clientId, canEdit = true }: { clientId: string; c
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Prompt *</label>
+            {aiBrandHint ? (
+              <p className="text-xs text-gray-500 mb-1.5">{aiBrandHint}</p>
+            ) : null}
             <textarea
               value={genPrompt}
               onChange={(e) => setGenPrompt(e.target.value)}
               rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              placeholder="e.g. Modern minimalist product shot on white background, soft lighting"
+              placeholder="e.g. Modern minimalist product shot on white background, soft lighting — align with your geography and target markets."
               required
             />
+          </div>
+          <div className="flex flex-wrap gap-4 text-xs text-gray-700">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeBrandLogo}
+                onChange={(e) => setIncludeBrandLogo(e.target.checked)}
+                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Use brand logo in generation
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeMarketContext}
+                onChange={(e) => setIncludeMarketContext(e.target.checked)}
+                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Add geography &amp; market context
+            </label>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Reference image (optional)</label>

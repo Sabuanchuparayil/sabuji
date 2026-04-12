@@ -4,6 +4,11 @@ import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } fr
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { runWithAiFallback } from "../lib/ai";
 import { generateImage } from "../lib/image-generation";
+import {
+  buildEnrichedImagePrompt,
+  fetchLogoAsReference,
+  type ClientImageContext,
+} from "../lib/brand-image-context";
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
@@ -95,6 +100,63 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     referenceImageMime = typeof body.referenceImageMime === "string" ? body.referenceImageMime : "image/png";
   }
 
+  const includeBrandLogo = body.includeBrandLogo !== false;
+  const includeMarketContext = body.includeMarketContext !== false;
+
+  const clientRow = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: {
+      businessName: true,
+      industry: true,
+      brandKit: true,
+      businessLocation: true,
+      serviceArea: true,
+      targetGeographies: true,
+      brandAssets: {
+        where: { type: "logo" },
+        take: 1,
+        orderBy: { createdAt: "desc" },
+        select: { url: true },
+      },
+    },
+  });
+
+  const logoUrl = clientRow?.brandAssets?.[0]?.url?.trim() ?? null;
+  const imageCtx: ClientImageContext = {
+    name: clientRow?.businessName ?? null,
+    industry: clientRow?.industry ?? null,
+    brandKit: clientRow?.brandKit ?? null,
+    businessLocation: clientRow?.businessLocation ?? null,
+    serviceArea: clientRow?.serviceArea ?? null,
+    targetGeographies: clientRow?.targetGeographies ?? [],
+    logoUrl,
+  };
+
+  let enrichedPrompt = buildEnrichedImagePrompt(
+    prompt,
+    {
+      name: imageCtx.name,
+      industry: imageCtx.industry,
+      brandKit: imageCtx.brandKit,
+      businessLocation: imageCtx.businessLocation,
+      serviceArea: imageCtx.serviceArea,
+      targetGeographies: imageCtx.targetGeographies,
+    },
+    includeMarketContext,
+  );
+
+  let refForGen = referenceImage
+    ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" }
+    : undefined;
+
+  if (!refForGen && includeBrandLogo && logoUrl) {
+    const logoRef = await fetchLogoAsReference(logoUrl);
+    if (logoRef) {
+      refForGen = logoRef;
+      enrichedPrompt = `${enrichedPrompt}\n\nIncorporate the attached brand logo naturally (e.g. corner placement or tasteful integration); keep it legible and on-brand.`;
+    }
+  }
+
   const creditCost = getCreditWeight("creatives_generate");
   if (agencyId) {
     const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
@@ -106,7 +168,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   // 1. Try AI image generation (multi-provider fallback chain)
   try {
-    const result = await generateImage(agencyId, prompt, { width: template.width, height: template.height }, referenceImage ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" } : undefined);
+    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, refForGen);
     if (result) {
       imageUrl = result.url;
       source = result.source;
@@ -118,7 +180,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   // 2. Fallback: Unsplash stock photo
   if (!imageUrl) {
     try {
-      const query = await extractSearchQuery(prompt, agencyId);
+      const query = await extractSearchQuery(enrichedPrompt, agencyId);
       const result = await findUnsplashImage(query, template);
       if (result) {
         imageUrl = result.url;
