@@ -508,7 +508,7 @@ export default function UsagePage() {
                     <div className="text-xs text-emerald-600 font-medium">
                       {a.source === "plan" ? `Included in your ${currentPlan} plan` : "Active subscription"}
                     </div>
-                  ) : (
+                  ) : ["seo_tools", "google_integration", "client_portal", "video_generation"].includes(a.slug) ? (
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-bold text-slate-900">${(a.priceMonthlyCents / 100).toFixed(0)}/mo</span>
                       <button
@@ -519,6 +519,11 @@ export default function UsagePage() {
                       >
                         {addonLoading === a.slug ? "Redirecting…" : "Add to plan"}
                       </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-900">${(a.priceMonthlyCents / 100).toFixed(0)}/mo</span>
+                      <span className="text-xs text-slate-500 font-medium">Upgrade plan to unlock</span>
                     </div>
                   )}
                 </div>

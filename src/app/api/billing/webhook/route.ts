@@ -160,8 +160,18 @@ export async function POST(req: NextRequest) {
       console.warn("Subscription metadata missing agencyId:", sub.metadata);
       return NextResponse.json({ received: true });
     }
+
+    const isAddonSub = sub.metadata?.type === "addon" && sub.metadata?.addonSlug;
+
     try {
-      if (event.type === "customer.subscription.deleted" || sub.status === "canceled" || sub.status === "unpaid") {
+      if (isAddonSub) {
+        if (event.type === "customer.subscription.deleted" || sub.status === "canceled" || sub.status === "unpaid") {
+          await callPlatform("/internal/addon/deactivate", {
+            agencyId,
+            addonSlug: sub.metadata!.addonSlug,
+          });
+        }
+      } else if (event.type === "customer.subscription.deleted" || sub.status === "canceled" || sub.status === "unpaid") {
         await callPlatform("/internal/subscription/sync", {
           agencyId,
           stripeSubscriptionId: null,

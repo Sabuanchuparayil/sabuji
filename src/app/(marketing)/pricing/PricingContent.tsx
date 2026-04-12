@@ -27,6 +27,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [expandedCredits, setExpandedCredits] = useState(false);
   const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
+  const [purchasingAddon, setPurchasingAddon] = useState<string | null>(null);
+  const [purchasingPack, setPurchasingPack] = useState<string | null>(null);
 
   const embedded = variant === "embedded";
 
@@ -79,6 +81,60 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       toast.error("Network error. Please try again.");
     } finally {
       setSubscribing(null);
+    }
+  };
+
+  const handleAddonPurchase = async (slug: string) => {
+    if (hasSession === false) {
+      window.location.href = `/auth/login?next=/pricing`;
+      return;
+    }
+    if (hasSession === null) return;
+    setPurchasingAddon(slug);
+    try {
+      const res = await fetch("/api/billing/addon-checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addonSlug: slug }),
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.url) {
+        window.location.href = json.url;
+      } else {
+        toast.error(messageFromApi(res.status, json?.error));
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setPurchasingAddon(null);
+    }
+  };
+
+  const handleCreditPurchase = async (packId: string) => {
+    if (hasSession === false) {
+      window.location.href = `/auth/login?next=/pricing`;
+      return;
+    }
+    if (hasSession === null) return;
+    setPurchasingPack(packId);
+    try {
+      const res = await fetch("/api/billing/checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packId }),
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.url) {
+        window.location.href = json.url;
+      } else {
+        toast.error(messageFromApi(res.status, json?.error));
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setPurchasingPack(null);
     }
   };
 
@@ -449,7 +505,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               <p className="text-[13px] mb-3 flex-1" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
                 {addon.description}
               </p>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mb-3">
                 <span className="text-[15px] font-bold" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
                   ${(addon.priceMonthlyCents / 100).toFixed(0)}<span className="text-[11px] font-normal" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>/mo</span>
                 </span>
@@ -460,6 +516,39 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                   Free in {addon.includedInPlans.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" & ")}
                 </span>
               </div>
+              {["seo_tools", "google_integration", "client_portal", "video_generation"].includes(addon.slug) ? (
+                <button
+                  type="button"
+                  onClick={() => handleAddonPurchase(addon.slug)}
+                  disabled={purchasingAddon === addon.slug || hasSession === null}
+                  className="w-full py-2 rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
+                  style={
+                    embedded
+                      ? { background: "var(--primary)", color: "#fff", border: "none", cursor: "pointer" }
+                      : { background: "#4f46e5", color: "#fff", border: "none", cursor: "pointer" }
+                  }
+                >
+                  {purchasingAddon === addon.slug
+                    ? "Redirecting…"
+                    : hasSession === true
+                      ? "Add to plan"
+                      : hasSession === false
+                        ? "Sign in to purchase"
+                        : "Loading…"}
+                </button>
+              ) : (
+                <Link
+                  href="/pricing#plans"
+                  className="block w-full py-2 rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
+                  style={
+                    embedded
+                      ? { background: "rgba(0,229,160,0.1)", color: "var(--primary-alt)", border: "1px solid rgba(0,229,160,0.25)" }
+                      : { background: "#f1f5f9", color: "#475569" }
+                  }
+                >
+                  Included in {addon.includedInPlans[0].charAt(0).toUpperCase() + addon.includedInPlans[0].slice(1)}+
+                </Link>
+              )}
             </div>
           ))}
         </div>
@@ -513,6 +602,25 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               <div className="text-[11px] mb-4" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
                 {pack.perCreditCost} per credit
               </div>
+              <button
+                type="button"
+                onClick={() => handleCreditPurchase(pack.id)}
+                disabled={purchasingPack === pack.id || hasSession === null}
+                className="w-full py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 disabled:opacity-50"
+                style={
+                  embedded
+                    ? { background: "var(--primary)", color: "#fff", border: "none", cursor: "pointer" }
+                    : { background: "#4f46e5", color: "#fff", border: "none", cursor: "pointer" }
+                }
+              >
+                {purchasingPack === pack.id
+                  ? "Redirecting…"
+                  : hasSession === true
+                    ? "Buy now"
+                    : hasSession === false
+                      ? "Sign in to buy"
+                      : "Loading…"}
+              </button>
             </div>
           ))}
         </div>

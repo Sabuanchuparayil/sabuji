@@ -79,6 +79,13 @@ export async function POST(req: NextRequest) {
           },
         },
       ],
+      subscription_data: {
+        metadata: {
+          agencyId,
+          addonSlug: addon.slug,
+          type: "addon",
+        },
+      },
       metadata: {
         agencyId,
         addonSlug: addon.slug,
