@@ -15,7 +15,7 @@ A user enters a website URL. Sabuji's Pulse engine performs:
 - Website crawl: SEO audit (meta tags, headings, schema.org, page speed, content quality)
 - Social presence detection: Finds and benchmarks all social media profiles
 - Competitor analysis: Crawls competitor sites, compares SEO scores, social followings, tech stacks
-- AI synthesis: Claude AI processes all signals and identifies strengths, gaps, and opportunities
+- AI synthesis: Multi-model AI engine (Claude, GPT, Gemini) processes all signals and identifies strengths, gaps, and opportunities
 
 Output: A Presence Score (0-100) with a full breakdown across 7 weighted dimensions:
 - Content Quality (15%): SEO + brand completeness + social signals
@@ -135,7 +135,7 @@ Sabuji generates content natively (not translated) in:
 ## Technical Information
 
 - Built with: Next.js, TypeScript, Prisma, PostgreSQL
-- AI: Claude (Anthropic) for strategy and content, image generation via API
+- AI: Multi-model architecture — Claude, GPT, and Gemini for strategy and content; image generation via leading image APIs
 - Hosting: Cloud-deployed SaaS
 - API: RESTful API available on Pro and Enterprise plans
 - Authentication: Email/password, Google OAuth, Facebook OAuth, SSO/SAML (Enterprise)

@@ -46,7 +46,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { num: "01", title: "Enter your website URL", desc: "No setup, no forms, no credit card. Sabuji takes it from here." },
         { num: "02", title: "Deep digital crawl", desc: "We scan your website, SEO, metadata, page speed, and content quality in real time." },
         { num: "03", title: "Social and competitive audit", desc: "We pull metrics from all connected channels and benchmark you against your top competitors." },
-        { num: "04", title: "AI synthesis", desc: "Claude AI processes every signal and identifies your strengths, gaps, and top opportunities." },
+        { num: "04", title: "AI synthesis", desc: "Our multi-model AI engine — powered by leading models from Anthropic, OpenAI, and Google — synthesises every signal to surface your strengths, gaps, and top opportunities." },
         { num: "05", title: "Presence Score delivered", desc: "One number, 0-100, with a full SWOT, quick wins, and a ready-to-act strategy brief." },
       ],
     },
