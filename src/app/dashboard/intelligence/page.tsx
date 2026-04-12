@@ -6,33 +6,11 @@ import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { hintForIntelligenceProxyFailure } from "@/lib/service-proxy-hints";
 import { toast } from "sonner";
+import { INTELLIGENCE_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
 const MARKETS = ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"] as const;
 
-const INDUSTRIES = [
-  "E-commerce",
-  "SaaS",
-  "Agency",
-  "Consulting",
-  "Healthcare",
-  "Finance",
-  "Real Estate",
-  "Education",
-  "Hospitality",
-  "Retail",
-  "Manufacturing",
-  "Technology",
-  "Marketing",
-  "Media",
-  "Non-profit",
-  "Legal",
-  "Fitness",
-  "Food & Beverage",
-  "Travel",
-  "Beauty & Cosmetics",
-  "Other",
-  "general",
-] as const;
+const INDUSTRIES = INTELLIGENCE_INDUSTRY_OPTIONS;
 
 interface ClientRow {
   id: string;

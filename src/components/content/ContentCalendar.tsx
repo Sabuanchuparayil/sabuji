@@ -795,6 +795,8 @@ export function ContentCalendar({
                 accept="image"
                 label="Image (optional)"
                 placeholder="Select from library or paste URL"
+                enableAiGenerate={canEdit}
+                aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
               />
             </div>
             <div className="mb-4">

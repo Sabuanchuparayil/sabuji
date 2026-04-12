@@ -1,4 +1,8 @@
-export const metadata = { title: "Terms of Service — Sabuji" };
+export const metadata = {
+  title: "Terms of Service",
+  description:
+    "Sabuji terms of service — usage rights, acceptable use, intellectual property, and liability for the AI-powered digital presence platform.",
+};
 
 export default function TermsPage() {
   return (

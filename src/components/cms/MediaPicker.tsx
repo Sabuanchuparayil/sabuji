@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { SafeImg } from "@/components/ui/SafeImg";
+import { messageFromApi } from "@/lib/errors";
 
 export interface MediaItem {
   id: string;
@@ -19,6 +20,10 @@ interface MediaPickerProps {
   accept?: "image" | "video" | "all";
   label?: string;
   placeholder?: string;
+  /** Show inline AI image generator (uses creatives/generate; images are saved to library) */
+  enableAiGenerate?: boolean;
+  /** Prefill the AI prompt (e.g. from post title + caption) */
+  aiContextHint?: string;
 }
 
 export function MediaPicker({
@@ -28,6 +33,8 @@ export function MediaPicker({
   accept = "image",
   label = "Image",
   placeholder = "Select from library or paste URL",
+  enableAiGenerate = false,
+  aiContextHint = "",
 }: MediaPickerProps) {
   const apiFetch = useDashboardFetch();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -37,6 +44,10 @@ export function MediaPicker({
   const [manualUrl, setManualUrl] = useState(value);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     setManualUrl(value);
@@ -80,6 +91,50 @@ export function MediaPicker({
         else setItems([]);
       })
       .catch(() => {});
+  };
+
+  const handleAiGenerate = async () => {
+    if (!aiPrompt.trim() || accept !== "image") return;
+    setAiGenerating(true);
+    setAiError(null);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/creatives/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: aiPrompt.trim(),
+          templateId: "square",
+          name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        source?: string;
+        warning?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAiError(messageFromApi(res.status, data?.error));
+        return;
+      }
+      if (data?.source === "placeholder" || data?.warning) {
+        setAiError(data.warning ?? "AI image generation is not available. Configure API keys in Admin → API Settings.");
+        return;
+      }
+      const url = typeof data.url === "string" ? data.url : null;
+      if (url) {
+        handleSelect(url);
+        refreshLibrary();
+        setShowAiPanel(false);
+        setAiPrompt("");
+      } else {
+        setAiError("No image URL returned");
+      }
+    } catch {
+      setAiError("Generation failed");
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,6 +207,51 @@ export function MediaPicker({
         </button>
       </div>
       {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
+      {enableAiGenerate && accept === "image" && (
+        <div className="rounded-lg border border-violet-200 bg-violet-50/80 p-3">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAiPanel((s) => {
+                const next = !s;
+                if (next && aiContextHint.trim()) {
+                  setAiPrompt((p) => (p.trim() ? p : aiContextHint.trim().slice(0, 500)));
+                }
+                return next;
+              });
+            }}
+            className="text-sm font-semibold text-violet-800 hover:text-violet-950 flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            {showAiPanel ? "Hide" : "Generate with AI"}
+          </button>
+          {showAiPanel && (
+            <div className="mt-3 space-y-2">
+              <p className="text-xs text-violet-900/80">
+                Creates an image from your prompt, saves it to your library, and attaches it here (uses the same credits as Creatives).
+              </p>
+              <textarea
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                rows={3}
+                placeholder="Describe the image for this post…"
+                className="w-full px-3 py-2 text-sm border border-violet-200 rounded-lg focus:ring-2 focus:ring-violet-500"
+              />
+              {aiError && <p className="text-xs text-red-600">{aiError}</p>}
+              <button
+                type="button"
+                onClick={() => void handleAiGenerate()}
+                disabled={aiGenerating || !aiPrompt.trim()}
+                className="px-3 py-2 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 disabled:opacity-50"
+              >
+                {aiGenerating ? "Generating…" : "Generate & attach"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {showPicker && (
         <div className="mt-2 p-3 bg-gray-50 rounded-lg border border-gray-200 max-h-48 overflow-auto">
           {loading ? (

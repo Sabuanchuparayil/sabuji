@@ -3,27 +3,9 @@
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
+import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
 const FALLBACK_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
-
-const INDUSTRIES = [
-  "E-commerce",
-  "SaaS",
-  "Agency",
-  "Healthcare",
-  "Real Estate",
-  "Restaurant / F&B",
-  "Education",
-  "Retail",
-  "Fashion & Beauty",
-  "Travel & Hospitality",
-  "Finance & Fintech",
-  "Media & Entertainment",
-  "Automotive",
-  "Non-profit",
-  "Technology",
-  "Other",
-] as const;
 
 const COUNTRIES: { label: string; value: string; code: string }[] = [
   { label: "UAE", value: "UAE", code: "+971" },
@@ -491,7 +473,7 @@ export function PulseChatbot() {
           <div className="space-y-2 mt-2">
             <select className="w-full rounded-lg border px-3 py-2 bg-white/5" value={industry} onChange={(e) => setIndustry(e.target.value)}>
               <option value="">Industry</option>
-              {INDUSTRIES.map((i) => (
+              {BRAND_INDUSTRY_OPTIONS.map((i) => (
                 <option key={i} value={i}>
                   {i}
                 </option>

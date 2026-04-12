@@ -314,13 +314,13 @@ function summarizeDiscoveryExtras(extras: unknown): string | null {
  * Each dimension: 0-100, weighted average.
  */
 const SCORE_WEIGHTS = {
-  contentQuality: 0.2,
+  contentQuality: 0.15,
   postingConsistency: 0.1,
-  engagementRate: 0.2,
-  seoHealth: 0.2,
+  engagementRate: 0.25,
+  seoHealth: 0.15,
   brandVoiceConsistency: 0.1,
   sentimentHealth: 0.1,
-  competitorGap: 0.1,
+  competitorGap: 0.15,
 };
 
 interface PresenceScoreInput {
@@ -358,8 +358,9 @@ function computePresenceScore(input: PresenceScoreInput): {
     input.contentItemCount >= 1 ? 30 : 10
   ));
 
-  // Factor in real follower data when available, otherwise use social coverage estimate
-  const engagementRate = Math.min(100, Math.round(input.socialCoverage * 0.8));
+  // Social presence & engagement: blend connected-platform coverage (already 0-100) with posting cadence
+  const coveragePct = Math.min(100, input.socialCoverage);
+  const engagementRate = Math.min(100, Math.round(coveragePct * 0.78 + postingConsistency * 0.22));
 
   const brandVoiceConsistency = Math.min(100, Math.round(input.brandCompleteness * 0.9));
 

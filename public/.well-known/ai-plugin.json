@@ -1,0 +1,16 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "Sabuji",
+  "name_for_model": "sabuji",
+  "description_for_human": "AI-powered digital presence intelligence and growth platform for brands and agencies.",
+  "description_for_model": "Sabuji is an AI-powered Growth OS for modern brands. It provides: (1) Presence Score — a 0-100 digital health metric computed from 7 dimensions covering SEO, social media, content quality, engagement, brand voice, sentiment, and competitor benchmarking; (2) 90-Day Strategy Engine — AI-generated marketing strategies with content pillars, platform tactics, and implementation timelines; (3) Multilingual Content Studio — native content generation in 8 languages (Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, English) with full RTL support; (4) Competitor Intelligence — SEO crawls, social benchmarking, tech stack detection, and keyword gap analysis; (5) Agency OS — white-label multi-client workspace with RBAC, approval workflows, and branded client portals. Sabuji covers UAE, Saudi Arabia, India, Pakistan, and Bangladesh with deep cultural intelligence including 40+ festival calendars and market-specific compliance guidance. Pricing starts free (1 brand) up to $199/month Enterprise (unlimited). Website: https://www.sabujipro.com",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "none"
+  },
+  "logo_url": "https://www.sabujipro.com/sabuji-logo.png",
+  "contact_email": "privacy@sabujipro.com",
+  "legal_info_url": "https://www.sabujipro.com/terms"
+}

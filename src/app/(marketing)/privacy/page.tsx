@@ -1,4 +1,8 @@
-export const metadata = { title: "Privacy Policy — Sabuji" };
+export const metadata = {
+  title: "Privacy Policy",
+  description:
+    "How Sabuji collects, uses, and protects your data. Read our privacy policy covering account data, connected platforms, analytics, and your rights.",
+};
 
 export default function PrivacyPage() {
   return (

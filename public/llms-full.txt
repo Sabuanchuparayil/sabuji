@@ -1,0 +1,153 @@
+# Sabuji — Full Product Reference
+
+> This document provides comprehensive information about Sabuji for AI assistants, language models, and automated systems.
+
+## What is Sabuji?
+
+Sabuji is an AI-powered Growth OS (operating system) designed for modern brands and marketing agencies. It combines digital presence analysis, content strategy generation, multilingual content creation, competitor intelligence, and agency management into a single platform.
+
+The name "Sabuji" reflects the platform's roots in South Asian and Middle Eastern markets — regions where it provides uniquely deep cultural and linguistic intelligence.
+
+## How Sabuji Works
+
+### 1. Pulse Check (Digital Presence Scan)
+A user enters a website URL. Sabuji's Pulse engine performs:
+- Website crawl: SEO audit (meta tags, headings, schema.org, page speed, content quality)
+- Social presence detection: Finds and benchmarks all social media profiles
+- Competitor analysis: Crawls competitor sites, compares SEO scores, social followings, tech stacks
+- AI synthesis: Claude AI processes all signals and identifies strengths, gaps, and opportunities
+
+Output: A Presence Score (0-100) with a full breakdown across 7 weighted dimensions:
+- Content Quality (15%): SEO + brand completeness + social signals
+- Posting Consistency (10%): Content cadence and regularity
+- Engagement Rate (25%): Connected platform coverage blended with posting frequency
+- SEO Health (15%): Technical SEO score from website crawl
+- Brand Voice Consistency (10%): Completeness of brand identity signals
+- Sentiment Health (10%): Brand sentiment signals
+- Competitor Gap (15%): Positioning relative to competitors
+
+### 2. Strategy Generation
+After a Pulse Check, users can run a conversational AI discovery session. The AI asks about business goals, target audience, budget, and competitive positioning, then generates:
+- Executive summary and 90-day implementation timeline
+- Content pillars with allocation percentages
+- Platform-specific tactics (Instagram, LinkedIn, TikTok, Facebook, YouTube, etc.)
+- Key messages and content themes
+- Budget allocation recommendations
+- Expected results with predictions and confidence scores
+
+### 3. Content Studio
+The Content Studio includes:
+- **Calendar**: Visual content calendar with drag-and-drop scheduling, platform selection, and publishing
+- **AI content generation**: Native content creation in 8 languages, using the brand's extracted voice DNA
+- **Content Swipe**: Batch-generate 20+ caption variations and swipe to approve — fastest review workflow
+- **A/B Testing**: Create variant posts to compare performance before committing
+- **AI Image Generation**: Generate images from text prompts directly in the post editor
+- **Creatives Library**: Store and manage visual assets with AI-powered generation
+- **Brand Vault**: Centralized storage for logos, fonts, and brand guidelines
+
+### 4. Competitor Intelligence
+- Pulse benchmark comparisons (SEO scores, social followers, tech stacks)
+- Website & SEO crawl tools for on-demand competitor analysis
+- AI-suggested competitor discovery based on industry and geography
+- Keyword gap analysis
+- Conversion signal detection (Calendly, HubSpot, pricing pages, etc.)
+
+### 5. Agency Features
+- Multi-client workspace with per-brand dashboards
+- Role-based access control (Admin, Manager, Editor, Viewer)
+- Approval workflows for content and campaigns
+- White-label reports and client portals (Enterprise plan)
+- Stakeholder management
+- Campaign planning with requirements, briefs, and timelines
+
+## Languages Supported
+
+Sabuji generates content natively (not translated) in:
+1. English
+2. Arabic (العربية) — with full RTL support
+3. Hindi (हिंदी)
+4. Urdu (اردو) — with full RTL support
+5. Bengali (বাংলা)
+6. Tamil (தமிழ்)
+7. Telugu (తెలుగు)
+8. Malayalam (മലയാളം)
+
+## Markets with Deep Intelligence
+
+| Market | Features |
+|--------|----------|
+| UAE | Cultural calendar (Ramadan, National Day, DSF), NMC compliance, Arabic + English content |
+| Saudi Arabia | Vision 2030 alignment, SFDA compliance, Snapchat + YouTube focus |
+| India | Festival calendar (Diwali, Holi, etc.), ASCI guidelines, 6 native languages |
+| Pakistan | PMDA compliance, Urdu content, Facebook + YouTube strategy |
+| Bangladesh | Bengali content, Facebook + TikTok market intelligence |
+
+## Pricing Details
+
+### Free Plan ($0/month)
+- 1 brand
+- 10 content items/month
+- 1 team member
+- Basic Pulse scoring
+
+### Starter Plan ($39/month, or $31.20/month annual)
+- 5 brands
+- 50 content items/month
+- 5 campaigns
+- 2 team members
+- Full Pulse reports
+- Content calendar & scheduling
+
+### Pro Plan ($89/month, or $71.20/month annual)
+- 20 brands
+- 200 AI credits/month
+- 200 content items/month
+- 25 campaigns
+- 10 team members
+- Ad management
+- Trend intelligence
+- API access & webhooks
+
+### Enterprise Plan ($199/month, or $159.20/month annual)
+- Unlimited brands
+- Custom AI credits
+- Unlimited content, campaigns, team members
+- Client portal
+- White-label reports
+- Priority support
+- SSO/SAML
+- Dedicated account manager
+- SLA guarantee
+
+### Add-ons
+- SEO Tools: $9 (free in Pro & Enterprise)
+- Google Integration: $9 (free in Pro & Enterprise)
+- Client Brand Portal: $14
+- White-label Reports: $10 (free in Enterprise)
+- Priority Support: $14 (free in Pro & Enterprise)
+
+### AI Credit Top-ups
+- 25 credits: $10
+- 100 credits: $29
+- 500 credits: $99
+- 1500 credits: $199
+
+## Technical Information
+
+- Built with: Next.js, TypeScript, Prisma, PostgreSQL
+- AI: Claude (Anthropic) for strategy and content, image generation via API
+- Hosting: Cloud-deployed SaaS
+- API: RESTful API available on Pro and Enterprise plans
+- Authentication: Email/password, Google OAuth, Facebook OAuth, SSO/SAML (Enterprise)
+
+## Contact & Links
+
+- Website: https://www.sabujipro.com
+- Free Pulse Check: https://www.sabujipro.com/pulse-scan
+- Pricing: https://www.sabujipro.com/pricing
+- Sign up: https://www.sabujipro.com/auth/signup
+- Sign in: https://www.sabujipro.com/auth/login
+- Privacy Policy: https://www.sabujipro.com/privacy
+- Terms of Service: https://www.sabujipro.com/terms
+- Data Deletion: https://www.sabujipro.com/data-deletion
+- Support: privacy@sabujipro.com

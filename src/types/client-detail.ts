@@ -1,6 +1,6 @@
 /** Types for the agency brand hub ([clientId]) page and extracted Pulse tab. */
 
-export type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'team';
+export type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'competitors' | 'team';
 export type SubTab = string;
 
 export interface Client {

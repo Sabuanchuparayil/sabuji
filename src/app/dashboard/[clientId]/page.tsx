@@ -19,7 +19,6 @@ import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
 import { StakeholdersTab } from '@/components/dashboard/StakeholdersTab';
 import { CreativesTab } from '@/components/dashboard/CreativesTab';
 import { BrandAssetsTab } from '@/components/dashboard/BrandAssetsTab';
-import { AnalysisTab } from '@/components/dashboard/AnalysisTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
@@ -36,6 +35,7 @@ import { ScoreRing } from '@/components/dashboard/ScoreRing';
 import { EditClientModal } from '@/components/dashboard/EditClientModal';
 import { DeleteClientModal } from '@/components/dashboard/DeleteClientModal';
 import { PulseReportSection } from '@/components/dashboard/PulseReportSection';
+import { CompetitorSectionTab } from '@/components/dashboard/CompetitorSectionTab';
 
 export default function ClientDetailPage() {
   const params = useParams();
@@ -69,10 +69,23 @@ export default function ClientDetailPage() {
   });
   const setActiveSection = (s: Section) => {
     setActiveSectionRaw(s);
-    const defaultSub = s === 'pulse' ? 'overview' : s === 'strategy' ? 'plan' : s === 'studio' ? 'content' : s === 'channels' ? 'connections' : 'stakeholders';
+    const defaultSub =
+      s === 'pulse'
+        ? 'overview'
+        : s === 'strategy'
+          ? 'plan'
+          : s === 'studio'
+            ? 'content'
+            : s === 'channels'
+              ? 'connections'
+              : s === 'competitors'
+                ? 'competitor-landscape'
+                : 'stakeholders';
     setSubTabRaw(defaultSub);
     const url = new URL(window.location.href);
-    url.searchParams.set('tab', s === 'pulse' ? 'pulse' : defaultSub);
+    const tabParam =
+      s === 'pulse' ? 'pulse' : s === 'competitors' ? 'competitors' : defaultSub;
+    url.searchParams.set('tab', tabParam);
     window.history.replaceState(null, '', url.toString());
   };
   const setSubTab = (st: SubTab) => {
@@ -379,6 +392,13 @@ export default function ClientDetailPage() {
                   const n = client._count?.contentCalendar ?? 0;
                   return n > 0 ? { text: String(n), color: 'bg-indigo-100 text-indigo-700' } : null;
                 }
+                if (s.id === 'competitors') {
+                  const n = Math.max(
+                    client.competitorWebsites?.length ?? 0,
+                    client.pulseReport?.competitorAnalysis?.length ?? 0,
+                  );
+                  return n > 0 ? { text: String(n), color: 'bg-violet-100 text-violet-800' } : null;
+                }
                 return null;
               })();
               return (
@@ -625,22 +645,27 @@ export default function ClientDetailPage() {
           </div>
         )}
 
+        {/* ─── COMPETITORS ─── */}
+        {activeSection === 'competitors' && (
+          <CompetitorSectionTab
+            clientId={clientId}
+            client={client}
+            canEdit={canEdit}
+            competitorCardExpanded={competitorCardExpanded}
+            toggleCompetitorCard={toggleCompetitorCard}
+            suggestState={suggestState}
+            setSuggestState={setSuggestState}
+            refetchClient={refetchClient}
+            handleRunPulse={handleRunPulse}
+            apiFetch={apiFetch}
+            subTab={subTab}
+            setSubTab={setSubTab}
+          />
+        )}
+
         {/* ─── TEAM ─── */}
         {activeSection === 'team' && (
-          <div className="space-y-6">
-            <div className="flex gap-2 mb-4">
-              {['stakeholders', 'analysis'].map((t) => (
-                <button key={t} onClick={() => setSubTab(t)}
-                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                    (subTab === t || (subTab === 'overview' && t === 'stakeholders')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}>
-                  {t === 'stakeholders' ? 'Brand Team' : 'Web Analysis'}
-                </button>
-              ))}
-            </div>
-            {(subTab === 'overview' || subTab === 'stakeholders') && <StakeholdersTab clientId={clientId} canEdit={canEdit} />}
-            {subTab === 'analysis' && <AnalysisTab clientId={clientId} clientWebsiteUrl={client.websiteUrl} competitorWebsites={client.competitorWebsites} canEdit={canEdit} />}
-          </div>
+          <StakeholdersTab clientId={clientId} canEdit={canEdit} />
         )}
       </div>
 

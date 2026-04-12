@@ -1,30 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-
-const INDUSTRIES = [
-  "E-commerce",
-  "SaaS",
-  "Agency",
-  "Consulting",
-  "Healthcare",
-  "Finance",
-  "Real Estate",
-  "Education",
-  "Hospitality",
-  "Retail",
-  "Manufacturing",
-  "Technology",
-  "Marketing",
-  "Media",
-  "Non-profit",
-  "Legal",
-  "Fitness",
-  "Food & Beverage",
-  "Travel",
-  "Beauty & Cosmetics",
-  "Other",
-];
+import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
 interface IndustryMultiSelectProps {
   value: string[];
@@ -76,7 +53,7 @@ export function IndustryMultiSelect({
       </button>
       {open && (
         <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto">
-          {INDUSTRIES.map((item) => (
+          {BRAND_INDUSTRY_OPTIONS.map((item) => (
             <label
               key={item}
               className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer"
