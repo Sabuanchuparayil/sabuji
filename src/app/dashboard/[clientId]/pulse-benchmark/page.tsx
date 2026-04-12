@@ -6,9 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { inferMarketFromClient, primaryIndustryForBenchmarks } from "@/lib/client-market";
-import { getBaseUrl } from "@/lib/env";
 import { PULSE_DIMENSION_ORDER, labelForPulseDimension } from "@/lib/presence-dimension-copy";
 
 interface ClientPayload {
@@ -100,17 +100,7 @@ export default function PulseBenchmarkPage() {
     }));
   }, [client?.presenceBreakdown, med]);
 
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : (() => {
-          try {
-            return getBaseUrl();
-          } catch {
-            return "";
-          }
-        })();
-  const badgeUrl = `${origin}/api/public/pulse-badge/${clientId}`;
+  const badgeUrl = `${CANONICAL_SITE_ORIGIN}/api/public/pulse-badge/${clientId}`;
   const embedCode = `<img src="${badgeUrl}" alt="Pulse Score" width="200" height="28" />`;
 
   const copyEmbed = async () => {

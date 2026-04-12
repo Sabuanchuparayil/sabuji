@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { toast } from "sonner";
 import { useAdminToken } from "@/app/admin/AdminTokenProvider";
 import {
@@ -92,7 +93,7 @@ export default function PulseLeadsAdminPage() {
   }, [load]);
 
   const copySignupLink = (magicToken: string) => {
-    const url = `${window.location.origin}/auth/signup?pulseLead=${encodeURIComponent(magicToken)}`;
+    const url = `${CANONICAL_SITE_ORIGIN}/auth/signup?pulseLead=${encodeURIComponent(magicToken)}`;
     void navigator.clipboard.writeText(url).then(
       () => toast.success("Signup link copied — share it with the prospect."),
       () => toast.error("Could not copy. Copy the URL manually.")

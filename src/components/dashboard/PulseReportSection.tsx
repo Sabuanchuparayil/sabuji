@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { CANONICAL_SITE_ORIGIN } from '@sabuji/shared';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { CompetitiveLandscapeSection } from '@/components/dashboard/CompetitiveLandscapeSection';
 import { FootprintChannelCards } from '@/components/dashboard/FootprintChannelCards';
@@ -463,7 +464,7 @@ export function PulseReportSection({
                   <button
                     type="button"
                     onClick={() => {
-                      const shareUrl = `${window.location.origin}/api/public/pulse/${clientId}/teaser`;
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/api/public/pulse/${clientId}/teaser`;
                       const text = `Check out the Pulse Report for ${client.businessName} — Score: ${client.pulseReport?.score ?? score}/100`;
                       window.open(`https://wa.me/?text=${encodeURIComponent(text + '\n' + shareUrl)}`, '_blank');
                       setShareOpen(false);
@@ -476,7 +477,7 @@ export function PulseReportSection({
                   <button
                     type="button"
                     onClick={() => {
-                      const shareUrl = `${window.location.origin}/api/public/pulse/${clientId}/teaser`;
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/api/public/pulse/${clientId}/teaser`;
                       const subject = `Pulse Report — ${client.businessName}`;
                       const body = `Here's the Pulse Report for ${client.businessName}.\n\nScore: ${client.pulseReport?.score ?? score}/100\n\nView full report: ${shareUrl}`;
                       window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
@@ -490,7 +491,7 @@ export function PulseReportSection({
                   <button
                     type="button"
                     onClick={() => {
-                      const shareUrl = `${window.location.origin}/api/public/pulse/${clientId}/teaser`;
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/api/public/pulse/${clientId}/teaser`;
                       navigator.clipboard.writeText(shareUrl);
                       setShareCopied(true);
                       setTimeout(() => setShareCopied(false), 2000);

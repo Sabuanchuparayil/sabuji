@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 
@@ -119,7 +120,7 @@ export default function ReferralsPage() {
 
   const copyCode = () => {
     if (summary?.code) {
-      const url = `${window.location.origin}/auth/signup?ref=${summary.code}`;
+      const url = `${CANONICAL_SITE_ORIGIN}/auth/signup?ref=${summary.code}`;
       navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -208,9 +209,7 @@ export default function ReferralsPage() {
             <p className="text-xs font-semibold text-indigo-800 uppercase tracking-wide mb-2">Your referral link</p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <code className="flex-1 bg-white px-3 py-2.5 rounded-xl border border-indigo-200 text-sm text-indigo-900 break-all">
-                {typeof window !== "undefined"
-                  ? `${window.location.origin}/auth/signup?ref=${summary.code}`
-                  : `/auth/signup?ref=${summary.code}`}
+                {`${CANONICAL_SITE_ORIGIN}/auth/signup?ref=${summary.code}`}
               </code>
               <div className="flex gap-2 shrink-0">
                 <button
@@ -234,7 +233,7 @@ export default function ReferralsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const url = `${window.location.origin}/auth/signup?ref=${summary.code}`;
+                    const url = `${CANONICAL_SITE_ORIGIN}/auth/signup?ref=${summary.code}`;
                     if (navigator.share) {
                       void navigator.share({
                         title: `Join ${brandLabel}`,

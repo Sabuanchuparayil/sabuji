@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useAdminToken } from "../AdminTokenProvider";
 
 const PARTNER_TYPE_OPTIONS = ["AGENCY", "RESELLER", "ENTERPRISE"] as const;
@@ -108,7 +109,7 @@ export default function OnboardingLinksPage() {
   };
 
   const copyLink = (linkToken: string) => {
-    const url = `${window.location.origin}/onboard/${linkToken}`;
+    const url = `${CANONICAL_SITE_ORIGIN}/onboard/${linkToken}`;
     navigator.clipboard.writeText(url);
     setCopied(linkToken);
     setTimeout(() => setCopied(null), 2000);
