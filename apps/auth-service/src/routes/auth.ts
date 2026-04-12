@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
@@ -280,7 +281,7 @@ router.post("/forgot-password", loginRateLimit, async (req, res) => {
     await prisma.passwordResetToken.create({
       data: { email: user.email, token: resetToken, expiresAt },
     });
-    const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
+    const baseUrl = publicAppOrigin();
     /** Fragment keeps token off server request logs & most Referer headers (client reads hash only). */
     const resetLink = `${baseUrl}/auth/reset-password#token=${encodeURIComponent(resetToken)}`;
     if (process.env.NODE_ENV !== "production") {
@@ -571,7 +572,7 @@ router.post("/oauth/google/authorize", loginRateLimit, async (req, res) => {
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
     const redirectUri =
-      (req.body?.redirectUri as string) || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`;
+      (req.body?.redirectUri as string) || `${publicAppOrigin()}/auth/callback/google`;
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallengeS256(verifier);
     const state = signPkceState({ pv: verifier, typ: "google_oauth" }, getJwtSecret());
@@ -622,7 +623,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       code: String(code),
       client_id: clientId,
       client_secret: clientSecret,
-      redirect_uri: redirectUri || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/google`,
+      redirect_uri: redirectUri || `${publicAppOrigin()}/auth/callback/google`,
       grant_type: "authorization_code",
     });
     if (codeVerifier) tokenParams.set("code_verifier", codeVerifier);
@@ -743,7 +744,7 @@ router.post("/oauth/github/authorize", loginRateLimit, async (req, res) => {
     const clientSecret = process.env.GITHUB_CLIENT_SECRET;
     if (!clientId || !clientSecret) return res.status(503).json({ error: "GitHub OAuth not configured" });
     const redirectUri =
-      (req.body?.redirectUri as string) || `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/github`;
+      (req.body?.redirectUri as string) || `${publicAppOrigin()}/auth/callback/github`;
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallengeS256(verifier);
     const state = signPkceState({ pv: verifier, typ: "github_oauth" }, getJwtSecret());
@@ -773,7 +774,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
     const clientSecret = process.env.GITHUB_CLIENT_SECRET;
     if (!clientId || !clientSecret) return res.status(503).json({ error: "GitHub OAuth not configured" });
 
-    const defaultRedirect = `${getServiceUrl("BASE_URL", "http://localhost:3000")}/auth/callback/github`;
+    const defaultRedirect = `${publicAppOrigin()}/auth/callback/github`;
     const resolvedRedirect = redirectUri || defaultRedirect;
 
     let codeVerifier: string | undefined;
@@ -944,7 +945,7 @@ router.post("/magic-link/send", loginRateLimit, async (req, res) => {
       data: { email: normalizedEmail, token: magicToken, expiresAt },
     });
 
-    const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
+    const baseUrl = publicAppOrigin();
     const loginLink = `${baseUrl}/auth/magic-link?token=${magicToken}`;
     if (process.env.NODE_ENV !== "production") {
       console.log(`[dev] Magic login link for ${normalizedEmail}: ${loginLink}`);

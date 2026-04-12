@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db";
-import { isValidEmail, getServiceUrl } from "@sabuji/shared";
+import { isValidEmail, getServiceUrl, publicAppOrigin } from "@sabuji/shared";
 import {
   isDisposableEmailDomain,
   validatePhoneForCountry,
@@ -221,14 +221,13 @@ router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
 
   await tryDeliverPulseLeadRegistrationEmail(row.id).catch(() => {});
 
-  let base =
+  const configured =
     (await resolveSetting("APP_URL"))?.replace(/\/$/, "") ||
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
     process.env.BASE_URL?.replace(/\/$/, "") ||
     "";
-  if (!base) {
-    base = "http://localhost:3000";
-  }
+  const base =
+    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
   return res.redirect(302, `${base}/pulse?emailVerified=1`);
 });
 

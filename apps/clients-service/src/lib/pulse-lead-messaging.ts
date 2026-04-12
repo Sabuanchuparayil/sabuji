@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
-import { defaultTransactionalFromHeader, CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, publicAppOrigin } from "@sabuji/shared";
 
 type PulseLeadTemplates = {
   emailVerifySubject: string;
@@ -66,8 +66,10 @@ async function emailSendContext(): Promise<{
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
+  const configured =
+    (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
-    (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || CANONICAL_SITE_ORIGIN;
+    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
   const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
   const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {

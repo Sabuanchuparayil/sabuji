@@ -1,4 +1,4 @@
-import { defaultTransactionalFromHeader } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, publicAppOrigin } from "@sabuji/shared";
 import { Resend } from "resend";
 import { resolveSetting } from "./platform-settings";
 
@@ -52,11 +52,13 @@ async function emailContext(): Promise<{
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
-  const appBase =
+  const configured =
     (appUrlSetting ||
       process.env.BASE_URL ||
       process.env.PORTAL_BASE_URL ||
       process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
+  const appBase =
+    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
   return {
     key: key ?? process.env.RESEND_API_KEY?.trim() ?? null,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,

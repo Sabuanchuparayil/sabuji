@@ -35,7 +35,10 @@ ENCRYPTION_KEY="${ENCRYPTION_KEY:-$(openssl rand -hex 32)}"
 ENCRYPTION_SALT="${ENCRYPTION_SALT:-$(openssl rand -hex 16)}"
 
 # URLs from env or try to fetch via CLI (railway domain -s <service>)
+# Optional: set CANONICAL_PUBLIC_URL=https://www.sabujipro.com so NEXTAUTH_URL / BASE_URL use your
+# custom domain instead of *.up.railway.app (recommended for production).
 BFF_URL="${BFF_URL:-}"
+CANONICAL_PUBLIC_URL="${CANONICAL_PUBLIC_URL:-}"
 AUTH_URL="${AUTH_URL:-}"
 PLATFORM_URL="${PLATFORM_URL:-}"
 CLIENTS_URL="${CLIENTS_URL:-}"
@@ -65,9 +68,14 @@ if [[ "$SECRETS_ONLY" != true ]]; then
   [[ -z "$INTELLIGENCE_URL" ]] && INTELLIGENCE_URL=$(fetch_domain "intelligence-service")
 fi
 
+# Public browser origin: prefer custom domain when set (links, OAuth cookies, emails)
+BFF_PUBLIC="${CANONICAL_PUBLIC_URL:-$BFF_URL}"
+BFF_PUBLIC="${BFF_PUBLIC%/}"
+
 echo "Setting variables via Railway CLI..."
 echo "  JWT_SECRET, NEXTAUTH_SECRET, INTERNAL_SERVICE_TOKEN, ENCRYPTION_* (generated)"
 if [[ -n "$BFF_URL" ]]; then echo "  BFF_URL=$BFF_URL"; else echo "  BFF_URL: (not set - add in dashboard or pass BFF_URL=...)"; fi
+if [[ -n "$CANONICAL_PUBLIC_URL" ]]; then echo "  CANONICAL_PUBLIC_URL=$CANONICAL_PUBLIC_URL (overrides NEXTAUTH_URL / BASE_URL for user-facing URLs)"; fi
 echo ""
 
 set_var() {
@@ -101,7 +109,7 @@ fi
 
 # --- BFF ---
 bff_vars=("NODE_ENV=production" "JWT_SECRET=$JWT_SECRET" "NEXTAUTH_SECRET=$NEXTAUTH_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
-[[ -n "$BFF_URL" ]] && bff_vars+=("NEXTAUTH_URL=$BFF_URL")
+[[ -n "$BFF_PUBLIC" ]] && bff_vars+=("NEXTAUTH_URL=$BFF_PUBLIC")
 [[ -n "$AUTH_URL" ]] && bff_vars+=("AUTH_SERVICE_URL=$AUTH_URL")
 [[ -n "$PLATFORM_URL" ]] && bff_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
 [[ -n "$CLIENTS_URL" ]] && bff_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
@@ -111,7 +119,7 @@ set_var "bff" "${bff_vars[@]}"
 
 # --- Auth service ---
 auth_vars=("NODE_ENV=production" "PORT=4001" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
-[[ -n "$BFF_URL" ]] && auth_vars+=("BASE_URL=$BFF_URL")
+[[ -n "$BFF_PUBLIC" ]] && auth_vars+=("BASE_URL=$BFF_PUBLIC")
 [[ -n "$PLATFORM_URL" ]] && auth_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
 [[ -n "$CLIENTS_URL" ]] && auth_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
 set_var "auth-service" "${auth_vars[@]}"
@@ -121,7 +129,7 @@ set_var "auth-service" "${auth_vars[@]}"
 plat_vars=("NODE_ENV=production" "PORT=4002" "JWT_SECRET=$JWT_SECRET" "ENCRYPTION_KEY=$ENCRYPTION_KEY" "ENCRYPTION_SALT=$ENCRYPTION_SALT" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
 [[ -n "$AUTH_URL" ]] && plat_vars+=("AUTH_SERVICE_URL=$AUTH_URL")
 [[ -n "$CLIENTS_URL" ]] && plat_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
-[[ -n "$BFF_URL" ]] && plat_vars+=("BASE_URL=$BFF_URL")
+[[ -n "$BFF_PUBLIC" ]] && plat_vars+=("BASE_URL=$BFF_PUBLIC")
 set_var "platform-service" "${plat_vars[@]}"
 # Add PLATFORM_DATABASE_URL in dashboard
 
@@ -130,6 +138,7 @@ clients_vars=("NODE_ENV=production" "PORT=4003" "JWT_SECRET=$JWT_SECRET" "INTERN
 [[ -n "$PLATFORM_URL" ]] && clients_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
 [[ -n "$SOCIAL_URL" ]] && clients_vars+=("SOCIAL_SERVICE_URL=$SOCIAL_URL")
 [[ -n "$INTELLIGENCE_URL" ]] && clients_vars+=("INTELLIGENCE_SERVICE_URL=$INTELLIGENCE_URL")
+[[ -n "$BFF_PUBLIC" ]] && clients_vars+=("BASE_URL=$BFF_PUBLIC")
 set_var "clients-service" "${clients_vars[@]}"
 # Add CLIENTS_DATABASE_URL in dashboard; CLAUDE_API_KEY via railway-set-api-keys.sh
 
@@ -137,7 +146,7 @@ set_var "clients-service" "${clients_vars[@]}"
 social_vars=("NODE_ENV=production" "PORT=4004" "JWT_SECRET=$JWT_SECRET" "ENCRYPTION_KEY=$ENCRYPTION_KEY" "ENCRYPTION_SALT=$ENCRYPTION_SALT" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
 [[ -n "$PLATFORM_URL" ]] && social_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
 [[ -n "$CLIENTS_URL" ]] && social_vars+=("CLIENTS_SERVICE_URL=$CLIENTS_URL")
-[[ -n "$BFF_URL" ]] && social_vars+=("BASE_URL=$BFF_URL")
+[[ -n "$BFF_PUBLIC" ]] && social_vars+=("BASE_URL=$BFF_PUBLIC")
 set_var "social-service" "${social_vars[@]}"
 # Add SOCIAL_DATABASE_URL, REDIS_URL in dashboard
 

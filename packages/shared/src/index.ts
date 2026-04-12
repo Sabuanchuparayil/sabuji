@@ -1,4 +1,4 @@
-export { CANONICAL_SITE_ORIGIN } from "./site";
+export { CANONICAL_SITE_ORIGIN, publicAppOrigin } from "./site";
 export { getServiceUrl, getRequiredEnv } from "./env";
 export { defaultTransactionalFromHeader } from "./transactional-email-from";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";

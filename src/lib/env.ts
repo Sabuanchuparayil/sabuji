@@ -1,17 +1,14 @@
 /**
  * Production-safe env access. No hardcoded fallbacks for production.
  */
+import { publicAppOrigin } from "@sabuji/shared";
+
 function isProduction(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
 export function getBaseUrl(): string {
-  const url = process.env.NEXTAUTH_URL;
-  if (url && url.trim() !== "") return url.trim().replace(/\/$/, "");
-  const vercel = process.env.VERCEL_URL;
-  if (vercel && vercel.trim() !== "") return `https://${vercel.trim().replace(/\/$/, "")}`;
-  if (isProduction()) throw new Error("NEXTAUTH_URL or VERCEL_URL must be set in production");
-  return "http://localhost:3000";
+  return publicAppOrigin();
 }
 
 export type ServiceName = "auth" | "platform" | "clients" | "social" | "intelligence";

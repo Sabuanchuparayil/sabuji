@@ -5,6 +5,7 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
 import jwt from "jsonwebtoken";
 import { addInsightsJob } from "../lib/queue";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { verifyClientAccess } from "../lib/verify-client-access";
 
@@ -17,7 +18,7 @@ function getJwtSecret(): string {
 }
 
 function getBaseUrl(): string {
-  return getServiceUrl("BASE_URL", "http://localhost:3000");
+  return publicAppOrigin();
 }
 const STATE_EXPIRY = "10m";
 

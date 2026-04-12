@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { publicAppOrigin } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
@@ -71,7 +72,7 @@ googleOAuthCallbackRouter.get("/callback", async (req: Request, res: Response) =
       },
     });
 
-    const dashboardUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const dashboardUrl = publicAppOrigin();
     return res.redirect(`${dashboardUrl}/dashboard/settings?google=${encodeURIComponent(state.type)}&status=connected`);
   } catch (e) {
     console.error("[google-integration] callback error:", e);

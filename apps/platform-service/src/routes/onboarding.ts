@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 
 const router = Router();
@@ -14,7 +15,7 @@ function canManage(user: { isPlatformAdmin?: boolean; agencyRole?: string }): bo
 }
 
 function getBaseUrl(): string {
-  return process.env.BASE_URL?.trim() || "http://localhost:3000";
+  return publicAppOrigin();
 }
 
 // ─── Authenticated routes (link management) ─────────────────────────────

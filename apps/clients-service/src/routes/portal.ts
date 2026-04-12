@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { getStakeholderRole, canEditRequirements, canEditSocialHandles, canEditBrandAssets, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
@@ -12,7 +13,7 @@ function getAuthUrl(): string {
   return getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
 }
 function getBaseUrl(): string {
-  return getServiceUrl("BASE_URL", "http://localhost:3000");
+  return publicAppOrigin();
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

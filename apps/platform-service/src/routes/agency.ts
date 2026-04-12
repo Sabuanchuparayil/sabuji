@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendAgencyInviteEmail } from "../lib/email";
@@ -370,7 +371,7 @@ router.post("/invites", async (req: any, res) => {
       createdBy: req.user.sub,
     },
   });
-  const baseUrl = getServiceUrl("BASE_URL", "http://localhost:3000");
+  const baseUrl = publicAppOrigin();
   const inviteLink = `${baseUrl}/auth/accept-agency-invite?token=${token}`;
   await sendAgencyInviteEmail(invite.email, inviteLink, agency?.name ?? "Agency").catch(() => {});
   return res.status(201).json({

@@ -4,6 +4,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendClientInviteEmail } from "../lib/email";
+import { publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
@@ -12,7 +13,7 @@ function getAuthUrl(): string {
   return getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
 }
 function getBaseUrl(): string {
-  return getServiceUrl("BASE_URL", "http://localhost:3000");
+  return publicAppOrigin();
 }
 
 /** GET /clients/:clientId/stakeholders - returns stakeholders (with user details from Auth) + pending invites */
