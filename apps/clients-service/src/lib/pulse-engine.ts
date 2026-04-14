@@ -886,7 +886,8 @@ export async function executePulseScan(
   if (handlesWithFollowers.length > 0) {
     try {
       followerResults = await fetchFollowerCounts(
-        handlesWithFollowers.map((h) => ({ platform: h.platform, handle: h.handle!, profileUrl: h.profileUrl ?? "" }))
+        handlesWithFollowers.map((h) => ({ platform: h.platform, handle: h.handle!, profileUrl: h.profileUrl ?? "" })),
+        clientId,
       );
       for (let i = 0; i < followerResults.length; i++) {
         const fr = followerResults[i];
@@ -1010,7 +1011,9 @@ export async function executePulseScan(
       const crawlOk =
         !!result.snapshot.title ||
         !!result.snapshot.metaDescription ||
-        result.snapshot.headings.length > 0;
+        result.snapshot.headings.length > 0 ||
+        !!result.snapshot.ogImage ||
+        result.snapshot.techIndicators.length > 0;
 
       const headingKeywords = topKeywordsFromHeadings(result.snapshot.headings);
       const base: Omit<CompetitorPulseRow, "socialProfiles"> = {

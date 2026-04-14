@@ -3,7 +3,7 @@
  * to detect changes in content, SEO, social growth, and tech stack.
  */
 
-import { validateExternalUrlWithDns } from "./url-validator";
+import { validateExternalUrl, validateExternalUrlWithDns } from "./url-validator";
 
 export interface CompetitorChange {
   type: "new_content" | "seo_change" | "social_growth" | "tech_change" | "price_change";
@@ -257,67 +257,88 @@ function diffSnapshots(current: PageSnapshot, previous: PageSnapshot): Competito
   return changes;
 }
 
+const BROWSER_UAS = [
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+];
+
+async function fetchWithRetry(
+  url: string,
+  maxRetries = 2,
+): Promise<{ html: string; responseTimeMs: number; pageSizeKb: number } | null> {
+  const ua = BROWSER_UAS[Math.floor(Math.random() * BROWSER_UAS.length)];
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const t0 = Date.now();
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": ua,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Site": "none",
+          "Sec-Fetch-Dest": "document",
+          "Cache-Control": "no-cache",
+        },
+        redirect: "follow",
+      });
+      if (!res.ok) {
+        clearTimeout(timer);
+        if (attempt < maxRetries && (res.status === 429 || res.status >= 500)) {
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          continue;
+        }
+        console.warn(`[competitor-scanner] HTTP ${res.status} for ${url}`);
+        return null;
+      }
+      const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
+      if (contentLength > 5_000_000) throw new Error("Response too large");
+      let html = await res.text();
+      const responseTimeMs = Date.now() - t0;
+      html = html.slice(0, 5_000_000);
+      clearTimeout(timer);
+      return { html, responseTimeMs, pageSizeKb: html.length / 1024 };
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        continue;
+      }
+      console.warn(`[competitor-scanner] Fetch failed for ${url}:`, err instanceof Error ? err.message : err);
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function scanCompetitorWebsite(
   url: string,
   previousSnapshot?: PageSnapshot | null
 ): Promise<CompetitorScanResult> {
   const validation = await validateExternalUrlWithDns(url);
   if (!validation.valid) {
-    console.warn(`[competitor-scanner] URL validation failed for ${url}: ${validation.error}`);
-    return {
-      url,
-      changes: [],
-      snapshot: emptyPageSnapshot(),
-      socialLinks: [],
-      responseTimeMs: 0,
-      pageSizeKb: 0,
-    };
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-  let html: string;
-  let responseTimeMs = 0;
-  let pageSizeKb = 0;
-
-  try {
-    const t0 = Date.now();
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "none",
-        "Sec-Fetch-Dest": "document",
-        "Cache-Control": "no-cache",
-      },
-      redirect: "follow",
-    });
-    if (!res.ok) {
-      clearTimeout(timer);
-      console.warn(`[competitor-scanner] HTTP ${res.status} for ${url}`);
+    // Retry with basic validation only (DNS can fail in certain environments)
+    const basicVal = validateExternalUrl(url);
+    if (!basicVal.valid) {
+      console.warn(`[competitor-scanner] URL validation failed for ${url}: ${validation.error}`);
       return {
         url,
         changes: [],
         snapshot: emptyPageSnapshot(),
         socialLinks: [],
-        responseTimeMs: Date.now() - t0,
+        responseTimeMs: 0,
         pageSizeKb: 0,
       };
     }
-    const contentLength = parseInt(res.headers.get("content-length") ?? "0", 10);
-    if (contentLength > 5_000_000) throw new Error("Response too large");
-    html = await res.text();
-    responseTimeMs = Date.now() - t0;
-    html = html.slice(0, 5_000_000);
-    pageSizeKb = html.length / 1024;
-  } catch (err) {
-    clearTimeout(timer);
-    console.warn(`[competitor-scanner] Fetch failed for ${url}:`, err instanceof Error ? err.message : err);
+    console.warn(`[competitor-scanner] DNS validation failed for ${url} (${validation.error}), proceeding with basic validation`);
+  }
+
+  const result = await fetchWithRetry(url);
+  if (!result) {
     return {
       url,
       changes: [],
@@ -326,15 +347,13 @@ export async function scanCompetitorWebsite(
       responseTimeMs: 0,
       pageSizeKb: 0,
     };
-  } finally {
-    clearTimeout(timer);
   }
 
-  const snapshot = parsePageSnapshot(html);
+  const snapshot = parsePageSnapshot(result.html);
   const changes = previousSnapshot ? diffSnapshots(snapshot, previousSnapshot) : [];
-  const socialLinks = extractSocialLinksFromHtml(html);
+  const socialLinks = extractSocialLinksFromHtml(result.html);
 
-  return { url, changes, snapshot, socialLinks, responseTimeMs, pageSizeKb };
+  return { url, changes, snapshot, socialLinks, responseTimeMs: result.responseTimeMs, pageSizeKb: result.pageSizeKb };
 }
 
 export async function scanCompetitorSocial(
