@@ -123,6 +123,23 @@ router.post("/set-password", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** GET /internal/users/search-ids?q= — resolve users by email/name substring (platform audit log filters) */
+router.get("/users/search-ids", async (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (q.length < 2) return res.json({ ids: [] as string[] });
+  const users = await prisma.user.findMany({
+    where: {
+      OR: [
+        { email: { contains: q, mode: "insensitive" } },
+        { name: { contains: q, mode: "insensitive" } },
+      ],
+    },
+    select: { id: true },
+    take: 80,
+  });
+  return res.json({ ids: users.map((u) => u.id) });
+});
+
 /** GET /internal/users?ids=id1,id2 - batch resolve user id -> { id, email, name } for stakeholder lists */
 router.get("/users", async (req, res) => {
   const ids = req.query.ids;

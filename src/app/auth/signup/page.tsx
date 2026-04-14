@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { validatePassword } from '@/lib/passwordValidation';
 import Link from 'next/link';
@@ -9,8 +9,9 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
+import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
 
-export default function SignupPage() {
+function SignupForm() {
   const brand = useAuthBranding();
   const searchParams = useSearchParams();
   const logoSrc =
@@ -26,9 +27,14 @@ export default function SignupPage() {
   const [couponCode, setCouponCode] = useState('');
   const [couponStatus, setCouponStatus] = useState<'idle' | 'valid' | 'invalid' | 'checking'>('idle');
   const [couponMessage, setCouponMessage] = useState('');
+  const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
   const pulseLeadParam = searchParams.get('pulseLead') ?? '';
+  const callbackPath = useMemo(() => {
+    const raw = searchParams.get('callbackUrl');
+    return raw ? getSafeCallbackUrl(raw) : '/dashboard/welcome';
+  }, [searchParams]);
   const [pulseLeadToken, setPulseLeadToken] = useState<string | null>(null);
   const [inviteHint, setInviteHint] = useState<string | null>(null);
   const { errors, validate } = useFormValidation({
@@ -100,6 +106,36 @@ export default function SignupPage() {
     };
   }, [pulseLeadParam]);
 
+  const startOAuth = async (provider: 'google' | 'github') => {
+    setError('');
+    setOauthBusy(provider);
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('sabuji_oauth_return', callbackPath);
+      }
+      const redirectUri = `${window.location.origin}/auth/callback/${provider}`;
+      const res = await fetch(`/api/auth/oauth/${provider}/authorize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ redirectUri }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === 'string' ? data.error : 'OAuth is not configured');
+        return;
+      }
+      if (data.authorizationUrl) {
+        window.location.href = data.authorizationUrl as string;
+        return;
+      }
+      setError('Invalid OAuth response');
+    } catch {
+      setError('Could not start sign-up with this provider');
+    } finally {
+      setOauthBusy(null);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const { valid } = validate({ email, password });
@@ -152,24 +188,24 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950">
       <Link href="/" prefetch={false} className="flex items-center gap-3 mb-8">
         <img src={logoSrc} alt={brand.name} className="h-10 w-10 rounded-xl shadow-md object-contain" />
         <span className="text-xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
       </Link>
-      <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 mb-6">Create your account</h1>
+      <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-6">Create your account</h1>
 
         {pulseLeadToken && (
-          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3">
             <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0" aria-hidden>
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
             </div>
             <div>
-              <p className="text-sm font-semibold text-emerald-900">Pulse chat invitation</p>
-              <p className="text-xs text-emerald-800">
+              <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">Pulse chat invitation</p>
+              <p className="text-xs text-emerald-800 dark:text-emerald-200">
                 {inviteHint ? (
                   <>
                     Complete signup for <span className="font-medium">{inviteHint}</span>. Use the invited email address.
@@ -183,38 +219,38 @@ export default function SignupPage() {
         )}
 
         {ref && !pulseLeadToken && (
-          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-indigo-50 to-violet-50 border border-indigo-200 p-3">
+          <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-indigo-50 to-violet-50 dark:from-indigo-950/50 dark:to-violet-950/50 border border-indigo-200 dark:border-indigo-800 p-3">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
             </div>
             <div>
-              <p className="text-sm font-semibold text-indigo-900">You were referred!</p>
-              <p className="text-xs text-indigo-700">Your referrer will be credited when you sign up.</p>
+              <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-100">You were referred!</p>
+              <p className="text-xs text-indigo-700 dark:text-indigo-300">Your referrer will be credited when you sign up.</p>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">
+          <div className="mb-4 p-4 bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 rounded">
             {error}
           </div>
         )}
 
         <div className="mb-4">
-          <label className="block text-gray-700 font-semibold mb-2">
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Name
           </label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
             required
           />
         </div>
 
         <div className="mb-4">
-          <label className="block text-gray-700 font-semibold mb-2">
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Email
           </label>
           <input
@@ -222,25 +258,30 @@ export default function SignupPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             readOnly={!!pulseLeadToken}
-            className={`w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 ${pulseLeadToken ? 'bg-slate-50 text-slate-700' : ''}`}
+            className={`w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 placeholder:text-slate-400 dark:placeholder:text-slate-500 ${
+              pulseLeadToken
+                ? 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200'
+                : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+            }`}
           />
           {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
         </div>
 
         <div className="mb-4">
-          <label className="block text-gray-700 font-semibold mb-2">
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Password
           </label>
           <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            className="dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-blue-400"
           />
           {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
         </div>
 
         <div className="mb-6">
-          <label className="block text-gray-700 font-semibold mb-2">
-            Coupon code <span className="text-slate-400 font-normal">(optional)</span>
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+            Coupon code <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
           </label>
           <div className="relative">
             <input
@@ -248,12 +289,12 @@ export default function SignupPage() {
               value={couponCode}
               onChange={(e) => setCouponCode(e.target.value)}
               placeholder="e.g. WELCOME20"
-              className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors dark:text-slate-100 dark:placeholder:text-slate-500 ${
                 couponStatus === 'valid'
-                  ? 'border-emerald-400 focus:ring-emerald-300 bg-emerald-50/50'
+                  ? 'border-emerald-400 dark:border-emerald-600 focus:ring-emerald-300 dark:focus:ring-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40'
                   : couponStatus === 'invalid'
-                    ? 'border-red-300 focus:ring-red-300'
-                    : 'border-gray-300 focus:ring-blue-500'
+                    ? 'border-red-300 dark:border-red-700 focus:ring-red-300 dark:focus:ring-red-500 bg-white dark:bg-slate-800'
+                    : 'border-gray-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800'
               }`}
             />
             {couponStatus === 'checking' && (
@@ -262,13 +303,13 @@ export default function SignupPage() {
               </div>
             )}
             {couponStatus === 'valid' && (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-600">
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
               </div>
             )}
           </div>
           {couponMessage && (
-            <p className={`mt-1 text-xs ${couponStatus === 'valid' ? 'text-emerald-600' : 'text-red-500'}`}>
+            <p className={`mt-1 text-xs ${couponStatus === 'valid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
               {couponMessage}
             </p>
           )}
@@ -280,13 +321,13 @@ export default function SignupPage() {
               type="checkbox"
               checked={gdprConsent}
               onChange={(e) => setGdprConsent(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+              className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 shrink-0"
             />
-            <span className="text-sm text-gray-600 leading-relaxed">
+            <span className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed">
               I agree to the{' '}
-              <Link href="/terms" target="_blank" className="text-indigo-600 hover:underline">Terms of Service</Link>
+              <Link href="/terms" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Terms of Service</Link>
               {' '}and{' '}
-              <Link href="/privacy" target="_blank" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
+              <Link href="/privacy" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Privacy Policy</Link>.
               I consent to the processing of my data as described in the Privacy Policy.
             </span>
           </label>
@@ -294,21 +335,58 @@ export default function SignupPage() {
 
         <button
           type="submit"
-          disabled={loading || !gdprConsent}
+          disabled={loading || !gdprConsent || !!oauthBusy}
           className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
         >
           {loading ? 'Signing up...' : 'Sign Up'}
         </button>
 
-        <p className="mt-4 text-center text-gray-600">
+        <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
+          <p className="text-center text-sm text-slate-500 dark:text-slate-400 mb-3">Or continue with</p>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => startOAuth('google')}
+              disabled={!!oauthBusy || loading || !gdprConsent}
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+            >
+              {oauthBusy === 'google' ? 'Redirecting…' : 'Google'}
+            </button>
+            <button
+              type="button"
+              onClick={() => startOAuth('github')}
+              disabled={!!oauthBusy || loading || !gdprConsent}
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+            >
+              {oauthBusy === 'github' ? 'Redirecting…' : 'GitHub'}
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500 text-center">Uses OAuth 2.0 with PKCE. Accept the terms above first.</p>
+        </div>
+
+        <p className="mt-4 text-center text-gray-600 dark:text-slate-300">
           Already have an account?{' '}
-          <Link href="/auth/login" className="text-blue-600 hover:underline">Partner</Link>
+          <Link href="/auth/login" className="text-blue-600 dark:text-blue-400 hover:underline">Partner</Link>
           {' · '}
-          <Link href="/portal/login" className="text-blue-600 hover:underline">Brand Portal</Link>
+          <Link href="/portal/login" className="text-blue-600 dark:text-blue-400 hover:underline">Brand Portal</Link>
           {' · '}
-          <Link href="/auth/admin-login" className="text-blue-600 hover:underline">Admin</Link>
+          <Link href="/auth/admin-login" className="text-blue-600 dark:text-blue-400 hover:underline">Admin</Link>
         </p>
       </form>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-sm">
+          Loading…
+        </div>
+      }
+    >
+      <SignupForm />
+    </Suspense>
   );
 }

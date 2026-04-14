@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
+import { useConfirm } from '@/hooks/use-confirm';
 
 interface ClientProfile {
   id: string;
@@ -55,6 +56,7 @@ interface ClientSocialHandleRow {
 }
 
 export default function ClientEditPage() {
+  const { requestConfirm, dialog } = useConfirm();
   const params = useParams();
   const router = useRouter();
   const apiFetch = useDashboardFetch();
@@ -180,6 +182,29 @@ export default function ClientEditPage() {
 
   useEffect(() => { fetchClient(); }, [fetchClient]);
 
+  const removeSocialProfile = async (rowId: string) => {
+    const ok = await requestConfirm({
+      title: 'Remove social profile',
+      description: 'Remove this social profile from the brand?',
+      confirmLabel: 'Remove',
+      confirmVariant: 'destructive',
+    });
+    if (!ok) return;
+    setSocialBusy(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/social-handles/${rowId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        notify.error('Could not remove profile');
+        return;
+      }
+      await loadSocialHandles();
+      setPulseProfilesHint(true);
+      notify.success('Profile removed');
+    } finally {
+      setSocialBusy(false);
+    }
+  };
+
   const updateField = (field: string, value: unknown) => {
     setForm((prev) => {
       const next = { ...prev, [field]: value };
@@ -237,41 +262,47 @@ export default function ClientEditPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin h-8 w-8 border-4 border-indigo-500 border-t-transparent rounded-full" />
-      </div>
+      <>
+        {dialog}
+        <div className="min-h-screen bg-gray-50 dark:bg-slate-950 flex items-center justify-center">
+          <div className="animate-spin h-8 w-8 border-4 border-indigo-500 border-t-transparent rounded-full" />
+        </div>
+      </>
     );
   }
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="bg-white rounded-xl p-8 shadow text-center">
-          <p className="text-red-600 mb-4">{error || 'Client not found'}</p>
-          <Link href="/dashboard" className="text-indigo-600 hover:underline">Back to Dashboard</Link>
+      <>
+        {dialog}
+        <div className="min-h-screen bg-gray-50 dark:bg-slate-950 flex items-center justify-center">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-8 shadow text-center border border-slate-200 dark:border-slate-700">
+            <p className="text-red-600 dark:text-red-400 mb-4">{error || 'Client not found'}</p>
+            <Link href="/dashboard" className="text-indigo-600 hover:underline">Back to Dashboard</Link>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
           <div className="space-y-2">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-slate-500">
-              <Link href="/dashboard" className="hover:text-indigo-600 transition-colors">Dashboard</Link>
-              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-              <Link href="/dashboard/clients" className="hover:text-indigo-600 transition-colors">Brands</Link>
-              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-              <Link href={`/dashboard/${clientId}`} className="hover:text-indigo-600 transition-colors truncate">{profile.businessName}</Link>
-              <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-              <span className="font-medium text-slate-700">Edit</span>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+              <Link href="/dashboard" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Dashboard</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <Link href="/dashboard/clients" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Brands</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <Link href={`/dashboard/${clientId}`} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors truncate">{profile.businessName}</Link>
+              <svg className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              <span className="font-medium text-slate-700 dark:text-slate-300">Edit</span>
             </nav>
-            <h1 className="text-2xl font-bold text-gray-900">Edit Client Profile</h1>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Edit Client Profile</h1>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-xs text-slate-400 min-h-[1.25rem]">
+            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 min-h-[1.25rem]">
               {autoSaveStatus === 'saving' && (
                 <>
                   <div className="w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
@@ -305,66 +336,66 @@ export default function ClientEditPage() {
           <CollapsibleSection title="Basic Information" defaultOpen>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Business Name *</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Business Name *</label>
                 <input
                   type="text"
                   value={(form.businessName as string) ?? ''}
                   onChange={(e) => updateField('businessName', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Legal Name</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Legal Name</label>
                 <input
                   type="text"
                   value={(form.legalName as string) ?? ''}
                   onChange={(e) => updateField('legalName', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Industry</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Industry</label>
                 <IndustryMultiSelect
                   value={typeof form.industry === 'string' ? (form.industry ? [form.industry] : []) : (form.industry as string[] ?? [])}
                   onChange={(vals) => updateField('industry', vals.join(', '))}
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Business Description</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Business Description</label>
                 <textarea
                   rows={3}
                   value={(form.businessDescription as string) ?? ''}
                   onChange={(e) => updateField('businessDescription', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Target Audience</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Target Audience</label>
                 <textarea
                   rows={2}
                   value={(form.targetAudience as string) ?? ''}
                   onChange={(e) => updateField('targetAudience', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Website URL</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Website URL</label>
                 <input
                   type="url"
                   value={(form.websiteUrl as string) ?? ''}
                   onChange={(e) => updateField('websiteUrl', e.target.value)}
                   placeholder="https://yourwebsite.com"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Primary Goal</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Primary Goal</label>
                 <input
                   type="text"
                   value={(form.primaryGoal as string) ?? ''}
                   onChange={(e) => updateField('primaryGoal', e.target.value)}
                   placeholder="e.g., Increase brand awareness"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
             </div>
@@ -377,26 +408,26 @@ export default function ClientEditPage() {
             defaultOpen
           >
             {pulseProfilesHint && (
-              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mb-4">
+              <p className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 rounded-lg px-3 py-2 mb-4">
                 Re-run Pulse to include updated social profiles in your report.
               </p>
             )}
             {socialLoading ? (
-              <p className="text-sm text-gray-500">Loading profiles…</p>
+              <p className="text-sm text-gray-500 dark:text-slate-400">Loading profiles…</p>
             ) : (
               <div className="space-y-4">
                 {socialHandles.length > 0 && (
-                  <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg overflow-hidden">
+                  <ul className="divide-y divide-gray-100 dark:divide-slate-800 border border-gray-100 dark:border-slate-800 rounded-lg overflow-hidden">
                     {socialHandles.map((row) => (
-                      <li key={row.id} className="p-4 bg-gray-50/50">
+                      <li key={row.id} className="p-4 bg-gray-50/50 dark:bg-slate-900/50">
                         {editingSocialId === row.id ? (
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-xs font-medium text-gray-600 mb-1">Platform</label>
+                              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Platform</label>
                               <select
                                 value={editSocialPlatform}
                                 onChange={(e) => setEditSocialPlatform(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                               >
                                 {SOCIAL_PROFILE_PLATFORM_OPTIONS.map((o) => (
                                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -407,22 +438,22 @@ export default function ClientEditPage() {
                               </select>
                             </div>
                             <div>
-                              <label className="block text-xs font-medium text-gray-600 mb-1">Handle / username</label>
+                              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Handle / username</label>
                               <input
                                 type="text"
                                 value={editSocialHandle}
                                 onChange={(e) => setEditSocialHandle(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                                 placeholder="@brand"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs font-medium text-gray-600 mb-1">Profile URL</label>
+                              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Profile URL</label>
                               <input
                                 type="url"
                                 value={editSocialProfileUrl}
                                 onChange={(e) => setEditSocialProfileUrl(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                                 placeholder="https://"
                               />
                             </div>
@@ -463,7 +494,7 @@ export default function ClientEditPage() {
                                 type="button"
                                 disabled={socialBusy}
                                 onClick={() => setEditingSocialId(null)}
-                                className="px-4 py-2 border border-gray-200 text-sm rounded-lg hover:bg-gray-50"
+                                className="px-4 py-2 border border-gray-200 dark:border-slate-700 text-sm rounded-lg text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800"
                               >
                                 Cancel
                               </button>
@@ -472,8 +503,8 @@ export default function ClientEditPage() {
                         ) : (
                           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                              <p className="font-medium text-gray-900 capitalize">{row.platform}</p>
-                              <p className="text-sm text-gray-600">{row.handle || '—'}</p>
+                              <p className="font-medium text-gray-900 dark:text-slate-100 capitalize">{row.platform}</p>
+                              <p className="text-sm text-gray-600 dark:text-slate-300">{row.handle || '—'}</p>
                               {row.profileUrl ? (
                                 <a href={row.profileUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline break-all">
                                   {row.profileUrl}
@@ -497,22 +528,7 @@ export default function ClientEditPage() {
                               <button
                                 type="button"
                                 disabled={socialBusy}
-                                onClick={async () => {
-                                  if (!confirm('Remove this social profile?')) return;
-                                  setSocialBusy(true);
-                                  try {
-                                    const res = await apiFetch(`/api/clients/${clientId}/social-handles/${row.id}`, { method: 'DELETE' });
-                                    if (!res.ok) {
-                                      notify.error('Could not remove profile');
-                                      return;
-                                    }
-                                    await loadSocialHandles();
-                                    setPulseProfilesHint(true);
-                                    notify.success('Profile removed');
-                                  } finally {
-                                    setSocialBusy(false);
-                                  }
-                                }}
+                                onClick={() => void removeSocialProfile(row.id)}
                                 className="px-3 py-1.5 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100"
                               >
                                 Delete
@@ -524,15 +540,15 @@ export default function ClientEditPage() {
                     ))}
                   </ul>
                 )}
-                <div className="border border-dashed border-gray-200 rounded-lg p-4 space-y-3">
-                  <p className="text-sm font-medium text-gray-700">Add social profile</p>
+                <div className="border border-dashed border-gray-200 dark:border-slate-700 rounded-lg p-4 space-y-3">
+                  <p className="text-sm font-medium text-gray-700 dark:text-slate-300">Add social profile</p>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Platform</label>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Platform</label>
                       <select
                         value={newSocialPlatform}
                         onChange={(e) => setNewSocialPlatform(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                       >
                         {SOCIAL_PROFILE_PLATFORM_OPTIONS.map((o) => (
                           <option key={o.value} value={o.value}>{o.label}</option>
@@ -540,22 +556,22 @@ export default function ClientEditPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Handle / username</label>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Handle / username</label>
                       <input
                         type="text"
                         value={newSocialHandle}
                         onChange={(e) => setNewSocialHandle(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                         placeholder="@brand"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Profile URL</label>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Profile URL</label>
                       <input
                         type="url"
                         value={newSocialProfileUrl}
                         onChange={(e) => setNewSocialProfileUrl(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                         placeholder="https://"
                       />
                     </div>
@@ -589,7 +605,7 @@ export default function ClientEditPage() {
                         setSocialBusy(false);
                       }
                     }}
-                    className="px-4 py-2 bg-gray-900 text-white text-sm rounded-lg hover:bg-gray-800 disabled:opacity-50"
+                    className="px-4 py-2 bg-gray-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm rounded-lg hover:bg-gray-800 dark:hover:bg-slate-200 disabled:opacity-50"
                   >
                     Add profile
                   </button>
@@ -602,61 +618,61 @@ export default function ClientEditPage() {
           <CollapsibleSection title="Contact & Location" defaultOpen>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Name</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Contact Name</label>
                 <input
                   type="text"
                   value={(form.contactName as string) ?? ''}
                   onChange={(e) => updateField('contactName', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Email</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Contact Email</label>
                 <input
                   type="email"
                   value={(form.contactEmail as string) ?? ''}
                   onChange={(e) => updateField('contactEmail', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Business Location</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Business Location</label>
                 <input
                   type="text"
                   value={(form.businessLocation as string) ?? ''}
                   onChange={(e) => updateField('businessLocation', e.target.value)}
                   placeholder="e.g., Dubai, UAE"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Service Area</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Service Area</label>
                 <input
                   type="text"
                   value={(form.serviceArea as string) ?? ''}
                   onChange={(e) => updateField('serviceArea', e.target.value)}
                   placeholder="e.g., UAE, GCC"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Currency</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Currency</label>
                 <select
                   value={(form.currency as string) ?? 'USD'}
                   onChange={(e) => updateField('currency', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 >
                   {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Timezone</label>
                 <input
                   type="text"
                   value={(form.timezone as string) ?? ''}
                   onChange={(e) => updateField('timezone', e.target.value)}
                   placeholder="e.g., Asia/Dubai"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                 />
               </div>
             </div>
@@ -666,7 +682,7 @@ export default function ClientEditPage() {
           <CollapsibleSection title="Brand & Strategy" subtitle="Tone, platforms, goals, competitors, and markets" defaultOpen={false}>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Brand Tone</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Brand Tone</label>
                 <div className="flex flex-wrap gap-2">
                   {TONES.map((tone) => (
                     <button
@@ -675,7 +691,7 @@ export default function ClientEditPage() {
                       className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                         form.brandTone === tone
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'
                       }`}
                     >
                       {tone}
@@ -685,7 +701,7 @@ export default function ClientEditPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Preferred Platforms</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Preferred Platforms</label>
                 <div className="flex flex-wrap gap-2">
                   {PLATFORMS.map((p) => (
                     <button
@@ -694,7 +710,7 @@ export default function ClientEditPage() {
                       className={`px-3 py-1.5 rounded-full text-sm font-medium capitalize transition-colors ${
                         ((form.preferredPlatforms as string[]) ?? []).includes(p)
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'
                       }`}
                     >
                       {p}
@@ -704,7 +720,7 @@ export default function ClientEditPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Marketing Goals</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Marketing Goals</label>
                 <div className="flex flex-wrap gap-2 mb-2">
                   {((form.marketingGoals as string[]) ?? []).map((goal, i) => (
                     <span key={i} className="inline-flex items-center gap-1 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-sm">
@@ -717,7 +733,7 @@ export default function ClientEditPage() {
                   <input
                     type="text"
                     placeholder="Add a goal and press Enter"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -731,7 +747,7 @@ export default function ClientEditPage() {
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <label className="block text-sm font-medium text-gray-700">Competitor Websites</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">Competitor Websites</label>
                   <button
                     type="button"
                     onClick={async () => {
@@ -756,7 +772,7 @@ export default function ClientEditPage() {
                         setSuggestLoading(false);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-950/60 transition-colors"
                   >
                     <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
                       <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
@@ -765,17 +781,17 @@ export default function ClientEditPage() {
                   </button>
                 </div>
                 {suggestOpen && (
-                  <div className="mb-3 p-4 rounded-xl border border-indigo-100 bg-indigo-50/50 space-y-2">
+                  <div className="mb-3 p-4 rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/50 dark:bg-slate-900/80 space-y-2">
                     {suggestLoading ? (
-                      <p className="text-sm text-indigo-800 animate-pulse">Loading suggestions…</p>
+                      <p className="text-sm text-indigo-800 dark:text-indigo-200 animate-pulse">Loading suggestions…</p>
                     ) : suggestItems.length === 0 ? (
-                      <p className="text-sm text-slate-600">No suggestions available. Add URLs manually.</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-300">No suggestions available. Add URLs manually.</p>
                     ) : (
                       suggestItems.map((it) => (
                         <label key={it.websiteUrl} className="flex items-start gap-2 text-sm cursor-pointer">
                           <input
                             type="checkbox"
-                            className="mt-0.5 rounded border-gray-300 text-indigo-600"
+                            className="mt-0.5 rounded border-gray-300 dark:border-slate-600 text-indigo-600"
                             checked={suggestSelected.has(it.websiteUrl)}
                             onChange={() => {
                               setSuggestSelected((prev) => {
@@ -787,7 +803,7 @@ export default function ClientEditPage() {
                             }}
                           />
                           <span>
-                            <span className="font-medium text-gray-900">{it.name}</span>
+                            <span className="font-medium text-gray-900 dark:text-slate-100">{it.name}</span>
                             <span className="block text-xs text-indigo-600 truncate">{it.websiteUrl}</span>
                           </span>
                         </label>
@@ -817,7 +833,7 @@ export default function ClientEditPage() {
                         <button
                           type="button"
                           onClick={() => setSuggestOpen(false)}
-                          className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
+                          className="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800"
                         >
                           Close
                         </button>
@@ -837,7 +853,7 @@ export default function ClientEditPage() {
                   <input
                     type="url"
                     placeholder="https://competitor.com"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -850,7 +866,7 @@ export default function ClientEditPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Target Geographies</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Target Geographies</label>
                 <div className="flex flex-wrap gap-2 mb-2">
                   {((form.targetGeographies as string[]) ?? []).map((geo, i) => (
                     <span key={i} className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded-full text-sm">
@@ -863,7 +879,7 @@ export default function ClientEditPage() {
                   <input
                     type="text"
                     placeholder="e.g., UAE"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -876,7 +892,7 @@ export default function ClientEditPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Languages</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Languages</label>
                 <div className="flex flex-wrap gap-2 mb-2">
                   {((form.languages as string[]) ?? []).map((lang, i) => (
                     <span key={i} className="inline-flex items-center gap-1 px-3 py-1 bg-purple-50 text-purple-700 rounded-full text-sm">
@@ -889,7 +905,7 @@ export default function ClientEditPage() {
                   <input
                     type="text"
                     placeholder="e.g., en, ar"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -914,13 +930,13 @@ export default function ClientEditPage() {
               value={(form.clientNotes as string) ?? ''}
               onChange={(e) => updateField('clientNotes', e.target.value)}
               placeholder="e.g., We have a product launch in September. Ramadan is our peak season. We want our founder positioned as a thought leader on LinkedIn..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 text-sm"
             />
           </CollapsibleSection>
         </div>
 
-        <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200">
-          <Link href={`/dashboard/${clientId}`} className="text-gray-600 hover:text-gray-900">
+        <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200 dark:border-slate-700">
+          <Link href={`/dashboard/${clientId}`} className="text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-slate-100">
             Cancel
           </Link>
           <button
@@ -932,6 +948,7 @@ export default function ClientEditPage() {
           </button>
         </div>
       </div>
+      {dialog}
     </div>
   );
 }

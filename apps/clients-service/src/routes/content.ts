@@ -378,6 +378,57 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     });
     if (!client) return res.status(404).json({ error: "Client not found" });
 
+    const bodyPre = req.body ?? {};
+    /** Manual draft without AI — no credit deduction */
+    if (bodyPre.blankDraft === true) {
+      const platform = typeof bodyPre.platform === "string" ? bodyPre.platform : "instagram";
+      const scheduledRaw = bodyPre.scheduledFor;
+      const scheduledFor =
+        typeof scheduledRaw === "string" && scheduledRaw.trim() ? new Date(scheduledRaw) : null;
+      const ps =
+        client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
+          ? (client.marketingStrategy.platformStrategies as Record<string, { contentTypes?: string[] }>)
+          : null;
+      const strategyTypes = ps?.[platform]?.contentTypes;
+      let effectiveFormat: string;
+      if (typeof bodyPre.contentFormat === "string" && bodyPre.contentFormat.trim()) {
+        effectiveFormat = formatForStorage(bodyPre.contentFormat);
+      } else if (typeof bodyPre.contentType === "string" && bodyPre.contentType !== "post" && bodyPre.contentType.trim()) {
+        effectiveFormat = formatForStorage(bodyPre.contentType);
+      } else {
+        effectiveFormat = assignContentFormat(platform, strategyTypes);
+      }
+      const title = typeof bodyPre.title === "string" && bodyPre.title.trim() ? bodyPre.title.trim() : "Draft";
+      const caption = typeof bodyPre.caption === "string" ? bodyPre.caption : "";
+      const contentStatus = scheduledFor ? "scheduled" : "draft";
+      const item = await prisma.contentItem.create({
+        data: {
+          clientId,
+          contentType: effectiveFormat,
+          platform,
+          title,
+          caption,
+          contentTheme: "Brand story",
+          hashtags: [],
+          scheduledFor,
+          status: contentStatus,
+        },
+      });
+      await prisma.contentVersion.create({
+        data: {
+          contentItemId: item.id,
+          version: 1,
+          caption,
+          title: item.title,
+          cta: null,
+          hashtags: [],
+          editedBy: req.user.sub ?? req.user.id ?? "system",
+          changeNote: "Blank draft",
+        },
+      });
+      return res.status(201).json(item);
+    }
+
     const agencyId = req.user.agencyId;
     const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     if (agencyId) {

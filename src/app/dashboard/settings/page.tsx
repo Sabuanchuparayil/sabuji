@@ -6,6 +6,7 @@ import { validatePassword } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
+import { useConfirm } from "@/hooks/use-confirm";
 
 interface AgencyMe {
   email: string;
@@ -50,6 +51,7 @@ const PROVIDERS: Record<string, { displayName: string; defaultModel: string; mod
 };
 
 export default function SettingsPage() {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const { brandLabel } = useWhiteLabel();
   const exportSlug =
@@ -261,7 +263,13 @@ export default function SettingsPage() {
   };
 
   const handleDeleteApiConfig = async (id: string) => {
-    if (!confirm("Remove this API config? AI will use platform default for your partner account.")) return;
+    const ok = await requestConfirm({
+      title: "Remove API configuration",
+      description: "Remove this API config? AI will use platform default for your partner account.",
+      confirmLabel: "Remove",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -288,137 +296,137 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-4xl mx-auto">
-      <div className="mb-6 rounded-3xl border border-indigo-100 bg-white/85 p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage profile, security, API access, and workspace controls.</p>
-        <div className="flex flex-wrap gap-1.5 mt-4 pt-4 border-t border-slate-100">
+      <div className="mb-6 rounded-3xl border border-indigo-100 dark:border-indigo-900/40 bg-white/85 dark:bg-slate-900/80 p-6 shadow-sm">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Settings</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Manage profile, security, API access, and workspace controls.</p>
+        <div className="flex flex-wrap gap-1.5 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
           {SETTINGS_SECTIONS.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => scrollToSection(s.id)}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors border border-slate-200 hover:border-indigo-200"
+              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors border border-slate-200 dark:border-slate-600 hover:border-indigo-200 dark:hover:border-indigo-500/40"
             >
               {s.label}
             </button>
           ))}
         </div>
       </div>
-      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-200 dark:bg-slate-700 overflow-hidden">
         {hasPermission("clients.view") && (
-          <a href="/dashboard/clients" className="bg-white p-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Brand Management</p>
-            <p className="text-xs text-slate-500 mt-1">Manage all brands and operations.</p>
+          <a href="/dashboard/clients" className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Brand Management</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage all brands and operations.</p>
           </a>
         )}
         {hasPermission("creatives.view") && (
-          <a href="/dashboard/library" className="bg-white p-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Media Library</p>
-            <p className="text-xs text-slate-500 mt-1">Manage creative files and assets.</p>
+          <a href="/dashboard/library" className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Media Library</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage creative files and assets.</p>
           </a>
         )}
         {(hasPermission("team.invite") || hasPermission("team.manage_roles") || hasPermission("team.remove")) && (
-          <a href="/dashboard/team" className="bg-white p-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Team Hub</p>
-            <p className="text-xs text-slate-500 mt-1">Invite and manage partner users.</p>
+          <a href="/dashboard/team" className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Team Hub</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Invite and manage partner users.</p>
           </a>
         )}
         {hasPermission("settings.billing") && (
-          <a href="/dashboard/usage" className="bg-white p-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Credits & Plans</p>
-            <p className="text-xs text-slate-500 mt-1">Track usage and manage subscriptions.</p>
+          <a href="/dashboard/usage" className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Credits & Plans</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Track usage and manage subscriptions.</p>
           </a>
         )}
       </div>
 
       <div className="space-y-6">
         {needsPasswordSetup && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-950">
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/40 p-4 text-sm text-amber-950 dark:text-amber-100">
             <p className="font-medium">Set a password for your account</p>
-            <p className="mt-1 text-amber-900/90">
+            <p className="mt-1 text-amber-900/90 dark:text-amber-200/90">
               You signed in with Google or GitHub. Adding a password lets you sign in with email if OAuth is unavailable.
             </p>
           </div>
         )}
-        <section id="settings-profile" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-3">Profile</h2>
-          <p className="text-sm text-slate-600 mb-4">
+        <section id="settings-profile" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Profile</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
             {me?.email ?? "—"} · {me?.agencyRole?.replace("AGENCY_", "").replace("_", " ") ?? "—"}
           </p>
           <form onSubmit={handleProfileSubmit} className="space-y-3">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Display name</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Display name</label>
               <input
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400"
               />
             </div>
             {profileError && <p className="text-sm text-red-600">{profileError}</p>}
             {profileSuccess && <p className="text-sm text-green-600">Profile updated.</p>}
-            <button type="submit" disabled={profileSaving} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm">
+            <button type="submit" disabled={profileSaving} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 disabled:opacity-50 text-sm">
               {profileSaving ? "Saving..." : "Save name"}
             </button>
           </form>
         </section>
 
-        <section id="settings-security" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-3">
+        <section id="settings-security" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">
             {needsPasswordSetup ? "Set password" : "Change password"}
           </h2>
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
             {!needsPasswordSetup && (
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Current password</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Current password</label>
                 <PasswordInput
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
+                  className="border-slate-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 dark:bg-slate-800 dark:text-slate-100"
                   required
                 />
               </div>
             )}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">New password</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">New password</label>
               <PasswordInput
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
+                className="border-slate-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 dark:bg-slate-800 dark:text-slate-100"
                 minLength={8}
                 required
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Confirm new password</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Confirm new password</label>
               <PasswordInput
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="border-slate-300 focus:ring-blue-500 focus:border-blue-500"
+                className="border-slate-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 dark:bg-slate-800 dark:text-slate-100"
                 minLength={8}
                 required
               />
             </div>
             {passwordError && <p className="text-sm text-red-600">{passwordError}</p>}
             {passwordSuccess && <p className="text-sm text-green-600">Password updated.</p>}
-            <button type="submit" disabled={passwordSaving} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm">
+            <button type="submit" disabled={passwordSaving} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 disabled:opacity-50 text-sm">
               {passwordSaving ? "Updating..." : needsPasswordSetup ? "Save password" : "Change password"}
             </button>
           </form>
         </section>
 
         {me?.agency && (
-          <section id="settings-workspace" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <section id="settings-workspace" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-semibold text-slate-900">Workspace</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Workspace</h2>
               {me.agency?.partnerType && me.agency.partnerType !== 'AGENCY' && (
                 <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-medium capitalize">{me.agency.partnerType.toLowerCase()}</span>
               )}
             </div>
-            <p className="text-sm font-medium text-slate-700">{me.agency?.name ?? ''}</p>
-            <p className="text-sm text-slate-500 mb-4">{me.agency?.slug ?? ''}</p>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{me.agency?.name ?? ''}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{me.agency?.slug ?? ''}</p>
             {features && (
-              <p className="text-xs text-slate-600 mb-3">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">
                 Features enabled:{" "}
                 {[
                   features.own_api && "Own API Keys",
@@ -429,63 +437,63 @@ export default function SettingsPage() {
                   .join(", ") || "Standard plan features"}
               </p>
             )}
-            <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100">
+            <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
               <div>
-                <span className="text-xs text-slate-500 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900 capitalize">{me.agency?.plan ?? "launch"}</p>
+                <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Plan</span>
+                <p className="font-medium text-slate-900 dark:text-slate-100 capitalize">{me.agency?.plan ?? "launch"}</p>
               </div>
               <div>
-                <span className="text-xs text-slate-500 uppercase tracking-wide">Credits</span>
-                <p className="font-medium text-slate-900">{me.agency?.creditExempt ? "Unlimited" : (me.agency?.credits ?? "—")}</p>
+                <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Credits</span>
+                <p className="font-medium text-slate-900 dark:text-slate-100">{me.agency?.creditExempt ? "Unlimited" : (me.agency?.credits ?? "—")}</p>
               </div>
               {me.agency?.creditExempt && (
                 <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded self-center">No credit limit</span>
               )}
               {me.agency?.partnerStatus && me.agency.partnerStatus !== 'active' && (
                 <div>
-                  <span className="text-xs text-slate-500 uppercase tracking-wide">Status</span>
-                  <p className={`font-medium capitalize ${me.agency.partnerStatus === 'suspended' ? 'text-red-600' : me.agency.partnerStatus === 'pending' ? 'text-amber-600' : 'text-slate-900'}`}>{me.agency.partnerStatus}</p>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Status</span>
+                  <p className={`font-medium capitalize ${me.agency.partnerStatus === 'suspended' ? 'text-red-600' : me.agency.partnerStatus === 'pending' ? 'text-amber-600' : 'text-slate-900 dark:text-slate-100'}`}>{me.agency.partnerStatus}</p>
                 </div>
               )}
             </div>
             <div className="mt-3">
-              <a href="/dashboard/usage" className="text-xs text-indigo-600 hover:underline font-medium">Manage Credits &amp; Plans →</a>
+              <a href="/dashboard/usage" className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium">Manage Credits &amp; Plans →</a>
             </div>
           </section>
         )}
 
         {features?.own_api && (
-          <section id="settings-api-config" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <section id="settings-api-config" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
             <div className="flex items-center justify-between mb-1">
-              <h2 className="text-lg font-semibold text-slate-900">AI API Configuration</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">AI API Configuration</h2>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">BYOK Enabled</span>
             </div>
-            <p className="text-sm text-slate-600 mb-4">
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
               Bring your own API keys to control AI costs and model selection.
               {apiConfigs.length > 0
                 ? ` You have ${apiConfigs.length} provider${apiConfigs.length > 1 ? "s" : ""} configured.`
                 : " No custom API keys configured — using platform defaults."}
             </p>
-            <a href="/dashboard/api-settings" className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 text-sm font-medium">
+            <a href="/dashboard/api-settings" className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 text-sm font-medium">
               Manage API keys
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
             </a>
           </section>
         )}
 
-        <section id="settings-integrations" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-3">Integrations</h2>
-          <p className="text-sm text-slate-600 mb-2">
+        <section id="settings-integrations" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Integrations</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-2">
             Connect Facebook and Instagram (and more soon) from each brand&apos;s <strong>Connections</strong> tab to schedule and publish content.
           </p>
-          <a href="/dashboard/clients" className="text-sm text-indigo-600 hover:underline font-medium">
+          <a href="/dashboard/clients" className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
             Go to brands →
           </a>
         </section>
 
-        <section id="settings-data-privacy" className="bg-white/95 rounded-2xl border border-slate-200 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-3">Data & privacy</h2>
-          <p className="text-sm text-slate-600 mb-4">
+        <section id="settings-data-privacy" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Data & privacy</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
             Download a copy of your data (GDPR right to export). Includes profile, partner info, Pulse Alerts, brand memberships, and content you created.
           </p>
           {exportError && <p className="text-sm text-red-600 mb-2">{exportError}</p>}
@@ -515,40 +523,40 @@ export default function SettingsPage() {
                 setExportLoading(false);
               }
             }}
-            className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 disabled:opacity-50 text-sm"
+            className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 disabled:opacity-50 text-sm"
           >
             {exportLoading ? "Exporting..." : "Export my data"}
           </button>
 
-          <div className="mt-8 pt-6 border-t border-slate-200">
-            <h3 className="text-sm font-semibold text-red-700 mb-2">Delete account</h3>
-            <p className="text-sm text-slate-600 mb-3">
+          <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
+            <h3 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-2">Delete account</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
               Permanently delete your account and all associated data. This cannot be undone.
             </p>
             {!deleteConfirmOpen ? (
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="px-4 py-2 text-sm border border-red-300 text-red-700 rounded-lg hover:bg-red-50"
+                className="px-4 py-2 text-sm border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40"
               >
                 Delete my account
               </button>
             ) : (
               <div className="space-y-2 max-w-sm">
-                <label className="block text-sm font-medium text-slate-700">Enter your password to confirm</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Enter your password to confirm</label>
                 <PasswordInput
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   placeholder="Your password"
-                  className="border-slate-300 text-sm"
+                  className="border-slate-300 dark:border-slate-600 text-sm dark:bg-slate-800 dark:text-slate-100"
                 />
-                <label className="block text-sm font-medium text-slate-700">Type &quot;delete&quot; to confirm</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Type &quot;delete&quot; to confirm</label>
                 <input
                   type="text"
                   value={deleteConfirm}
                   onChange={(e) => setDeleteConfirm(e.target.value)}
                   placeholder="delete"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
                 />
                 {deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
                 <div className="flex gap-2">
@@ -592,7 +600,7 @@ export default function SettingsPage() {
                       setDeleteConfirm("");
                       setDeleteError("");
                     }}
-                    className="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50"
+                    className="px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm hover:bg-slate-50 dark:hover:bg-slate-800 dark:text-slate-200"
                   >
                     Cancel
                   </button>
@@ -603,6 +611,7 @@ export default function SettingsPage() {
         </section>
       </div>
       </div>
+      {dialog}
       </div>
   );
 }

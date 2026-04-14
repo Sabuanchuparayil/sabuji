@@ -5,6 +5,7 @@ import { useAdminToken } from "../AdminTokenProvider";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { messageFromApi } from "@/lib/errors";
 import { toast } from "sonner";
+import { useConfirm } from "@/hooks/use-confirm";
 
 const KEYS: { key: string; label: string; secret: boolean; placeholder?: string }[] = [
   { key: "AWS_S3_BUCKET", label: "S3 bucket", secret: false, placeholder: "my-bucket" },
@@ -16,6 +17,7 @@ const KEYS: { key: string; label: string; secret: boolean; placeholder?: string 
 ];
 
 export default function AdminStoragePage() {
+  const { requestConfirm, dialog } = useConfirm();
   const token = useAdminToken();
   const [settings, setSettings] = useState<{ key: string; label: string; maskedValue: string; source: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +83,13 @@ export default function AdminStoragePage() {
   };
 
   const remove = async (key: string) => {
-    if (!confirm("Remove this value from the database?")) return;
+    const ok = await requestConfirm({
+      title: "Remove setting",
+      description: "Remove this value from the database?",
+      confirmLabel: "Remove",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/admin/settings/${encodeURIComponent(key)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success("Removed");
@@ -92,26 +100,33 @@ export default function AdminStoragePage() {
     }
   };
 
-  if (loading) return <div className="p-8 text-slate-500">Loading…</div>;
+  if (loading) {
+    return (
+      <>
+        {dialog}
+        <div className="p-8 text-slate-500 dark:text-slate-400">Loading…</div>
+      </>
+    );
+  }
 
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">File storage</h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">File storage</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
           Configure S3 or local uploads. The Next.js upload route reads these from platform settings (or environment
           variables).
         </p>
       </div>
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900 space-y-2">
+      <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-4 text-sm text-amber-900 dark:text-amber-100 space-y-2">
         <p>
           When all of <strong>bucket</strong>, <strong>access key</strong>, and <strong>secret</strong> are set, uploads use S3.
-          Otherwise files are stored under <code className="bg-amber-100 px-1 rounded">UPLOAD_DIR</code>.
+          Otherwise files are stored under <code className="bg-amber-100 dark:bg-amber-900/50 px-1 rounded">UPLOAD_DIR</code>.
         </p>
-        <p className="text-amber-950/90">
+        <p className="text-amber-950/90 dark:text-amber-200/90">
           On <strong>Railway</strong>, the app filesystem is ephemeral unless you attach a volume: URLs like{" "}
-          <code className="bg-amber-100 px-1 rounded">/uploads/…</code> often return <strong>404</strong> after a redeploy if you rely on local disk only.
-          Prefer <strong>S3</strong> (or map <code className="bg-amber-100 px-1 rounded">UPLOAD_DIR</code> to a mounted volume) for production media.
+          <code className="bg-amber-100 dark:bg-amber-900/50 px-1 rounded">/uploads/…</code> often return <strong>404</strong> after a redeploy if you rely on local disk only.
+          Prefer <strong>S3</strong> (or map <code className="bg-amber-100 dark:bg-amber-900/50 px-1 rounded">UPLOAD_DIR</code> to a mounted volume) for production media.
         </p>
       </div>
       <div className="space-y-3">
@@ -119,11 +134,11 @@ export default function AdminStoragePage() {
           const row = settings.find((s) => s.key === def.key);
           const configured = row && row.source !== "not_set";
           return (
-            <div key={def.key} className="bg-white rounded-xl border border-slate-200 p-4">
+            <div key={def.key} className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-medium text-slate-800">{def.label}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="font-medium text-slate-800 dark:text-slate-100">{def.label}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {configured ? `${row?.maskedValue} · ${row?.source}` : "Not set"}
                   </p>
                 </div>
@@ -134,7 +149,7 @@ export default function AdminStoragePage() {
                       setEditing(def.key);
                       setVal("");
                     }}
-                    className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-indigo-600 hover:bg-indigo-50"
+                    className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
                   >
                     {configured ? "Update" : "Set"}
                   </button>
@@ -142,7 +157,7 @@ export default function AdminStoragePage() {
                     <button
                       type="button"
                       onClick={() => remove(def.key)}
-                      className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50"
+                      className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
                     >
                       Remove
                     </button>
@@ -156,13 +171,14 @@ export default function AdminStoragePage() {
                       value={val}
                       onChange={(e) => setVal(e.target.value)}
                       placeholder={def.placeholder ?? "Enter value"}
+                      className="border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 focus:ring-blue-500 dark:focus:ring-blue-400"
                     />
                   ) : (
                     <input
                       value={val}
                       onChange={(e) => setVal(e.target.value)}
                       placeholder={def.placeholder ?? ""}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 outline-none"
                     />
                   )}
                   <div className="flex gap-2">
@@ -170,11 +186,11 @@ export default function AdminStoragePage() {
                       type="button"
                       disabled={saving || !val.trim()}
                       onClick={() => save(def.key)}
-                      className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg disabled:opacity-50"
+                      className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50"
                     >
                       Save
                     </button>
-                    <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 text-sm border rounded-lg">
+                    <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 text-sm border border-slate-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700">
                       Cancel
                     </button>
                   </div>
@@ -184,6 +200,7 @@ export default function AdminStoragePage() {
           );
         })}
       </div>
+      {dialog}
     </div>
   );
 }

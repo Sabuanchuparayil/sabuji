@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
+import { runAgencyTour } from "@/lib/tours/runAgencyTour";
+import { AGENCY_TOUR_STORAGE_KEY, LEGACY_AGENCY_TOUR_KEY } from "@/lib/tours/agencyTour";
 
 interface ClientRow {
   id: string;
@@ -51,10 +53,26 @@ export default function WelcomePage() {
     }
   }, [loading, hasBrand, hasPulse, hasStrategy, router]);
 
+  useEffect(() => {
+    if (loading || typeof window === "undefined") return;
+    try {
+      if (
+        window.localStorage.getItem(AGENCY_TOUR_STORAGE_KEY) === "true" ||
+        window.localStorage.getItem(LEGACY_AGENCY_TOUR_KEY) === "true"
+      ) {
+        return;
+      }
+      const t = window.setTimeout(() => void runAgencyTour(), 1200);
+      return () => window.clearTimeout(t);
+    } catch {
+      /* skip auto tour */
+    }
+  }, [loading]);
+
   if (loading) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center">
-        <div className="flex items-center gap-3 text-slate-400">
+        <div className="flex items-center gap-3 text-slate-400 dark:text-slate-500">
           <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
           <span className="font-medium">Loading…</span>
         </div>
@@ -94,36 +112,45 @@ export default function WelcomePage() {
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-2xl mx-auto">
-        <div className="mb-8 rounded-3xl border border-indigo-100 bg-white/80 p-6 shadow-sm backdrop-blur">
-          <h1 className="text-2xl font-bold text-slate-900">
+        <div className="mb-8 rounded-3xl border border-indigo-100 dark:border-indigo-900/40 bg-white/80 dark:bg-slate-900/80 p-6 shadow-sm backdrop-blur">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             Welcome to {brandLabel}
             {userName ? `, ${userName.split(" ")[0]}` : ""}!
           </h1>
-          <p className="text-slate-500 mt-1">Complete these steps to get the most from your workspace.</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">Complete these steps to get the most from your workspace.</p>
         </div>
 
-        <div className="rounded-2xl border border-indigo-100 bg-white/90 shadow-sm overflow-hidden mb-8">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="rounded-2xl border border-indigo-100 dark:border-indigo-900/40 bg-white/90 dark:bg-slate-900/90 shadow-sm overflow-hidden mb-8">
+          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">Setup checklist</h2>
-              <p className="text-sm text-slate-500 mt-0.5">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Setup checklist</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                 {progress} of {steps.length} complete
               </p>
             </div>
-            <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-indigo-500 rounded-full transition-all"
-                style={{ width: `${(progress / steps.length) * 100}%` }}
-              />
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void runAgencyTour()}
+                className="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shrink-0"
+              >
+                Take a guided tour
+              </button>
+              <div className="w-28 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden hidden sm:block">
+                <div
+                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  style={{ width: `${(progress / steps.length) * 100}%` }}
+                />
+              </div>
             </div>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {steps.map((step, i) => (
               <div key={step.id} className="px-6 py-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                      step.done ? "bg-emerald-100 text-emerald-600" : "bg-slate-100 text-slate-500"
+                      step.done ? "bg-emerald-100 text-emerald-600" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                     }`}
                   >
                     {step.done ? (
@@ -136,17 +163,17 @@ export default function WelcomePage() {
                   </div>
                   <div className="min-w-0">
                     <p
-                      className={`text-sm font-medium ${step.done ? "text-slate-400 line-through" : "text-slate-800"}`}
+                      className={`text-sm font-medium ${step.done ? "text-slate-400 dark:text-slate-500 line-through" : "text-slate-800 dark:text-slate-200"}`}
                     >
                       {step.label}
                     </p>
-                    <p className="text-xs text-slate-400">{step.description}</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">{step.description}</p>
                   </div>
                 </div>
                 {!step.done && (
                   <Link
                     href={step.href}
-                    className="px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors shrink-0"
+                    className="px-3 py-1.5 text-xs font-medium bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors shrink-0"
                   >
                     {step.action}
                   </Link>
@@ -157,7 +184,7 @@ export default function WelcomePage() {
         </div>
 
         <div className="text-center">
-          <Link href="/dashboard" className="text-sm font-medium text-indigo-600 hover:underline">
+          <Link href="/dashboard" className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
             Skip to dashboard
           </Link>
         </div>

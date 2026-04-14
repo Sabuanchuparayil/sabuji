@@ -41,24 +41,25 @@ export function ActivityFeed() {
       const res = await apiFetch("/api/clients-proxy/activity?limit=20");
       if (!res.ok) throw new Error("Failed to load activity");
       const json = await res.json();
-      return (json as { items: ActivityItem[] }).items;
+      const items = (json as { items?: unknown }).items;
+      return Array.isArray(items) ? items as ActivityItem[] : [];
     },
     enabled: open,
     staleTime: 60_000,
   });
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-5 py-4 text-left"
       >
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
           Recent Activity
         </h3>
         <svg
-          className={`w-4 h-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`w-4 h-4 text-slate-400 dark:text-slate-500 transition-transform ${open ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -71,10 +72,20 @@ export function ActivityFeed() {
       {open && (
         <div className="px-5 pb-4 space-y-3">
           {isLoading && (
-            <p className="text-sm text-slate-400">Loading...</p>
+            <div className="space-y-3" aria-busy="true" aria-label="Loading activity">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="flex gap-3 animate-pulse">
+                  <div className="h-9 w-9 rounded-lg bg-slate-200 dark:bg-slate-600 shrink-0" />
+                  <div className="flex-1 space-y-2 py-0.5">
+                    <div className="h-3.5 bg-slate-200 dark:bg-slate-600 rounded w-3/4" />
+                    <div className="h-3 bg-slate-100 dark:bg-slate-700 rounded w-1/2" />
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
           {data && data.length === 0 && (
-            <p className="text-sm text-slate-400">No recent activity</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">No recent activity</p>
           )}
           {data?.map((item, i) => (
             <div key={i} className="flex items-start gap-3">
@@ -97,7 +108,7 @@ export function ActivityFeed() {
                 <p className="text-sm text-slate-700 dark:text-slate-200 truncate">
                   {item.description}
                 </p>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-400 dark:text-slate-500">
                   {item.clientName}
                   {item.timestamp && ` · ${timeAgo(item.timestamp)}`}
                 </p>

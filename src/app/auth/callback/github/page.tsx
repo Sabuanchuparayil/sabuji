@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
 
 function GitHubCallbackContent() {
   const searchParams = useSearchParams();
@@ -34,7 +35,10 @@ function GitHubCallbackContent() {
           setErr(typeof data.error === 'string' ? data.error : 'Sign-in failed');
           return;
         }
-        router.push('/dashboard');
+        const stored =
+          typeof window !== 'undefined' ? sessionStorage.getItem('sabuji_oauth_return') : null;
+        if (typeof window !== 'undefined') sessionStorage.removeItem('sabuji_oauth_return');
+        router.push(getSafeCallbackUrl(stored));
         router.refresh();
       })
       .catch(() => setErr('Network error'));
@@ -43,21 +47,21 @@ function GitHubCallbackContent() {
   if (err) {
     return (
       <div className="max-w-md text-center space-y-4 p-6">
-        <p className="text-red-600">{err}</p>
-        <Link href="/auth/login" className="text-indigo-600 hover:underline font-medium">
+        <p className="text-red-600 dark:text-red-400">{err}</p>
+        <Link href="/auth/login" className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
           Back to sign in
         </Link>
       </div>
     );
   }
 
-  return <p className="text-slate-600">Signing you in…</p>;
+  return <p className="text-slate-600 dark:text-slate-300">Signing you in…</p>;
 }
 
 export default function GitHubCallbackPage() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-      <Suspense fallback={<p className="text-slate-600">Loading…</p>}>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
+      <Suspense fallback={<p className="text-slate-600 dark:text-slate-300">Loading…</p>}>
         <GitHubCallbackContent />
       </Suspense>
     </div>

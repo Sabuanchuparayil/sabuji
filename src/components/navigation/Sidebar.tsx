@@ -90,8 +90,8 @@ export function Sidebar({
       locked
         ? 'text-slate-400 opacity-60 cursor-not-allowed pointer-events-none'
         : active
-          ? 'bg-indigo-50 text-indigo-700 shadow-sm ring-1 ring-indigo-100'
-          : 'text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700'
+          ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 shadow-sm ring-1 ring-indigo-100 dark:ring-indigo-800'
+          : 'text-indigo-900/70 dark:text-slate-300 hover:bg-indigo-50/50 dark:hover:bg-slate-800/80 hover:text-indigo-700 dark:hover:text-white'
     }`;
     const iconEl = (
       <span className="text-base w-5 text-center shrink-0">
@@ -156,7 +156,7 @@ export function Sidebar({
 
   const nav = (
     <>
-      <div className="px-4 py-4 border-b border-slate-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40">
+      <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-700 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
         <div className="flex items-center justify-between gap-2">
           <Link href={brandHref} prefetch={false} className="flex items-center gap-2.5 min-w-0">
             <SafeImg
@@ -182,6 +182,7 @@ export function Sidebar({
         {groups.map((group) => {
           const isCollapsed = group.collapsible && collapsed[group.label];
           const hasActiveChild = group.items.some(i => isActive(i.href, i.matchPrefix));
+          const groupPanelId = `nav-group-${group.label.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')}`;
 
           return (
             <div key={group.label} className="mb-1">
@@ -189,7 +190,10 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.label)}
-                  className="font-brand flex items-center justify-between w-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-expanded={!isCollapsed}
+                  aria-controls={groupPanelId}
+                  id={`${groupPanelId}-toggle`}
+                  className="font-brand flex items-center justify-between w-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
                 >
                   <span className="flex items-center gap-1.5">
                     {group.label}
@@ -202,12 +206,12 @@ export function Sidebar({
                   </svg>
                 </button>
               ) : (
-                <div className="font-brand px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                <div className="font-brand px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
                   {group.label}
                 </div>
               )}
               {!isCollapsed && (
-                <div className="space-y-0.5">
+                <div id={group.collapsible ? groupPanelId : undefined} className="space-y-0.5" role={group.collapsible ? 'group' : undefined}>
                   {group.items.map(renderItem)}
                 </div>
               )}
@@ -216,15 +220,15 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-200 space-y-1">
+      <div className="p-3 border-t border-slate-200 dark:border-slate-700 space-y-1">
         {user && (
           <div className="flex items-center gap-2.5 px-3 py-2 mb-1">
             <span className="flex items-center justify-center h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white text-xs font-bold shrink-0 uppercase shadow-sm">
               {(user.name ?? user.email ?? '?').charAt(0)}
             </span>
             <div className="min-w-0">
-              {user.name && <p className="text-sm font-semibold text-indigo-900/80 truncate">{user.name}</p>}
-              {user.email && <p className="text-[11px] text-indigo-400 truncate">{user.email}</p>}
+              {user.name && <p className="text-sm font-semibold text-indigo-900/80 dark:text-slate-100 truncate">{user.name}</p>}
+              {user.email && <p className="text-[11px] text-indigo-400 dark:text-slate-400 truncate">{user.email}</p>}
             </div>
           </div>
         )}
@@ -236,7 +240,7 @@ export function Sidebar({
   return (
     <>
       {/* Mobile topbar */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 flex items-center justify-between px-4 py-3">
+      <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-4 py-3">
         <Link href={brandHref} prefetch={false} className="flex items-center gap-2">
           <SafeImg
             src={brandLogo ?? undefined}
@@ -251,7 +255,7 @@ export function Sidebar({
           {headerRight}
           <button
           onClick={() => setOpen(!open)}
-          className="p-2 rounded-lg hover:bg-slate-100 transition-colors"
+          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-700 dark:text-slate-200"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
         >
@@ -278,7 +282,7 @@ export function Sidebar({
 
       {/* Mobile drawer */}
       <aside
-        className={`md:hidden fixed top-0 left-0 bottom-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 ${
+        className={`md:hidden fixed top-0 left-0 bottom-0 z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -287,7 +291,7 @@ export function Sidebar({
 
       {/* Mobile bottom tab bar */}
       {mobileBottomBar && mobileBottomBar.length > 0 && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 flex items-center justify-around px-1 py-1.5 safe-area-bottom">
+        <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around px-1 py-1.5 safe-area-bottom">
           {mobileBottomBar.map((item) => {
             const active = isActive(item.href, item.matchPrefix);
             return (
@@ -296,7 +300,7 @@ export function Sidebar({
                 href={item.href}
                 prefetch={false}
                 className={`font-brand flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
-                  active ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
+                  active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}
               >
                 {item.iconPath && (
@@ -312,7 +316,7 @@ export function Sidebar({
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-60 h-screen bg-white border-r border-slate-200 flex-col shrink-0 overflow-hidden">
+      <aside className="hidden md:flex w-60 h-screen bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 overflow-hidden">
         {nav}
       </aside>
     </>

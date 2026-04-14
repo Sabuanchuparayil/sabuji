@@ -26,13 +26,6 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
-  const agencyId: string | null = req.user.agencyId ?? null;
-  const creditCost = getCreditWeight("voice_check");
-  if (agencyId) {
-    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
-    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
-  }
-
   const { text, platform, language } = req.body ?? {};
   if (!text || typeof text !== "string" || text.trim().length < 5) {
     return res.status(400).json({ error: "text is required (minimum 5 characters)" });
@@ -51,6 +44,13 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     return res.status(400).json({
       error: "Brand voice DNA has not been generated yet. Run POST /clients/:clientId/brand-voice first.",
     });
+  }
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("voice_check");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
   }
 
   const voiceContext = buildVoiceContext(voiceDna);
@@ -95,7 +95,10 @@ Scoring guide:
 
     const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
+    if (!jsonMatch) {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "Could not parse AI response" });
+    }
 
     const result = JSON.parse(jsonMatch[0]) as VoiceCheckResult;
 

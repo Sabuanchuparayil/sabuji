@@ -18,13 +18,6 @@ async function ensureWrite(req: any, res: any, next: () => void) {
 router.post("/plan", ensureWrite, aiRateLimit("strategy"), async (req: any, res: Response) => {
   const { clientId } = req.params;
 
-  const agencyId: string | null = req.user.agencyId ?? null;
-  const creditCost = getCreditWeight("ad_strategy");
-  if (agencyId) {
-    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
-    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
-  }
-
   const b = req.body ?? {};
 
   const client = await prisma.client.findUnique({
@@ -36,6 +29,13 @@ router.post("/plan", ensureWrite, aiRateLimit("strategy"), async (req: any, res:
     },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("ad_strategy");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const campaignPerf = await prisma.campaignPerformance.findMany({
     where: { campaign: { clientId } },
@@ -112,7 +112,7 @@ Return ONLY valid JSON:
     incrementClientSpent(clientId, creditCost);
     return res.json(result);
   } catch (e) {
-    if (agencyId) await refundCredits(agencyId, creditCost);
+    if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     console.error("[ad-strategy] plan error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate ad strategy" });

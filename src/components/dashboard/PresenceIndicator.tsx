@@ -38,7 +38,8 @@ export function PresenceIndicator({ clientId }: { clientId: string }) {
       );
       if (!res.ok) return [];
       const json = await res.json();
-      return (json as { viewers: Viewer[] }).viewers;
+      const viewers = (json as { viewers?: unknown }).viewers;
+      return Array.isArray(viewers) ? viewers as Viewer[] : [];
     },
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,

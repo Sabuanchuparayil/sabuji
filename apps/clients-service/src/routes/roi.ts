@@ -173,13 +173,6 @@ router.get("/report", ensureAgencyRead, async (req: any, res) => {
 router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (req: any, res) => {
   const { clientId } = req.params;
 
-  const agencyId: string | null = req.user.agencyId ?? null;
-  const creditCost = getCreditWeight("roi_generate");
-  if (agencyId) {
-    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
-    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
-  }
-
   const days = Math.min(Math.max(Number(req.body.days) || 30, 7), 365);
 
   const now = new Date();
@@ -200,6 +193,13 @@ router.post("/generate", ensureAgencyRead, aiRateLimit("roi_generate"), async (r
   ]);
 
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("roi_generate");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const roiMetrics = computeROIMetrics(current, previous);
 
@@ -253,7 +253,10 @@ Return ONLY valid JSON (no markdown) with this structure:
     );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return res.status(500).json({ error: "AI returned no valid JSON" });
+    if (!match) {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "AI returned no valid JSON" });
+    }
     const narrative = JSON.parse(match[0]);
 
     if (agencyId) recordUsage(agencyId, "roi_generate");

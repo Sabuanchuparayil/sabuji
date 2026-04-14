@@ -88,13 +88,6 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
-  const agencyId: string | null = req.user.agencyId ?? null;
-  const creditCost = getCreditWeight("intelligence");
-  if (agencyId) {
-    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
-    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
-  }
-
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     include: {
@@ -104,6 +97,13 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("intelligence");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const competitorData = client.siteAnalyses.filter((s) => s.type === "competitor").map((s) => `URL: ${s.url}\nTitle: ${s.title ?? "N/A"}\nSEO Score: ${s.seoScore ?? "N/A"}\nMeta: ${s.metaDescription ?? "N/A"}`).join("\n---\n").slice(0, 3000);
   const clientData = client.siteAnalyses.filter((s) => s.type === "client").map((s) => `URL: ${s.url}\nSEO: ${s.seoScore ?? "N/A"}\nMeta: ${s.metaDescription ?? "N/A"}`).join("\n").slice(0, 1000);
@@ -146,6 +146,7 @@ Return JSON with:
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
       return res.status(502).json({
         error:
           "The AI response did not contain JSON. Try again, or switch model/provider in API Interface.",
@@ -157,6 +158,7 @@ Return JSON with:
     try {
       brief = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
     } catch {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
       return res.status(502).json({
         error:
           "The AI returned malformed JSON. Try again, or use another model in API Interface.",

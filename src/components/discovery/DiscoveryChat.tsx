@@ -721,11 +721,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   if (resumePrompt) {
     const progressPct = Math.round((resumePrompt.questionIndex / discoveryQuestions.length) * 100);
     return (
-      <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
+      <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 max-w-md w-full text-center">
-            <h2 className="text-xl font-semibold text-slate-900 mb-2">Continue from where you left off?</h2>
-            <p className="text-slate-600 mb-6">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700 p-8 max-w-md w-full text-center">
+            <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-2">Continue from where you left off?</h2>
+            <p className="text-slate-600 dark:text-slate-400 mb-6">
               We found saved discovery for <strong>{resumePrompt.clientName}</strong>. You had completed about{' '}
               {progressPct}% of the questions.
             </p>
@@ -754,7 +754,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   setCurrentQuestionIndex(0);
                   setShowSummary(false);
                 }}
-                className="px-6 py-3 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors"
+                className="px-6 py-3 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors"
               >
                 Start over
               </button>
@@ -768,9 +768,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const initials = botInitials(discoveryBotName);
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100">
+    <div className="flex flex-col h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
       <div
-        className="border-b border-slate-200/80 px-6 py-4 text-white shadow-sm"
+        className="border-b border-slate-200/80 dark:border-slate-700/80 px-6 py-4 text-white shadow-sm"
         style={{
           background: `linear-gradient(135deg, var(--brand-primary, #4f46e5) 0%, color-mix(in srgb, var(--brand-primary, #6366f1) 75%, #1e1b4b) 100%)`,
         }}
@@ -802,7 +802,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   <span className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </span>
               )}
-              {showSummary ? 'Review' : `Question ${questionOrdinal} of ${totalMain}`} · {Math.round(progress)}%
+              {showSummary ? 'Review' : `Question ${questionOrdinal} of ${totalMain}`} · {currentPhase} ·{' '}
+              {showSummary ? `${totalMain}/${totalMain}` : `${questionOrdinal}/${totalMain}`} · {Math.round(progress)}%
             </span>
           </div>
         </div>
@@ -833,7 +834,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
               className={`max-w-[min(100%,28rem)] px-4 py-3 rounded-2xl text-sm ${
                 message.role === 'user'
                   ? 'bg-indigo-600 text-white rounded-br-md'
-                  : 'bg-white text-slate-900 border border-slate-200 rounded-bl-md shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md shadow-sm'
               }`}
             >
               <p className="whitespace-pre-wrap">{message.content}</p>
@@ -849,19 +850,19 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             >
               {initials}
             </div>
-            <div className="bg-white border border-slate-200 px-4 py-3 rounded-2xl rounded-bl-md shadow-sm">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-4 py-3 rounded-2xl rounded-bl-md shadow-sm">
               <div className="flex space-x-2">
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" />
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
-                <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
+                <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" />
+                <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
+                <div className="w-2 h-2 bg-slate-400 dark:bg-slate-500 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }} />
               </div>
             </div>
           </div>
         )}
 
         {showSummary && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm max-w-lg mx-auto">
-            <h3 className="text-base font-semibold text-slate-900 mb-4">Review your answers</h3>
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-sm max-w-lg mx-auto">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">Review your answers</h3>
             <ul className="space-y-3 text-sm">
               {discoveryQuestions.map((q, qi) => {
                 const v = businessProfile[q.key as keyof BusinessProfile];
@@ -871,18 +872,18 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 return (
                   <li
                     key={q.id}
-                    className="flex justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0"
+                    className="flex justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3 last:border-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-500">
+                      <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                         {FIELD_LABELS[q.key] ?? q.key}
                       </div>
-                      <div className="text-slate-800 break-words">{formatProfileValue(q.key, v)}</div>
+                      <div className="text-slate-800 dark:text-slate-200 break-words">{formatProfileValue(q.key, v)}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => editFieldFromSummary(qi)}
-                      className="shrink-0 p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                      className="shrink-0 p-1.5 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg"
                       aria-label={`Edit ${FIELD_LABELS[q.key]}`}
                     >
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -914,7 +915,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       </div>
 
       {!isComplete && !isLoading && !showSummary && (
-        <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white px-6 py-4 space-y-3">
+        <form onSubmit={handleSubmit} className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-4 space-y-3">
           {currentQuestion?.options && currentQuestion.options.length > 0 && currentQuestion.id !== 'competitors' && (
             <div className="flex flex-wrap gap-2">
               {currentQuestion.options.map((opt) => (
@@ -922,7 +923,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   key={opt}
                   type="button"
                   onClick={() => handleChip(opt)}
-                  className="px-3 py-1.5 text-xs font-medium rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                  className="px-3 py-1.5 text-xs font-medium rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-300 dark:hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
                 >
                   {opt}
                 </button>
@@ -933,9 +934,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             <div className="space-y-3">
               {competitorSuggestLoading && (
                 <div className="space-y-2 animate-pulse">
-                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100" />
-                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100" />
-                  <p className="text-xs text-slate-500">Finding competitors in your market…</p>
+                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800" />
+                  <div className="h-12 rounded-xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800" />
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Finding competitors in your market…</p>
                 </div>
               )}
               {!competitorSuggestLoading && competitorSuggestions.length > 0 && (
@@ -943,11 +944,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   {competitorSuggestions.map((it) => (
                     <label
                       key={it.websiteUrl}
-                      className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:border-indigo-200 transition-colors"
+                      className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 cursor-pointer hover:border-indigo-200 dark:hover:border-indigo-500 transition-colors"
                     >
                       <input
                         type="checkbox"
-                        className="mt-1 rounded border-slate-300 text-indigo-600"
+                        className="mt-1 rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:bg-slate-800"
                         checked={competitorSelected.has(it.websiteUrl)}
                         onChange={() => {
                           setCompetitorSelected((prev) => {
@@ -959,11 +960,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                         }}
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900">{it.name}</p>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{it.name}</p>
                         <p className="text-xs text-indigo-600 truncate">{it.websiteUrl}</p>
-                        <p className="text-xs text-slate-500 mt-1">{it.reasoning}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{it.reasoning}</p>
                         <div className="flex gap-1.5 mt-2 flex-wrap">
-                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
                             {it.market}
                           </span>
                           {it.verified && (
@@ -978,7 +979,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 </div>
               )}
               {!competitorSuggestLoading && competitorSuggestions.length === 0 && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   AI suggestions are unavailable. Enter competitor website URLs (comma-separated) or use Send.
                 </p>
               )}
@@ -987,7 +988,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                 value={competitorManual}
                 onChange={(e) => setCompetitorManual(e.target.value)}
                 placeholder="Add more URLs manually (comma-separated)"
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
+                className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
               <button
                 type="button"
@@ -1012,14 +1013,14 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
               >
                 Confirm selection
               </button>
-              <p className="text-[11px] text-slate-500 text-center">Or type URLs below and press Send</p>
-              <div className="flex gap-3 items-end pt-2 border-t border-slate-100">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">Or type URLs below and press Send</p>
+              <div className="flex gap-3 items-end pt-2 border-t border-slate-100 dark:border-slate-800">
                 <input
                   type="text"
                   value={userInput}
                   onChange={(e) => setUserInput(e.target.value)}
                   placeholder="https://competitor.com, https://…"
-                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                  className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   disabled={isLoading}
                 />
                 <button
@@ -1041,7 +1042,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   onChange={(e) => setUserInput(e.target.value)}
                   placeholder="Type your answer..."
                   rows={2}
-                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none min-h-[44px] max-h-[200px]"
+                  className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent resize-none min-h-[44px] max-h-[200px] bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   disabled={isLoading}
                 />
               ) : (
@@ -1050,7 +1051,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   value={userInput}
                   onChange={(e) => setUserInput(e.target.value)}
                   placeholder="Type your answer..."
-                  className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   disabled={isLoading}
                   autoFocus
                 />
@@ -1070,7 +1071,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
               {previewChips.map((c) => (
                 <span
                   key={c}
-                  className="inline-flex px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                  className="inline-flex px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
                 >
                   {c}
                 </span>
@@ -1081,7 +1082,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             <button
               type="button"
               onClick={handleSkip}
-              className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
+              className="text-sm font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
             >
               Skip →
             </button>
@@ -1090,8 +1091,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       )}
 
       {(isComplete || completionStatus) && !showSummary && (
-        <div className="border-t border-slate-200 bg-white px-6 py-4">
-          <div className="flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
+        <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-4">
+          <div className="flex flex-col items-center justify-center gap-3 text-sm text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-2">
               {(isLoading || isSavingProgress) && (
                 <span className="inline-flex gap-1" aria-label="Processing">
@@ -1114,7 +1115,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             </div>
             {clientId && (
               <div className="flex flex-col items-center gap-1">
-                <p className="text-xs text-slate-500">Your answers are saved. You can leave anytime.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Your answers are saved. You can leave anytime.</p>
                 <button
                   type="button"
                   onClick={() => router.push(`/dashboard/${clientId}`)}

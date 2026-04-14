@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import Link from "next/link";
 import { SafeImg } from "@/components/ui/SafeImg";
+import { useConfirm } from "@/hooks/use-confirm";
 
 interface Client {
   id: string;
@@ -20,6 +21,7 @@ interface Creative {
 }
 
 export default function LibraryPage() {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const [clients, setClients] = useState<Client[]>([]);
   const [selectedClient, setSelectedClient] = useState<string>("");
@@ -104,7 +106,12 @@ export default function LibraryPage() {
 
   const handleDelete = async (creativeId: string) => {
     if (!selectedClient || deletingId) return;
-    const ok = window.confirm("Delete this media file? This cannot be undone.");
+    const ok = await requestConfirm({
+      title: "Delete media file",
+      description: "Delete this media file? This cannot be undone.",
+      confirmLabel: "Delete",
+      confirmVariant: "destructive",
+    });
     if (!ok) return;
     setDeletingId(creativeId);
     try {
@@ -126,37 +133,45 @@ export default function LibraryPage() {
 
   if (loading) {
     return (
+      <>
+        {dialog}
       <div className="p-6">
         <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-48" />
+          <div className="h-8 bg-gray-200 dark:bg-slate-700 rounded w-48" />
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
             {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="aspect-square bg-gray-200 rounded-xl" />
+              <div key={i} className="aspect-square bg-gray-200 dark:bg-slate-700 rounded-xl" />
             ))}
           </div>
         </div>
       </div>
+      </>
     );
   }
 
   if (clients.length === 0) {
     return (
+      <>
+        {dialog}
       <div className="p-6 max-w-lg">
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">Media Library</h1>
-        <p className="text-gray-600 mb-4">No brands found. Create a brand first to start uploading media.</p>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-4">Media Library</h1>
+        <p className="text-gray-600 dark:text-slate-400 mb-4">No brands found. Create a brand first to start uploading media.</p>
         <Link href="/dashboard/clients/new" className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium">
           Create brand
         </Link>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+      {dialog}
     <div className="p-6 max-w-7xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Media Library</h1>
-          <p className="text-sm text-gray-500 mt-1">Upload and manage images & videos for your brands</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Media Library</h1>
+          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">Upload and manage images & videos for your brands</p>
         </div>
         <div className="flex items-center gap-3">
           <input
@@ -181,21 +196,21 @@ export default function LibraryPage() {
       </div>
 
       {uploadError && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{uploadError}</div>
+        <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg text-red-700 dark:text-red-300 text-sm">{uploadError}</div>
       )}
 
       <div className="flex flex-wrap items-center gap-3 mb-6">
         <select
           value={selectedClient}
           onChange={(e) => setSelectedClient(e.target.value)}
-          className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500"
         >
           {clients.map((c) => (
             <option key={c.id} value={c.id}>{c.businessName}</option>
           ))}
         </select>
 
-        <div className="flex rounded-lg border border-gray-300 overflow-hidden">
+        <div className="flex rounded-lg border border-gray-300 dark:border-slate-600 overflow-hidden">
           {(["all", "image", "video"] as const).map((f) => (
             <button
               key={f}
@@ -204,7 +219,7 @@ export default function LibraryPage() {
               className={`px-3 py-1.5 text-sm font-medium capitalize ${
                 filter === f
                   ? "bg-indigo-600 text-white"
-                  : "bg-white text-gray-600 hover:bg-gray-50"
+                  : "bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700"
               }`}
             >
               {f === "all" ? "All" : f === "image" ? "Images" : "Videos"}
@@ -212,7 +227,7 @@ export default function LibraryPage() {
           ))}
         </div>
 
-        <span className="text-sm text-gray-500 ml-auto">
+        <span className="text-sm text-gray-500 dark:text-slate-400 ml-auto">
           {filtered.length} {filtered.length === 1 ? "item" : "items"}
         </span>
       </div>
@@ -220,23 +235,23 @@ export default function LibraryPage() {
       {loadingMedia ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="aspect-square bg-gray-200 rounded-xl animate-pulse" />
+            <div key={i} className="aspect-square bg-gray-200 dark:bg-slate-700 rounded-xl animate-pulse" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16 text-gray-500">
-          <svg className="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
+        <div className="text-center py-16 text-gray-500 dark:text-slate-400">
+          <svg className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
-          <p className="text-lg font-medium">No media yet</p>
-          <p className="text-sm mt-1">Upload images or videos using the button above</p>
+          <p className="text-lg font-medium dark:text-slate-200">No media yet</p>
+          <p className="text-sm mt-1 dark:text-slate-500">Upload images or videos using the button above</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
           {filtered.map((c) => (
             <div
               key={c.id}
-              className="group relative aspect-square rounded-xl border-2 border-gray-200 overflow-hidden bg-gray-100 hover:border-indigo-400 hover:shadow-md transition-all"
+              className="group relative aspect-square rounded-xl border-2 border-gray-200 dark:border-slate-700 overflow-hidden bg-gray-100 dark:bg-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all"
             >
               {c.type === "image" && c.url ? (
                 <SafeImg
@@ -253,7 +268,7 @@ export default function LibraryPage() {
                   onMouseOut={(e) => { const v = e.target as HTMLVideoElement; v.pause(); v.currentTime = 0; }}
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-400">
+                <div className="w-full h-full flex items-center justify-center text-gray-400 dark:text-slate-500">
                   <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
@@ -268,10 +283,10 @@ export default function LibraryPage() {
                   href={c.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute top-2 right-2 p-1 bg-white/90 rounded-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white"
+                  className="absolute top-2 right-2 p-1 bg-white/90 dark:bg-slate-900/90 rounded-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white dark:hover:bg-slate-800"
                   title="Open in new tab"
                 >
-                  <svg className="w-3.5 h-3.5 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <svg className="w-3.5 h-3.5 text-gray-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                   </svg>
                 </a>
@@ -290,5 +305,6 @@ export default function LibraryPage() {
         </div>
       )}
     </div>
+    </>
   );
 }

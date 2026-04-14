@@ -37,8 +37,10 @@ import { DeleteClientModal } from '@/components/dashboard/DeleteClientModal';
 import { PulseReportSection } from '@/components/dashboard/PulseReportSection';
 import { CompetitorSectionTab } from '@/components/dashboard/CompetitorSectionTab';
 import { buildAiImageBrandHint } from '@/lib/build-ai-image-brand-hint';
+import { useConfirm } from '@/hooks/use-confirm';
 
 export default function ClientDetailPage() {
+  const { requestConfirm, dialog: confirmDialog } = useConfirm();
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -179,9 +181,15 @@ export default function ClientDetailPage() {
     }
   };
 
-  const onArchiveBrand = () => {
+  const onArchiveBrand = async () => {
     if (!client) return;
-    if (!window.confirm('Archive this brand? It will be hidden from the default list and Pulse checks stay off until you restore it.')) return;
+    const ok = await requestConfirm({
+      title: 'Archive this brand?',
+      description:
+        'It will be hidden from the default list and Pulse checks stay off until you restore it.',
+      confirmLabel: 'Archive',
+    });
+    if (!ok) return;
     void setBrandLifecycle('archived');
   };
 
@@ -230,15 +238,15 @@ export default function ClientDetailPage() {
 
   if (loading) return <ClientDetailSkeleton />;
   if (!client) return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
       <div className="text-center max-w-md">
         {fetchError ? (
           <>
-            <div className="w-12 h-12 bg-rose-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 bg-rose-100 dark:bg-rose-950/50 rounded-xl flex items-center justify-center mx-auto mb-4">
               <svg className="w-6 h-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-1.333-2.694-1.333-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
             </div>
-            <p className="text-slate-700 font-medium mb-2">{fetchError}</p>
-            <p className="text-sm text-slate-500 mb-4">Please try again or go back to your brands list.</p>
+            <p className="text-slate-700 dark:text-slate-300 font-medium mb-2">{fetchError}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Please try again or go back to your brands list.</p>
             <div className="flex items-center justify-center gap-3">
               <button onClick={() => window.location.reload()} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors">Try again</button>
               <Link href="/dashboard/clients" className="px-4 py-2 text-indigo-600 text-sm font-medium hover:underline">Back to brands</Link>
@@ -246,7 +254,7 @@ export default function ClientDetailPage() {
           </>
         ) : (
           <>
-            <p className="text-slate-600 mb-4">Brand not found.</p>
+            <p className="text-slate-600 dark:text-slate-300 mb-4">Brand not found.</p>
             <Link href="/dashboard/clients" className="text-indigo-600 hover:underline">Back to brands</Link>
           </>
         )}
@@ -291,7 +299,7 @@ export default function ClientDetailPage() {
       )}
       {/* Re-scan prompt banner */}
       {showRescanBanner && (
-        <div className="bg-gradient-to-r from-indigo-50 via-violet-50 to-indigo-50 border-b border-indigo-200/80">
+        <div className="bg-gradient-to-r from-indigo-50 via-violet-50 to-indigo-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border-b border-indigo-200/80 dark:border-indigo-900/40">
           <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md shadow-indigo-500/20 shrink-0">
@@ -301,7 +309,7 @@ export default function ClientDetailPage() {
                   <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                 )}
               </span>
-              <div className="text-sm text-indigo-900">
+              <div className="text-sm text-indigo-900 dark:text-indigo-100">
                 {neverScanned ? (
                   <span><strong>No scan yet.</strong> Run your first Pulse Check to analyse this brand&apos;s digital presence.</span>
                 ) : scanIsStale && scanHasFailures ? (
@@ -325,7 +333,7 @@ export default function ClientDetailPage() {
               <button
                 type="button"
                 onClick={() => setStaleBannerDismissed(true)}
-                className="p-1.5 text-indigo-400 hover:text-indigo-700 transition-colors rounded-lg hover:bg-indigo-100/60"
+                className="p-1.5 text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors rounded-lg hover:bg-indigo-100/60 dark:hover:bg-indigo-950/60"
                 aria-label="Dismiss"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -335,15 +343,15 @@ export default function ClientDetailPage() {
         </div>
       )}
       {/* Header */}
-      <div className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200">
+      <div className="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
           <div className="mb-2">
             <Breadcrumb items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Brands', href: '/dashboard/clients' }, { label: client.businessName }]} />
           </div>
           <div className="flex items-center justify-between">
             <div className="min-w-0">
-                <h1 className="text-xl font-bold text-slate-900 truncate">{client.businessName}</h1>
-                <p className="text-sm text-slate-500">{client.industry}</p>
+                <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 truncate">{client.businessName}</h1>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{client.industry}</p>
             </div>
             <div className="flex items-center gap-3">
               <PresenceIndicator clientId={clientId} />
@@ -351,11 +359,11 @@ export default function ClientDetailPage() {
               {canEdit && (
                 <>
                   <Link href={`/dashboard/${client.id}/edit`} title="Edit full profile"
-                    className="px-3 py-1.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors border border-indigo-200">
+                    className="px-3 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition-colors border border-indigo-200 dark:border-indigo-800">
                     Edit Profile
                   </Link>
                   <button onClick={() => setShowEditModal(true)} title="Quick edit"
-                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
+                    className="p-2 text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-xl transition-colors">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   </button>
                   {client.lifecycleStatus !== 'archived' && (
@@ -365,7 +373,7 @@ export default function ClientDetailPage() {
                     </button>
                   )}
                   <button onClick={() => setShowDeleteModal(true)} title="Delete brand"
-                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                    className="p-2 text-slate-400 dark:text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                   </button>
                 </>
@@ -380,7 +388,7 @@ export default function ClientDetailPage() {
               const badge = (() => {
                 if (s.id === 'pulse') {
                   if (score > 0) return { text: String(score), color: score >= 70 ? 'bg-emerald-100 text-emerald-700' : score >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700' };
-                  return { text: '!', color: 'bg-slate-100 text-slate-500' };
+                  return { text: '!', color: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' };
                 }
                 if (s.id === 'strategy') {
                   return client.marketingStrategy ? { text: '\u2713', color: 'bg-emerald-100 text-emerald-700' } : { text: '!', color: 'bg-amber-100 text-amber-700' };
@@ -406,9 +414,10 @@ export default function ClientDetailPage() {
                 <button
                   key={s.id}
                   type="button"
+                  data-tour={`workspace-${s.id}`}
                   onClick={() => setActiveSection(s.id)}
                   className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                    activeSection === s.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                    activeSection === s.id ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d={s.icon} /></svg>
                   {s.label}
@@ -425,11 +434,11 @@ export default function ClientDetailPage() {
       </div>
 
       <div className="max-w-7xl mx-auto p-6 pb-10">
-        {client.onboardingStatus === 'discovery_skipped' && !discoveryBannerDismissed && (
-          <div className="mb-6 p-4 bg-indigo-50 border border-indigo-200 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+        {['discovery_skipped', 'pulse_ready'].includes(client.onboardingStatus ?? '') && !discoveryBannerDismissed && !client.marketingStrategy && (
+          <div className="mb-6 p-4 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-2xl flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-indigo-800">Complete brand discovery for better results</p>
-              <p className="text-xs text-indigo-600 mt-0.5">Answer a few questions so AI can build a tailored strategy.</p>
+              <p className="text-sm font-medium text-indigo-800 dark:text-indigo-200">Complete brand discovery for better results</p>
+              <p className="text-xs text-indigo-600 dark:text-indigo-300 mt-0.5">Answer a few questions so AI can build a tailored strategy.</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Link
@@ -491,7 +500,7 @@ export default function ClientDetailPage() {
               {['plan', 'voice', 'intel'].map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                    (subTab === t || (subTab === 'overview' && t === 'plan')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    (subTab === t || (subTab === 'overview' && t === 'plan')) ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}>
                   {t === 'plan' ? 'Strategy Plan' : t === 'voice' ? 'Brand Voice DNA' : 'Intelligence Brief'}
                 </button>
@@ -500,16 +509,18 @@ export default function ClientDetailPage() {
 
             {(subTab === 'overview' || subTab === 'plan') && (
               <>
-                <StrategyDisplay clientId={clientId} strategy={client.marketingStrategy} canEdit={canEdit}
+                <StrategyDisplay clientId={clientId} businessName={client.businessName} strategy={client.marketingStrategy} canEdit={canEdit}
                   autoGenerate={searchParams.get('generate') === '1'}
+                  isEnterprise={isEnterprise}
+                  agencyName={agencyMeData?.name ?? agencyMeData?.agency?.name}
                   onRegenerate={() => { void refetchClientQuery(); }} />
                 {!client.marketingStrategy && canEdit && (
-                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
-                    <div className="w-16 h-16 bg-violet-100 rounded-2xl flex items-center justify-center mx-auto mb-4 text-violet-600">
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-8 text-center">
+                    <div className="w-16 h-16 bg-violet-100 dark:bg-violet-950/50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-violet-600 dark:text-violet-400">
                       <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
                     </div>
-                    <h3 className="text-lg font-semibold text-slate-900 mb-2">No strategy yet</h3>
-                    <p className="text-sm text-slate-500 mb-4">Run a focused discovery session to generate a 90-day marketing strategy powered by AI.</p>
+                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">No strategy yet</h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Run a focused discovery session to generate a 90-day marketing strategy powered by AI.</p>
                     <Link href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`} prefetch={false}
                       className="inline-flex px-6 py-2.5 bg-violet-600 text-white rounded-xl font-medium hover:bg-violet-700 transition-colors shadow-sm">
                       Start 90-day discovery
@@ -528,9 +539,9 @@ export default function ClientDetailPage() {
         {/* ─── STUDIO ─── */}
         {activeSection === 'studio' && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/80 p-4 text-sm text-slate-700">
-              <p className="font-medium text-slate-900 mb-1">Creative Studio — roles & approvals</p>
-              <p className="text-slate-600">
+            <div className="rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/80 dark:bg-slate-900/80 p-4 text-sm text-slate-700 dark:text-slate-300">
+              <p className="font-medium text-slate-900 dark:text-slate-100 mb-1">Creative Studio — roles & approvals</p>
+              <p className="text-slate-600 dark:text-slate-300">
                 Editors and above create and schedule content. Pending items appear in <strong>Pending approvals</strong> above the calendar — approvers (agency admins or workflow you define) release content to publish.
                 <strong> A/B tests</strong> create one draft post per caption variant so you can publish and compare metrics before picking a winner.
                 <strong> AI swipe</strong> generates many AI caption angles at once, each as its own draft.
@@ -541,7 +552,7 @@ export default function ClientDetailPage() {
               {(['content', 'brand-vault', ...(showStudioAdvancedTabs ? (['creatives', 'swipe', 'ab-tests'] as const) : [])] as SubTab[]).map((t) => (
                 <button key={t} type="button" onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                    (subTab === t || (subTab === 'overview' && t === 'content')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    (subTab === t || (subTab === 'overview' && t === 'content')) ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}>
                   {t === 'content' ? 'Content Calendar' : t === 'creatives' ? 'Creatives' : t === 'brand-vault' ? 'Brand Vault' : t === 'swipe' ? 'AI swipe' : 'A/B tests'}
                 </button>
@@ -550,7 +561,7 @@ export default function ClientDetailPage() {
                 <button
                   type="button"
                   onClick={() => setStudioShowAdvanced(true)}
-                  className="text-xs font-medium text-slate-500 hover:text-indigo-600 px-2 py-1"
+                  className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-2 py-1"
                 >
                   More tools (Creatives, AI swipe, A/B tests)…
                 </button>
@@ -626,7 +637,7 @@ export default function ClientDetailPage() {
               {['connections', 'campaigns', 'campaign-planner', 'analytics', 'trends'].map((t) => (
                 <button key={t} onClick={() => setSubTab(t)}
                   className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                    (subTab === t || (subTab === 'overview' && t === 'connections')) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    (subTab === t || (subTab === 'overview' && t === 'connections')) ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}>
                   {t === 'connections' ? 'Connected Platforms' : t === 'campaigns' ? 'Campaigns' : t === 'campaign-planner' ? 'Campaign Planner' : t === 'analytics' ? 'Analytics' : 'Trends'}
                 </button>
@@ -636,28 +647,28 @@ export default function ClientDetailPage() {
             {subTab === 'campaigns' && <CampaignsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'campaign-planner' && <CampaignRequirementsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'trends' && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                <h2 className="text-lg font-semibold text-slate-900 mb-2">Trend intelligence</h2>
-                <p className="text-slate-600 text-sm mb-4">Industry and content trends for this brand (requires connected accounts where applicable).</p>
+              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">Trend intelligence</h2>
+                <p className="text-slate-600 dark:text-slate-300 text-sm mb-4">Industry and content trends for this brand (requires connected accounts where applicable).</p>
                 <Link href={`/dashboard/${clientId}/trends`} className="text-indigo-600 hover:underline font-medium">Open trends workspace &rarr;</Link>
               </div>
             )}
             {subTab === 'analytics' && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-                <h2 className="text-lg font-semibold text-slate-900 mb-4">Analytics</h2>
+              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Analytics</h2>
                 <Link href={`/dashboard/${clientId}/analytics`} className="text-indigo-600 hover:underline font-medium">View full analytics dashboard &rarr;</Link>
                 {client.performanceMetrics && client.performanceMetrics.length > 0 ? (
                   <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
                     {client.performanceMetrics.slice(0, 4).map((m, i) => (
-                      <div key={i} className="p-4 bg-slate-50 rounded-xl">
-                        <p className="text-sm text-slate-500">{m.platform}</p>
-                        <p className="text-xl font-semibold text-slate-900">{m.impressions.toLocaleString()}</p>
-                        <p className="text-xs text-slate-400">{m.engagements} engagements</p>
+                      <div key={i} className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl">
+                        <p className="text-sm text-slate-500 dark:text-slate-400">{m.platform}</p>
+                        <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{m.impressions.toLocaleString()}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">{m.engagements} engagements</p>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-slate-400 mt-4 text-sm">No performance data yet. Connect a platform to start tracking.</p>
+                  <p className="text-slate-400 dark:text-slate-500 mt-4 text-sm">No performance data yet. Connect a platform to start tracking.</p>
                 )}
               </div>
             )}
@@ -702,6 +713,7 @@ export default function ClientDetailPage() {
           onDeleted={() => router.push('/dashboard/clients')}
           onClose={() => setShowDeleteModal(false)} />
       )}
+      {confirmDialog}
     </div>
   );
 }

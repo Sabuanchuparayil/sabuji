@@ -72,4 +72,5 @@ export type ReportSchedule = {
   lastSentAt?: string;
 } | null;
 
-export const PERIOD_OPTIONS = [7, 30, 90] as const;
+/** Use `0` for “all time” (stored metrics + reports); ROI API uses a long window when 0. */
+export const PERIOD_OPTIONS = [7, 30, 90, 0] as const;

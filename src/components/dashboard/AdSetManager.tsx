@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
 import { AdCreativeEditor } from "./AdCreativeEditor";
+import { useConfirm } from "@/hooks/use-confirm";
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -25,6 +26,7 @@ interface AdSetRow {
 }
 
 export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; apiFetch: ApiFetch }) {
+  const { requestConfirm, dialog } = useConfirm();
   const [sets, setSets] = useState<AdSetRow[]>([]);
   const [newName, setNewName] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -69,7 +71,12 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
   };
 
   const removeSet = async (id: string) => {
-    if (!confirm("Delete this ad set and its ads?")) return;
+    const ok = await requestConfirm({
+      title: "Delete this ad set?",
+      description: "This ad set and its ads will be permanently removed.",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/social/ads/ad-sets/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success("Deleted");
@@ -78,7 +85,12 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
   };
 
   const removeAd = async (id: string) => {
-    if (!confirm("Delete this ad?")) return;
+    const ok = await requestConfirm({
+      title: "Delete this ad?",
+      description: "This creative will be permanently removed.",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/social/ads/creatives/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success("Deleted");
@@ -95,7 +107,7 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           placeholder="New ad set name"
-          className="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          className="flex-1 min-w-[200px] border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:outline-none"
         />
         <button type="button" onClick={createSet} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg">
           Add ad set
@@ -103,15 +115,15 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
       </div>
 
       {sets.length === 0 ? (
-        <p className="text-sm text-slate-500">No ad sets yet. Create one to add creatives.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">No ad sets yet. Create one to add creatives.</p>
       ) : (
         <ul className="space-y-3">
           {sets.map((s) => (
-            <li key={s.id} className="border border-slate-200 rounded-xl p-4 bg-white">
+            <li key={s.id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900">
               <div className="flex flex-wrap justify-between gap-2 items-start">
                 <button
                   type="button"
-                  className="text-left font-medium text-slate-900 hover:text-indigo-600"
+                  className="text-left font-medium text-slate-900 dark:text-slate-100 hover:text-indigo-600"
                   onClick={() => {
                     const open = !expanded[s.id];
                     setExpanded((e) => ({ ...e, [s.id]: open }));
@@ -119,7 +131,7 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
                   }}
                 >
                   {s.name}{" "}
-                  <span className="text-xs font-normal text-slate-500">
+                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                     ({adsBySet[s.id]?.length ?? s._count?.ads ?? 0} ads)
                   </span>
                 </button>
@@ -128,15 +140,15 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
                 </button>
               </div>
               {expanded[s.id] && (
-                <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                <div className="mt-3 space-y-3 border-t border-slate-100 dark:border-slate-800 pt-3">
                   <AdCreativeEditor adSetId={s.id} apiFetch={apiFetch} onSaved={() => loadAds(s.id)} />
                   <ul className="space-y-2">
                     {(adsBySet[s.id] ?? []).map((a) => (
-                      <li key={a.id} className="text-sm border border-slate-100 rounded-lg p-2 flex justify-between gap-2">
+                      <li key={a.id} className="text-sm border border-slate-100 dark:border-slate-800 rounded-lg p-2 flex justify-between gap-2">
                         <div>
-                          <p className="font-medium text-slate-800">{a.headline || "(no headline)"}</p>
-                          <p className="text-xs text-slate-500 line-clamp-2">{a.body}</p>
-                          <p className="text-[10px] text-slate-400">{a.status}</p>
+                          <p className="font-medium text-slate-800 dark:text-slate-200">{a.headline || "(no headline)"}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{a.body}</p>
+                          <p className="text-[10px] text-slate-400 dark:text-slate-500">{a.status}</p>
                         </div>
                         <button type="button" onClick={() => removeAd(a.id)} className="text-xs text-red-500 shrink-0">
                           Remove
@@ -150,6 +162,7 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
           ))}
         </ul>
       )}
+      {dialog}
     </div>
   );
 }

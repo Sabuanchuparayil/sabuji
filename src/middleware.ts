@@ -19,6 +19,7 @@ const PUBLIC_PATHS = [
   "/terms",
   "/pulse",
   "/pulse-scan",
+  "/strategy",
   "/onboard",
 ];
 

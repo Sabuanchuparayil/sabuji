@@ -5,6 +5,7 @@ import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { messageFromApi } from "@/lib/errors";
 import { toast } from "sonner";
+import { useConfirm } from "@/hooks/use-confirm";
 
 const EVENT_OPTIONS = [
   "content.published",
@@ -27,6 +28,7 @@ interface Endpoint {
 }
 
 export default function DashboardWebhooksPage() {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const [items, setItems] = useState<Endpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +107,13 @@ export default function DashboardWebhooksPage() {
   };
 
   const del = async (id: string) => {
-    if (!confirm("Delete this webhook?")) return;
+    const ok = await requestConfirm({
+      title: "Delete webhook",
+      description: "Delete this webhook endpoint? Incoming events will stop being delivered here.",
+      confirmLabel: "Delete",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     const res = await apiFetch(`/api/webhooks/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       toast.success("Deleted");
@@ -120,26 +128,33 @@ export default function DashboardWebhooksPage() {
     else toast.error(data.error || messageFromApi(res.status, null));
   };
 
-  if (loading) return <div className="p-8 text-slate-500">Loading…</div>;
+  if (loading) {
+    return (
+      <>
+        {dialog}
+        <div className="p-8 text-slate-500 dark:text-slate-400">Loading…</div>
+      </>
+    );
+  }
 
   return (
     <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Webhooks</h1>
-        <p className="text-sm text-slate-500 mt-1">Receive JSON POSTs for lifecycle events (HMAC signed).</p>
+        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Webhooks</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Receive JSON POSTs for lifecycle events (HMAC signed).</p>
       </div>
 
-      <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <h2 className="font-semibold text-slate-800">New endpoint</h2>
+      <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-5 space-y-4">
+        <h2 className="font-semibold text-slate-800 dark:text-slate-200">New endpoint</h2>
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://yourwebsite.com/webhook"
-          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
         />
         <div className="flex flex-wrap gap-2">
           {EVENT_OPTIONS.map((e) => (
-            <label key={e} className="flex items-center gap-1 text-xs text-slate-600">
+            <label key={e} className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
               <input
                 type="checkbox"
                 checked={picked.includes(e)}
@@ -163,15 +178,15 @@ export default function DashboardWebhooksPage() {
 
       <div className="space-y-4">
         {items.map((w) => (
-          <div key={w.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div key={w.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-5 space-y-3">
             <div className="flex flex-wrap justify-between gap-2">
-              <code className="text-xs bg-slate-100 px-2 py-1 rounded break-all">{w.url}</code>
-              <span className={`text-xs px-2 py-1 rounded ${w.isActive ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+              <code className="text-xs bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-2 py-1 rounded break-all">{w.url}</code>
+              <span className={`text-xs px-2 py-1 rounded ${w.isActive ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}>
                 {w.isActive ? "active" : "inactive"}
               </span>
             </div>
-            <p className="text-xs text-slate-500">Events: {w.events.join(", ")}</p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">Events: {w.events.join(", ")}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               Fails: {w.failCount} · Last: {w.lastSentAt ? new Date(w.lastSentAt).toLocaleString() : "never"}
             </p>
             {secrets[w.id] && (
@@ -181,15 +196,15 @@ export default function DashboardWebhooksPage() {
               </div>
             )}
             {editingId === w.id ? (
-              <div className="space-y-2 border-t border-slate-100 pt-3">
+              <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-3">
                 <input
                   value={editUrl}
                   onChange={(e) => setEditUrl(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
                 />
                 <div className="flex flex-wrap gap-2">
                   {EVENT_OPTIONS.map((e) => (
-                    <label key={e} className="text-xs flex items-center gap-1">
+                    <label key={e} className="text-xs flex items-center gap-1 text-slate-700 dark:text-slate-300">
                       <input
                         type="checkbox"
                         checked={editEvents.includes(e)}
@@ -205,7 +220,7 @@ export default function DashboardWebhooksPage() {
                   <button type="button" onClick={() => saveEdit(w.id)} className="text-sm px-3 py-1.5 bg-indigo-600 text-white rounded-lg">
                     Save
                   </button>
-                  <button type="button" onClick={() => setEditingId(null)} className="text-sm px-3 py-1.5 border rounded-lg">
+                  <button type="button" onClick={() => setEditingId(null)} className="text-sm px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
                     Cancel
                   </button>
                 </div>
@@ -219,17 +234,17 @@ export default function DashboardWebhooksPage() {
                     setEditUrl(w.url);
                     setEditEvents([...w.events]);
                   }}
-                  className="text-xs text-indigo-600 hover:underline"
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
                 >
                   Edit
                 </button>
-                <button type="button" onClick={() => toggleActive(w.id, w.isActive)} className="text-xs text-slate-600 hover:underline">
+                <button type="button" onClick={() => toggleActive(w.id, w.isActive)} className="text-xs text-slate-600 dark:text-slate-400 hover:underline">
                   {w.isActive ? "Pause" : "Activate"}
                 </button>
-                <button type="button" onClick={() => test(w.id)} className="text-xs text-slate-600 hover:underline">
+                <button type="button" onClick={() => test(w.id)} className="text-xs text-slate-600 dark:text-slate-400 hover:underline">
                   Send test
                 </button>
-                <button type="button" onClick={() => del(w.id)} className="text-xs text-red-600 hover:underline">
+                <button type="button" onClick={() => del(w.id)} className="text-xs text-red-600 dark:text-red-400 hover:underline">
                   Delete
                 </button>
               </div>
@@ -237,6 +252,7 @@ export default function DashboardWebhooksPage() {
           </div>
         ))}
       </div>
+      {dialog}
     </div>
   );
 }

@@ -6,6 +6,9 @@
   .bg-dashboard-gradient {
     background: radial-gradient(circle at top, #eef2ff 0%, #f8fafc 38%, #ffffff 100%);
   }
+  .dark .bg-dashboard-gradient {
+    background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 45%, #020617 100%);
+  }
 }
 
 :root {

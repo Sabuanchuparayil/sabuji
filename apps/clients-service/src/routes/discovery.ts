@@ -4,7 +4,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkCreditsAndDeduct, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
@@ -12,19 +12,19 @@ const router = Router({ mergeParams: true });
 /** POST /clients/:clientId/discovery/follow-ups — agency editors only */
 router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Discovery is restricted to agency editors" });
+  const agencyId: string | null = req.user?.agencyId ?? null;
+  const creditCost = getCreditWeight("discovery_followups");
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
 
-    const agencyId: string | null = req.user?.agencyId ?? null;
-    const creditCost = getCreditWeight("discovery_followups");
+    const { lastKey, lastValue, businessProfile } = req.body ?? {};
+    if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
+
     if (agencyId) {
       const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
       if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
     }
-
-    const { lastKey, lastValue, businessProfile } = req.body ?? {};
-    if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
     const profile = typeof businessProfile === "object" ? businessProfile : {};
     const capturedKeys = Object.keys(profile as object).join(", ");
     const industryHint = (profile as { industry?: string }).industry ?? "industry";
@@ -46,6 +46,7 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     incrementClientSpent(req.params.clientId, creditCost);
     return res.json({ questions: Array.isArray(questions) ? questions.slice(0, 2) : [] });
   } catch (e) {
+    if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
     console.error("Follow-ups error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({

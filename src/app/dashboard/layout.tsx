@@ -35,7 +35,7 @@ export default async function DashboardLayout({
   const platformBranding = await getServerBranding();
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
+    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950">
       <div className="flex flex-1 flex-col overflow-hidden">
         <DashboardTokenProvider token={token}>
         <DashboardProviders>
@@ -56,7 +56,7 @@ export default async function DashboardLayout({
             await signOut({ redirectTo: "/" });
           }}
         />
-        <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0">{children}</main>
+        <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0 text-slate-900 dark:text-slate-100">{children}</main>
         <DashboardFloatingWidgets />
         <DashboardShortcuts />
         </div>

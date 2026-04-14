@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
@@ -14,6 +14,7 @@ import {
 import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
+import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start sign-in with this provider. Please try again.",
@@ -37,6 +38,9 @@ function LoginForm() {
   const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const reason = searchParams.get('reason');
+  const callbackUrlRaw = searchParams.get('callbackUrl');
+  const callbackPath = useMemo(() => getSafeCallbackUrl(callbackUrlRaw), [callbackUrlRaw]);
 
   useEffect(() => {
     const errCode = searchParams.get("error");
@@ -50,6 +54,9 @@ function LoginForm() {
     setError('');
     setOauthBusy(provider);
     try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('sabuji_oauth_return', callbackPath);
+      }
       const redirectUri = `${window.location.origin}/auth/callback/${provider}`;
       const res = await fetch(`/api/auth/oauth/${provider}/authorize`, {
         method: 'POST',
@@ -90,7 +97,7 @@ function LoginForm() {
       if (authUnavailable) {
         const fallback = await tryCredentialsSignInViaNextAuth(email, password);
         if (fallback?.ok && fallback.session) {
-          const redirect = getPostLoginRedirect(fallback.session, 'agency');
+          const redirect = getPostLoginRedirect(fallback.session, 'agency', callbackPath !== '/dashboard' ? callbackPath : undefined);
           if (redirect.denied && redirect.message) {
             setError(redirect.message);
             setLoading(false);
@@ -122,7 +129,7 @@ function LoginForm() {
     }
 
     const session = result.session ?? await getSession();
-    const redirect = getPostLoginRedirect(session, 'agency');
+    const redirect = getPostLoginRedirect(session, 'agency', callbackPath !== '/dashboard' ? callbackPath : undefined);
 
     if (redirect.denied && redirect.message) {
       setError(redirect.message);
@@ -136,15 +143,15 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950">
       <Link href="/" prefetch={false} className="flex items-center gap-3 mb-8 group">
-        <img src={logoSrc} alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white group-hover:scale-[1.02] transition-transform object-contain" />
+        <img src={logoSrc} alt="" className="h-12 w-12 rounded-2xl shadow-lg ring-2 ring-white dark:ring-slate-800 group-hover:scale-[1.02] transition-transform object-contain" />
         <div className="flex flex-col leading-tight">
           <span className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent font-brand">{brand.name}</span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Partner sign-in</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Partner sign-in</span>
         </div>
       </Link>
-      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
         <div
           className="absolute inset-0 pointer-events-none opacity-[0.07]"
           style={{
@@ -155,42 +162,48 @@ function LoginForm() {
           }}
           aria-hidden
         />
-        <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-indigo-50/40 via-transparent to-violet-50/30" aria-hidden />
-        <form onSubmit={handleSubmit} className="relative z-10 w-full p-8 bg-white/95 backdrop-blur-sm">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Partner sign in</h1>
-        <p className="text-slate-600 text-sm mb-6">
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-indigo-50/40 via-transparent to-violet-50/30 dark:from-indigo-950/30 dark:to-violet-950/20" aria-hidden />
+        <form onSubmit={handleSubmit} className="relative z-10 w-full p-8 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Partner sign in</h1>
+        {reason === 'expired' && (
+          <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-900 dark:text-amber-100" role="status">
+            Your session expired. Please sign in again.
+          </div>
+        )}
+        <p className="text-slate-600 dark:text-slate-300 text-sm mb-6">
           Sign in to your partner or team account. Not a partner?{' '}
-          <Link href="/portal/login" className="text-blue-600 hover:underline">Brand Portal</Link>
+          <Link href="/portal/login" className="text-blue-600 dark:text-blue-400 hover:underline">Brand Portal</Link>
           {' · '}
-          <Link href="/auth/admin-login" className="text-blue-600 hover:underline">Admin</Link>
+          <Link href="/auth/admin-login" className="text-blue-600 dark:text-blue-400 hover:underline">Admin</Link>
         </p>
 
         {error && (
-          <div className="mb-4 p-4 bg-red-100 text-red-700 rounded">
+          <div className="mb-4 p-4 bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 rounded">
             {error}
           </div>
         )}
 
         <div className="mb-4">
-          <label className="block text-gray-700 font-semibold mb-2">
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Email
           </label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
           />
           {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
         </div>
 
         <div className="mb-6">
-          <label className="block text-gray-700 font-semibold mb-2">
+          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Password
           </label>
           <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            className="dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-blue-400"
           />
           {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
         </div>
@@ -203,25 +216,25 @@ function LoginForm() {
           {loading ? 'Signing in...' : 'Sign in'}
         </button>
 
-        <p className="mt-3 text-center text-sm text-gray-500">
-          <Link href="/auth/forgot-password" className="text-blue-600 hover:underline">Forgot password?</Link>
+        <p className="mt-3 text-center text-sm text-gray-500 dark:text-slate-400">
+          <Link href="/auth/forgot-password" className="text-blue-600 dark:text-blue-400 hover:underline">Forgot password?</Link>
         </p>
 
-        <p className="mt-4 text-center text-gray-600">
+        <p className="mt-4 text-center text-gray-600 dark:text-slate-300">
           Don&apos;t have an account?{' '}
-          <Link href="/auth/signup" className="text-blue-600 hover:underline">
+          <Link href="/auth/signup" className="text-blue-600 dark:text-blue-400 hover:underline">
             Sign up
           </Link>
         </p>
 
-        <div className="mt-8 pt-6 border-t border-slate-200">
-          <p className="text-center text-sm text-slate-500 mb-3">Or continue with</p>
+        <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
+          <p className="text-center text-sm text-slate-500 dark:text-slate-400 mb-3">Or continue with</p>
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={() => startOAuth('google')}
               disabled={!!oauthBusy || loading}
-              className="w-full py-2 px-4 border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 disabled:opacity-50 text-sm font-medium"
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
             >
               {oauthBusy === 'google' ? 'Redirecting…' : 'Google'}
             </button>
@@ -229,12 +242,12 @@ function LoginForm() {
               type="button"
               onClick={() => startOAuth('github')}
               disabled={!!oauthBusy || loading}
-              className="w-full py-2 px-4 border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 disabled:opacity-50 text-sm font-medium"
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
             >
               {oauthBusy === 'github' ? 'Redirecting…' : 'GitHub'}
             </button>
           </div>
-          <p className="mt-3 text-xs text-slate-400 text-center">Uses OAuth 2.0 with PKCE.</p>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500 text-center">Uses OAuth 2.0 with PKCE.</p>
         </div>
       </form>
       </div>

@@ -42,9 +42,9 @@ export function CompetitorSectionTab({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-indigo-50/40 p-5 sm:p-6">
-        <h2 className="text-lg font-bold text-slate-900">Competitor intelligence</h2>
-        <p className="text-sm text-slate-600 mt-1 max-w-3xl">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-slate-50 to-indigo-50/40 dark:from-slate-950 dark:to-slate-900/60 p-5 sm:p-6">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Competitor intelligence</h2>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-3xl">
           Compare your brand to competitors using Pulse scan benchmarks (SEO, social signals, tech stack) and run
           on-demand website crawls for deeper SEO analysis. Add competitor URLs in{" "}
           <Link href={`/dashboard/${clientId}/edit`} className="text-indigo-600 font-medium hover:underline">
@@ -63,7 +63,7 @@ export function CompetitorSectionTab({
           type="button"
           onClick={() => setSubTab("competitor-landscape")}
           className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-            tab === "landscape" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            tab === "landscape" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
           }`}
         >
           Pulse benchmarks
@@ -72,7 +72,7 @@ export function CompetitorSectionTab({
           type="button"
           onClick={() => setSubTab("competitor-crawls")}
           className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-            tab === "crawls" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            tab === "crawls" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
           }`}
         >
           Website &amp; SEO tools
@@ -87,7 +87,7 @@ export function CompetitorSectionTab({
             </div>
           )}
           {client.pulseReport && !hasPulseCompetitors && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-slate-700">
+            <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm text-slate-700 dark:text-slate-300">
               No competitor sites were analyzed in the last Pulse run. Add competitor URLs in your brand profile and
               re-run Pulse, or use <strong>Website &amp; SEO tools</strong> to crawl competitor pages directly.
             </div>
@@ -95,7 +95,7 @@ export function CompetitorSectionTab({
           {client.pulseReport && (
             <CompetitiveLandscapeSection
               clientId={clientId}
-              competitorAnalysis={client.pulseReport.competitorAnalysis ?? []}
+              competitorAnalysis={Array.isArray(client.pulseReport.competitorAnalysis) ? client.pulseReport.competitorAnalysis : []}
               breakdown={{
                 ...(client.pulseReport.breakdown ?? {}),
                 ...(client.presenceBreakdown ?? {}),

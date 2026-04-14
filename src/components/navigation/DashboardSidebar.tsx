@@ -70,8 +70,9 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
           ? [{ href: '/dashboard/team', label: 'Team Hub', iconPath: 'M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2m18 0v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75M13 7a4 4 0 11-8 0 4 4 0 018 0z', dataTour: 'nav-team' }]
           : []),
         ...(canBilling
-          ? [{ href: '/dashboard/usage', label: 'Credits & Plans', iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4' }]
+          ? [{ href: '/dashboard/usage', label: 'Billing', iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4' }]
           : []),
+        { href: '/dashboard/notifications', label: 'Notifications', iconPath: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9', matchPrefix: true },
         ...(canApiInterface
           ? [{ href: isPlatformAdmin ? '/admin/api-settings' : '/dashboard/api-settings', label: 'API Interface', iconPath: 'M17 8l4 4m0 0l-4 4m4-4H3' }]
           : []),
@@ -131,7 +132,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
           </div>
           <DashboardTourTrigger />
           {signOutHref ? (
-            <a href={signOutHref} className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all">
+            <a href={signOutHref} className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 dark:text-indigo-200/80 hover:bg-indigo-50/50 dark:hover:bg-slate-800 hover:text-indigo-700 dark:hover:text-indigo-200 transition-all">
               <span className="text-base w-5 text-center">&#x1F6AA;</span>
               <span>Sign out</span>
             </a>
@@ -139,7 +140,7 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
             <form action={signOutAction}>
               <button
                 type="submit"
-                className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all"
+                className="font-brand flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-indigo-900/70 dark:text-indigo-200/80 hover:bg-indigo-50/50 dark:hover:bg-slate-800 hover:text-indigo-700 dark:hover:text-indigo-200 transition-all"
               >
                 <span className="text-base w-5 text-center">&#x1F6AA;</span>
                 <span>Sign out</span>

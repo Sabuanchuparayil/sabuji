@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi, toastApiError } from '@/lib/errors';
+import { useConfirm } from '@/hooks/use-confirm';
 
 const ROLES = [
   { value: 'CLIENT_VIEWER', label: 'Viewer' },
@@ -27,6 +28,7 @@ interface Invite {
 }
 
 export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const [clientPortalEnabled, setClientPortalEnabled] = useState<boolean | null>(null);
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
@@ -95,7 +97,13 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
   };
 
   const handleRemove = async (id: string) => {
-    if (!confirm('Remove this stakeholder?')) return;
+    const ok = await requestConfirm({
+      title: 'Remove stakeholder',
+      description: 'Remove this stakeholder from the brand portal?',
+      confirmLabel: 'Remove',
+      confirmVariant: 'destructive',
+    });
+    if (!ok) return;
     try {
       const res = await apiFetch(`/api/clients/${clientId}/stakeholders/${id}`, { method: 'DELETE' });
       if (!res.ok) {
@@ -110,22 +118,27 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
   };
 
   if (loading || clientPortalEnabled === null) {
-    return <div className="text-gray-500">Loading…</div>;
+    return (
+      <>
+        {dialog}
+        <div className="text-gray-500 dark:text-slate-400">Loading…</div>
+      </>
+    );
   }
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-2">Brand Portal team</h2>
-      <p className="text-gray-600 mb-6">
+    <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 max-w-2xl">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Brand Portal team</h2>
+      <p className="text-gray-600 dark:text-slate-400 mb-6">
         Invite brand users to the portal. They can submit requirements, social handles, and brand assets. Share the invite link after creating it.
       </p>
-      <p className="text-sm text-gray-500 mb-4">
+      <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">
         {clientPortalEnabled ? (
           <>
             <Link href="/portal" className="text-blue-600 hover:underline">Brand Portal</Link> (for brand users)
           </>
         ) : (
-          <span className="text-gray-400">Brand Portal link is available when Client Portal is enabled on your plan.</span>
+          <span className="text-gray-400 dark:text-slate-500">Brand Portal link is available when Client Portal is enabled on your plan.</span>
         )}
       </p>
 
@@ -142,24 +155,24 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       )}
 
       {canEdit && clientPortalEnabled && (
-      <form onSubmit={handleInvite} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+      <form onSubmit={handleInvite} className="mb-8 p-4 bg-gray-50 dark:bg-slate-950 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Email</label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
             required
             placeholder="brand@company.com"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Role</label>
           <select
             value={inviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
           >
             {ROLES.map((r) => (
               <option key={r.value} value={r.value}>{r.label}</option>
@@ -172,19 +185,19 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
         {inviteLink && (
           <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
             <p className="text-sm font-medium text-green-800 mb-1">Share this link with the brand:</p>
-            <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-green-300 rounded bg-white" />
+            <input type="text" readOnly value={inviteLink} className="w-full px-2 py-1 text-sm border border-green-300 dark:border-green-800 rounded bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100" />
           </div>
         )}
       </form>
       )}
 
-      <h3 className="font-medium text-gray-900 mb-2">Stakeholders</h3>
+      <h3 className="font-medium text-gray-900 dark:text-slate-100 mb-2">Stakeholders</h3>
       <ul className="space-y-2 mb-6">
         {stakeholders.filter((s): s is NonNullable<typeof s> => s != null).map((s) => (
-          <li key={s.id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+          <li key={s.id} className="flex justify-between items-center p-3 bg-gray-50 dark:bg-slate-950 rounded-lg">
             <div>
-              <p className="font-medium text-gray-900">{s?.name ?? s?.email ?? ''}</p>
-              <p className="text-sm text-gray-600">{s?.email ?? ''} · {(s?.role ?? '').replace('CLIENT_', '').toLowerCase()}</p>
+              <p className="font-medium text-gray-900 dark:text-slate-100">{s?.name ?? s?.email ?? ''}</p>
+              <p className="text-sm text-gray-600 dark:text-slate-400">{s?.email ?? ''} · {(s?.role ?? '').replace('CLIENT_', '').toLowerCase()}</p>
             </div>
             {canEdit && (
             <button type="button" onClick={() => handleRemove(s.id)} className="text-sm text-red-600 hover:underline">
@@ -197,7 +210,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
 
       {invites.length > 0 && (
         <>
-          <h3 className="font-medium text-gray-900 mb-2">Pending invites</h3>
+          <h3 className="font-medium text-gray-900 dark:text-slate-100 mb-2">Pending invites</h3>
           <ul className="space-y-2">
             {invites.map((i) => (
               <li key={i.id} className="p-3 bg-amber-50 rounded-lg text-sm text-amber-800">
@@ -209,8 +222,9 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       )}
 
       {stakeholders.length === 0 && invites.length === 0 && (
-        <p className="text-gray-500">No stakeholders or pending invites yet.</p>
+        <p className="text-gray-500 dark:text-slate-400">No stakeholders or pending invites yet.</p>
       )}
+      {dialog}
     </div>
   );
 }

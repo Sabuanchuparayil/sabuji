@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { useClientsList } from "@/hooks/use-clients-list";
 
@@ -36,8 +36,9 @@ export function CommandPaletteTrigger() {
   return (
     <button
       type="button"
+      data-tour="command-palette"
       onClick={() => setOpen(true)}
-      className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors md:hidden"
+      className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors md:hidden"
       aria-label="Open command palette"
     >
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -85,6 +86,8 @@ function CommandPaletteDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isAdmin = pathname.startsWith("/admin");
   const { data: brands = [], isFetching } = useClientsList(false, { enabled: open });
 
   const run = useCallback(
@@ -95,7 +98,7 @@ function CommandPaletteDialog({
     [onOpenChange],
   );
 
-  const nav = useMemo(
+  const partnerNav = useMemo(
     () =>
       [
         { id: "p-dash", label: "Pulse Dashboard", href: "/dashboard" },
@@ -112,6 +115,24 @@ function CommandPaletteDialog({
     [],
   );
 
+  const adminNav = useMemo(
+    () =>
+      [
+        { id: "a-home", label: "Partners", href: "/admin" },
+        { id: "a-pulse-leads", label: "Pulse Leads", href: "/admin/pulse-leads" },
+        { id: "a-plans", label: "Plans", href: "/admin/plans" },
+        { id: "a-api", label: "API & Platform", href: "/admin/api-settings" },
+        { id: "a-roles", label: "Roles & permissions", href: "/admin/roles" },
+        { id: "a-webhooks", label: "Webhooks", href: "/admin/webhooks" },
+        { id: "a-storage", label: "File storage", href: "/admin/storage" },
+        { id: "a-health", label: "Service health", href: "/admin/health" },
+        { id: "a-dash", label: "Partner dashboard", href: "/dashboard" },
+      ] as const,
+    [],
+  );
+
+  const pageNav = isAdmin ? adminNav : partnerNav;
+
   const firstBrandId = brands[0]?.id;
 
   return (
@@ -119,12 +140,12 @@ function CommandPaletteDialog({
       open={open}
       onOpenChange={onOpenChange}
       label="Command menu"
-      overlayClassName="fixed inset-0 z-[80] bg-black/40 backdrop-blur-sm"
-      contentClassName="fixed left-1/2 top-[15%] z-[81] w-[min(100vw-2rem,520px)] -translate-x-1/2 rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+      overlayClassName="fixed inset-0 z-[80] bg-black/40 dark:bg-black/60 backdrop-blur-sm"
+      contentClassName="fixed left-1/2 top-[15%] z-[81] w-[min(100vw-2rem,520px)] -translate-x-1/2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
     >
-      <div className="flex items-center gap-2 border-b border-slate-100 px-3">
+      <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-700 px-3">
         <svg
-          className="h-5 w-5 shrink-0 text-slate-400"
+          className="h-5 w-5 shrink-0 text-slate-400 dark:text-slate-500"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -138,54 +159,89 @@ function CommandPaletteDialog({
           />
         </svg>
         <Command.Input
-          placeholder="Search brands, pages, actions…"
-          className="flex-1 py-3 text-sm outline-none bg-transparent placeholder:text-slate-400"
+          placeholder={isAdmin ? "Search brands, admin pages…" : "Search brands, pages, actions…"}
+          className="flex-1 py-3 text-sm outline-none bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
           aria-label="Command palette search"
         />
       </div>
       <Command.List className="max-h-[min(60vh,420px)] overflow-y-auto p-2">
         {isFetching && open && (
-          <div className="px-3 py-2 text-xs text-slate-500">Loading brands…</div>
+          <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Loading brands…</div>
         )}
-        <Command.Empty className="px-3 py-6 text-center text-sm text-slate-500">No matches.</Command.Empty>
+        <Command.Empty className="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">No matches.</Command.Empty>
 
         <Command.Group
           heading="Actions"
-          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500"
+          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500 dark:[&_[cmdk-group-heading]]:text-slate-400"
         >
-          <Command.Item
-            value="new brand create"
-            onSelect={() => run(() => router.push("/dashboard/clients/new"))}
-            className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 aria-selected:bg-indigo-50"
-          >
-            <span className="font-medium">New brand</span>
-            <span className="text-xs text-slate-500">Create a brand workspace</span>
-          </Command.Item>
-          <Command.Item
-            value="run pulse presence first brand"
-            onSelect={() =>
-              run(() =>
-                router.push(firstBrandId ? `/dashboard/${firstBrandId}` : "/dashboard/clients"),
-              )
-            }
-            className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 aria-selected:bg-indigo-50"
-          >
-            <span className="font-medium">Open first brand</span>
-            <span className="text-xs text-slate-500">Jump to Pulse for your first brand</span>
-          </Command.Item>
-          <Command.Item
-            value="create content library media"
-            onSelect={() => run(() => router.push("/dashboard/library"))}
-            className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 aria-selected:bg-indigo-50"
-          >
-            <span className="font-medium">Media library</span>
-            <span className="text-xs text-slate-500">Upload and manage creatives</span>
-          </Command.Item>
+          {isAdmin ? (
+            <>
+              <Command.Item
+                value="admin partners home"
+                onSelect={() => run(() => router.push("/admin"))}
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">Partners (admin)</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Platform partner list</span>
+              </Command.Item>
+              <Command.Item
+                value="partner pulse dashboard"
+                onSelect={() => run(() => router.push("/dashboard"))}
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">Partner Pulse dashboard</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Agency workspace home</span>
+              </Command.Item>
+              <Command.Item
+                value="run pulse presence first brand"
+                onSelect={() =>
+                  run(() =>
+                    router.push(firstBrandId ? `/dashboard/${firstBrandId}` : "/dashboard/clients"),
+                  )
+                }
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">Open first brand</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Jump to Pulse for your first brand</span>
+              </Command.Item>
+            </>
+          ) : (
+            <>
+              <Command.Item
+                value="new brand create"
+                onSelect={() => run(() => router.push("/dashboard/clients/new"))}
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">New brand</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Create a brand workspace</span>
+              </Command.Item>
+              <Command.Item
+                value="run pulse presence first brand"
+                onSelect={() =>
+                  run(() =>
+                    router.push(firstBrandId ? `/dashboard/${firstBrandId}` : "/dashboard/clients"),
+                  )
+                }
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">Open first brand</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Jump to Pulse for your first brand</span>
+              </Command.Item>
+              <Command.Item
+                value="create content library media"
+                onSelect={() => run(() => router.push("/dashboard/library"))}
+                className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+              >
+                <span className="font-medium">Media library</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Upload and manage creatives</span>
+              </Command.Item>
+            </>
+          )}
         </Command.Group>
 
         <Command.Group
           heading="Brands"
-          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500"
+          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500 dark:[&_[cmdk-group-heading]]:text-slate-400"
         >
           {brands.map((b) => (
             <Command.Item
@@ -193,33 +249,33 @@ function CommandPaletteDialog({
               value={`${b.businessName} ${b.industry}`}
               keywords={[b.businessName, b.industry].filter(Boolean)}
               onSelect={() => run(() => router.push(`/dashboard/${b.id}`))}
-              className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 aria-selected:bg-indigo-50"
+              className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
             >
               <span className="font-medium">{b.businessName}</span>
-              {b.industry ? <span className="text-xs text-slate-500">{b.industry}</span> : null}
+              {b.industry ? <span className="text-xs text-slate-500 dark:text-slate-400">{b.industry}</span> : null}
             </Command.Item>
           ))}
         </Command.Group>
 
         <Command.Group
           heading="Pages"
-          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500"
+          className="px-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-500 dark:[&_[cmdk-group-heading]]:text-slate-400"
         >
-          {nav.map((item) => (
+          {pageNav.map((item) => (
             <Command.Item
               key={item.id}
               value={item.label}
               onSelect={() => run(() => router.push(item.href))}
-              className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-900 aria-selected:bg-indigo-50"
+              className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
             >
               {item.label}
             </Command.Item>
           ))}
         </Command.Group>
       </Command.List>
-      <p className="border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
-        <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono">⌘K</kbd> toggle ·{" "}
-        <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono">Esc</kbd> close
+      <p className="border-t border-slate-100 dark:border-slate-700 px-3 py-2 text-[10px] text-slate-400 dark:text-slate-500">
+        <kbd className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-1 py-0.5 font-mono">⌘K</kbd> toggle ·{" "}
+        <kbd className="rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-1 py-0.5 font-mono">Esc</kbd> close
       </p>
     </Command.Dialog>
   );

@@ -395,9 +395,52 @@ router.get("/audit-logs", async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 100);
   const page = Math.max(1, Number(req.query.page) || 1);
   const offset = (page - 1) * limit;
+  const actionQ = typeof req.query.action === "string" ? req.query.action.trim() : "";
+  const actorQ = typeof req.query.actor === "string" ? req.query.actor.trim() : "";
+  const fromRaw = typeof req.query.from === "string" ? req.query.from.trim() : "";
+  const toRaw = typeof req.query.to === "string" ? req.query.to.trim() : "";
+
+  const where: Prisma.AdminAuditLogWhereInput = {};
+  if (actionQ) {
+    where.action = { contains: actionQ, mode: "insensitive" };
+  }
+  const createdAt: Prisma.DateTimeFilter = {};
+  if (fromRaw) {
+    const d = new Date(fromRaw);
+    if (!Number.isNaN(d.getTime())) createdAt.gte = d;
+  }
+  if (toRaw) {
+    const d = new Date(toRaw);
+    if (!Number.isNaN(d.getTime())) {
+      const end = new Date(d);
+      end.setHours(23, 59, 59, 999);
+      createdAt.lte = end;
+    }
+  }
+  if (Object.keys(createdAt).length > 0) {
+    where.createdAt = createdAt;
+  }
+
+  if (actorQ.length >= 2) {
+    try {
+      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+      const sRes = await internalFetch(`${authUrl}/internal/users/search-ids?q=${encodeURIComponent(actorQ)}`);
+      if (sRes.ok) {
+        const data = (await sRes.json()) as { ids?: string[] };
+        const actorUserIds = Array.isArray(data.ids) ? data.ids : [];
+        if (actorUserIds.length === 0) {
+          return res.json({ logs: [], total: 0, page });
+        }
+        where.userId = { in: actorUserIds };
+      }
+    } catch {
+      /* ignore actor filter if auth unreachable */
+    }
+  }
+
   const [logs, total] = await Promise.all([
-    prisma.adminAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: limit, skip: offset }),
-    prisma.adminAuditLog.count(),
+    prisma.adminAuditLog.findMany({ where, orderBy: { createdAt: "desc" }, take: limit, skip: offset }),
+    prisma.adminAuditLog.count({ where }),
   ]);
   const userIds = [...new Set(logs.map((l) => l.userId))];
   let userMap: Record<string, { name: string; email: string }> = {};

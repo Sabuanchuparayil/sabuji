@@ -114,6 +114,31 @@ router.post("/prospect-scan", async (req, res) => {
     return res.status(429).json({ error: "Rate limit exceeded" });
   }
   const url = websiteUrl.trim().startsWith("http") ? websiteUrl.trim() : `https://${websiteUrl.trim()}`;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return res.status(400).json({ error: "Invalid URL" });
+  }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    return res.status(400).json({ error: "Only http/https URLs are allowed" });
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    hostname === "localhost" ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|0\.|169\.254\.)/.test(hostname) ||
+    hostname === "[::1]" ||
+    hostname.startsWith("[::ffff:") ||
+    hostname.startsWith("[fc") ||
+    hostname.startsWith("[fd") ||
+    hostname.startsWith("[fe80:")
+  ) {
+    return res.status(400).json({ error: "Private/internal URLs are not allowed" });
+  }
+
   const scan = await prisma.prospectScan.create({
     data: {
       websiteUrl: url,

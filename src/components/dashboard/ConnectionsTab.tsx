@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
+import { useConfirm } from '@/hooks/use-confirm';
 
 interface Connection {
   id: string;
@@ -30,6 +31,7 @@ const PLATFORMS: Array<{ id: string; label: string; supported: boolean; connectM
 ];
 
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,7 +67,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
         }
         return r.json();
       })
-      .then(setConnections)
+      .then((data) => setConnections(Array.isArray(data) ? data : []))
       .catch((err) => {
         toast.error('Network error loading connections');
         console.error('[ConnectionsTab] fetch error:', err);
@@ -77,7 +79,10 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
 
   const reloadConnections = () =>
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => {
-      if (r.ok) setConnections(await r.json());
+      if (r.ok) {
+        const data = await r.json();
+        setConnections(Array.isArray(data) ? data : []);
+      }
     });
 
   const handleConnect = async (platform: string, connectMode?: ConnectMode) => {
@@ -149,7 +154,13 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   };
 
   const handleDisconnect = async (id: string) => {
-    if (!confirm('Disconnect this account? You will need to reconnect to publish to it again.')) return;
+    const ok = await requestConfirm({
+      title: 'Disconnect account',
+      description: 'Disconnect this account? You will need to reconnect to publish to it again.',
+      confirmLabel: 'Disconnect',
+      confirmVariant: 'destructive',
+    });
+    if (!ok) return;
     setDisconnecting(id);
     try {
       const res = await apiFetch(`/api/social/connections/${id}`, { method: 'DELETE' });
@@ -169,15 +180,20 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg shadow p-6">
-        <p className="text-gray-500">Loading connections...</p>
-      </div>
+      <>
+        {dialog}
+        <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+          <p className="text-gray-500 dark:text-slate-400">Loading connections...</p>
+        </div>
+      </>
     );
   }
 
   if (loadError) {
     return (
-      <div className="bg-white rounded-lg shadow p-6">
+      <>
+        {dialog}
+        <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
         <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
           <svg className="w-5 h-5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
@@ -186,7 +202,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
             <p className="text-sm font-medium text-amber-800">Unable to load platform connections</p>
             <p className="text-xs text-amber-800 mt-0.5 whitespace-pre-wrap">{loadError}</p>
             <button
-              onClick={() => { setLoading(true); setLoadError(null); apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); setLoadError(typeof d?.error === 'string' ? d.error : `Error ${r.status}`); return []; } return r.json(); }).then(setConnections).catch(() => setConnections([])).finally(() => setLoading(false)); }}
+              onClick={() => { setLoading(true); setLoadError(null); apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); setLoadError(typeof d?.error === 'string' ? d.error : `Error ${r.status}`); return []; } return r.json(); }).then((data) => setConnections(Array.isArray(data) ? data : [])).catch(() => setConnections([])).finally(() => setLoading(false)); }}
               className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900 underline"
             >
               Try again
@@ -194,6 +210,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
           </div>
         </div>
       </div>
+      </>
     );
   }
 
@@ -201,9 +218,11 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     connections.filter((c) => c.platform === platformId);
 
   return (
-    <div className="bg-white rounded-lg shadow p-6">
-      <h2 className="text-lg font-semibold text-gray-900 mb-2">Platform connections</h2>
-      <p className="text-sm text-gray-500 mb-6">
+    <>
+      {dialog}
+    <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Platform connections</h2>
+      <p className="text-sm text-gray-500 dark:text-slate-400 mb-6">
         Connect accounts to schedule and publish content. Connect Facebook to get both Facebook Pages and linked Instagram accounts. You can connect multiple accounts per platform when needed.
         Bluesky uses an app password (create one in Bluesky settings — never your main account password).
       </p>
@@ -213,10 +232,10 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
           return (
             <div
               key={p.id}
-              className="rounded-lg border border-gray-200 bg-gray-50/50 overflow-hidden"
+              className="rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-950/50 overflow-hidden"
             >
-              <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 bg-white/60">
-                <span className="font-medium text-gray-900">{p.label}</span>
+              <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
+                <span className="font-medium text-gray-900 dark:text-slate-100">{p.label}</span>
                 {p.supported && canEdit && (
                   <button
                     type="button"
@@ -227,16 +246,16 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                   </button>
                 )}
               </div>
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-gray-100 dark:divide-slate-800">
                 {conns.length === 0 ? (
-                  <div className="px-4 py-3 text-sm text-gray-500">
-                    {p.supported ? 'No account connected yet.' : <span className="text-gray-400">Coming soon</span>}
+                  <div className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">
+                    {p.supported ? 'No account connected yet.' : <span className="text-gray-400 dark:text-slate-500">Coming soon</span>}
                   </div>
                 ) : (
                   conns.map((conn) => (
                     <div key={conn.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="text-sm text-gray-700 truncate">{conn.accountName}</span>
+                        <span className="text-sm text-gray-700 dark:text-slate-300 truncate">{conn.accountName}</span>
                         <span
                           className={`text-xs px-2 py-0.5 rounded shrink-0 ${
                             conn.tokenStatus === 'active'
@@ -245,7 +264,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                                 ? 'bg-amber-100 text-amber-800'
                                 : conn.tokenStatus === 'expired'
                                   ? 'bg-red-100 text-red-800'
-                                  : 'bg-gray-100 text-gray-600'
+                                  : 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400'
                           }`}
                         >
                           {conn.tokenStatus.replace('_', ' ')}
@@ -284,29 +303,29 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
 
       {blueskyOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="dialog" aria-modal="true" aria-labelledby="bluesky-dialog-title">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
-            <h3 id="bluesky-dialog-title" className="text-lg font-semibold text-gray-900">Connect Bluesky</h3>
-            <p className="text-sm text-gray-600">
-              Use your handle (e.g. <code className="text-xs bg-gray-100 px-1 rounded">you.bsky.social</code>) and an{' '}
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <h3 id="bluesky-dialog-title" className="text-lg font-semibold text-gray-900 dark:text-slate-100">Connect Bluesky</h3>
+            <p className="text-sm text-gray-600 dark:text-slate-400">
+              Use your handle (e.g. <code className="text-xs bg-gray-100 dark:bg-slate-800 px-1 rounded">you.bsky.social</code>) and an{' '}
               <strong>app password</strong> from Bluesky settings. Credentials are sent securely to create a session.
             </p>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Handle</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Handle</label>
               <input
                 value={bskyIdentifier}
                 onChange={(e) => setBskyIdentifier(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                className="w-full border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                 placeholder="handle.bsky.social"
                 autoComplete="username"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">App password</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">App password</label>
               <input
                 type="password"
                 value={bskyAppPassword}
                 onChange={(e) => setBskyAppPassword(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                className="w-full border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                 placeholder="xxxx-xxxx-xxxx-xxxx"
                 autoComplete="current-password"
               />
@@ -315,7 +334,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
               <button
                 type="button"
                 onClick={() => setBlueskyOpen(false)}
-                className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+                className="px-4 py-2 text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg"
                 disabled={bskyBusy}
               >
                 Cancel
@@ -333,5 +352,6 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
         </div>
       )}
     </div>
+    </>
   );
 }

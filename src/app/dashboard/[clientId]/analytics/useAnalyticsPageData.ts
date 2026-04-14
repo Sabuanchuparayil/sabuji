@@ -32,7 +32,8 @@ export function useAnalyticsPageData(clientId: string) {
     setRoiSummaryLoading(true);
     setRoiSummaryError(null);
     try {
-      const res = await apiFetch(`/api/clients/${clientId}/roi/summary?days=${periodDays}`);
+      const roiDays = periodDays <= 0 ? 3650 : periodDays;
+      const res = await apiFetch(`/api/clients/${clientId}/roi/summary?days=${roiDays}`);
       if (res.status === 403) {
         setRoiSummary(null);
         setRoiSummaryError('ROI summaries are available to agency accounts only.');
@@ -45,7 +46,10 @@ export function useAnalyticsPageData(clientId: string) {
         return;
       }
       const data = (await res.json()) as RoiSummary;
-      setRoiSummary(data);
+      setRoiSummary({
+        ...data,
+        channelBreakdown: Array.isArray(data.channelBreakdown) ? data.channelBreakdown : [],
+      });
     } catch {
       setRoiSummaryError('Network error loading ROI summary.');
     } finally {
@@ -111,7 +115,9 @@ export function useAnalyticsPageData(clientId: string) {
 
   const reportQueryParams = useCallback(() => {
     const end = new Date();
-    const start = new Date(end.getTime() - periodDays * 86_400_000);
+    const start =
+      periodDays <= 0        ? new Date('2000-01-01T00:00:00.000Z')
+        : new Date(end.getTime() - periodDays * 86_400_000);
     return new URLSearchParams({
       startDate: start.toISOString(),
       endDate: end.toISOString(),
@@ -127,7 +133,7 @@ export function useAnalyticsPageData(clientId: string) {
       const res = await apiFetch(`/api/clients/${clientId}/roi/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days: periodDays }),
+        body: JSON.stringify({ days: periodDays <= 0 ? 3650 : periodDays }),
       });
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) {

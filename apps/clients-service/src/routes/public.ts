@@ -104,4 +104,52 @@ router.get("/pulse/:clientId/teaser", async (req, res) => {
   });
 });
 
+/**
+ * GET /public/strategy/:clientId/teaser
+ * Public shareable Strategy teaser — no authentication required.
+ * Returns a limited view of the strategy suitable for sharing.
+ */
+router.get("/strategy/:clientId/teaser", async (req, res) => {
+  if (!teaserRateLimitOk(getTeaserIp(req))) {
+    return res.status(429).json({ error: "Too many requests" });
+  }
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: {
+      id: true,
+      businessName: true,
+      industry: true,
+      lifecycleStatus: true,
+      marketingStrategy: true,
+    },
+  });
+
+  if (!client || client.lifecycleStatus === "archived" || !client.marketingStrategy) {
+    return res.status(404).json({ error: "No strategy data available" });
+  }
+
+  const s = client.marketingStrategy as Record<string, unknown>;
+  const pillars = Array.isArray(s.contentPillars) ? s.contentPillars.length : 0;
+  const platforms = s.platformStrategies && typeof s.platformStrategies === "object"
+    ? Object.keys(s.platformStrategies).filter((k) => k !== "toString")
+    : [];
+
+  res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+
+  return res.json({
+    clientId: client.id,
+    businessName: client.businessName,
+    industry: client.industry,
+    strategyTitle: typeof s.strategyTitle === "string" ? s.strategyTitle : "90-Day Marketing Strategy",
+    executiveSummary: typeof s.executiveSummary === "string" ? s.executiveSummary.slice(0, 500) : null,
+    contentPillarCount: pillars,
+    platformCount: platforms.length,
+    platforms,
+    keyMessageCount: Array.isArray(s.keyMessages) ? s.keyMessages.length : 0,
+    milestoneCount: Array.isArray(s.keyMilestones) ? s.keyMilestones.length : 0,
+    cta: "Run Sabuji to generate a full 90-day strategy with content pillars, platform tactics, and implementation timeline.",
+  });
+});
+
 export { router as publicRoutes };

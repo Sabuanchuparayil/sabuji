@@ -2,15 +2,21 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { CANONICAL_SITE_ORIGIN } from '@sabuji/shared';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError, toastApiError } from '@/lib/errors';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
+import { buildStrategyPrintHtml } from '@/lib/strategy-report-print';
+import { escapeHtml } from '@/lib/pulse-report-print';
 
 interface StrategyDisplayProps {
   clientId: string;
+  businessName?: string;
   canEdit?: boolean;
   autoGenerate?: boolean;
+  isEnterprise?: boolean;
+  agencyName?: string;
   strategy: {
     id: string;
     strategyTitle: string;
@@ -37,16 +43,21 @@ interface StrategyDisplayProps {
 
 export function StrategyDisplay({
   clientId,
+  businessName = 'Brand',
   strategy,
   onRegenerate,
   canEdit = true,
   autoGenerate = false,
+  isEnterprise = false,
+  agencyName,
 }: StrategyDisplayProps) {
   const apiFetch = useDashboardFetch();
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const [shareId, setShareId] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
   /** Prevents duplicate auto-generate in same mount; sessionStorage catches React Strict Mode remounts (refs reset). */
   const autoTriggeredRef = useRef(false);
 
@@ -167,24 +178,24 @@ export function StrategyDisplay({
 
   if (!strategy) {
     return (
-      <div className="bg-white rounded-lg shadow p-6">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
         {regenerating ? (
           <div className="text-center py-6">
             <div className="inline-flex items-center gap-3 text-indigo-600 mb-3">
               <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
               <span className="font-medium">Generating your 90-day strategy...</span>
             </div>
-            <p className="text-sm text-slate-500">This typically takes 1–2 minutes. AI is analyzing your brand data and building a custom plan.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">This typically takes 1–2 minutes. AI is analyzing your brand data and building a custom plan.</p>
           </div>
         ) : (
-          <p className="text-gray-500 mb-4">
+          <p className="text-gray-500 dark:text-slate-400 mb-4">
             No strategy generated yet. Generate one from existing brand data, or run discovery to answer questions again.
           </p>
         )}
         {error && (
           <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
             <span>{error}</span>
-            <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Credits &amp; Plans</Link>
+            <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Subscription &amp; Billing</Link>
           </div>
         )}
         {canEdit && !regenerating && (
@@ -197,7 +208,7 @@ export function StrategyDisplay({
             Generate strategy
           </button>
           <Link
-            href={`/dashboard/clients/new?clientId=${clientId}`}
+            href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`}
             prefetch={false}
             className="px-4 py-2 text-blue-600 hover:underline font-medium text-sm"
           >
@@ -227,51 +238,196 @@ export function StrategyDisplay({
       {error && (
         <div className="p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
           <span>{error}</span>
-          <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Credits &amp; Plans</Link>
+          <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Subscription &amp; Billing</Link>
         </div>
       )}
-      <div className="bg-white rounded-lg shadow p-6">
-        <div className="flex justify-between items-start gap-3 flex-wrap mb-4">
-          <h2 className="text-xl font-semibold text-gray-900">{strategy.strategyTitle}</h2>
-          {canEdit && (
-          <div className="flex items-center gap-2 flex-wrap">
-            {shareId ? (
-              <>
-                <span className="px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800 rounded">Visible to brand</span>
-                <button
-                  type="button"
-                  onClick={handleUnshare}
-                  disabled={shareLoading}
-                  className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded disabled:opacity-50"
-                >
-                  {shareLoading ? '…' : 'Unshare'}
-                </button>
-              </>
-            ) : (
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-md shadow-slate-200/60 border border-slate-200/90 dark:border-slate-700 overflow-hidden">
+        <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
+        <div className="p-6 sm:p-8">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 mb-6">
+          <div className="space-y-2">
+            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-600/90">90-Day Strategy</p>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{strategy.strategyTitle}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {/* Download PDF */}
+            <button
+              type="button"
+              onClick={() => {
+                const html = buildStrategyPrintHtml(businessName, strategy);
+                const timestamp = new Date().toLocaleString();
+                const safeName = escapeHtml(businessName);
+                const safeAgency = escapeHtml(agencyName ?? '');
+                const footerBy = agencyName
+                  ? `Strategy Generated by ${safeAgency} · ${escapeHtml(timestamp)}`
+                  : `Strategy generated by sabujipro.com · ${escapeHtml(timestamp)}`;
+                const fullHtml = `
+                  <!DOCTYPE html>
+                  <html>
+                  <head>
+                    <title>Strategy - ${safeName}</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Amaranth:wght@400;700&display=swap" rel="stylesheet" />
+                    <style>
+                      body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem 2rem 3rem; max-width: 800px; margin: 0 auto; color: #334155; font-size: 14px; position: relative; }
+                      h1 { font-size: 1.5rem; color: #0f172a; margin-bottom: 0.5rem; }
+                      h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; break-after: avoid; }
+                      h3 { font-size: 0.95rem; color: #475569; margin: 1rem 0 0.5rem; break-after: avoid; }
+                      p, li { font-size: 0.9rem; line-height: 1.5; margin: 0.25rem 0; }
+                      ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+                      .card { break-inside: avoid; }
+                      .watermark { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 9999; }
+                      .watermark span { font-family: 'Amaranth', sans-serif; font-size: 6rem; font-weight: 700; color: #94a3b8; opacity: 0.18; transform: rotate(-30deg); letter-spacing: 0.3rem; white-space: nowrap; text-transform: uppercase; }
+                      .report-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 0.5rem 2rem; font-size: 0.75rem; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; background: #fff; z-index: 9998; }
+                      @media print {
+                        .watermark span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                        h2, h3 { break-after: avoid; }
+                        .card { break-inside: avoid; }
+                        ul { break-inside: avoid; }
+                        body { padding-bottom: 3rem; }
+                      }
+                    </style>
+                  </head>
+                  <body>
+                    ${isEnterprise ? '' : '<div class="watermark" aria-hidden="true"><span>sabujipro.com</span></div>'}
+                    <div class="report-footer">${footerBy}</div>
+                    ${html}
+                  </body>
+                  </html>
+                `;
+                const iframe = document.createElement('iframe');
+                iframe.setAttribute('aria-hidden', 'true');
+                iframe.style.position = 'fixed';
+                iframe.style.right = '0';
+                iframe.style.bottom = '0';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = '0';
+                document.body.appendChild(iframe);
+                const doc = iframe.contentDocument;
+                if (!doc) {
+                  document.body.removeChild(iframe);
+                  return;
+                }
+                doc.open();
+                doc.write(fullHtml);
+                doc.close();
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+                const cleanup = () => {
+                  try { document.body.removeChild(iframe); } catch { /* ignore */ }
+                };
+                try {
+                  iframe.contentWindow?.addEventListener('afterprint', cleanup);
+                } catch {
+                  /* cross-origin fallback */
+                }
+                setTimeout(cleanup, 60_000);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-xl shadow-lg shadow-slate-900/25 hover:from-slate-700 hover:to-slate-800 dark:from-slate-100 dark:to-slate-200 dark:text-slate-900 dark:hover:from-slate-200 dark:hover:to-slate-300 transition-all ring-1 ring-white/10"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              Download (PDF)
+            </button>
+            {/* Share dropdown */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={handleShareWithClient}
-                disabled={shareLoading}
-                className="px-3 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
+                onClick={() => setShareMenuOpen(!shareMenuOpen)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-gradient-to-br from-indigo-600 to-violet-600 text-white rounded-xl shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 transition-all ring-1 ring-white/10"
               >
-                {shareLoading ? '…' : 'Share with brand'}
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+                Share
               </button>
-            )}
-            {onRegenerate && (
-              <button
-                onClick={handleRegenerate}
-                disabled={regenerating}
-                className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50"
-              >
-                {regenerating ? 'Regenerating...' : 'Regenerate'}
-              </button>
+              {shareMenuOpen && (
+                <>
+                <div className="fixed inset-0 z-40" onClick={() => setShareMenuOpen(false)} aria-hidden />
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/strategy/${clientId}`;
+                      const text = `Check out the 90-Day Marketing Strategy for ${businessName} — "${strategy.strategyTitle}"`;
+                      window.open(`https://wa.me/?text=${encodeURIComponent(text + '\n' + shareUrl)}`, '_blank');
+                      setShareMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                  >
+                    <svg className="w-4 h-4 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2 22l4.832-1.438A9.955 9.955 0 0012 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18a7.96 7.96 0 01-4.11-1.14l-.29-.175-3.01.79.8-2.93-.19-.3A7.96 7.96 0 014 12c0-4.411 3.589-8 8-8s8 3.589 8 8-3.589 8-8 8z"/></svg>
+                    Share via WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/strategy/${clientId}`;
+                      const subject = `90-Day Strategy — ${businessName}`;
+                      const body = `Here's the 90-Day Marketing Strategy for ${businessName}.\n\n"${strategy.strategyTitle}"\n\nView strategy: ${shareUrl}`;
+                      window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+                      setShareMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors border-t border-slate-100 dark:border-slate-800"
+                  >
+                    <svg className="w-4 h-4 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                    Share via Email
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareUrl = `${CANONICAL_SITE_ORIGIN}/strategy/${clientId}`;
+                      navigator.clipboard.writeText(shareUrl).catch(() => {});
+                      setShareLinkCopied(true);
+                      setTimeout(() => setShareLinkCopied(false), 2000);
+                      setShareMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors border-t border-slate-100 dark:border-slate-800"
+                  >
+                    <svg className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                    {shareLinkCopied ? 'Link copied!' : 'Copy link'}
+                  </button>
+                </div>
+                </>
+              )}
+            </div>
+            {/* Share with brand / Regenerate */}
+            {canEdit && (
+            <div className="flex items-center gap-2">
+              {shareId ? (
+                <>
+                  <span className="px-2.5 py-1 text-xs font-medium bg-emerald-100 text-emerald-800 rounded-lg">Visible to brand</span>
+                  <button
+                    type="button"
+                    onClick={handleUnshare}
+                    disabled={shareLoading}
+                    className="px-3 py-1.5 text-sm text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg disabled:opacity-50 transition-colors"
+                  >
+                    {shareLoading ? '…' : 'Unshare'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleShareWithClient}
+                  disabled={shareLoading}
+                  className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/40 disabled:opacity-50 transition-colors"
+                >
+                  {shareLoading ? '…' : 'Share with brand'}
+                </button>
+              )}
+              {onRegenerate && (
+                <button
+                  onClick={handleRegenerate}
+                  disabled={regenerating}
+                  className="px-3 py-1.5 text-sm bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 transition-colors"
+                >
+                  {regenerating ? 'Regenerating...' : 'Regenerate'}
+                </button>
+              )}
+            </div>
             )}
           </div>
-          )}
         </div>
-        <div className="space-y-3 text-gray-700">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-base font-semibold text-gray-900 mb-2">Executive Summary</h3>
+        <div className="space-y-3 text-gray-700 dark:text-slate-300">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <h3 className="text-base font-semibold text-gray-900 dark:text-slate-100 mb-2">Executive Summary</h3>
             <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.executiveSummary}</p>
           </div>
           {strategy.targetAudienceProfile && (
@@ -297,12 +453,12 @@ export function StrategyDisplay({
             <CollapsibleSection title="Content Pillars" defaultOpen={false}>
               <div className="space-y-3">
                 {strategy.contentPillars.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
-                  <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                  <div key={i} className="p-4 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-100 dark:border-slate-800">
                     <div className="flex justify-between items-start">
-                      <h4 className="font-medium text-gray-900">{p?.name ?? ''}</h4>
+                      <h4 className="font-medium text-gray-900 dark:text-slate-100">{p?.name ?? ''}</h4>
                       <span className="text-sm font-semibold text-indigo-600">{p?.allocationPercent ?? 0}%</span>
                     </div>
-                    <p className="text-sm text-gray-600 mt-1">{p?.description ?? ''}</p>
+                    <p className="text-sm text-gray-600 dark:text-slate-400 mt-1">{p?.description ?? ''}</p>
                   </div>
                 ))}
               </div>
@@ -321,26 +477,26 @@ export function StrategyDisplay({
             <CollapsibleSection title="Platform Strategies" defaultOpen={false}>
               <div className="space-y-4">
                 {Object.entries(platformStrategies).map(([platform, data]) => (
-                  <div key={platform} className="p-4 bg-gray-50 rounded-lg">
-                    <h4 className="font-medium text-gray-900 capitalize">{platform}</h4>
-                    {data?.tactics && (
-                      <p className="text-sm text-gray-600">
+                  <div key={platform} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg">
+                    <h4 className="font-medium text-gray-900 dark:text-slate-100 capitalize">{platform}</h4>
+                    {Array.isArray(data?.tactics) && data.tactics.length > 0 && (
+                      <p className="text-sm text-gray-600 dark:text-slate-400">
                         Tactics: {data.tactics.join(', ')}
                       </p>
                     )}
-                    {data?.contentTypes && (
-                      <p className="text-sm text-gray-600">
+                    {Array.isArray(data?.contentTypes) && data.contentTypes.length > 0 && (
+                      <p className="text-sm text-gray-600 dark:text-slate-400">
                         Content: {data.contentTypes.join(', ')}
                       </p>
                     )}
                     {data?.frequency && (
-                      <p className="text-sm text-gray-600">Frequency: {data.frequency}</p>
+                      <p className="text-sm text-gray-600 dark:text-slate-400">Frequency: {data.frequency}</p>
                     )}
                     {typeof data?.postsPerWeek === 'number' && data.postsPerWeek > 0 && (
                       <p className="text-sm text-indigo-600 font-medium">{data.postsPerWeek} post{data.postsPerWeek !== 1 ? 's' : ''}/week</p>
                     )}
                     {data?.bestTimes && (
-                      <p className="text-sm text-gray-600">Best times: {data.bestTimes}</p>
+                      <p className="text-sm text-gray-600 dark:text-slate-400">Best times: {data.bestTimes}</p>
                     )}
                   </div>
                 ))}
@@ -351,9 +507,9 @@ export function StrategyDisplay({
             <CollapsibleSection title="Budget Allocation" defaultOpen={false}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {Object.entries(budgetAllocation).map(([key, val]) => (
-                  <div key={key} className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
-                    <p className="text-sm font-semibold text-gray-900">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                  <div key={key} className="bg-gray-50 dark:bg-slate-950 rounded-xl p-4 border border-gray-100 dark:border-slate-800">
+                    <p className="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
                   </div>
                 ))}
               </div>
@@ -365,7 +521,7 @@ export function StrategyDisplay({
                 {Object.entries(expectedResults).map(([key, val]) => (
                   <div key={key} className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
                     <p className="text-xs font-medium text-emerald-700 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
-                    <p className="text-sm font-semibold text-gray-900">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
                   </div>
                 ))}
               </div>
@@ -387,16 +543,17 @@ export function StrategyDisplay({
             <CollapsibleSection title="Predictions" defaultOpen={false}>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {strategy.predictions.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
-                  <div key={i} className="p-4 bg-gray-50 rounded-lg">
-                    <p className="text-sm text-gray-500 capitalize">{p?.predictionType ?? ''}</p>
-                    <p className="text-xl font-semibold">{p?.predictedValue ?? ''}</p>
-                    <p className="text-xs text-gray-500">{p?.timeframe ?? ''} · {p?.confidence ?? 0}% confidence</p>
+                  <div key={i} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg">
+                    <p className="text-sm text-gray-500 dark:text-slate-400 capitalize">{p?.predictionType ?? ''}</p>
+                    <p className="text-xl font-semibold dark:text-slate-100">{p?.predictedValue ?? ''}</p>
+                    <p className="text-xs text-gray-500 dark:text-slate-400">{p?.timeframe ?? ''} · {p?.confidence ?? 0}% confidence</p>
                   </div>
                 ))}
               </div>
             </CollapsibleSection>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

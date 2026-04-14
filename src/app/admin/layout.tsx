@@ -4,6 +4,7 @@ import { getToken } from "@/lib/bff-token";
 import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminTokenProvider } from "./AdminTokenProvider";
+import { AdminShell } from "./AdminShell";
 import { getServerBranding } from "@/lib/server-branding";
 
 export default async function AdminLayout({
@@ -23,7 +24,7 @@ export default async function AdminLayout({
   const branding = await getServerBranding();
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+    <div className="h-screen flex flex-col bg-gray-50 dark:bg-slate-950 overflow-hidden">
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <AdminSidebar
           brandLabel={branding.name}
@@ -35,7 +36,9 @@ export default async function AdminLayout({
           }}
         />
         <main className="flex-1 overflow-auto mt-14 md:mt-0">
-          <AdminTokenProvider token={token}>{children}</AdminTokenProvider>
+          <AdminShell>
+            <AdminTokenProvider token={token}>{children}</AdminTokenProvider>
+          </AdminShell>
         </main>
       </div>
     </div>

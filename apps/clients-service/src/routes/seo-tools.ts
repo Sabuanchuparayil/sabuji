@@ -3,7 +3,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
-import { checkAddonEnabled, checkCreditsAndDeduct, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
+import { checkAddonEnabled, checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router({ mergeParams: true });
@@ -130,14 +130,14 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
   const apiPass = await resolveSetting("DATAFORSEO_PASSWORD");
   if (!apiKey || !apiPass) return res.status(503).json({ error: "Backlink analysis not configured. DataForSEO credentials required.", code: "SEO_NOT_CONFIGURED" });
 
+  const target = typeof req.body?.target === "string" ? req.body.target.trim() : "";
+  if (!target) return res.status(400).json({ error: "target domain is required" });
+
   const creditCheck = await checkCreditsAndDeduct(req.user.agencyId, SEO_CREDIT_COST);
   if (!creditCheck.allowed) {
     logSeoCreditDenial("backlinks", req.user.agencyId, creditCheck.reason);
     return res.status(402).json({ error: creditCheck.reason, code: "INSUFFICIENT_CREDITS" });
   }
-
-  const target = typeof req.body?.target === "string" ? req.body.target.trim() : "";
-  if (!target) return res.status(400).json({ error: "target domain is required" });
   const limit = Math.min(100, Math.max(10, parseInt(req.body?.limit) || 50));
 
   try {
@@ -148,10 +148,17 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
       body: JSON.stringify([{ target, limit, order_by: ["rank.desc"], filters: ["is_lost", "=", false] }]),
       signal: AbortSignal.timeout(30000),
     });
-    if (!dfsRes.ok) return res.status(502).json({ error: `DataForSEO error (${dfsRes.status})` });
+    const agencyId: string | null = req.user.agencyId ?? null;
+    if (!dfsRes.ok) {
+      if (agencyId) refundCredits(agencyId, SEO_CREDIT_COST).catch(() => {});
+      return res.status(502).json({ error: `DataForSEO error (${dfsRes.status})` });
+    }
     const dfsData = await dfsRes.json() as any;
     const task = dfsData.tasks?.[0];
-    if (!task || task.status_code !== 20000) return res.status(502).json({ error: task?.status_message ?? "DataForSEO request failed" });
+    if (!task || task.status_code !== 20000) {
+      if (agencyId) refundCredits(agencyId, SEO_CREDIT_COST).catch(() => {});
+      return res.status(502).json({ error: task?.status_message ?? "DataForSEO request failed" });
+    }
 
     const items = task.result?.[0]?.items ?? [];
     const summary = {
@@ -171,6 +178,7 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
     incrementClientSpent(req.params.clientId, SEO_CREDIT_COST);
     return res.json(summary);
   } catch (e) {
+    if (req.user.agencyId) refundCredits(req.user.agencyId, SEO_CREDIT_COST).catch(() => {});
     console.error("[backlinks] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch backlink data" });
   }
@@ -181,14 +189,14 @@ router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Res
   const apiPass = await resolveSetting("DATAFORSEO_PASSWORD");
   if (!apiKey || !apiPass) return res.status(503).json({ error: "Keyword research not configured.", code: "SEO_NOT_CONFIGURED" });
 
+  const keywords = Array.isArray(req.body?.keywords) ? req.body.keywords.filter((k: unknown) => typeof k === "string").slice(0, 10) : [];
+  if (keywords.length === 0) return res.status(400).json({ error: "keywords array is required (max 10)" });
+
   const creditCheck = await checkCreditsAndDeduct(req.user.agencyId, SEO_CREDIT_COST);
   if (!creditCheck.allowed) {
     logSeoCreditDenial("keywords", req.user.agencyId, creditCheck.reason);
     return res.status(402).json({ error: creditCheck.reason, code: "INSUFFICIENT_CREDITS" });
   }
-
-  const keywords = Array.isArray(req.body?.keywords) ? req.body.keywords.filter((k: unknown) => typeof k === "string").slice(0, 10) : [];
-  if (keywords.length === 0) return res.status(400).json({ error: "keywords array is required (max 10)" });
 
   const location = typeof req.body?.location === "string" ? req.body.location : "United States";
   const language = typeof req.body?.language === "string" ? req.body.language : "English";
@@ -201,10 +209,17 @@ router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Res
       body: JSON.stringify([{ keywords, location_name: location, language_name: language }]),
       signal: AbortSignal.timeout(30000),
     });
-    if (!dfsRes.ok) return res.status(502).json({ error: `DataForSEO error (${dfsRes.status})` });
+    const agencyId: string | null = req.user.agencyId ?? null;
+    if (!dfsRes.ok) {
+      if (agencyId) refundCredits(agencyId, SEO_CREDIT_COST).catch(() => {});
+      return res.status(502).json({ error: `DataForSEO error (${dfsRes.status})` });
+    }
     const dfsData = await dfsRes.json() as any;
     const task = dfsData.tasks?.[0];
-    if (!task || task.status_code !== 20000) return res.status(502).json({ error: task?.status_message ?? "Request failed" });
+    if (!task || task.status_code !== 20000) {
+      if (agencyId) refundCredits(agencyId, SEO_CREDIT_COST).catch(() => {});
+      return res.status(502).json({ error: task?.status_message ?? "Request failed" });
+    }
 
     const items = task.result ?? [];
     const results = items.map((i: any) => ({
@@ -220,6 +235,7 @@ router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Res
     incrementClientSpent(req.params.clientId, SEO_CREDIT_COST);
     return res.json({ keywords: results });
   } catch (e) {
+    if (req.user.agencyId) refundCredits(req.user.agencyId, SEO_CREDIT_COST).catch(() => {});
     console.error("[keywords] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch keyword data" });
   }

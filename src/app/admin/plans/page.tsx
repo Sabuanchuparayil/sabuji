@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
+import { useConfirm } from "@/hooks/use-confirm";
 
 interface PlanLimit {
   id: string;
@@ -129,6 +130,7 @@ type PlanEditFormState = {
 } & Record<NumericFieldKey, string | number> & Record<BoolFieldKey, boolean>;
 
 export default function AdminPlansPage() {
+  const { requestConfirm, dialog } = useConfirm();
   const token = useAdminToken();
   const [plans, setPlans] = useState<PlanLimit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -235,7 +237,13 @@ export default function AdminPlansPage() {
   };
 
   const handleDelete = async (id: string, plan: string) => {
-    if (!confirm(`Delete plan "${plan}"? Partners using it will fall back to default limits.`)) return;
+    const ok = await requestConfirm({
+      title: "Delete plan",
+      description: `Delete plan "${plan}"? Partners using it will fall back to default limits.`,
+      confirmLabel: "Delete",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     try {
       const res = await apiFetch(`/api/admin/plans/${id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -251,21 +259,24 @@ export default function AdminPlansPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex items-center justify-center">
-        <p className="text-slate-500">Loading plans…</p>
-      </div>
+      <>
+        {dialog}
+        <div className="p-8 flex items-center justify-center">
+          <p className="text-slate-500 dark:text-slate-400">Loading plans…</p>
+        </div>
+      </>
     );
   }
 
   return (
     <div className="p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-2xl font-bold text-slate-900 mb-1">Plan limits</h1>
-        <p className="text-sm text-slate-500 mb-8">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">Plan limits</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-8">
           Define plans, limits, pricing, Stripe IDs, and feature flags. Partners inherit limits from their plan.
         </p>
 
-        <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+        <section className="bg-white dark:bg-slate-900/95 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden mb-8">
           <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-4">
             <h2 className="text-lg font-semibold text-white">Create new plan</h2>
             <p className="text-indigo-100 text-sm mt-0.5">Define limits, pricing, and feature flags for a subscription tier.</p>
@@ -273,54 +284,54 @@ export default function AdminPlansPage() {
           <form onSubmit={handleCreate} className="p-6 space-y-6">
             {/* Identity */}
             <fieldset className="space-y-3">
-              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Identity</legend>
+              <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Identity</legend>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label htmlFor="np-key" className="block text-xs font-medium text-slate-500 mb-1">Plan key</label>
+                  <label htmlFor="np-key" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Plan key</label>
                   <input
                     id="np-key"
                     type="text"
                     value={newPlan.plan}
                     onChange={(e) => setNewPlan((p) => ({ ...p, plan: e.target.value }))}
                     placeholder="e.g. growth"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm font-mono bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                   />
                 </div>
                 <div>
-                  <label htmlFor="np-name" className="block text-xs font-medium text-slate-500 mb-1">Display name</label>
+                  <label htmlFor="np-name" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Display name</label>
                   <input
                     id="np-name"
                     type="text"
                     value={newPlan.displayName}
                     onChange={(e) => setNewPlan((p) => ({ ...p, displayName: e.target.value }))}
                     placeholder="e.g. Growth"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                   />
                 </div>
                 <div>
-                  <label htmlFor="np-desc" className="block text-xs font-medium text-slate-500 mb-1">Description</label>
+                  <label htmlFor="np-desc" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Description</label>
                   <input
                     id="np-desc"
                     type="text"
                     value={newPlan.description}
                     onChange={(e) => setNewPlan((p) => ({ ...p, description: e.target.value }))}
                     placeholder="Short plan description (optional)"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                   />
                 </div>
               </div>
             </fieldset>
 
-            <hr className="border-slate-200" />
+            <hr className="border-slate-200 dark:border-slate-700" />
 
             {/* Usage limits */}
             <fieldset className="space-y-3">
-              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Usage limits</legend>
-              <p className="text-xs text-slate-400 -mt-1">Leave blank for unlimited.</p>
+              <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Usage limits</legend>
+              <p className="text-xs text-slate-400 dark:text-slate-500 -mt-1">Leave blank for unlimited.</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {NUM_FIELDS.filter(f => !f.startsWith("price")).map((f) => (
                   <div key={f}>
-                    <label htmlFor={`np-${f}`} className="block text-xs font-medium text-slate-500 mb-1">{FIELD_LABELS[f]}</label>
+                    <label htmlFor={`np-${f}`} className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">{FIELD_LABELS[f]}</label>
                     <input
                       id={`np-${f}`}
                       type="number"
@@ -328,23 +339,23 @@ export default function AdminPlansPage() {
                       value={newPlan[f]}
                       onChange={(e) => setNewPlan((p) => ({ ...p, [f]: e.target.value }))}
                       placeholder="∞"
-                      className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                     />
                   </div>
                 ))}
               </div>
             </fieldset>
 
-            <hr className="border-slate-200" />
+            <hr className="border-slate-200 dark:border-slate-700" />
 
             {/* Pricing & Billing */}
             <fieldset className="space-y-3">
-              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Pricing &amp; Billing</legend>
+              <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Pricing &amp; Billing</legend>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
-                  <label htmlFor="np-priceMonthly" className="block text-xs font-medium text-slate-500 mb-1">Monthly price (cents)</label>
+                  <label htmlFor="np-priceMonthly" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Monthly price (cents)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¢</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-sm">¢</span>
                     <input
                       id="np-priceMonthly"
                       type="number"
@@ -352,17 +363,17 @@ export default function AdminPlansPage() {
                       value={newPlan.priceMonthlyCents}
                       onChange={(e) => setNewPlan((p) => ({ ...p, priceMonthlyCents: e.target.value }))}
                       placeholder="0"
-                      className="border border-slate-300 rounded-lg pl-7 pr-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg pl-7 pr-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                     />
                   </div>
                   {newPlan.priceMonthlyCents && parseInt(String(newPlan.priceMonthlyCents), 10) > 0 && (
-                    <p className="text-xs text-emerald-600 mt-1">${(parseInt(String(newPlan.priceMonthlyCents), 10) / 100).toFixed(2)}/mo</p>
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">${(parseInt(String(newPlan.priceMonthlyCents), 10) / 100).toFixed(2)}/mo</p>
                   )}
                 </div>
                 <div>
-                  <label htmlFor="np-priceAnnual" className="block text-xs font-medium text-slate-500 mb-1">Annual price (cents)</label>
+                  <label htmlFor="np-priceAnnual" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Annual price (cents)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¢</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-sm">¢</span>
                     <input
                       id="np-priceAnnual"
                       type="number"
@@ -370,53 +381,53 @@ export default function AdminPlansPage() {
                       value={newPlan.priceAnnualCents}
                       onChange={(e) => setNewPlan((p) => ({ ...p, priceAnnualCents: e.target.value }))}
                       placeholder="0"
-                      className="border border-slate-300 rounded-lg pl-7 pr-3 py-2 w-full text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg pl-7 pr-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                     />
                   </div>
                   {newPlan.priceAnnualCents && parseInt(String(newPlan.priceAnnualCents), 10) > 0 && (
-                    <p className="text-xs text-emerald-600 mt-1">${(parseInt(String(newPlan.priceAnnualCents), 10) / 100).toFixed(2)}/yr</p>
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">${(parseInt(String(newPlan.priceAnnualCents), 10) / 100).toFixed(2)}/yr</p>
                   )}
                 </div>
                 <div>
-                  <label htmlFor="np-stripe-mo" className="block text-xs font-medium text-slate-500 mb-1">Stripe Price ID (monthly)</label>
+                  <label htmlFor="np-stripe-mo" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Stripe Price ID (monthly)</label>
                   <input
                     id="np-stripe-mo"
                     type="text"
                     value={newPlan.stripePriceIdMonthly}
                     onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdMonthly: e.target.value }))}
                     placeholder="price_xxx"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm font-mono bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
                 </div>
                 <div>
-                  <label htmlFor="np-stripe-yr" className="block text-xs font-medium text-slate-500 mb-1">Stripe Price ID (annual)</label>
+                  <label htmlFor="np-stripe-yr" className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Stripe Price ID (annual)</label>
                   <input
                     id="np-stripe-yr"
                     type="text"
                     value={newPlan.stripePriceIdAnnual}
                     onChange={(e) => setNewPlan((p) => ({ ...p, stripePriceIdAnnual: e.target.value }))}
                     placeholder="price_xxx"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm font-mono bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-indigo-500 dark:focus:border-indigo-400 outline-none transition"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Copy from Stripe Dashboard &rarr; Products &rarr; Price ID</p>
                 </div>
               </div>
             </fieldset>
 
-            <hr className="border-slate-200" />
+            <hr className="border-slate-200 dark:border-slate-700" />
 
             {/* Feature flags */}
             <fieldset className="space-y-3">
-              <legend className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Feature flags</legend>
+              <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Feature flags</legend>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                 {BOOL_FIELDS.map((f) => (
                   <label
                     key={f}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition ${
                       newPlan[f]
-                        ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200"
-                        : "border-slate-200 bg-white hover:border-slate-300"
+                        ? "border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 ring-1 ring-indigo-200 dark:ring-indigo-800"
+                        : "border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-500"
                     }`}
                   >
                     <input
@@ -426,11 +437,11 @@ export default function AdminPlansPage() {
                       className="sr-only"
                     />
                     <span className={`w-4 h-4 shrink-0 rounded flex items-center justify-center text-xs ${
-                      newPlan[f] ? "bg-indigo-600 text-white" : "border border-slate-300"
+                      newPlan[f] ? "bg-indigo-600 dark:bg-indigo-500 text-white" : "border border-slate-300 dark:border-slate-600"
                     }`}>
                       {newPlan[f] && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l2.5 2.5L9 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                     </span>
-                    <span className="text-sm text-slate-700">{FEATURE_LABELS[f]}</span>
+                    <span className="text-sm text-slate-700 dark:text-slate-200">{FEATURE_LABELS[f]}</span>
                   </label>
                 ))}
               </div>
@@ -440,25 +451,25 @@ export default function AdminPlansPage() {
               <button
                 type="submit"
                 disabled={creating || !newPlan.plan.trim() || !newPlan.displayName.trim()}
-                className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm"
+                className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm"
               >
                 {creating ? "Creating plan…" : "Create plan"}
               </button>
               {(!newPlan.plan.trim() || !newPlan.displayName.trim()) && (
-                <p className="text-xs text-amber-600">Plan key and display name are required.</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400">Plan key and display name are required.</p>
               )}
             </div>
           </form>
         </section>
 
-        <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-          <h2 className="px-5 py-4 font-semibold text-slate-800 border-b border-slate-200">Standard plans</h2>
+        <section className="bg-white dark:bg-slate-900/95 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <h2 className="px-5 py-4 font-semibold text-slate-800 dark:text-slate-100 border-b border-slate-200 dark:border-slate-700">Standard plans</h2>
           {plans.length === 0 ? (
-            <div className="p-8 text-center text-slate-500">
-              <p>No plans yet. Add plans above or run <code className="bg-slate-100 px-1 rounded">npm run db:seed-plans -w platform-service</code> to seed defaults.</p>
+            <div className="p-8 text-center text-slate-500 dark:text-slate-400">
+              <p>No plans yet. Add plans above or run <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">npm run db:seed-plans -w platform-service</code> to seed defaults.</p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {plans.map((p) => (
                 <div key={p.id} className="px-5 py-4">
                   {editing === p.id ? (
@@ -471,13 +482,13 @@ export default function AdminPlansPage() {
                   ) : (
                     <div className="flex items-center justify-between gap-4 flex-wrap">
                       <div className="flex items-center gap-4 min-w-0">
-                        <span className="font-mono text-sm font-medium text-slate-800 w-24">{p.plan}</span>
-                        <span className="text-slate-700">{p.displayName}</span>
-                        <span className="text-slate-500 text-xs">
+                        <span className="font-mono text-sm font-medium text-slate-800 dark:text-slate-100 w-24">{p.plan}</span>
+                        <span className="text-slate-700 dark:text-slate-200">{p.displayName}</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-xs">
                           {p.maxClients ?? "∞"} clients · {p.maxContentPerMonth ?? "∞"} content/mo · {p.maxCampaigns ?? "∞"} campaigns · {p.maxTeamMembers ?? "∞"} team
                         </span>
                         {p.priceMonthlyCents != null && (
-                          <span className="text-emerald-600 text-xs font-medium">
+                          <span className="text-emerald-600 dark:text-emerald-400 text-xs font-medium">
                             ${(p.priceMonthlyCents / 100).toFixed(0)}/mo
                           </span>
                         )}
@@ -494,14 +505,14 @@ export default function AdminPlansPage() {
                         <button
                           type="button"
                           onClick={() => setEditing(p.id)}
-                          className="px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 rounded"
+                          className="px-2 py-1 text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(p.id, p.plan)}
-                          className="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded"
+                          className="px-2 py-1 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded"
                         >
                           Delete
                         </button>
@@ -514,6 +525,7 @@ export default function AdminPlansPage() {
           )}
         </section>
       </div>
+      {dialog}
     </div>
   );
 }
@@ -598,63 +610,63 @@ function PlanEditForm({
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <span className="font-mono text-sm text-slate-600 col-span-2">{plan.plan}</span>
+        <span className="font-mono text-sm text-slate-600 dark:text-slate-300 col-span-2">{plan.plan}</span>
         <div>
-          <label className="block text-xs text-slate-500 mb-0.5">Display name</label>
+          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-0.5">Display name</label>
           <input
             value={form.displayName}
             onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-            className="border rounded px-2 py-1.5 w-full text-sm"
+            className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs text-slate-500 mb-0.5">Description</label>
+          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-0.5">Description</label>
           <input
             value={form.description}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             placeholder="Optional"
-            className="border rounded px-2 py-1.5 w-full text-sm"
+            className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
           />
         </div>
       </div>
       <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
         {NUM_FIELDS.map((f) => (
           <div key={f}>
-            <label className="block text-xs text-slate-500 mb-0.5">{f.replace(/([A-Z])/g, " $1").trim()}</label>
+            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-0.5">{f.replace(/([A-Z])/g, " $1").trim()}</label>
             <input
               type="number"
               min={0}
               value={form[f] === "" || form[f] === undefined ? "" : String(form[f])}
               onChange={(e) => setForm((prev) => ({ ...prev, [f]: e.target.value }))}
               placeholder="∞"
-              className="border rounded px-2 py-1 w-full text-sm"
+              className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
             />
           </div>
         ))}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="block text-xs text-slate-500 mb-0.5">Stripe monthly</label>
+          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-0.5">Stripe monthly</label>
           <input
             value={form.stripePriceIdMonthly}
             onChange={(e) => setForm((f) => ({ ...f, stripePriceIdMonthly: e.target.value }))}
             placeholder="price_xxx"
-            className="border rounded px-2 py-1 w-full text-sm font-mono"
+            className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1 w-full text-sm font-mono bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs text-slate-500 mb-0.5">Stripe annual</label>
+          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-0.5">Stripe annual</label>
           <input
             value={form.stripePriceIdAnnual}
             onChange={(e) => setForm((f) => ({ ...f, stripePriceIdAnnual: e.target.value }))}
             placeholder="price_xxx"
-            className="border rounded px-2 py-1 w-full text-sm font-mono"
+            className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1 w-full text-sm font-mono bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
           />
         </div>
       </div>
       <div className="flex flex-wrap gap-3">
         {BOOL_FIELDS.map((f) => (
-          <label key={f} className="flex items-center gap-2 text-sm cursor-pointer">
+          <label key={f} className="flex items-center gap-2 text-sm cursor-pointer text-slate-700 dark:text-slate-300">
             <input
               type="checkbox"
               checked={form[f]}
@@ -663,29 +675,29 @@ function PlanEditForm({
             {FEATURE_LABELS[f]}
           </label>
         ))}
-        <label className="flex items-center gap-2 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            checked={form.isActive}
-            onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-          />
-          Active
-        </label>
+          <label className="flex items-center gap-2 text-sm cursor-pointer text-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+            />
+            Active
+          </label>
         <div className="flex items-center gap-2">
-          <label className="text-sm text-slate-600">Sort</label>
+          <label className="text-sm text-slate-600 dark:text-slate-400">Sort</label>
           <input
             type="number"
             value={form.sortOrder}
             onChange={(e) => setForm((f) => ({ ...f, sortOrder: Number(e.target.value) || 0 }))}
-            className="border rounded px-2 py-1 w-16 text-sm"
+            className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1 w-16 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
           />
         </div>
       </div>
       <div className="flex gap-2 pt-2">
-        <button type="submit" disabled={saving} className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded disabled:opacity-50">
+        <button type="submit" disabled={saving} className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded">
+        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
           Cancel
         </button>
       </div>

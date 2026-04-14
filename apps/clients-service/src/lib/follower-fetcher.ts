@@ -246,11 +246,22 @@ async function fetchFollowersViaConnectedAccount(
   handle: string,
 ): Promise<number | null> {
   const p = platform.toLowerCase();
+  const normalizedHandle = handle.replace(/^@/, "").toLowerCase();
 
-  const connection = await prisma.platformConnection.findFirst({
+  const connections = await prisma.platformConnection.findMany({
     where: { clientId, platform: p },
-    select: { accessToken: true, platformUserId: true },
+    select: { accessToken: true, platformUserId: true, accountHandle: true },
   });
+  if (connections.length === 0) return null;
+
+  // Prefer the connection whose accountHandle matches the queried handle
+  const exactMatch = connections.find((c) => {
+    const h = (c.accountHandle ?? "").replace(/^@/, "").toLowerCase();
+    return h === normalizedHandle;
+  });
+  const connection = exactMatch ?? (connections.length === 1 ? connections[0] : null);
+
+  // If multiple connections exist and none match the handle, skip to avoid misattribution
   if (!connection?.accessToken) return null;
 
   try {

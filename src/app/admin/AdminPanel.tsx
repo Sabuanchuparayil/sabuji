@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { messageFromApi } from "@/lib/errors";
+import { useConfirm } from "@/hooks/use-confirm";
 
 interface Agency {
   id: string;
@@ -30,6 +31,7 @@ interface Agency {
 type Tab = "overview" | "create";
 
 export default function AdminPanel({ token }: { token: string }) {
+  const { requestConfirm, dialog } = useConfirm();
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -449,7 +451,13 @@ export default function AdminPanel({ token }: { token: string }) {
 
   const handleClearPlanOverride = async () => {
     if (!expandedAgencyId) return;
-    if (!confirm("Clear plan override? Partner will use standard plan limits.")) return;
+    const ok = await requestConfirm({
+      title: "Clear plan override",
+      description: "Clear plan override? Partner will use standard plan limits.",
+      confirmLabel: "Clear override",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     setPlanOverrideSaving(true);
     try {
       const res = await apiFetch(`/api/admin/agencies/${expandedAgencyId}/plan-override`, {
@@ -506,7 +514,7 @@ export default function AdminPanel({ token }: { token: string }) {
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-3 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-          <span className="text-sm text-slate-500">Loading agencies...</span>
+          <span className="text-sm text-slate-500 dark:text-slate-400">Loading agencies...</span>
         </div>
       </div>
     );
@@ -517,69 +525,69 @@ export default function AdminPanel({ token }: { token: string }) {
       <div className="max-w-5xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             Partner Management
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Create, configure, and manage partners on the platform
           </p>
         </div>
 
         <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Link href="/admin/plans" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Plan Controls</p>
-            <p className="text-xs text-slate-500 mt-1">Manage limits, pricing, and enterprise features.</p>
+          <Link href="/admin/plans" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/95 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Plan Controls</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage limits, pricing, and enterprise features.</p>
           </Link>
-          <Link href="/admin/roles" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Roles & Permissions</p>
-            <p className="text-xs text-slate-500 mt-1">Configure platform and partner role templates.</p>
+          <Link href="/admin/roles" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/95 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Roles & Permissions</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Configure platform and partner role templates.</p>
           </Link>
-          <Link href="/admin/api-settings" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">API Management</p>
-            <p className="text-xs text-slate-500 mt-1">Provider keys, fallback chains, and health checks.</p>
+          <Link href="/admin/api-settings" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/95 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">API Management</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Provider keys, fallback chains, and health checks.</p>
           </Link>
-          <Link href="/admin/audit-logs" className="rounded-xl border border-slate-200 bg-white px-4 py-3 hover:bg-slate-50 transition-colors">
-            <p className="text-sm font-semibold text-slate-900">Audit & Monitoring</p>
-            <p className="text-xs text-slate-500 mt-1">Review admin actions and governance history.</p>
+          <Link href="/admin/audit-logs" className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/95 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Audit & Monitoring</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Review admin actions and governance history.</p>
           </Link>
         </div>
 
         {/* Stats bar */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-2xl font-bold text-slate-900">
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">
               {agencies.length}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Total partners</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Total partners</p>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
             <p className="text-2xl font-bold text-emerald-600">
               {agencies.filter((a) => !a.suspended).length}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Active</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Active</p>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
             <p className="text-2xl font-bold text-red-500">
               {agencies.filter((a) => a.suspended).length}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Suspended</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Suspended</p>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-2xl font-bold text-slate-900">
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">
               {agencies.reduce((sum, a) => sum + a._count.clients, 0)}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Total brands</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Total brands</p>
           </div>
         </div>
 
         {/* Tab navigation */}
-        <div className="flex gap-1 mb-6 bg-slate-100 rounded-lg p-1 w-fit">
+        <div className="flex gap-1 mb-6 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 w-fit">
           <button
             onClick={() => setActiveTab("overview")}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
               activeTab === "overview"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-700"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             }`}
           >
             All partners ({agencies.length})
@@ -588,8 +596,8 @@ export default function AdminPanel({ token }: { token: string }) {
             onClick={() => setActiveTab("create")}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
               activeTab === "create"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-700"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             }`}
           >
             + New partner
@@ -597,11 +605,11 @@ export default function AdminPanel({ token }: { token: string }) {
         </div>
 
         {activeTab === "create" && (
-          <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
-            <h2 className="text-lg font-semibold text-slate-900 mb-1">
+          <section className="bg-white dark:bg-slate-900/95 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 mb-8">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-1">
               Create new partner
             </h2>
-            <p className="text-sm text-slate-500 mb-6">
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
               Set up partner details and optionally create the first admin user.
             </p>
 
@@ -609,7 +617,7 @@ export default function AdminPanel({ token }: { token: string }) {
               {/* Agency details */}
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Partner name <span className="text-red-400">*</span>
                   </label>
                   <input
@@ -617,12 +625,12 @@ export default function AdminPanel({ token }: { token: string }) {
                     value={name}
                     onChange={(e) => handleNameChange(e.target.value)}
                     placeholder="Acme Marketing"
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     URL identifier <span className="text-red-400">*</span>
                   </label>
                   <div className="relative">
@@ -631,14 +639,14 @@ export default function AdminPanel({ token }: { token: string }) {
                       value={slug}
                       onChange={(e) => handleSlugChange(e.target.value)}
                       placeholder="acme-marketing"
-                      className="border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono text-sm"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent font-mono text-sm"
                       required
                     />
                   </div>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
                     Auto-generated from the name. Used in URLs and internal
                     references (e.g.{" "}
-                    <code className="bg-slate-100 px-1 rounded">
+                    <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">
                       /agency/{slug || "acme-marketing"}
                     </code>
                     ). Lowercase letters, numbers, and hyphens only.
@@ -648,13 +656,13 @@ export default function AdminPanel({ token }: { token: string }) {
 
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Plan
                   </label>
                   <select
                     value={initialPlan}
                     onChange={(e) => setInitialPlan(e.target.value)}
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-indigo-500"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400"
                   >
                     <option value="free">Free</option>
                     <option value="starter">Starter</option>
@@ -663,7 +671,7 @@ export default function AdminPanel({ token }: { token: string }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Initial credits
                   </label>
                   <input
@@ -671,24 +679,24 @@ export default function AdminPanel({ token }: { token: string }) {
                     min={0}
                     value={initialCredits}
                     onChange={(e) => setInitialCredits(e.target.value)}
-                    className="border border-slate-300 rounded-lg px-3 py-2 w-full focus:ring-2 focus:ring-indigo-500"
+                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400"
                   />
                 </div>
               </div>
 
               {/* Default admin user */}
-              <div className="border-t border-slate-200 pt-5">
-                <h3 className="text-sm font-semibold text-slate-800 mb-1">
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-5">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 dark:text-slate-100 mb-1">
                   Default admin user{" "}
-                  <span className="text-slate-400 font-normal">(optional)</span>
+                  <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
                 </h3>
-                <p className="text-xs text-slate-500 mb-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
                   Create the first super admin for this partner. They can sign in
                   immediately after creation. You can also invite users later.
                 </p>
                 <div className="grid md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                       Admin name
                     </label>
                     <input
@@ -696,11 +704,11 @@ export default function AdminPanel({ token }: { token: string }) {
                       value={adminName}
                       onChange={(e) => setAdminName(e.target.value)}
                       placeholder="John Doe"
-                      className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                       Admin email
                     </label>
                     <input
@@ -708,11 +716,11 @@ export default function AdminPanel({ token }: { token: string }) {
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
                       placeholder="admin@agency.com"
-                      className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                       Password
                     </label>
                     <input
@@ -721,7 +729,7 @@ export default function AdminPanel({ token }: { token: string }) {
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="Min 8 characters"
                       minLength={8}
-                      className="border border-slate-300 rounded-lg px-3 py-2 w-full text-sm"
+                      className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 w-full text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
                     />
                   </div>
                 </div>
@@ -731,14 +739,14 @@ export default function AdminPanel({ token }: { token: string }) {
                 <button
                   type="submit"
                   disabled={creating || !name.trim() || !slug.trim() || (!!adminEmail.trim() && (!adminPassword || adminPassword.length < 8))}
-                  className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium text-sm transition-colors"
+                  className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50 font-medium text-sm transition-colors"
                 >
                   {creating ? "Creating..." : "Create partner"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("overview")}
-                  className="px-4 py-2.5 text-sm text-slate-500 hover:text-slate-700"
+                  className="px-4 py-2.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                 >
                   Cancel
                 </button>
@@ -756,30 +764,30 @@ export default function AdminPanel({ token }: { token: string }) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search partners by name or identifier..."
-                className="border border-slate-300 rounded-lg px-4 py-2.5 w-full md:w-96 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="border border-slate-300 dark:border-slate-600 rounded-lg px-4 py-2.5 w-full md:w-96 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent"
               />
             </div>
 
             {/* Agency list */}
-            <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <section className="bg-white dark:bg-slate-900/95 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
               {filteredAgencies.length === 0 ? (
                 <div className="p-12 text-center">
                   <div className="text-4xl mb-3">🏢</div>
-                  <p className="text-slate-500 font-medium">
+                  <p className="text-slate-500 dark:text-slate-400 font-medium">
                     {agencies.length === 0
                       ? "No partners yet"
                       : "No partners match your search"}
                   </p>
-                  <p className="text-sm text-slate-400 mt-1">
+                  <p className="text-sm text-slate-400 dark:text-slate-500 mt-1">
                     {agencies.length === 0
                       ? 'Click "+ New partner" to create the first one.'
                       : "Try adjusting your search terms."}
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredAgencies.map((a) => (
-                    <div key={a.id} className="hover:bg-slate-50/50 transition-colors">
+                    <div key={a.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
                       {/* Agency row */}
                       <div className="px-5 py-4 flex items-center justify-between">
                         <div className="flex items-center gap-4 min-w-0">
@@ -793,7 +801,7 @@ export default function AdminPanel({ token }: { token: string }) {
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="font-semibold text-slate-900 truncate">
+                              <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                                 {a.name}
                               </p>
                               {a.partnerType && a.partnerType !== "AGENCY" && (
@@ -807,16 +815,16 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-400 font-mono">
+                            <p className="text-xs text-slate-400 dark:text-slate-500 font-mono">
                               {a.slug}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
-                          <div className="hidden sm:flex items-center gap-4 text-xs text-slate-500">
+                          <div className="hidden sm:flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                             <span>{a._count.users} users</span>
                             <span>{a._count.clients} brands</span>
-                            <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-medium capitalize">
+                            <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-md font-medium capitalize">
                               {a.plan}
                             </span>
                             <span>
@@ -830,8 +838,8 @@ export default function AdminPanel({ token }: { token: string }) {
                             onClick={() => openAgencyPanel(a)}
                             className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                               expandedAgencyId === a.id
-                                ? "bg-indigo-100 text-indigo-700"
-                                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                ? "bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
                             }`}
                           >
                             {expandedAgencyId === a.id ? "Close" : "Manage"}
@@ -840,7 +848,7 @@ export default function AdminPanel({ token }: { token: string }) {
                       </div>
 
                       {/* Mobile stats */}
-                      <div className="sm:hidden px-5 pb-3 flex gap-3 text-xs text-slate-500">
+                      <div className="sm:hidden px-5 pb-3 flex gap-3 text-xs text-slate-500 dark:text-slate-400">
                         <span>{a._count.users} users</span>
                         <span>{a._count.clients} brands</span>
                         <span className="capitalize">{a.plan}</span>
@@ -854,16 +862,16 @@ export default function AdminPanel({ token }: { token: string }) {
                       {/* Expanded management panel */}
                       {expandedAgencyId === a.id && (
                         <div className="px-5 pb-5">
-                          <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                          <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
                             {/* Agency profile section */}
-                            <div className="p-5 border-b border-slate-200">
-                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                            <div className="p-5 border-b border-slate-200 dark:border-slate-700">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-3">
                                 Partner profile
                               </h3>
                               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                                 <div>
                                   <p className="text-xs text-slate-400">Name</p>
-                                  <p className="text-slate-800 font-medium">
+                                  <p className="text-slate-800 dark:text-slate-100 font-medium">
                                     {a.name}
                                   </p>
                                 </div>
@@ -871,7 +879,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                   <p className="text-xs text-slate-400">
                                     URL identifier
                                   </p>
-                                  <p className="text-slate-800 font-mono text-xs">
+                                  <p className="text-slate-800 dark:text-slate-200 font-mono text-xs">
                                     {a.slug}
                                   </p>
                                 </div>
@@ -879,7 +887,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                   <p className="text-xs text-slate-400">
                                     Created
                                   </p>
-                                  <p className="text-slate-800">
+                                  <p className="text-slate-800 dark:text-slate-100">
                                     {a.createdAt
                                       ? new Date(
                                           a.createdAt
@@ -905,14 +913,14 @@ export default function AdminPanel({ token }: { token: string }) {
                             </div>
 
                             {/* Partner type & commission */}
-                            <div className="p-5 border-b border-slate-200 bg-white/50">
-                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                            <div className="p-5 border-b border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-900/40">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-3">
                                 Partner type & commission
                               </h3>
                               <div className="flex flex-wrap gap-4 items-end">
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1">Partner type</label>
-                                  <select value={editPartnerType} onChange={(e) => setEditPartnerType(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-36 text-sm">
+                                  <select value={editPartnerType} onChange={(e) => setEditPartnerType(e.target.value)} className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-36 text-sm bg-white dark:bg-slate-800 dark:text-slate-100">
                                     <option value="AGENCY">Agency</option>
                                     <option value="RESELLER">Reseller</option>
                                     <option value="ENTERPRISE">Enterprise</option>
@@ -920,7 +928,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </div>
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1">Commission model</label>
-                                  <select value={editCommissionModel} onChange={(e) => setEditCommissionModel(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-40 text-sm">
+                                  <select value={editCommissionModel} onChange={(e) => setEditCommissionModel(e.target.value)} className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-40 text-sm bg-white dark:bg-slate-800 dark:text-slate-100">
                                     <option value="">None</option>
                                     <option value="revenue_share">Revenue share</option>
                                     <option value="per_client">Per client</option>
@@ -929,26 +937,26 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </div>
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1">Commission %</label>
-                                  <input type="number" min={0} max={100} step={0.5} value={editCommissionPercent} onChange={(e) => setEditCommissionPercent(e.target.value)} placeholder="0" className="border border-slate-300 rounded-lg px-3 py-1.5 w-20 text-sm" />
+                                  <input type="number" min={0} max={100} step={0.5} value={editCommissionPercent} onChange={(e) => setEditCommissionPercent(e.target.value)} placeholder="0" className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-20 text-sm bg-white dark:bg-slate-800 dark:text-slate-100" />
                                 </div>
                                 <div>
                                   <label className="block text-xs text-slate-500 mb-1">Status</label>
-                                  <select value={editPartnerStatus} onChange={(e) => setEditPartnerStatus(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm">
+                                  <select value={editPartnerStatus} onChange={(e) => setEditPartnerStatus(e.target.value)} className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-28 text-sm bg-white dark:bg-slate-800 dark:text-slate-100">
                                     <option value="active">Active</option>
                                     <option value="pending">Pending</option>
                                     <option value="suspended">Suspended</option>
                                     <option value="inactive">Inactive</option>
                                   </select>
                                 </div>
-                                <button type="button" onClick={() => handleSavePartner(a.id)} disabled={savingPartner} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm hover:bg-slate-200 disabled:opacity-50">
+                                <button type="button" onClick={() => handleSavePartner(a.id)} disabled={savingPartner} className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50">
                                   {savingPartner ? "Saving..." : "Save partner settings"}
                                 </button>
                               </div>
                             </div>
 
                             {/* Agency users — create user & reset password */}
-                            <div className="p-5 border-b border-slate-200 bg-white/50">
-                              <h3 className="text-sm font-semibold text-slate-800 mb-1">
+                            <div className="p-5 border-b border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-900/40">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
                                 Partner users
                               </h3>
                               <p className="text-xs text-slate-500 mb-4">
@@ -959,15 +967,15 @@ export default function AdminPanel({ token }: { token: string }) {
                                   <p className="text-xs text-slate-500">No users yet. Create one below or invite via email.</p>
                                 ) : (
                                   agencyUsers.map((u) => (
-                                    <div key={u.id} className="flex items-center justify-between py-2 px-3 bg-white rounded-lg border border-slate-200">
+                                    <div key={u.id} className="flex items-center justify-between py-2 px-3 bg-white dark:bg-slate-900/80 rounded-lg border border-slate-200 dark:border-slate-600">
                                       <div>
-                                        <p className="text-sm font-medium text-slate-800">{u.name || u.email}</p>
-                                        <p className="text-xs text-slate-500">{u.email} · {(u.agencyRole || "").replace("AGENCY_", "")}</p>
+                                        <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{u.name || u.email}</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">{u.email} · {(u.agencyRole || "").replace("AGENCY_", "")}</p>
                                       </div>
                                       <button
                                         type="button"
                                         onClick={() => { setResetPasswordUserId(u.id); setResetPasswordNew(""); }}
-                                        className="text-xs text-indigo-600 hover:underline font-medium"
+                                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
                                       >
                                         Reset password
                                       </button>
@@ -976,8 +984,8 @@ export default function AdminPanel({ token }: { token: string }) {
                                 )}
                               </div>
                               {resetPasswordUserId && (
-                                <form onSubmit={handleResetPassword} className="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200">
-                                  <p className="text-xs font-medium text-amber-800 mb-2">Set new password</p>
+                                <form onSubmit={handleResetPassword} className="mb-4 p-3 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200 dark:border-amber-800/60">
+                                  <p className="text-xs font-medium text-amber-800 dark:text-amber-200 mb-2">Set new password</p>
                                   <div className="flex gap-2 items-end flex-wrap">
                                     <input
                                       type="password"
@@ -985,7 +993,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                       onChange={(e) => setResetPasswordNew(e.target.value)}
                                       placeholder="New password (min 8 chars)"
                                       minLength={8}
-                                      className="border border-slate-300 rounded px-2 py-1.5 text-sm w-48"
+                                      className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 text-sm w-48 bg-white dark:bg-slate-800 dark:text-slate-100"
                                     />
                                     <button type="submit" disabled={resettingPassword || resetPasswordNew.length < 8} className="px-3 py-1.5 bg-amber-600 text-white rounded text-xs disabled:opacity-50">
                                       {resettingPassword ? "Saving..." : "Save"}
@@ -994,31 +1002,31 @@ export default function AdminPanel({ token }: { token: string }) {
                                   </div>
                                 </form>
                               )}
-                              <div className="pt-2 border-t border-slate-200">
+                              <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
                                 <p className="text-xs font-medium text-slate-700 mb-2">Create user with password</p>
                                 <form onSubmit={handleCreateUser} className="flex flex-wrap gap-3 items-end">
                                   <div>
                                     <label className="block text-xs text-slate-500 mb-1">Email *</label>
-                                    <input type="email" value={createUserEmail} onChange={(e) => setCreateUserEmail(e.target.value)} placeholder="user@agency.com" required className="border border-slate-300 rounded px-2 py-1.5 text-sm w-44" />
+                                    <input type="email" value={createUserEmail} onChange={(e) => setCreateUserEmail(e.target.value)} placeholder="user@agency.com" required className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 text-sm w-44 bg-white dark:bg-slate-800 dark:text-slate-100" />
                                   </div>
                                   <div>
                                     <label className="block text-xs text-slate-500 mb-1">Name</label>
-                                    <input type="text" value={createUserName} onChange={(e) => setCreateUserName(e.target.value)} placeholder="John Doe" className="border border-slate-300 rounded px-2 py-1.5 text-sm w-32" />
+                                    <input type="text" value={createUserName} onChange={(e) => setCreateUserName(e.target.value)} placeholder="John Doe" className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 text-sm w-32 bg-white dark:bg-slate-800 dark:text-slate-100" />
                                   </div>
                                   <div>
                                     <label className="block text-xs text-slate-500 mb-1">Password *</label>
-                                    <input type="password" value={createUserPassword} onChange={(e) => setCreateUserPassword(e.target.value)} placeholder="Min 8 chars" minLength={8} required className="border border-slate-300 rounded px-2 py-1.5 text-sm w-36" />
+                                    <input type="password" value={createUserPassword} onChange={(e) => setCreateUserPassword(e.target.value)} placeholder="Min 8 chars" minLength={8} required className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 text-sm w-36 bg-white dark:bg-slate-800 dark:text-slate-100" />
                                   </div>
                                   <div>
                                     <label className="block text-xs text-slate-500 mb-1">Role</label>
-                                    <select value={createUserRole} onChange={(e) => setCreateUserRole(e.target.value)} className="border border-slate-300 rounded px-2 py-1.5 text-sm">
+                                    <select value={createUserRole} onChange={(e) => setCreateUserRole(e.target.value)} className="border border-slate-300 dark:border-slate-600 rounded px-2 py-1.5 text-sm bg-white dark:bg-slate-800 dark:text-slate-100">
                                       <option value="AGENCY_SUPER_ADMIN">Super Admin</option>
                                       <option value="AGENCY_ADMIN">Admin</option>
                                       <option value="AGENCY_EDITOR">Editor</option>
                                       <option value="AGENCY_VIEWER">Viewer</option>
                                     </select>
                                   </div>
-                                  <button type="submit" disabled={creatingUser || !createUserEmail.trim() || !createUserPassword} className="px-3 py-1.5 bg-indigo-600 text-white rounded text-sm disabled:opacity-50 hover:bg-indigo-700">
+                                  <button type="submit" disabled={creatingUser || !createUserEmail.trim() || !createUserPassword} className="px-3 py-1.5 bg-indigo-600 text-white rounded text-sm disabled:opacity-50 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600">
                                     {creatingUser ? "Creating..." : "Create user"}
                                   </button>
                                 </form>
@@ -1028,9 +1036,9 @@ export default function AdminPanel({ token }: { token: string }) {
                             {/* Settings section */}
                             <form
                               onSubmit={handleSaveAgency}
-                              className="p-5 border-b border-slate-200"
+                              className="p-5 border-b border-slate-200 dark:border-slate-700"
                             >
-                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-3">
                                 Credits & billing
                               </h3>
                               <div className="flex flex-wrap gap-4 items-end">
@@ -1045,7 +1053,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                     onChange={(e) =>
                                       setEditCredits(e.target.value)
                                     }
-                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm"
+                                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-28 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
                                   />
                                 </div>
                                 <div>
@@ -1057,7 +1065,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                     onChange={(e) =>
                                       setEditPlan(e.target.value)
                                     }
-                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-32 text-sm"
+                                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-32 text-sm"
                                   >
                                     <option value="free">Free</option>
                                     <option value="starter">Starter</option>
@@ -1108,7 +1116,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </label>
                               </div>
 
-                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mt-5 mb-3">
                                 Plan limits override
                               </h3>
                               <p className="text-xs text-slate-500 mb-3">
@@ -1125,7 +1133,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                       setEditPlanOverride((p) => ({ maxClients: e.target.value, maxContentPerMonth: p?.maxContentPerMonth ?? "" }))
                                     }
                                     placeholder="Use plan default"
-                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm"
+                                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-28 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
                                   />
                                 </div>
                                 <div>
@@ -1138,14 +1146,14 @@ export default function AdminPanel({ token }: { token: string }) {
                                       setEditPlanOverride((p) => ({ maxClients: p?.maxClients ?? "", maxContentPerMonth: e.target.value }))
                                     }
                                     placeholder="Use plan default"
-                                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-28 text-sm"
+                                    className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 w-28 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
                                   />
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => handleSavePlanOverride()}
                                   disabled={planOverrideSaving}
-                                  className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm hover:bg-slate-200 disabled:opacity-50"
+                                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
                                 >
                                   {planOverrideSaving ? "Saving…" : "Save override"}
                                 </button>
@@ -1161,7 +1169,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 )}
                               </div>
 
-                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mt-5 mb-3">
                                 Access control
                               </h3>
                               <div className="flex flex-wrap gap-4 items-center">
@@ -1183,7 +1191,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </label>
                               </div>
 
-                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mt-5 mb-3">
                                 Feature flags
                               </h3>
                               <div className="flex flex-wrap gap-5">
@@ -1257,7 +1265,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </label>
                               </div>
 
-                              <h3 className="text-sm font-semibold text-slate-800 mt-5 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mt-5 mb-3">
                                 Pulse badge
                               </h3>
                               <div className="flex flex-wrap gap-4 items-center">
@@ -1279,18 +1287,18 @@ export default function AdminPanel({ token }: { token: string }) {
                                 </label>
                               </div>
 
-                              <div className="flex items-center gap-3 mt-5 pt-4 border-t border-slate-200">
+                              <div className="flex items-center gap-3 mt-5 pt-4 border-t border-slate-200 dark:border-slate-700">
                                 <button
                                   type="submit"
                                   disabled={saving}
-                                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50 transition-colors"
                                 >
                                   {saving ? "Saving..." : "Save changes"}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setExpandedAgencyId(null)}
-                                  className="text-slate-500 text-sm hover:text-slate-700"
+                                  className="text-slate-500 dark:text-slate-400 text-sm hover:text-slate-700 dark:hover:text-slate-200"
                                 >
                                   Cancel
                                 </button>
@@ -1299,7 +1307,7 @@ export default function AdminPanel({ token }: { token: string }) {
 
                             {/* Invite user section */}
                             <div className="p-5">
-                              <h3 className="text-sm font-semibold text-slate-800 mb-3">
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-3">
                                 Invite user
                               </h3>
                               {inviteAgencyId === a.id ? (
@@ -1319,7 +1327,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                           setInviteEmail(e.target.value)
                                         }
                                         placeholder="user@agency.com"
-                                        className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-52"
+                                        className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm w-52 bg-white dark:bg-slate-800 dark:text-slate-100"
                                       />
                                     </div>
                                     <div>
@@ -1331,7 +1339,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                         onChange={(e) =>
                                           setInviteRole(e.target.value)
                                         }
-                                        className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                                        className="border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm"
                                       >
                                         <option value="AGENCY_SUPER_ADMIN">
                                           Super Admin
@@ -1350,7 +1358,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                     <button
                                       type="submit"
                                       disabled={inviting || !inviteEmail.trim()}
-                                      className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 disabled:opacity-50"
+                                      className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50"
                                     >
                                       {inviting ? "Sending..." : "Send invite"}
                                     </button>
@@ -1366,11 +1374,11 @@ export default function AdminPanel({ token }: { token: string }) {
                                     </button>
                                   </form>
                                   {inviteLink && (
-                                    <div className="mt-3 p-3 bg-emerald-50 rounded-lg border border-emerald-200">
-                                      <p className="text-sm text-emerald-800 font-medium mb-1">
+                                    <div className="mt-3 p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg border border-emerald-200 dark:border-emerald-800/60">
+                                      <p className="text-sm text-emerald-800 dark:text-emerald-200 font-medium mb-1">
                                         Invite sent!
                                       </p>
-                                      <p className="text-xs text-emerald-700 break-all">
+                                      <p className="text-xs text-emerald-700 dark:text-emerald-300 break-all">
                                         <a
                                           href={inviteLink}
                                           target="_blank"
@@ -1386,7 +1394,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                               inviteLink
                                             )
                                           }
-                                          className="ml-2 text-emerald-600 hover:underline"
+                                          className="ml-2 text-emerald-600 dark:text-emerald-400 hover:underline"
                                         >
                                           Copy
                                         </button>
@@ -1398,7 +1406,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                 <button
                                   type="button"
                                   onClick={() => setInviteAgencyId(a.id)}
-                                  className="px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors"
+                                  className="px-4 py-2 text-sm font-medium text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-950/60 transition-colors"
                                 >
                                   + Invite a user
                                 </button>
@@ -1415,6 +1423,7 @@ export default function AdminPanel({ token }: { token: string }) {
           </>
         )}
       </div>
+      {dialog}
     </div>
   );
 }

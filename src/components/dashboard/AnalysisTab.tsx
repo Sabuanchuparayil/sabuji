@@ -60,68 +60,82 @@ function CheckItem({ label, passed }: { label: string; passed: boolean }) {
   return (
     <div className="flex items-center gap-2 text-sm">
       <span className={passed ? "text-green-600" : "text-red-500"}>{passed ? "✓" : "✗"}</span>
-      <span className={passed ? "text-gray-700" : "text-red-700"}>{label}</span>
+      <span className={passed ? "text-gray-700 dark:text-slate-300" : "text-red-700"}>{label}</span>
     </div>
   );
 }
 
 function DeepAuditDetails({ notes }: { notes: SeoNotes }) {
-  const hasDeepData = notes.headings !== undefined;
-  if (!hasDeepData) return null;
+  const headings = notes.headings;
+  if (!headings) return null;
 
-  const altPct = notes.images && notes.images.total > 0
-    ? Math.round((notes.images.withAlt / notes.images.total) * 100)
+  const h1 = headings.h1 ?? [];
+  const h2 = headings.h2 ?? [];
+  const h3 = headings.h3 ?? [];
+  const images = notes.images;
+  const links = notes.links;
+
+  const altPct = images && images.total > 0
+    ? Math.round((images.withAlt / images.total) * 100)
     : null;
 
   return (
-    <div className="mt-3 space-y-3 border-t border-gray-100 pt-3">
+    <div className="mt-3 space-y-3 border-t border-gray-100 dark:border-slate-800 pt-3">
       <div>
-        <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Heading structure</h5>
-        <div className="text-sm text-gray-700 space-y-0.5">
-          {notes.headings!.h1.length === 0 && <p className="text-red-600 text-xs">⚠ No H1 tag found</p>}
-          {notes.hasMultipleH1 && <p className="text-amber-600 text-xs">⚠ Multiple H1 tags ({notes.headings!.h1.length})</p>}
-          {notes.headings!.h1.length === 1 && <p className="text-green-700 text-xs">H1: {notes.headings!.h1[0]}</p>}
-          <p className="text-xs text-gray-500">
-            H2: {notes.headings!.h2.length} · H3: {notes.headings!.h3.length}
+        <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Heading structure</h5>
+        <div className="text-sm text-gray-700 dark:text-slate-300 space-y-0.5">
+          {h1.length === 0 && <p className="text-red-600 text-xs">⚠ No H1 tag found</p>}
+          {notes.hasMultipleH1 && <p className="text-amber-600 text-xs">⚠ Multiple H1 tags ({h1.length})</p>}
+          {h1.length === 1 && <p className="text-green-700 text-xs">H1: {h1[0]}</p>}
+          <p className="text-xs text-gray-500 dark:text-slate-400">
+            H2: {h2.length} · H3: {h3.length}
           </p>
         </div>
       </div>
 
+      {images && (
       <div>
-        <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Image accessibility</h5>
-        <div className="text-sm text-gray-700">
-          {notes.images!.total === 0 ? (
-            <p className="text-xs text-gray-500">No images found</p>
+        <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Image accessibility</h5>
+        <div className="text-sm text-gray-700 dark:text-slate-300">
+          {images.total === 0 ? (
+            <p className="text-xs text-gray-500 dark:text-slate-400">No images found</p>
           ) : (
             <>
-              <p className="text-xs">{notes.images!.total} images — {notes.images!.withAlt} with alt, {notes.images!.withoutAlt} without</p>
-              <div className="mt-1 w-full bg-gray-200 rounded-full h-1.5">
-                <div className={`h-1.5 rounded-full ${altPct! >= 80 ? "bg-green-500" : altPct! >= 50 ? "bg-yellow-500" : "bg-red-500"}`} style={{ width: `${altPct}%` }} />
+              <p className="text-xs">{images.total} images — {images.withAlt} with alt, {images.withoutAlt} without</p>
+              {altPct != null && (
+              <>
+              <div className="mt-1 w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5">
+                <div className={`h-1.5 rounded-full ${altPct >= 80 ? "bg-green-500" : altPct >= 50 ? "bg-yellow-500" : "bg-red-500"}`} style={{ width: `${altPct}%` }} />
               </div>
-              <p className="text-xs text-gray-500 mt-0.5">{altPct}% alt text coverage</p>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">{altPct}% alt text coverage</p>
+              </>
+              )}
             </>
           )}
         </div>
       </div>
+      )}
 
+      {links && (
       <div>
-        <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Links</h5>
-        <p className="text-xs text-gray-700">Internal: {notes.links!.internal} · External: {notes.links!.external}</p>
+        <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Links</h5>
+        <p className="text-xs text-gray-700 dark:text-slate-300">Internal: {links.internal} · External: {links.external}</p>
       </div>
+      )}
 
       <div>
-        <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Content</h5>
-        <p className="text-xs text-gray-700">
-          {notes.wordCount! < 100 ? (
-            <span className="text-red-600">⚠ Thin content: {notes.wordCount} words</span>
+        <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Content</h5>
+        <p className="text-xs text-gray-700 dark:text-slate-300">
+          {(notes.wordCount ?? 0) < 100 ? (
+            <span className="text-red-600">⚠ Thin content: {notes.wordCount ?? 0} words</span>
           ) : (
-            <span>{notes.wordCount} words</span>
+            <span>{notes.wordCount ?? 0} words</span>
           )}
         </p>
       </div>
 
       <div>
-        <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Technical SEO</h5>
+        <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Technical SEO</h5>
         <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
           <CheckItem label="Canonical URL" passed={!!notes.hasCanonical} />
           <CheckItem label="Viewport meta" passed={!!notes.hasViewport} />
@@ -134,7 +148,7 @@ function DeepAuditDetails({ notes }: { notes: SeoNotes }) {
 
       {notes.ogTags && (
         <div>
-          <h5 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Open Graph tags</h5>
+          <h5 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">Open Graph tags</h5>
           <div className="grid grid-cols-3 gap-x-4 gap-y-0.5">
             <CheckItem label="og:title" passed={notes.ogTags.title} />
             <CheckItem label="og:description" passed={notes.ogTags.description} />
@@ -234,7 +248,13 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
         setError(messageFromApi(res.status, data?.error));
         return;
       }
-      setSiteCrawlResult(data as SiteCrawlResult);
+      const crawlData = data as SiteCrawlResult;
+      setSiteCrawlResult({
+        ...crawlData,
+        pages: Array.isArray(crawlData.pages) ? crawlData.pages : [],
+        issues: Array.isArray(crawlData.issues) ? crawlData.issues : [],
+        averageSeoScore: crawlData.averageSeoScore ?? 0,
+      });
       setCrawlUrl("");
       fetchList();
     } finally {
@@ -251,13 +271,13 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
 
   const busy = crawling || deepCrawling || siteCrawling;
 
-  if (loading) return <div className="text-gray-500">Loading…</div>;
+  if (loading) return <div className="text-gray-500 dark:text-slate-400">Loading…</div>;
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-2">Website & competitor analysis</h2>
-        <p className="text-gray-600 mb-4">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Website & competitor analysis</h2>
+        <p className="text-gray-600 dark:text-slate-400 mb-4">
           Crawl client or competitor URLs to capture SEO data. Use <strong>Analyze</strong> for a quick check, <strong>Deep Audit</strong> for a comprehensive single-page audit, or <strong>Site Crawl</strong> to discover and audit multiple pages.
         </p>
         {error && (
@@ -273,12 +293,12 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                 value={crawlUrl}
                 onChange={(e) => setCrawlUrl(e.target.value)}
                 placeholder="https://yourwebsite.com"
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 min-w-[280px]"
+                className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 min-w-[280px] bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
               <select
                 value={crawlType}
                 onChange={(e) => setCrawlType(e.target.value as "client" | "competitor")}
-                className="px-3 py-2 border border-gray-300 rounded-lg"
+                className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
               >
                 <option value="client">Brand site</option>
                 <option value="competitor">Competitor</option>
@@ -301,11 +321,11 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
               </button>
             </div>
             <div className="flex flex-wrap gap-2 items-center mt-3">
-              <label className="text-sm text-gray-600">Max pages:</label>
+              <label className="text-sm text-gray-600 dark:text-slate-400">Max pages:</label>
               <select
                 value={siteCrawlMaxPages}
                 onChange={(e) => setSiteCrawlMaxPages(Number(e.target.value))}
-                className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+                className="px-2 py-1 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
               >
                 {[1, 2, 3, 5, 8, 10].map((n) => (
                   <option key={n} value={n}>{n}</option>
@@ -319,13 +339,13 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
               >
                 {siteCrawling ? "Crawling site…" : "Site Crawl"}
               </button>
-              {siteCrawling && <span className="text-sm text-gray-500 animate-pulse">Discovering and auditing pages…</span>}
+              {siteCrawling && <span className="text-sm text-gray-500 dark:text-slate-400 animate-pulse">Discovering and auditing pages…</span>}
             </div>
           </>
         )}
         {canEdit && suggestedUrls.length > 0 && (
           <div className="mt-4">
-            <p className="text-sm font-medium text-gray-700 mb-2">Quick analyze (from discovery)</p>
+            <p className="text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Quick analyze (from discovery)</p>
             <div className="flex flex-wrap gap-2">
               {suggestedUrls.map(({ url, type }) => (
                 <button
@@ -333,7 +353,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                   type="button"
                   onClick={() => runDeepCrawl(url, type)}
                   disabled={busy}
-                  className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 rounded border border-gray-300 disabled:opacity-50"
+                  className="px-3 py-1.5 text-sm bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 rounded border border-gray-300 dark:border-slate-600 text-gray-900 dark:text-slate-100 disabled:opacity-50"
                 >
                   {type === "client" ? "Brand" : "Competitor"}: {url.slice(0, 40)}{url.length > 40 ? "…" : ""}
                 </button>
@@ -344,10 +364,10 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
       </div>
 
       {siteCrawlResult && (
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold text-gray-900">Site crawl results</h3>
-            <button onClick={() => setSiteCrawlResult(null)} className="text-gray-400 hover:text-gray-600 text-sm">Dismiss</button>
+            <h3 className="font-semibold text-gray-900 dark:text-slate-100">Site crawl results</h3>
+            <button onClick={() => setSiteCrawlResult(null)} className="text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300 text-sm">Dismiss</button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
             <div className="bg-blue-50 rounded-lg p-3 text-center">
@@ -365,13 +385,13 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
           </div>
           {siteCrawlResult.pages.length > 0 && (
             <div className="mb-4">
-              <h4 className="text-sm font-medium text-gray-700 mb-2">Pages</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Pages</h4>
               <div className="space-y-1">
                 {siteCrawlResult.pages.map((p) => (
-                  <div key={p.url} className="flex items-center justify-between text-sm p-2 bg-gray-50 rounded">
+                  <div key={p.url} className="flex items-center justify-between text-sm p-2 bg-gray-50 dark:bg-slate-950 rounded">
                     <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline truncate max-w-[60%]">{p.url}</a>
                     <div className="flex items-center gap-2">
-                      {p.title && <span className="text-gray-500 text-xs truncate max-w-[150px]">{p.title}</span>}
+                      {p.title && <span className="text-gray-500 dark:text-slate-400 text-xs truncate max-w-[150px]">{p.title}</span>}
                       <ScoreBadge score={p.seoScore} />
                     </div>
                   </div>
@@ -381,7 +401,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
           )}
           {siteCrawlResult.issues.length > 0 && (
             <div>
-              <h4 className="text-sm font-medium text-gray-700 mb-2">Issues</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Issues</h4>
               <ul className="space-y-1 max-h-48 overflow-y-auto">
                 {siteCrawlResult.issues.map((issue, i) => (
                   <li key={i} className="text-xs text-red-700 bg-red-50 px-2 py-1 rounded">{issue}</li>
@@ -392,8 +412,8 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
         </div>
       )}
 
-      <div className="bg-white rounded-lg shadow p-6">
-        <h3 className="font-semibold text-gray-900 mb-3">Saved analyses</h3>
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+        <h3 className="font-semibold text-gray-900 dark:text-slate-100 mb-3">Saved analyses</h3>
         <ul className="space-y-4">
           {list.map((a) => {
             const notes = a.seoNotes as SeoNotes | null;
@@ -401,31 +421,31 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
             const hasDeepData = notes?.headings !== undefined;
 
             return (
-              <li key={a.id} className="p-4 border border-gray-200 rounded-lg">
+              <li key={a.id} className="p-4 border border-gray-200 dark:border-slate-700 rounded-lg">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-gray-900 truncate">
+                    <p className="font-medium text-gray-900 dark:text-slate-100 truncate">
                       <a href={a.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
                         {a.url}
                       </a>
                     </p>
-                    <span className="text-xs text-gray-500 capitalize">{a.type}</span>
-                    {a.title != null && <p className="mt-1 text-sm text-gray-700">Title: {a.title}</p>}
+                    <span className="text-xs text-gray-500 dark:text-slate-400 capitalize">{a.type}</span>
+                    {a.title != null && <p className="mt-1 text-sm text-gray-700 dark:text-slate-300">Title: {a.title}</p>}
                     {a.metaDescription != null && (
-                      <p className="mt-1 text-sm text-gray-600 line-clamp-2">{a.metaDescription}</p>
+                      <p className="mt-1 text-sm text-gray-600 dark:text-slate-400 line-clamp-2">{a.metaDescription}</p>
                     )}
                     {a.seoScore != null && (
                       <p className="mt-2 text-sm flex items-center gap-2">
                         SEO score: <ScoreBadge score={a.seoScore} />
                         {notes && (
-                          <span className="text-gray-500 text-xs">
+                          <span className="text-gray-500 dark:text-slate-400 text-xs">
                             (title {String(notes.titleLength ?? "—")} chars, meta {String(notes.metaLength ?? "—")} chars
                             {notes.wordCount !== undefined && `, ${notes.wordCount} words`})
                           </span>
                         )}
                       </p>
                     )}
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
                       Crawled {new Date(a.crawledAt).toLocaleString()}
                       {a.statusCode != null && ` · HTTP ${a.statusCode}`}
                     </p>
@@ -433,14 +453,14 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : a.id)}
-                        className="mt-2 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                        className="mt-2 text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 font-medium"
                       >
                         {isExpanded ? "Hide audit details ▲" : "Show audit details ▼"}
                       </button>
                     )}
                   </div>
                   {a.ogImage && (
-                    <img src={a.ogImage} alt="" className="w-24 h-24 object-cover rounded border border-gray-200 flex-shrink-0" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                    <img src={a.ogImage} alt="" className="w-24 h-24 object-cover rounded border border-gray-200 dark:border-slate-700 flex-shrink-0" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                   )}
                 </div>
                 {isExpanded && notes && <DeepAuditDetails notes={notes} />}
@@ -449,7 +469,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
           })}
         </ul>
         {list.length === 0 && (
-          <p className="text-gray-500">
+          <p className="text-gray-500 dark:text-slate-400">
             {canEdit
               ? "No analyses yet. Add a URL above and click Analyze."
               : "No saved analyses yet. Editors can run website analysis from this tab."}

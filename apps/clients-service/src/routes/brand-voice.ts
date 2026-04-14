@@ -58,13 +58,6 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
-  const agencyId: string | null = req.user.agencyId ?? null;
-  const creditCost = getCreditWeight("brand_voice");
-  if (agencyId) {
-    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
-    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
-  }
-
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     include: {
@@ -74,6 +67,13 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("brand_voice");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const language = req.body?.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
   const existingContent = (client.contentCalendar ?? []).map((c) => `[${c.platform}] ${c.title}: ${c.caption}`).join("\n").slice(0, 3000);
@@ -87,7 +87,10 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return res.status(500).json({ error: "Could not parse AI response" });
+    if (!jsonMatch) {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "Could not parse AI response" });
+    }
 
     const voiceDna = JSON.parse(jsonMatch[0]);
 

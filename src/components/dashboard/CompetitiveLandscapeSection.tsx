@@ -21,15 +21,15 @@ import {
 import { toast } from 'sonner';
 import { inferMarketFromClient } from '@/lib/client-market';
 
-type CompRow = {
+type CompRowRaw = {
   url: string;
   host: string;
   seoScore: number | null;
   title: string | null;
-  techStack: string[];
+  techStack?: string[];
   crawlOk: boolean;
   error?: string;
-  socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
+  socialProfiles?: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
   vsYourWebsite?: { yourSeoScore: number; competitorSeoScore: number; delta: number };
   followerComparison?: Array<{ platform: string; yours: number; theirs: number; delta: number }>;
   market?: string;
@@ -40,6 +40,19 @@ type CompRow = {
   pageSizeKb?: number;
   keywordGaps?: string[];
 };
+
+type CompRow = CompRowRaw & {
+  techStack: string[];
+  socialProfiles: Array<{ platform: string; handle: string; profileUrl: string; followers: number | null }>;
+};
+
+function normalizeCompRow(raw: CompRowRaw): CompRow {
+  return {
+    ...raw,
+    techStack: Array.isArray(raw.techStack) ? raw.techStack : [],
+    socialProfiles: Array.isArray(raw.socialProfiles) ? raw.socialProfiles : [],
+  };
+}
 
 function fmtFollowers(count: number | null | undefined): string {
   if (count == null || count < 0) return '—';
@@ -120,7 +133,7 @@ export function CompetitiveLandscapeSection({
   apiFetch,
 }: {
   clientId: string;
-  competitorAnalysis: CompRow[];
+  competitorAnalysis: CompRowRaw[];
   breakdown: Record<string, number>;
   totalFollowers?: number | null;
   siteAnalyses?: Array<{ type: string; seoNotes?: unknown }>;
@@ -147,7 +160,7 @@ export function CompetitiveLandscapeSection({
   onRunPulse: () => void;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
 }) {
-  const comp = competitorAnalysis ?? [];
+  const comp = (competitorAnalysis ?? []).map(normalizeCompRow);
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
   const onThumbError = useCallback((src: string) => {
     setFailedThumbs((prev) => {
@@ -322,8 +335,8 @@ export function CompetitiveLandscapeSection({
   const marketLabel = inferMarketFromClient(marketClient);
 
   return (
-    <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-orange-50/30 border border-amber-100/90 shadow-sm transition-all">
-      <h4 className="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
+    <div className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-50/80 via-white to-orange-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 border border-amber-100/90 dark:border-amber-900/40 shadow-sm transition-all">
+      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-2">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
@@ -331,13 +344,13 @@ export function CompetitiveLandscapeSection({
         </span>
         Competitive landscape
       </h4>
-      <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
         From competitor URLs saved in discovery. We crawl public pages for SEO signals, tech hints, linked social profiles, and
         audience estimates where possible.
       </p>
 
       {showSuggestCta && (
-        <div className="mb-6 p-4 rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 to-violet-50/60 shadow-sm">
+        <div className="mb-6 p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/40 bg-gradient-to-r from-indigo-50/90 to-violet-50/60 dark:from-indigo-950/50 dark:to-violet-950/40 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="flex gap-3 min-w-0">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-md">
@@ -350,8 +363,8 @@ export function CompetitiveLandscapeSection({
                 </svg>
               </span>
               <div>
-                <p className="text-sm font-semibold text-slate-900">Find competitors in your market</p>
-                <p className="text-xs text-slate-600 mt-0.5">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Find competitors in your market</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Let Sabuji suggest competitors operating in your industry and geography.
                 </p>
               </div>
@@ -372,11 +385,11 @@ export function CompetitiveLandscapeSection({
               {suggestState.items.map((it) => (
                 <label
                   key={it.websiteUrl}
-                  className="flex items-start gap-3 p-3 rounded-xl border border-white/80 bg-white/90 cursor-pointer hover:border-indigo-200 transition-colors"
+                  className="flex items-start gap-3 p-3 rounded-xl border border-white/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 cursor-pointer hover:border-indigo-200 dark:hover:border-indigo-500 transition-colors"
                 >
                   <input
                     type="checkbox"
-                    className="mt-1 rounded border-slate-300 text-indigo-600"
+                    className="mt-1 rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:bg-slate-800"
                     checked={suggestState.selected.has(it.websiteUrl)}
                     onChange={() => {
                       setSuggestState((prev) => {
@@ -389,11 +402,11 @@ export function CompetitiveLandscapeSection({
                     }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900">{it.name}</p>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{it.name}</p>
                     <p className="text-xs text-indigo-600 truncate">{it.websiteUrl}</p>
-                    <p className="text-xs text-slate-500 mt-1">{it.reasoning}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{it.reasoning}</p>
                     <div className="flex flex-wrap gap-1.5 mt-2">
-                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                         {it.market}
                       </span>
                       {it.verified && (
@@ -416,7 +429,7 @@ export function CompetitiveLandscapeSection({
                 <button
                   type="button"
                   onClick={() => setSuggestState(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   Dismiss
                 </button>
@@ -430,51 +443,51 @@ export function CompetitiveLandscapeSection({
       )}
 
       {comp.length === 0 ? (
-        <p className="text-sm text-slate-500">Add competitor URLs in discovery or use Discover competitors above.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Add competitor URLs in discovery or use Discover competitors above.</p>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-            <div className="group rounded-2xl border border-amber-200/80 bg-white/90 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
+            <div className="group rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-white/90 dark:bg-slate-900/80 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
               <div className="flex items-center gap-2 mb-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-400 text-white text-xs font-bold">
                   #
                 </span>
-                <span className="text-xs font-semibold text-slate-500 uppercase">Analyzed</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Analyzed</span>
               </div>
-              <p className="text-2xl font-bold text-slate-900 tabular-nums">
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 {crawled.length}/{comp.length}
               </p>
-              <p className="text-[11px] text-slate-500 mt-1">Successful crawls vs listed</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Successful crawls vs listed</p>
             </div>
-            <div className="group rounded-2xl border border-emerald-200/80 bg-white/90 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
+            <div className="group rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 bg-white/90 dark:bg-slate-900/80 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
               <div className="flex items-center gap-2 mb-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-white">
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
                     <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                   </svg>
                 </span>
-                <span className="text-xs font-semibold text-slate-500 uppercase">You&apos;re winning</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">You&apos;re winning</span>
               </div>
               <p className="text-2xl font-bold text-emerald-700 tabular-nums">{winCount}</p>
-              <p className="text-[11px] text-slate-500 mt-1">SEO or follower edges</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">SEO or follower edges</p>
             </div>
-            <div className="group rounded-2xl border border-amber-200/80 bg-white/90 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
+            <div className="group rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-white/90 dark:bg-slate-900/80 p-4 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all">
               <div className="flex items-center gap-2 mb-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-rose-400 text-white">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                 </span>
-                <span className="text-xs font-semibold text-slate-500 uppercase">Attention needed</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Attention needed</span>
               </div>
               <p className="text-2xl font-bold text-rose-600 tabular-nums">{loseCount}</p>
-              <p className="text-[11px] text-slate-500 mt-1">Where rivals lead</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Where rivals lead</p>
             </div>
           </div>
 
           {radarRows.length > 0 && crawled.length >= 2 && (
-            <div className="mb-6 rounded-2xl border border-amber-100 bg-white/80 p-4">
-              <p className="text-xs font-semibold text-slate-600 mb-2">Competitive positioning</p>
+            <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Competitive positioning</p>
               <div style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={radarRows} margin={{ top: 8, right: 24, bottom: 8, left: 24 }}>
@@ -508,8 +521,8 @@ export function CompetitiveLandscapeSection({
             </div>
           )}
 
-          <div className="mb-6 rounded-2xl border border-amber-100 bg-white/80 p-4">
-            <p className="text-xs font-semibold text-slate-600 mb-2">SEO head-to-head</p>
+          <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">SEO head-to-head</p>
             <div style={{ height: Math.min(480, 200 + comp.filter((c) => c.seoScore != null).length * 36) }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={seoBarData} layout="vertical" margin={{ left: 8, right: 16 }}>
@@ -528,10 +541,10 @@ export function CompetitiveLandscapeSection({
           </div>
 
           {hasFollowerData && (
-            <div className="mb-6 rounded-2xl border border-amber-100 bg-white/80 p-4 overflow-x-auto">
-              <p className="text-xs font-semibold text-slate-600 mb-3">Audience by platform</p>
+            <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4 overflow-x-auto">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-3">Audience by platform</p>
               <div className="min-w-[520px] space-y-2">
-                <div className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 text-[10px] font-semibold uppercase text-slate-500 pb-1 border-b border-slate-100">
+                <div className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 pb-1 border-b border-slate-100 dark:border-slate-800">
                   <span />
                   {platformOrder.map((p) => (
                     <span key={p} className="text-center capitalize">
@@ -551,10 +564,10 @@ export function CompetitiveLandscapeSection({
                     const w = Math.round((v / maxV) * 100);
                     return (
                       <div key={pl} className="px-1">
-                        <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+                        <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                           <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${w}%` }} />
                         </div>
-                        <p className="text-[10px] text-center text-slate-600 mt-0.5">{fmtFollowers(v)}</p>
+                        <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-0.5">{fmtFollowers(v)}</p>
                       </div>
                     );
                   })}
@@ -562,9 +575,9 @@ export function CompetitiveLandscapeSection({
                 {comp.map((c, ci) => (
                   <div
                     key={`${c.host}-${ci}`}
-                    className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 items-center py-2 rounded-lg bg-slate-50/80"
+                    className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 items-center py-2 rounded-lg bg-slate-50/80 dark:bg-slate-950/80"
                   >
-                    <span className="text-xs font-medium text-slate-800 truncate pl-2">{c.host}</span>
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate pl-2">{c.host}</span>
                     {platformOrder.map((pl) => {
                       const f = c.followerComparison?.find((x) => x.platform.toLowerCase() === pl);
                       const v = f?.theirs ?? 0;
@@ -574,10 +587,10 @@ export function CompetitiveLandscapeSection({
                       const ahead = yours >= v;
                       return (
                         <div key={pl} className="px-1">
-                          <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                             <div className="h-full bg-slate-500 rounded-full" style={{ width: `${w}%` }} />
                           </div>
-                          <p className="text-[10px] text-center text-slate-600 mt-0.5 flex items-center justify-center gap-0.5">
+                          <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-0.5 flex items-center justify-center gap-0.5">
                             {fmtFollowers(v)}
                             {f && (
                               <span className={ahead ? 'text-emerald-600' : 'text-rose-500'}>{ahead ? '↑' : '↓'}</span>
@@ -593,15 +606,15 @@ export function CompetitiveLandscapeSection({
           )}
 
           {allTechKeys.length > 0 && (
-            <div className="mb-6 rounded-2xl border border-amber-100 bg-white/80 p-4 overflow-x-auto">
-              <p className="text-xs font-semibold text-slate-600 mb-3">Tech &amp; analytics signals</p>
+            <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4 overflow-x-auto">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-3">Tech &amp; analytics signals</p>
               <table className="w-full text-xs border-collapse min-w-[400px]">
                 <thead>
-                  <tr className="border-b border-slate-200">
-                    <th className="text-left py-2 pr-2 text-slate-500 font-medium">Tool</th>
-                    <th className="text-center py-2 px-1 text-slate-700">You</th>
+                  <tr className="border-b border-slate-200 dark:border-slate-700">
+                    <th className="text-left py-2 pr-2 text-slate-500 dark:text-slate-400 font-medium">Tool</th>
+                    <th className="text-center py-2 px-1 text-slate-700 dark:text-slate-300">You</th>
                     {comp.map((c, i) => (
-                      <th key={i} className="text-center py-2 px-1 text-slate-700 max-w-[100px] truncate">
+                      <th key={i} className="text-center py-2 px-1 text-slate-700 dark:text-slate-300 max-w-[100px] truncate">
                         {c.host}
                       </th>
                     ))}
@@ -609,8 +622,8 @@ export function CompetitiveLandscapeSection({
                 </thead>
                 <tbody>
                   {allTechKeys.map((tech) => (
-                    <tr key={tech} className="border-b border-slate-100">
-                      <td className="py-1.5 pr-2 text-slate-700">{tech}</td>
+                    <tr key={tech} className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="py-1.5 pr-2 text-slate-700 dark:text-slate-300">{tech}</td>
                       <td className="text-center py-1.5">
                         {yourTech.includes(tech) ? (
                           <span className="text-emerald-600 font-bold">✓</span>
@@ -642,14 +655,14 @@ export function CompetitiveLandscapeSection({
               return (
                 <div
                   key={`${c.url}-${idx}`}
-                  className="rounded-2xl border border-amber-200/60 bg-white/95 shadow-sm hover:shadow-md transition-all overflow-hidden"
+                  className="rounded-2xl border border-amber-200/60 dark:border-amber-900/40 bg-white/95 dark:bg-slate-900/90 shadow-sm hover:shadow-md transition-all overflow-hidden"
                 >
                   <button
                     type="button"
                     onClick={() => toggleCompetitorCard(idx)}
                     className="w-full flex items-start gap-3 p-4 text-left"
                   >
-                    <div className="h-9 w-9 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
+                    <div className="h-9 w-9 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 border border-slate-200 dark:border-slate-700">
                       {showThumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -659,14 +672,14 @@ export function CompetitiveLandscapeSection({
                           onError={() => onThumbError(thumb!)}
                         />
                       ) : (
-                        <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-500">
+                        <div className="h-full w-full flex items-center justify-center text-sm font-bold text-slate-500 dark:text-slate-400">
                           {c.host.slice(0, 1).toUpperCase()}
                         </div>
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-slate-900">{c.host}</p>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{c.host}</p>
                         {c.market && (
                           <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100">
                             {c.market}
@@ -684,10 +697,10 @@ export function CompetitiveLandscapeSection({
                       </a>
                     </div>
                     {c.crawlOk && c.seoScore != null && <ScoreRingMini score={c.seoScore} />}
-                    <span className="text-slate-400 shrink-0">{expanded ? '▾' : '▸'}</span>
+                    <span className="text-slate-400 dark:text-slate-500 shrink-0">{expanded ? '▾' : '▸'}</span>
                   </button>
                   {expanded && (
-                    <div className="px-4 pb-4 pt-0 border-t border-amber-100/80 space-y-3 text-xs text-slate-700">
+                    <div className="px-4 pb-4 pt-0 border-t border-amber-100/80 dark:border-amber-900/40 space-y-3 text-xs text-slate-700 dark:text-slate-300">
                       <p>
                         {c.crawlOk ? (
                           <>
@@ -711,12 +724,12 @@ export function CompetitiveLandscapeSection({
                         </div>
                       )}
                       {c.responseTimeMs != null && c.pageSizeKb != null && (
-                        <p className="text-slate-600">
+                        <p className="text-slate-600 dark:text-slate-400">
                           Page ~{(c.responseTimeMs / 1000).toFixed(1)}s · {c.pageSizeKb.toFixed(0)} KB
                         </p>
                       )}
                       {c.estimatedContentCount != null && c.estimatedContentCount > 0 && (
-                        <p className="text-slate-600">~{c.estimatedContentCount} content-like blocks detected</p>
+                        <p className="text-slate-600 dark:text-slate-400">~{c.estimatedContentCount} content-like blocks detected</p>
                       )}
                       {c.conversionSignals && c.conversionSignals.length > 0 && (
                         <div className="flex flex-wrap gap-1">
@@ -732,15 +745,15 @@ export function CompetitiveLandscapeSection({
                       )}
                       {c.keywordGaps && c.keywordGaps.length > 0 && (
                         <p>
-                          <span className="font-medium text-slate-800">Keywords they emphasize that you don&apos;t:</span>{' '}
+                          <span className="font-medium text-slate-800 dark:text-slate-200">Keywords they emphasize that you don&apos;t:</span>{' '}
                           {c.keywordGaps.join(', ')}
                         </p>
                       )}
-                      {c.title && <p className="text-slate-500 line-clamp-2">Title: {c.title}</p>}
+                      {c.title && <p className="text-slate-500 dark:text-slate-400 line-clamp-2">Title: {c.title}</p>}
                       {c.techStack.length > 0 && (
                         <div className="flex flex-wrap gap-1">
                           {c.techStack.map((t) => (
-                            <span key={t} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                            <span key={t} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                               {t}
                             </span>
                           ))}
@@ -761,10 +774,10 @@ export function CompetitiveLandscapeSection({
                       {c.socialProfiles && c.socialProfiles.length > 0 && (
                         <ul className="space-y-0.5">
                           {c.socialProfiles.map((s, si) => (
-                            <li key={si} className="text-slate-600">
+                            <li key={si} className="text-slate-600 dark:text-slate-400">
                               <span className="capitalize">{s.platform}</span> @{s.handle}
                               {s.followers != null && s.followers > 0 && (
-                                <span className="text-slate-500"> — ~{fmtFollowers(s.followers)}</span>
+                                <span className="text-slate-500 dark:text-slate-400"> — ~{fmtFollowers(s.followers)}</span>
                               )}
                             </li>
                           ))}

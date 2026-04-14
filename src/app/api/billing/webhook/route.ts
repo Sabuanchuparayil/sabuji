@@ -24,6 +24,22 @@ async function checkIdempotency(eventId: string, eventType: string): Promise<boo
   }
 }
 
+async function unclaimIdempotency(eventId: string): Promise<void> {
+  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (internalToken) headers["x-internal-token"] = internalToken;
+  try {
+    await fetch(`${platformUrl}/internal/webhook-event/unclaim`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ eventId }),
+    });
+  } catch {
+    console.warn(`[stripe-webhook] Failed to unclaim event ${eventId} for retry`);
+  }
+}
+
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
@@ -148,6 +164,7 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) {
       console.error("checkout.session.completed processing failed:", e instanceof Error ? e.message : e);
+      await unclaimIdempotency(event.id);
       return NextResponse.json({ error: "Processing failed" }, { status: 502 });
     }
     return NextResponse.json({ received: true });
@@ -196,6 +213,7 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) {
       console.error("Subscription sync failed:", e instanceof Error ? e.message : e);
+      await unclaimIdempotency(event.id);
       return NextResponse.json({ error: "Subscription sync failed" }, { status: 502 });
     }
     return NextResponse.json({ received: true });

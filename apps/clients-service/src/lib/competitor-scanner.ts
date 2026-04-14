@@ -324,7 +324,7 @@ export async function scanCompetitorWebsite(
     // Retry with basic validation only (DNS can fail in certain environments)
     const basicVal = validateExternalUrl(url);
     if (!basicVal.valid) {
-      console.warn(`[competitor-scanner] URL validation failed for ${url}: ${validation.error}`);
+      console.warn(`[competitor-scanner] URL validation failed for ${url}: ${basicVal.error}`);
       return {
         url,
         changes: [],

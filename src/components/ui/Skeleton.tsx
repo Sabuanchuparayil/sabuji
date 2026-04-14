@@ -7,7 +7,7 @@ interface SkeletonProps {
 export function Skeleton({ className = '' }: SkeletonProps) {
   return (
     <div
-      className={`animate-pulse rounded bg-slate-200 ${className}`}
+      className={`animate-pulse rounded bg-slate-200 dark:bg-slate-700 ${className}`}
       aria-hidden
     />
   );
@@ -15,7 +15,7 @@ export function Skeleton({ className = '' }: SkeletonProps) {
 
 export function ClientListSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 p-8">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-8">
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-8">
           <Skeleton className="h-9 w-32" />
@@ -23,7 +23,7 @@ export function ClientListSkeleton() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="bg-white p-6 rounded-2xl border border-slate-200/80">
+            <div key={i} className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700">
               <Skeleton className="h-4 w-24 mb-2" />
               <Skeleton className="h-9 w-16" />
             </div>
@@ -31,7 +31,7 @@ export function ClientListSkeleton() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-700 overflow-hidden">
               <Skeleton className="aspect-video w-full" />
               <div className="p-5">
                 <Skeleton className="h-5 w-3/4 mb-2" />
@@ -51,7 +51,7 @@ export function ClientListSkeleton() {
 
 export function ClientDetailSkeleton() {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
       <div className="max-w-5xl mx-auto p-6">
         <div className="mb-6">
           <Skeleton className="h-6 w-48 mb-2" />
@@ -62,7 +62,7 @@ export function ClientDetailSkeleton() {
             <Skeleton key={i} className="h-10 w-24 rounded-lg shrink-0" />
           ))}
         </div>
-        <div className="bg-white rounded-lg shadow p-6">
+        <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 border border-transparent dark:border-slate-800">
           <Skeleton className="h-6 w-40 mb-4" />
           <Skeleton className="h-4 w-full mb-2" />
           <Skeleton className="h-4 w-full mb-2" />

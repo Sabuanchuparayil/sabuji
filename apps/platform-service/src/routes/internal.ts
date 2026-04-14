@@ -839,6 +839,24 @@ router.post("/webhook-event/check", async (req, res) => {
   }
 });
 
+/** POST /internal/webhook-event/unclaim - Remove an idempotency record so retries can proceed.
+ *  Called when webhook processing fails and we want Stripe to retry successfully. */
+router.post("/webhook-event/unclaim", async (req, res) => {
+  const { eventId } = req.body ?? {};
+  if (!eventId) return res.status(400).json({ error: "eventId required" });
+  try {
+    await prisma.processedWebhookEvent.delete({
+      where: { id: String(eventId) },
+    });
+    return res.json({ unclaimed: true });
+  } catch (e: any) {
+    if (e?.code === "P2025") {
+      return res.json({ unclaimed: false, reason: "not_found" });
+    }
+    throw e;
+  }
+});
+
 const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
   launch: 25,
   pro: 200,

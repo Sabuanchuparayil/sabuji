@@ -21,4 +21,5 @@ export const queryKeys = {
   pulseSupplement: (clientId: string) => ['pulse-supplement', clientId] as const,
   notificationUnread: () => ['notifications', 'unread-count'] as const,
   notificationsList: () => ['notifications', 'list'] as const,
+  notificationsHistory: (limit: number) => ['notifications', 'history', limit] as const,
 };

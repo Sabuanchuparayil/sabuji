@@ -10,6 +10,7 @@ router.get("/", async (req: any, res) => {
   const userId = req.user?.sub;
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
   const limit = Math.min(Number(req.query.limit) || 50, 100);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
   const unreadOnly = req.query.unread === "true";
   const where: { userId: string; readAt?: null } = { userId };
   if (unreadOnly) where.readAt = null;
@@ -17,6 +18,7 @@ router.get("/", async (req: any, res) => {
     where,
     orderBy: { createdAt: "desc" },
     take: limit,
+    skip: offset,
   });
   return res.json(list);
 });

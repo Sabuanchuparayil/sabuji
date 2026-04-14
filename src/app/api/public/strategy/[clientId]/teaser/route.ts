@@ -1,0 +1,73 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceBaseUrl } from "@/lib/bff-proxy";
+
+const rateMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX = 30;
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = rateMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return false;
+  }
+  entry.count++;
+  return entry.count > RATE_MAX;
+}
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ clientId: string }> }
+) {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (isRateLimited(ip)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const { clientId } = await params;
+  let base: string;
+  try {
+    base = getServiceBaseUrl("clients");
+  } catch {
+    return NextResponse.json(
+      { error: "Service unavailable" },
+      { status: 503 }
+    );
+  }
+
+  const url = `${base}/public/strategy/${encodeURIComponent(clientId)}/teaser`;
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const text = await res.text();
+
+    let body: string;
+    try {
+      JSON.parse(text);
+      body = text;
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid upstream response" },
+        { status: 502 }
+      );
+    }
+
+    return new NextResponse(body, {
+      status: res.status,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "public, max-age=300, s-maxage=600",
+      },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Service unavailable" },
+      { status: 503 }
+    );
+  }
+}

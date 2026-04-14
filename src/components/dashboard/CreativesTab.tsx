@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
+import { useConfirm } from "@/hooks/use-confirm";
 
 interface Creative {
   id: string;
@@ -36,6 +37,7 @@ export function CreativesTab({
   /** Geography / market summary — shown as guidance; server also applies full profile on generate */
   aiBrandHint?: string;
 }) {
+  const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const [list, setList] = useState<Creative[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
@@ -244,7 +246,13 @@ export function CreativesTab({
 
   const handleDelete = async (creativeId: string) => {
     if (deletingId) return;
-    if (!confirm("Delete this creative? This cannot be undone.")) return;
+    const ok = await requestConfirm({
+      title: "Delete creative",
+      description: "Delete this creative? This cannot be undone.",
+      confirmLabel: "Delete",
+      confirmVariant: "destructive",
+    });
+    if (!ok) return;
     setDeletingId(creativeId);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/creatives/${creativeId}`, {
@@ -264,27 +272,32 @@ export function CreativesTab({
   };
 
   if (loading) {
-    return <div className="text-gray-500">Loading…</div>;
+    return (
+      <>
+        {dialog}
+        <div className="text-gray-500 dark:text-slate-400">Loading…</div>
+      </>
+    );
   }
 
   return (
     <div className="space-y-8 max-w-2xl">
       {canEdit && (
-      <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-2">Generate with AI</h2>
-        <p className="text-gray-600 mb-4">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Generate with AI</h2>
+        <p className="text-gray-600 dark:text-slate-400 mb-4">
           Create an image from a text prompt. Brand logo and geography/market context from the client profile can be applied automatically (toggle below).
         </p>
         {genError && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{genError}</div>
         )}
-        <form onSubmit={handleGenerate} className="p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+        <form onSubmit={handleGenerate} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Template</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Template</label>
             <select
               value={genTemplateId}
               onChange={(e) => setGenTemplateId(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
             >
               {templates.length === 0 ? (
                 <option value="square">Square (1:1)</option>
@@ -296,26 +309,26 @@ export function CreativesTab({
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Prompt *</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Prompt *</label>
             {aiBrandHint ? (
-              <p className="text-xs text-gray-500 mb-1.5">{aiBrandHint}</p>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1.5">{aiBrandHint}</p>
             ) : null}
             <textarea
               value={genPrompt}
               onChange={(e) => setGenPrompt(e.target.value)}
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               placeholder="e.g. Modern minimalist product shot on white background, soft lighting — align with your geography and target markets."
               required
             />
           </div>
-          <div className="flex flex-wrap gap-4 text-xs text-gray-700">
+          <div className="flex flex-wrap gap-4 text-xs text-gray-700 dark:text-slate-300">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeBrandLogo}
                 onChange={(e) => setIncludeBrandLogo(e.target.checked)}
-                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
               />
               Use brand logo in generation
             </label>
@@ -324,19 +337,19 @@ export function CreativesTab({
                 type="checkbox"
                 checked={includeMarketContext}
                 onChange={(e) => setIncludeMarketContext(e.target.checked)}
-                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
               />
               Add geography &amp; market context
             </label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Reference image (optional)</label>
-            <p className="text-xs text-gray-500 mb-1.5">Attach an image for the AI to use as visual reference — e.g. a logo, product photo, or style sample.</p>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Reference image (optional)</label>
+            <p className="text-xs text-gray-500 dark:text-slate-400 mb-1.5">Attach an image for the AI to use as visual reference — e.g. a logo, product photo, or style sample.</p>
             {genRefPreview ? (
               <div className="flex items-start gap-3">
-                <img src={genRefPreview} alt="Reference preview" className="w-20 h-20 object-cover rounded-lg border border-gray-200" />
+                <img src={genRefPreview} alt="Reference preview" className="w-20 h-20 object-cover rounded-lg border border-gray-200 dark:border-slate-700" />
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs text-gray-600 truncate max-w-[200px]">{genRefFile?.name}</span>
+                  <span className="text-xs text-gray-600 dark:text-slate-400 truncate max-w-[200px]">{genRefFile?.name}</span>
                   <button type="button" onClick={clearRefImage} className="text-xs text-red-600 hover:underline self-start">Remove</button>
                 </div>
               </div>
@@ -345,17 +358,17 @@ export function CreativesTab({
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={handleRefFileChange}
-                className="w-full text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+                className="w-full text-sm text-gray-600 dark:text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/50 dark:file:text-indigo-300 dark:hover:file:bg-indigo-900/40"
               />
             )}
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Name (optional)</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Name (optional)</label>
             <input
               type="text"
               value={genName}
               onChange={(e) => setGenName(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
               placeholder="e.g. Hero image Q1"
             />
           </div>
@@ -366,40 +379,40 @@ export function CreativesTab({
       </div>
       )}
 
-      <div className="bg-white rounded-lg shadow p-6">
-      <h2 className="text-lg font-semibold text-gray-900 mb-2">Upload creatives</h2>
-      <p className="text-gray-600 mb-6">Upload images or videos to use in content and ads. They will appear in the creative library for this brand.</p>
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Upload creatives</h2>
+      <p className="text-gray-600 dark:text-slate-400 mb-6">Upload images or videos to use in content and ads. They will appear in the creative library for this brand.</p>
 
       {canEdit && (
-      <form onSubmit={handleUpload} className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+      <form onSubmit={handleUpload} className="mb-8 p-4 bg-gray-50 dark:bg-slate-950 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Type</label>
           <select
             value={type}
             onChange={(e) => setType(e.target.value as "image" | "video")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
           >
             <option value="image">Image</option>
             <option value="video">Video</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Name (optional)</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Name (optional)</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
             placeholder="e.g. Hero banner"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">File *</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">File *</label>
           <input
             type="file"
             accept={type === "video" ? "video/*" : "image/*"}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
             required
           />
         </div>
@@ -410,22 +423,22 @@ export function CreativesTab({
       </form>
       )}
 
-      <h3 className="font-medium text-gray-900 mb-2">Creative library</h3>
-      <p className="text-sm text-gray-500 mb-3">Share with brand to make a creative visible in their portal.</p>
+      <h3 className="font-medium text-gray-900 dark:text-slate-100 mb-2">Creative library</h3>
+      <p className="text-sm text-gray-500 dark:text-slate-400 mb-3">Share with brand to make a creative visible in their portal.</p>
       <ul className="space-y-3">
         {list.filter((c): c is NonNullable<typeof c> => c != null).map((c) => {
           const share = getShareForCreative(c.id);
           return (
-            <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+            <li key={c.id} className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-slate-950 rounded-lg border border-gray-200 dark:border-slate-700">
               {c.type === "image" && c.url && (
                 <img src={c.url} alt={c?.name || "Creative asset"} className="w-16 h-16 object-cover rounded" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
               )}
               {c.type === "video" && (
-                <div className="w-16 h-16 bg-gray-300 rounded flex items-center justify-center text-xs text-gray-500">Video</div>
+                <div className="w-16 h-16 bg-gray-300 dark:bg-slate-700 rounded flex items-center justify-center text-xs text-gray-500 dark:text-slate-400">Video</div>
               )}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-gray-900 truncate">{c?.name ?? "Unnamed"}</p>
-                <p className="text-sm text-gray-500">{c.type}</p>
+                <p className="font-medium text-gray-900 dark:text-slate-100 truncate">{c?.name ?? "Unnamed"}</p>
+                <p className="text-sm text-gray-500 dark:text-slate-400">{c.type}</p>
                 {c.url && (
                   <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline truncate block">
                     {c.url}
@@ -441,7 +454,7 @@ export function CreativesTab({
                       type="button"
                       onClick={() => handleUnshare(share.id)}
                       disabled={shareLoadingId === share.id}
-                      className="text-sm text-gray-600 hover:underline disabled:opacity-50"
+                      className="text-sm text-gray-600 dark:text-slate-400 hover:underline disabled:opacity-50"
                     >
                       Unshare
                     </button>
@@ -451,7 +464,7 @@ export function CreativesTab({
                     type="button"
                     onClick={() => handleShare(c.id, c?.name ?? null)}
                     disabled={shareLoadingId === c.id}
-                    className="px-2 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50"
+                    className="px-2 py-1 text-sm bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/40 disabled:opacity-50"
                   >
                     {shareLoadingId === c.id ? "…" : "Share with brand"}
                   </button>
@@ -471,9 +484,10 @@ export function CreativesTab({
         })}
       </ul>
       {list.length === 0 && (
-        <p className="text-gray-500">No creatives yet. Generate one above or upload a file.</p>
+        <p className="text-gray-500 dark:text-slate-400">No creatives yet. Generate one above or upload a file.</p>
       )}
       </div>
+      {dialog}
     </div>
   );
 }

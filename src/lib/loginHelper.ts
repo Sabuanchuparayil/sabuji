@@ -123,7 +123,9 @@ export interface RedirectResult {
  */
 export function getPostLoginRedirect(
   session: SessionPayload | null,
-  loginType: LoginType
+  loginType: LoginType,
+  /** Pre-validated internal path (e.g. from getSafeCallbackUrl on the client). */
+  returnPath?: string | null
 ): RedirectResult {
   if (!session?.user) {
     return { path: '/auth/login', denied: false };
@@ -133,6 +135,13 @@ export function getPostLoginRedirect(
   const hasAgency = session.agencyId != null && session.agencyId !== '';
   const hasStakeholderAccess =
     Array.isArray(session.stakeholderClients) && session.stakeholderClients.length > 0;
+
+  const safeReturn =
+    returnPath &&
+    typeof returnPath === 'string' &&
+    returnPath.startsWith('/') &&
+    !returnPath.startsWith('//') &&
+    !returnPath.startsWith('/api/');
 
   switch (loginType) {
     case 'admin':
@@ -155,6 +164,9 @@ export function getPostLoginRedirect(
           denied: true,
           message: 'No agency account. Use Platform Admin or Client Portal login.',
         };
+      }
+      if (safeReturn) {
+        return { path: returnPath!, denied: false };
       }
       return { path: '/dashboard', denied: false };
 

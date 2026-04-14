@@ -38,16 +38,16 @@ export default function AnalyticsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-lg text-slate-600">Loading…</div>
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <div className="text-lg text-slate-600 dark:text-slate-400">Loading…</div>
       </div>
     );
   }
 
   if (!client) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <p className="text-slate-600">Brand not found.</p>
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <p className="text-slate-600 dark:text-slate-400">Brand not found.</p>
       </div>
     );
   }
@@ -95,7 +95,7 @@ export default function AnalyticsPage() {
           onClear={() => void clearSchedule()}
         />
 
-        <StoredMetricsSection metrics={metrics} clientId={clientId} />
+        <StoredMetricsSection metrics={metrics} clientId={clientId} periodDays={periodDays} />
 
         <PredictionsSection predictions={predictions} />
       </div>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -164,22 +165,22 @@ function GenerateContentButton({
   };
 
   return (
-    <div className="flex flex-col gap-3 w-full rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+    <div className="flex flex-col gap-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/80 p-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">AI content generation</p>
+        <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">AI content generation</p>
         {hasStrategy && (
-          <div className="flex rounded-lg border border-slate-300 text-xs overflow-hidden">
+          <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 text-xs overflow-hidden">
             <button
               type="button"
               onClick={() => setMode('recommended')}
-              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'recommended' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'recommended' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
               Recommended
             </button>
             <button
               type="button"
               onClick={() => setMode('custom')}
-              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'custom' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+              className={`px-3 py-1.5 font-medium transition-colors ${mode === 'custom' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
               Custom
             </button>
@@ -189,33 +190,33 @@ function GenerateContentButton({
 
       {mode === 'recommended' && slots.length > 0 ? (
         <>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Based on your marketing strategy. Adjust posts per week for each platform or switch to Custom mode.
           </p>
           <div className="space-y-2">
             {slots.map((s, i) => (
-              <div key={`${s.platform}-${i}`} className="flex items-center gap-3 bg-white rounded-lg border border-slate-200 px-3 py-2">
-                <span className="text-sm font-medium text-slate-800 capitalize w-24">{s.platform}</span>
+              <div key={`${s.platform}-${i}`} className="flex items-center gap-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2">
+                <span className="text-sm font-medium text-slate-800 dark:text-slate-200 capitalize w-24">{s.platform}</span>
                 {platformStrategies?.[s.platform]?.frequency && (
-                  <span className="text-[11px] text-slate-400 hidden sm:inline">({platformStrategies[s.platform].frequency})</span>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">({platformStrategies[s.platform].frequency})</span>
                 )}
                 <div className="flex items-center gap-1.5 ml-auto">
                   <button
                     type="button"
                     onClick={() => updateSlotCount(i, s.postsPerWeek - 1)}
                     disabled={s.postsPerWeek <= 1}
-                    className="w-6 h-6 rounded bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-30 text-xs font-bold"
+                    className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-xs font-bold"
                   >−</button>
-                  <span className="text-sm font-semibold text-slate-800 w-8 text-center">{s.postsPerWeek}</span>
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 w-8 text-center">{s.postsPerWeek}</span>
                   <button
                     type="button"
                     onClick={() => updateSlotCount(i, s.postsPerWeek + 1)}
                     disabled={s.postsPerWeek >= 14}
-                    className="w-6 h-6 rounded bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-30 text-xs font-bold"
+                    className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-xs font-bold"
                   >+</button>
-                  <span className="text-[11px] text-slate-400">/wk</span>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">/wk</span>
                 </div>
-                <button type="button" onClick={() => removeSlot(i)} className="text-slate-400 hover:text-red-500 text-xs ml-1">✕</button>
+                <button type="button" onClick={() => removeSlot(i)} className="text-slate-400 dark:text-slate-500 hover:text-red-500 text-xs ml-1">✕</button>
               </div>
             ))}
           </div>
@@ -225,31 +226,31 @@ function GenerateContentButton({
             </button>
           )}
           <div className="flex items-center gap-3 pt-1">
-            <label className="text-xs font-medium text-slate-600">Window</label>
-            <div className="flex rounded-lg border border-slate-300 text-xs overflow-hidden">
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">Window</label>
+            <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 text-xs overflow-hidden">
               <button
                 type="button"
                 onClick={() => setSpreadDays(7)}
-                className={`px-3 py-1.5 ${spreadDays === 7 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+                className={`px-3 py-1.5 ${spreadDays === 7 ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
               >1 week</button>
               <button
                 type="button"
                 onClick={() => setSpreadDays(30)}
-                className={`px-3 py-1.5 ${spreadDays === 30 ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+                className={`px-3 py-1.5 ${spreadDays === 30 ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
               >30 days</button>
             </div>
-            <span className="text-xs text-slate-500 ml-auto">{totalPosts} post{totalPosts !== 1 ? 's' : ''} total</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto">{totalPosts} post{totalPosts !== 1 ? 's' : ''} total</span>
           </div>
-          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700">
+          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
             <input
               type="checkbox"
               checked={autoGenerateMedia}
               onChange={(e) => setAutoGenerateMedia(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
             />
             <span>
               <span className="font-medium">Auto-generate AI media</span>
-              <span className="block text-slate-500 mt-0.5">
+              <span className="block text-slate-500 dark:text-slate-400 mt-0.5">
                 Sabuji assigns formats per platform (e.g. reels on Instagram, video on TikTok/YouTube). When enabled, we also create matching
                 images (~2 credits each) or short videos (~5 credits each). Your balance must cover all content credits ({totalPosts}) plus
                 estimated media — worst case up to {totalPosts * 5} extra if every slot needs video.
@@ -257,11 +258,11 @@ function GenerateContentButton({
             </span>
           </label>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Language</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+              className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
             >
               {langOptions.map((code) => (
                 <option key={code} value={code}>
@@ -283,11 +284,11 @@ function GenerateContentButton({
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Platform</label>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Platform</label>
               <select
                 value={platform}
                 onChange={(e) => setPlatform(e.target.value)}
-                className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
               >
                 {GEN_PLATFORMS.map((p) => (
                   <option key={p} value={p}>
@@ -297,11 +298,11 @@ function GenerateContentButton({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Language</label>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Language</label>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
-                className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
               >
                 {langOptions.map((code) => (
                   <option key={code} value={code}>
@@ -310,22 +311,22 @@ function GenerateContentButton({
                 ))}
               </select>
               {languages?.length ? (
-                <p className="text-[11px] text-slate-500 mt-1">Languages from brand profile / discovery only.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Languages from brand profile / discovery only.</p>
               ) : (
-                <p className="text-[11px] text-amber-700 mt-1">No languages set on this brand — defaulting to English. Edit brand profile to add more.</p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">No languages set on this brand — defaulting to English. Edit brand profile to add more.</p>
               )}
             </div>
           </div>
-          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700 mb-2">
+          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300 mb-2">
             <input
               type="checkbox"
               checked={autoGenerateMedia}
               onChange={(e) => setAutoGenerateMedia(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
             />
             <span>
               <span className="font-medium">Auto-generate AI media</span>
-              <span className="block text-slate-500 mt-0.5">
+              <span className="block text-slate-500 dark:text-slate-400 mt-0.5">
                 Adds images/videos for formats that need them. Requires extra credits (see Recommended mode for details). Week/30-day batches
                 use smart formats per platform.
               </span>
@@ -340,7 +341,7 @@ function GenerateContentButton({
             >
               {loading ? 'Generating...' : 'Generate 1 post'}
             </button>
-            <span className="text-gray-300">|</span>
+            <span className="text-gray-300 dark:text-slate-600">|</span>
             <button
               type="button"
               onClick={() => handleBatchGenerate(7)}
@@ -349,7 +350,7 @@ function GenerateContentButton({
             >
               {batchLoading ? 'Generating week...' : 'Generate week (7 posts)'}
             </button>
-            <span className="text-gray-300">|</span>
+            <span className="text-gray-300 dark:text-slate-600">|</span>
             <button
               type="button"
               onClick={() => handleBatchGenerate(30)}
@@ -484,6 +485,8 @@ export function ContentCalendar({
   aiImageBrandHint = "",
 }: ContentCalendarProps) {
   const apiFetch = useDashboardFetch();
+  const searchParams = useSearchParams();
+  const openedHighlightRef = useRef<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
@@ -509,6 +512,18 @@ export function ContentCalendar({
   const [needsApproval, setNeedsApproval] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<string | null>(null);
+
+  const filteredItems = useMemo(() => {
+    if (!platformFilter) return contentItems;
+    const pf = platformFilter.toLowerCase();
+    return contentItems.filter((i) => i.platform.toLowerCase() === pf);
+  }, [contentItems, platformFilter]);
+
+  const uniquePlatforms = useMemo(() => {
+    const s = new Set(contentItems.map((i) => i.platform.toLowerCase()));
+    return Array.from(s).sort();
+  }, [contentItems]);
 
   useEffect(() => {
     if (!previewItem) return;
@@ -517,7 +532,11 @@ export function ContentCalendar({
       .then((list: SocialConnection[]) => {
         const usable = list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon');
         setConnections(usable);
-        setSelectedConnectionId(usable.length > 0 ? usable[0].id : '');
+        const match = usable.find(
+          (c) => c.platform.toLowerCase() === previewItem.platform.toLowerCase()
+        );
+        const pick = match ?? usable[0];
+        setSelectedConnectionId(pick?.id ?? '');
       })
       .catch(() => setConnections([]));
   }, [clientId, previewItem, apiFetch]);
@@ -529,6 +548,43 @@ export function ContentCalendar({
     setEditImageUrl(item.imageUrl || '');
     setEditVideoUrl(item.videoUrl || '');
     setScheduleDate(item.scheduledFor ? item.scheduledFor.slice(0, 10) : '');
+  };
+
+  useEffect(() => {
+    const hid = searchParams.get('highlight');
+    if (!hid || contentItems.length === 0) return;
+    if (openedHighlightRef.current === hid) return;
+    const found = contentItems.find((i) => i.id === hid);
+    if (found) {
+      openedHighlightRef.current = hid;
+      setPreviewItem(found);
+      setEditCaption(found.caption);
+      setEditTitle(found.title);
+      setEditImageUrl(found.imageUrl || '');
+      setEditVideoUrl(found.videoUrl || '');
+      setScheduleDate(found.scheduledFor ? found.scheduledFor.slice(0, 10) : '');
+    }
+  }, [searchParams, contentItems]);
+
+  const handleMoveToDate = async (itemId: string, dateKey: string) => {
+    if (!dateKey || !itemId) return;
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduledFor: dateKey }),
+      });
+      if (res.ok) {
+        setScheduleDate(dateKey);
+        onContentUpdated?.();
+        toast.success('Moved to new date');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(parseApiError(res, data));
+      }
+    } catch {
+      toast.error('Failed to move item');
+    }
   };
 
   const saveEdits = async () => {
@@ -624,7 +680,7 @@ export function ContentCalendar({
   const monthDays = useMemo(() => getMonthDays(monthStart), [monthStart]);
   const itemsByDay = useMemo(() => {
     const map: Record<string, ContentItem[]> = {};
-    contentItems.forEach((item) => {
+    filteredItems.forEach((item) => {
       const key = item.scheduledFor
         ? formatDayKey(new Date(item.scheduledFor))
         : 'unscheduled';
@@ -632,7 +688,32 @@ export function ContentCalendar({
       map[key].push(item);
     });
     return map;
-  }, [contentItems]);
+  }, [filteredItems]);
+
+  const createBlankPost = async (dateKey: string) => {
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          blankDraft: true,
+          platform: platformFilter ?? 'instagram',
+          scheduledFor: dateKey,
+          title: 'Draft',
+          caption: '',
+        }),
+      });
+      if (res.ok) {
+        onContentUpdated?.();
+        toast.success('Draft created');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(parseApiError(res, data));
+      }
+    } catch {
+      toast.error('Failed to create draft');
+    }
+  };
 
   const goPrev = () => {
     if (viewMode === 'week') {
@@ -694,13 +775,28 @@ export function ContentCalendar({
         key={key}
         onDragOver={handleDragOver}
         onDrop={(e) => handleDrop(e, key)}
-        className={`p-2 border rounded-lg ${isMonthView ? 'min-h-[80px]' : 'min-h-[120px]'} ${
-          isToday ? 'border-blue-500 bg-blue-50/50' : 'border-gray-200'
-        } ${!isCurrentMonth && isMonthView ? 'bg-gray-50 opacity-70' : ''}`}
+        className={`group/cell p-2 border rounded-lg ${isMonthView ? 'min-h-[80px]' : 'min-h-[120px]'} ${
+          isToday ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30' : 'border-gray-200 dark:border-slate-700'
+        } ${!isCurrentMonth && isMonthView ? 'bg-gray-50 dark:bg-slate-950 opacity-70' : ''}`}
       >
-        <p className="text-xs font-medium text-gray-600 mb-2">
-          {d.getMonth() + 1}/{d.getDate()}
-        </p>
+        <div className="flex items-center justify-between gap-1 mb-2">
+          <p className="text-xs font-medium text-gray-600 dark:text-slate-400">
+            {d.getMonth() + 1}/{d.getDate()}
+          </p>
+          {canEdit && (
+            <button
+              type="button"
+              title="New draft on this day"
+              onClick={(e) => {
+                e.stopPropagation();
+                void createBlankPost(key);
+              }}
+              className="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-lg font-light leading-none opacity-100 md:opacity-0 md:group-hover/cell:opacity-100"
+            >
+              +
+            </button>
+          )}
+        </div>
         <div className="space-y-2">
           {items.map((item) => (
             <button
@@ -711,14 +807,14 @@ export function ContentCalendar({
               onDragEnd={handleDragEnd}
               onClick={() => openPreview(item)}
               className={`w-full text-left text-xs p-2 rounded truncate cursor-grab active:cursor-grabbing ${
-                PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-gray-100 text-gray-800'
+                PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'
               } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
               title={item.title || item.caption}
             >
               <span className="flex items-center gap-1 flex-wrap">
                 <span className="font-medium capitalize">{item.platform}</span>
                 {contentFormatBadgeLabel(item.contentType) && (
-                  <span className="text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200/80">
+                  <span className="text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-white/80 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
                     {contentFormatBadgeLabel(item.contentType)}
                   </span>
                 )}
@@ -733,34 +829,34 @@ export function ContentCalendar({
   };
 
   return (
-    <div className="bg-white rounded-lg shadow p-6">
+    <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
       <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-        <h2 className="text-lg font-semibold text-gray-900">Content calendar</h2>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Content calendar</h2>
         <div className="flex gap-2 items-center">
-          <span className="text-sm text-gray-500">View:</span>
+          <span className="text-sm text-gray-500 dark:text-slate-400">View:</span>
           <button
             onClick={() => setViewMode('week')}
-            className={`px-3 py-1 rounded text-sm ${viewMode === 'week' ? 'bg-indigo-100 text-indigo-800' : 'border border-gray-300 hover:bg-gray-50'}`}
+            className={`px-3 py-1 rounded text-sm ${viewMode === 'week' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100'}`}
           >
             Week
           </button>
           <button
             onClick={() => setViewMode('month')}
-            className={`px-3 py-1 rounded text-sm ${viewMode === 'month' ? 'bg-indigo-100 text-indigo-800' : 'border border-gray-300 hover:bg-gray-50'}`}
+            className={`px-3 py-1 rounded text-sm ${viewMode === 'month' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100'}`}
           >
             Month
           </button>
-          <button onClick={goPrev} className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50">
+          <button onClick={goPrev} className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
             ← Prev
           </button>
-          <button onClick={goNext} className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50">
+          <button onClick={goNext} className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
             Next →
           </button>
         </div>
       </div>
       <div className="grid grid-cols-7 gap-2">
         {DAYS.map((day) => (
-          <div key={day} className="text-center text-sm font-medium text-gray-500 py-2">
+          <div key={day} className="text-center text-sm font-medium text-gray-500 dark:text-slate-400 py-2">
             {day}
           </div>
         ))}
@@ -768,9 +864,65 @@ export function ContentCalendar({
           ? weekDates.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], false))
           : monthDays.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], true))}
       </div>
+
+      {uniquePlatforms.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 items-center mt-3">
+          <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Filter:</span>
+          <button
+            type="button"
+            onClick={() => setPlatformFilter(null)}
+            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+              platformFilter === null ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-800' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+            }`}
+          >
+            All
+          </button>
+          {uniquePlatforms.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPlatformFilter(p)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors ${
+                platformFilter === p
+                  ? `${PLATFORM_COLORS[p] ?? 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100'} ring-1 ring-slate-300 dark:ring-slate-600`
+                  : `${PLATFORM_COLORS[p] ?? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'} opacity-80 hover:opacity-100`
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(itemsByDay['unscheduled'] ?? []).length > 0 && (
+        <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-700">
+          <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-2">
+            Unscheduled ({(itemsByDay['unscheduled'] ?? []).length})
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Drag onto a day or click to edit.</p>
+          <div className="flex flex-wrap gap-2">
+            {(itemsByDay['unscheduled'] ?? []).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                draggable
+                onDragStart={(e) => handleDragStart(e, item.id)}
+                onDragEnd={handleDragEnd}
+                onClick={() => openPreview(item)}
+                className={`text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 max-w-[220px] text-left truncate ${
+                  PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-200'
+                }`}
+              >
+                <span className="font-medium capitalize">{item.platform}</span>: {item.title || firstLinePreview(item)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {contentItems.length === 0 ? (
-        <div className="mt-6 p-6 bg-slate-50 rounded-xl border border-slate-200 text-center">
-          <p className="text-slate-600 mb-2">
+        <div className="mt-6 p-6 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-700 text-center">
+          <p className="text-slate-600 dark:text-slate-400 mb-2">
             {canEdit ? 'No content yet. Generate your first post or a week of content to get started.' : 'No content yet.'}
           </p>
           {canEdit && (
@@ -785,7 +937,7 @@ export function ContentCalendar({
         </div>
       ) : (
         <div className="mt-4 flex items-center gap-4">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-slate-400">
             {contentItems.length} item(s). {canEdit ? 'Generate more content from the strategy.' : 'View only.'}
           </p>
           {canEdit && (
@@ -803,11 +955,11 @@ export function ContentCalendar({
       {previewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2" onClick={() => setPreviewItem(null)}>
           <div
-            className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-2 max-h-[92vh] overflow-y-auto p-6"
+            className="bg-white dark:bg-slate-900 rounded-lg shadow-xl max-w-4xl w-full mx-2 max-h-[92vh] overflow-y-auto p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Preview &amp; edit</h3>
-            <p className="text-xs text-gray-500 mb-1 capitalize">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Preview &amp; edit</h3>
+            <p className="text-xs text-gray-500 dark:text-slate-400 mb-1 capitalize">
               {previewItem.platform}
               {contentFormatBadgeLabel(previewItem.contentType)
                 ? ` · ${contentFormatBadgeLabel(previewItem.contentType)}`
@@ -821,7 +973,7 @@ export function ContentCalendar({
               </p>
             )}
             {canEdit && ['image_post', 'carousel'].includes(previewItem.contentType) && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5 mb-4">
+              <p className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg px-2 py-1.5 mb-4">
                 This slot is planned as <strong>image / carousel</strong>. Attach a hero image or use AI image generation in the Image section.
               </p>
             )}
@@ -831,7 +983,7 @@ export function ContentCalendar({
               </p>
             )}
             {canEdit && previewItem.contentType === 'text_post' && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5 mb-4">
+              <p className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg px-2 py-1.5 mb-4">
                 Text-first post — optional image for engagement.
               </p>
             )}
@@ -844,6 +996,7 @@ export function ContentCalendar({
                   caption={editCaption}
                   hashtags={previewItem.hashtags}
                   imageUrl={editImageUrl || undefined}
+                  videoUrl={editVideoUrl || undefined}
                   accountName={
                     connections.find((c) => c.id === selectedConnectionId)?.accountName ||
                     connections.find((c) => c.platform.toLowerCase() === previewItem.platform.toLowerCase())?.accountName
@@ -851,24 +1004,24 @@ export function ContentCalendar({
                 />
               </div>
               <div className="flex-1 min-w-0 space-y-3">
-            <label className="block text-sm font-medium text-gray-700 mt-2">Title</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mt-2">Title</label>
             <input
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
               readOnly={!canEdit}
-              className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
             />
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Caption</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Caption</label>
               <textarea
                 value={editCaption}
                 onChange={(e) => setEditCaption(e.target.value)}
                 readOnly={!canEdit}
                 rows={4}
                 placeholder="Write your post caption..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
-              <p className="text-xs text-gray-500 mt-1">{editCaption.length} characters</p>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">{editCaption.length} characters</p>
             </div>
             {canEdit && (
             <>
@@ -896,34 +1049,51 @@ export function ContentCalendar({
                 enableAiVideoGenerate={canEdit}
                 aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
                 aiBrandHint={aiImageBrandHint}
+                postPlatform={previewItem.platform}
               />
             </div>
-            <label className="block text-sm font-medium text-gray-700 mt-2">Schedule for</label>
-            <input
-              type="date"
-              value={scheduleDate}
-              onChange={(e) => setScheduleDate(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded mb-4"
-            />
+            <div className="mb-4 md:hidden">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Move to date</label>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">Saves immediately (mobile-friendly alternative to drag-and-drop).</p>
+              <input
+                type="date"
+                value={scheduleDate}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setScheduleDate(v);
+                  void handleMoveToDate(previewItem.id, v);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+              />
+            </div>
+            <div className="hidden md:block">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mt-2">Schedule for</label>
+              <input
+                type="date"
+                value={scheduleDate}
+                onChange={(e) => setScheduleDate(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-4 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+              />
+            </div>
             </>
             )}
             {canEdit && !previewItem.posted && connections.length > 0 && (
-              <div className="border-t border-gray-200 pt-4 mt-4">
-                <h4 className="text-sm font-medium text-gray-900 mb-2">Publish to platform</h4>
-                <p className="text-xs text-gray-500 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
+              <div className="border-t border-gray-200 dark:border-slate-700 pt-4 mt-4">
+                <h4 className="text-sm font-medium text-gray-900 dark:text-slate-100 mb-2">Publish to platform</h4>
+                <p className="text-xs text-gray-500 dark:text-slate-400 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
                 <label className="flex items-center gap-2 mb-2">
                   <input
                     type="checkbox"
                     checked={needsApproval}
                     onChange={(e) => setNeedsApproval(e.target.checked)}
-                    className="rounded border-gray-300"
+                    className="rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
                   />
-                  <span className="text-sm text-gray-700">Request client approval before publishing</span>
+                  <span className="text-sm text-gray-700 dark:text-slate-300">Request client approval before publishing</span>
                 </label>
                 <select
                   value={selectedConnectionId}
                   onChange={(e) => setSelectedConnectionId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded mb-2"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                 >
                   {connections.map((c) => (
                     <option key={c.id} value={c.id}>{c.platform} · {c.accountName}</option>
@@ -942,31 +1112,31 @@ export function ContentCalendar({
                     type="datetime-local"
                     value={schedulePlatformDate}
                     onChange={(e) => setSchedulePlatformDate(e.target.value)}
-                    className="px-2 py-1.5 border border-gray-300 rounded text-sm"
+                    className="px-2 py-1.5 border border-gray-300 dark:border-slate-600 rounded text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
                   />
                   <button
                     type="button"
                     onClick={() => schedulePlatformDate && publishToPlatform(schedulePlatformDate)}
                     disabled={publishing || !schedulePlatformDate}
-                    className="px-3 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50 text-gray-900 dark:text-slate-100"
                   >
                     Schedule
                   </button>
                 </div>
-                {publishStatus && <p className="text-sm text-gray-600">{publishStatus}</p>}
+                {publishStatus && <p className="text-sm text-gray-600 dark:text-slate-400">{publishStatus}</p>}
               </div>
             )}
             <div className="flex gap-2 justify-end mt-4">
-              <button type="button" onClick={() => setPreviewItem(null)} className="px-4 py-2 border border-gray-300 rounded hover:bg-gray-50">
+              <button type="button" onClick={() => setPreviewItem(null)} className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
                 Cancel
               </button>
               {canEdit && (
               <>
-              <button type="button" onClick={saveEdits} disabled={saving} className="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-800 disabled:opacity-50">
+              <button type="button" onClick={saveEdits} disabled={saving} className="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 disabled:opacity-50">
                 {saving ? 'Saving...' : 'Save & schedule'}
               </button>
               {!previewItem.posted && (
-                <button type="button" onClick={publishItem} disabled={saving} className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 disabled:opacity-50" title="Mark as posted without sending to a platform">
+                <button type="button" onClick={publishItem} disabled={saving} className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 dark:bg-slate-600 dark:hover:bg-slate-500 disabled:opacity-50" title="Mark as posted without sending to a platform">
                   {saving ? '...' : 'Mark as posted'}
                 </button>
               )}
