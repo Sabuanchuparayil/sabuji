@@ -101,48 +101,59 @@ export default function PulseScanPage() {
 
         {stage !== "done" && (
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm p-6 sm:p-8 text-left space-y-5 shadow-2xl shadow-black/20">
+            {/* Form always visible to show user data, but inputs only editable when idle/error */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-2">Website URL</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
+                </span>
+                {(stage === "idle" || stage === "error") ? (
+                  <input
+                    type="url"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://yourbrand.com"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-colors"
+                  />
+                ) : (
+                  <div className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-slate-300 flex items-center">
+                    {url}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-2">
+                Email <span className="text-slate-500 font-normal">(optional — for detailed report)</span>
+              </label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                </span>
+                {(stage === "idle" || stage === "error") ? (
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors"
+                  />
+                ) : (
+                  <div className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-slate-300 flex items-center">
+                    {email || "(not provided)"}
+                  </div>
+                )}
+              </div>
+            </div>
             {(stage === "idle" || stage === "error") && (
-              <>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">Website URL</label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
-                    </span>
-                    <input
-                      type="url"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      placeholder="https://yourbrand.com"
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-colors"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">
-                    Email <span className="text-slate-500 font-normal">(optional — for detailed report)</span>
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-                    </span>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@company.com"
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.06] pl-11 pr-4 py-3.5 text-white placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none transition-colors"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={runScan}
-                  className="w-full rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_auto] py-3.5 text-sm font-semibold text-white hover:bg-right transition-all duration-500 shadow-lg shadow-indigo-500/25 ring-1 ring-white/10"
-                >
-                  Scan now
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={runScan}
+                className="w-full rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_auto] py-3.5 text-sm font-semibold text-white hover:bg-right transition-all duration-500 shadow-lg shadow-indigo-500/25 ring-1 ring-white/10"
+              >
+                Scan now
+              </button>
             )}
             {isScanning && (
               <div className="py-8 space-y-6">
