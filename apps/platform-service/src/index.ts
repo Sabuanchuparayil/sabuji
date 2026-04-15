@@ -138,7 +138,7 @@ const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "platform-service" }, "listening");
 });
 server.keepAliveTimeout = 65_000;
-server.headersTimeout = 31_000;
+server.headersTimeout = 66_000;
 enableGracefulShutdown(server, {
   label: "platform-service",
   onShutdown: () => prisma.$disconnect(),
