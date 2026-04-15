@@ -33,6 +33,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
 
   useEffect(() => {
     fetchWebhooks();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyId]);
 
   const fetchWebhooks = async () => {
@@ -152,6 +153,9 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
       </div>
 
       <div className="space-y-3">
+        {webhooks.length === 0 && (
+          <div className="text-center py-8 text-slate-500">No webhooks configured yet</div>
+        )}
         {webhooks.map((webhook) => (
           <div key={webhook.id} className="border rounded-lg p-4 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50">
             <div className="flex items-start justify-between gap-4">
@@ -182,6 +186,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
                   variant="outline"
                   onClick={() => {
                     setSelectedWebhook(webhook);
+                    setFormData({ name: webhook.name, url: webhook.url, platform: webhook.platform });
                     setShowModal(true);
                   }}
                 >

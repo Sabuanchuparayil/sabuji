@@ -35,6 +35,7 @@ export function SettingsAuditTrail({ agencyId }: SettingsAuditTrailProps) {
 
   useEffect(() => {
     fetchAuditLogs();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyId]);
 
   const fetchAuditLogs = async () => {

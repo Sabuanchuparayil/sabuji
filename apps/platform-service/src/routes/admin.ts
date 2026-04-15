@@ -1340,7 +1340,9 @@ router.delete("/webhooks/:id", async (req, res) => {
 router.get("/agencies/:agencyId/audit-logs", async (req, res) => {
   try {
     const { agencyId } = req.params;
-    const { limit = 100, offset = 0, settingGroup, changeType } = req.query;
+    const take = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const skip = Math.max(Number(req.query.offset) || 0, 0);
+    const { settingGroup, changeType } = req.query;
 
     const where: any = { agencyId };
     if (settingGroup) where.settingGroup = settingGroup;
@@ -1349,13 +1351,13 @@ router.get("/agencies/:agencyId/audit-logs", async (req, res) => {
     const logs = await prisma.platformSettingAuditLog.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: Math.min(Number(limit), 500),
-      skip: Number(offset),
+      take,
+      skip,
     });
 
     const total = await prisma.platformSettingAuditLog.count({ where });
 
-    res.json({ logs, total, limit: Number(limit), offset: Number(offset) });
+    res.json({ logs, total, limit: take, offset: skip });
   } catch (e) {
     svcLog.error("Failed to fetch audit logs", { error: String(e) });
     res.status(500).json({ error: "Failed to fetch audit logs" });
@@ -1406,12 +1408,14 @@ router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
 
     const isUpdate = !!existingIntegration;
 
-    // TODO: Encrypt sensitive data using encryption service
+    const encryptedApiKey = encrypt(apiKey);
+    const encryptedApiSecret = apiSecret ? encrypt(apiSecret) : undefined;
+
     const integration = await prisma.socialMediaIntegration.upsert({
       where: { agencyId_platform: { agencyId, platform } },
       update: {
-        apiKey,
-        apiSecret,
+        apiKey: encryptedApiKey,
+        apiSecret: encryptedApiSecret,
         accountHandle,
         metadata,
         updatedAt: new Date(),
@@ -1419,12 +1423,12 @@ router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
       create: {
         agencyId,
         platform,
-        apiKey,
-        apiSecret,
+        apiKey: encryptedApiKey,
+        apiSecret: encryptedApiSecret,
         accountHandle,
         metadata,
         isActive: true,
-        createdBy: "system",
+        createdBy: (req as any).user?.sub || "system",
       },
     });
 
@@ -1435,8 +1439,8 @@ router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
         settingKey: `${platform}_integration`,
         settingGroup: "social_integrations",
         changeType: isUpdate ? "update" : "create",
-        changedBy: "system",
-        changedByName: "System",
+        changedBy: (req as any).user?.sub || "system",
+        changedByName: (req as any).user?.name || "System",
         reason: req.body.reason,
         ipAddress: req.ip,
         userAgent: req.get("user-agent"),
@@ -1457,7 +1461,6 @@ router.delete("/agencies/:agencyId/social-integrations/:integrationId", async (r
   try {
     const { agencyId, integrationId } = req.params;
 
-    // Verify integration belongs to this agency
     const integration = await prisma.socialMediaIntegration.findUnique({
       where: { id: integrationId },
     });
@@ -1465,25 +1468,24 @@ router.delete("/agencies/:agencyId/social-integrations/:integrationId", async (r
       return res.status(404).json({ error: "Integration not found" });
     }
 
-    await prisma.socialMediaIntegration.delete({
-      where: { id: integrationId },
-    });
-
-    await prisma.platformSettingAuditLog.create({
-      data: {
-        agencyId,
-        settingKey: `integration_${integrationId}`,
-        settingGroup: "social_integrations",
-        changeType: "delete",
-        changedBy: "system",
-        changedByName: "System",
-        reason: req.body?.reason,
-        ipAddress: req.ip,
-        userAgent: req.get("user-agent"),
-        oldValue: "***REDACTED***",
-        newValue: null,
-      },
-    });
+    await prisma.$transaction([
+      prisma.socialMediaIntegration.delete({ where: { id: integrationId } }),
+      prisma.platformSettingAuditLog.create({
+        data: {
+          agencyId,
+          settingKey: `integration_${integrationId}`,
+          settingGroup: "social_integrations",
+          changeType: "delete",
+          changedBy: (req as any).user?.sub || "system",
+          changedByName: (req as any).user?.name || "System",
+          reason: req.body?.reason,
+          ipAddress: req.ip,
+          userAgent: req.get("user-agent"),
+          oldValue: "***REDACTED***",
+          newValue: null,
+        },
+      }),
+    ]);
 
     res.json({ success: true });
   } catch (e) {
@@ -1499,7 +1501,12 @@ router.get("/agencies/:agencyId/webhooks", async (req, res) => {
 
     const webhooks = await prisma.webhookConfig.findMany({
       where: { agencyId },
-      include: { logs: { take: 10, orderBy: { createdAt: "desc" } } },
+      select: {
+        id: true, agencyId: true, name: true, url: true, eventTypes: true,
+        platform: true, isActive: true, retryCount: true, retryDelay: true,
+        createdBy: true, createdAt: true, updatedAt: true, headers: true,
+        logs: { take: 10, orderBy: { createdAt: "desc" } },
+      },
     });
 
     res.json(webhooks);
@@ -1528,10 +1535,10 @@ router.post("/agencies/:agencyId/webhooks", async (req, res) => {
         url,
         eventTypes: JSON.stringify(eventTypes),
         platform,
-        retryCount: retryCount || 3,
+        retryCount: retryCount ?? 3,
         secret,
         headers: headers || null,
-        createdBy: "system",
+        createdBy: (req as any).user?.sub || "system",
       },
     });
 
@@ -1541,11 +1548,13 @@ router.post("/agencies/:agencyId/webhooks", async (req, res) => {
         settingKey: `webhook_${webhook.id}`,
         settingGroup: "webhooks",
         changeType: "create",
-        changedBy: "system",
-        changedByName: "System",
+        changedBy: (req as any).user?.sub || "system",
+        changedByName: (req as any).user?.name || "System",
         reason: req.body.reason,
         ipAddress: req.ip,
         userAgent: req.get("user-agent"),
+        oldValue: null,
+        newValue: JSON.stringify({ name, url, platform, eventTypes }),
       },
     });
 
@@ -1580,7 +1589,7 @@ router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
         ...(url && { url }),
         ...(eventTypes && { eventTypes: JSON.stringify(eventTypes) }),
         ...(isActive !== undefined && { isActive }),
-        ...(retryCount && { retryCount }),
+        ...(retryCount !== undefined && { retryCount }),
         updatedAt: new Date(),
       },
     });
@@ -1591,8 +1600,8 @@ router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
         settingKey: `webhook_${webhookId}`,
         settingGroup: "webhooks",
         changeType: "update",
-        changedBy: "system",
-        changedByName: "System",
+        changedBy: (req as any).user?.sub || "system",
+        changedByName: (req as any).user?.name || "System",
         reason: req.body.reason,
         ipAddress: req.ip,
         userAgent: req.get("user-agent"),
@@ -1625,6 +1634,7 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
 
     const signedBody = JSON.stringify(testPayload);
 
+    const startTime = Date.now();
     try {
       const customHeaders: Record<string, string> = {};
       if (webhook.headers) {
@@ -1643,7 +1653,10 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
           ...customHeaders,
         },
         body: signedBody,
+        signal: AbortSignal.timeout(15_000),
       });
+
+      const duration = Date.now() - startTime;
 
       await prisma.webhookLog.create({
         data: {
@@ -1652,19 +1665,21 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
           triggerData: testPayload,
           statusCode: response.status,
           responseBody: await response.text(),
-          duration: 0,
+          duration,
         },
       });
 
-      res.json({ success: true, statusCode: response.status });
+      res.json({ success: true, statusCode: response.status, duration });
     } catch (e) {
+      const duration = Date.now() - startTime;
+
       await prisma.webhookLog.create({
         data: {
           webhookId,
           eventType: "test",
           triggerData: testPayload,
           error: String(e),
-          duration: 0,
+          duration,
         },
       });
 
@@ -1680,9 +1695,9 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
 router.get("/agencies/:agencyId/webhooks/:webhookId/logs", async (req, res) => {
   try {
     const { agencyId, webhookId } = req.params;
-    const { limit = 50, offset = 0 } = req.query;
+    const take = Math.min(Math.max(Number(req.query.limit) || 50, 1), 500);
+    const skip = Math.max(Number(req.query.offset) || 0, 0);
 
-    // Verify webhook belongs to this agency
     const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
     if (!webhook || webhook.agencyId !== agencyId) {
       return res.status(404).json({ error: "Webhook not found" });
@@ -1691,13 +1706,13 @@ router.get("/agencies/:agencyId/webhooks/:webhookId/logs", async (req, res) => {
     const logs = await prisma.webhookLog.findMany({
       where: { webhookId },
       orderBy: { createdAt: "desc" },
-      take: Math.min(Number(limit), 500),
-      skip: Number(offset),
+      take,
+      skip,
     });
 
     const total = await prisma.webhookLog.count({ where: { webhookId } });
 
-    res.json({ logs, total, limit: Number(limit), offset: Number(offset) });
+    res.json({ logs, total, limit: take, offset: skip });
   } catch (e) {
     svcLog.error("Failed to fetch webhook logs", { error: String(e) });
     res.status(500).json({ error: "Failed to fetch webhook logs" });
@@ -1713,24 +1728,23 @@ router.delete("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
     if (!webhook) return res.status(404).json({ error: "Webhook not found" });
     if (webhook.agencyId !== agencyId) return res.status(403).json({ error: "Forbidden" });
 
-    await prisma.webhookConfig.delete({
-      where: { id: webhookId },
-    });
-
-    await prisma.platformSettingAuditLog.create({
-      data: {
-        agencyId,
-        settingKey: `webhook_${webhookId}`,
-        settingGroup: "webhooks",
-        changeType: "delete",
-        changedBy: "system",
-        changedByName: "System",
-        reason: req.body?.reason,
-        ipAddress: req.ip,
-        userAgent: req.get("user-agent"),
-        oldValue: JSON.stringify({ name: webhook.name, url: webhook.url }),
-        newValue: null,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.platformSettingAuditLog.create({
+        data: {
+          agencyId,
+          settingKey: `webhook_${webhookId}`,
+          settingGroup: "webhooks",
+          changeType: "delete",
+          changedBy: (req as any).user?.sub || "system",
+          changedByName: (req as any).user?.name || "System",
+          reason: req.body?.reason,
+          ipAddress: req.ip,
+          userAgent: req.get("user-agent"),
+          oldValue: JSON.stringify({ name: webhook.name, url: webhook.url }),
+          newValue: null,
+        },
+      });
+      await tx.webhookConfig.delete({ where: { id: webhookId } });
     });
 
     res.json({ success: true });

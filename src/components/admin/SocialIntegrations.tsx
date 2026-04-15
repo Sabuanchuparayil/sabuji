@@ -39,6 +39,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
 
   useEffect(() => {
     fetchIntegrations();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyId]);
 
   const fetchIntegrations = async () => {
