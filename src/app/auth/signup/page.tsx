@@ -31,10 +31,10 @@ function SignupForm() {
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
   const pulseLeadParam = searchParams.get('pulseLead') ?? '';
+  const callbackUrlParam = searchParams.get('callbackUrl');
   const callbackPath = useMemo(() => {
-    const raw = searchParams.get('callbackUrl');
-    return raw ? getSafeCallbackUrl(raw) : '/dashboard/welcome';
-  }, [searchParams]);
+    return callbackUrlParam ? getSafeCallbackUrl(callbackUrlParam) : '/dashboard/welcome';
+  }, [callbackUrlParam]);
   const [pulseLeadToken, setPulseLeadToken] = useState<string | null>(null);
   const [inviteHint, setInviteHint] = useState<string | null>(null);
   const { errors, validate } = useFormValidation({

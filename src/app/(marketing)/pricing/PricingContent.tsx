@@ -51,11 +51,12 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       .catch(() => setHasSession(false));
   }, []);
 
+  const cancelledParam = searchParams.get("cancelled");
   useEffect(() => {
-    if (searchParams.get("cancelled") === "1") {
+    if (cancelledParam === "1") {
       toast.message("Checkout was cancelled. You can subscribe anytime from this page.");
     }
-  }, [searchParams]);
+  }, [cancelledParam]);
 
   const handleSubscribe = async (plan: string) => {
     if (hasSession === false) {

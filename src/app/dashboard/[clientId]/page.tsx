@@ -122,30 +122,30 @@ export default function ClientDetailPage() {
     });
   }, []);
 
+  const connectedParam = searchParams.get('connected');
+  const errorParam = searchParams.get('error');
+  const tabParam = searchParams.get('tab') ?? searchParams.get('section');
+
   useEffect(() => {
-    const connected = searchParams.get('connected');
-    if (connected) {
-      notify.success(`${connected.charAt(0).toUpperCase() + connected.slice(1)} connected successfully!`);
+    if (connectedParam) {
+      notify.success(`${connectedParam.charAt(0).toUpperCase() + connectedParam.slice(1)} connected successfully!`);
     }
-    const oauthErr = searchParams.get('error');
-    if (oauthErr) {
-      notify.error(decodeURIComponent(oauthErr.replace(/\+/g, ' ')));
+    if (errorParam) {
+      notify.error(decodeURIComponent(errorParam.replace(/\+/g, ' ')));
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         url.searchParams.delete('error');
         window.history.replaceState({}, '', url.pathname + url.search + (url.hash || ''));
       }
     }
-  }, [searchParams]);
+  }, [connectedParam, errorParam]);
 
   useEffect(() => {
-    const tab = searchParams.get('tab') ?? searchParams.get('section');
-    if (!tab) return;
-    const { section, subTab: st } = parseTabQuery(tab);
-    // Sync from URL only — do not call setActiveSection (it rewrites tab= to defaults and fights deep links).
+    if (!tabParam) return;
+    const { section, subTab: st } = parseTabQuery(tabParam);
     setActiveSectionRaw(section);
     setSubTabRaw(st);
-  }, [searchParams]);
+  }, [tabParam]);
 
   const hasContentItems =
     (client?._count?.contentCalendar ?? 0) > 0 || (client?.contentCalendar?.length ?? 0) > 0;

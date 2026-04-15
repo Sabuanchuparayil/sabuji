@@ -42,13 +42,13 @@ function LoginForm() {
   const callbackUrlRaw = searchParams.get('callbackUrl');
   const callbackPath = useMemo(() => getSafeCallbackUrl(callbackUrlRaw), [callbackUrlRaw]);
 
+  const errorParam = searchParams.get("error");
   useEffect(() => {
-    const errCode = searchParams.get("error");
-    if (errCode) {
-      setError(AUTH_ERROR_MESSAGES[errCode] ?? AUTH_ERROR_MESSAGES.Default);
+    if (errorParam) {
+      setError(AUTH_ERROR_MESSAGES[errorParam] ?? AUTH_ERROR_MESSAGES.Default);
       window.history.replaceState({}, "", "/auth/login");
     }
-  }, [searchParams]);
+  }, [errorParam]);
 
   const startOAuth = async (provider: 'google' | 'github') => {
     setError('');

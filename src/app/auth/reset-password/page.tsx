@@ -25,11 +25,12 @@ function ResetPasswordForm() {
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const tokenParam = searchParams.get('token');
   useEffect(() => {
-    const fromQuery = searchParams.get('token')?.trim() || '';
+    const fromQuery = tokenParam?.trim() || '';
     const fromHash = parseTokenFromHash();
     setToken(fromHash || fromQuery);
-  }, [searchParams]);
+  }, [tokenParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
