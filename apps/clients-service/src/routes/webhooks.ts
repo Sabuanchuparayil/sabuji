@@ -16,6 +16,7 @@ router.get("/", async (req: any, res) => {
   const endpoints = await prisma.webhookEndpoint.findMany({
     where: { agencyId },
     orderBy: { createdAt: "desc" },
+    take: 200,
     select: { id: true, url: true, events: true, isActive: true, failCount: true, lastSentAt: true, createdAt: true, updatedAt: true },
   });
   return res.json(endpoints);

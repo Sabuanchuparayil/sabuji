@@ -6,7 +6,7 @@ config({ path: path.resolve(__dirname, "../.env") });
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { intelligenceRoutes } from "./routes/intelligence";
 import { requireAuth } from "./middleware/tenant";
 
@@ -16,6 +16,9 @@ process.on("unhandledRejection", (reason) => {
 
 const app = express();
 const port = process.env.PORT ?? 4007;
+
+const trustedProxies = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+app.set("trust proxy", trustedProxies);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "intelligence" });
@@ -35,6 +38,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
+app.use(requestTimeout(30_000));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 

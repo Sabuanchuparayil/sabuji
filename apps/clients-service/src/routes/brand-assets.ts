@@ -22,6 +22,7 @@ router.get("/", ensureAccess, async (req: any, res) => {
   const list = await prisma.clientBrandAsset.findMany({
     where: { clientId: req.params.clientId },
     orderBy: { createdAt: "asc" },
+    take: 500,
   });
   return res.json(list);
 });

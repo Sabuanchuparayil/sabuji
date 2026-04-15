@@ -33,6 +33,7 @@ interface PeriodMetrics {
 async function getMetricsForPeriod(clientId: string, startDate: Date, endDate: Date): Promise<PeriodMetrics> {
   const metrics = await prisma.performanceMetric.findMany({
     where: { clientId, date: { gte: startDate, lte: endDate } },
+    take: 500,
   });
   return metrics.reduce<PeriodMetrics>(
     (acc, m) => ({

@@ -13,6 +13,7 @@ router.get("/:contentId/comments", async (req: any, res) => {
   const comments = await prisma.contentComment.findMany({
     where: { contentItemId: contentId, clientId },
     orderBy: { createdAt: "asc" },
+    take: 500,
   });
   return res.json(comments);
 });

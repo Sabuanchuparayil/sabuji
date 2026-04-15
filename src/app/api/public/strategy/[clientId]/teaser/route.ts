@@ -4,8 +4,29 @@ import { getServiceBaseUrl } from "@/lib/bff-proxy";
 const rateMap = new Map<string, { count: number; resetAt: number }>();
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX = 30;
+const RATE_MAP_MAX_SIZE = 10_000;
+
+let lastCleanup = Date.now();
+
+function cleanupRateMap(): void {
+  const now = Date.now();
+  if (now - lastCleanup < RATE_WINDOW_MS) return;
+  lastCleanup = now;
+  for (const [key, entry] of rateMap) {
+    if (now > entry.resetAt) rateMap.delete(key);
+  }
+  if (rateMap.size > RATE_MAP_MAX_SIZE) {
+    const excess = rateMap.size - RATE_MAP_MAX_SIZE;
+    const iter = rateMap.keys();
+    for (let i = 0; i < excess; i++) {
+      const next = iter.next();
+      if (!next.done) rateMap.delete(next.value);
+    }
+  }
+}
 
 function isRateLimited(ip: string): boolean {
+  cleanupRateMap();
   const now = Date.now();
   const entry = rateMap.get(ip);
   if (!entry || now > entry.resetAt) {

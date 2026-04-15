@@ -3,7 +3,7 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { postToClientsService } from "@/lib/proxy-to-clients";
-import { validateUploadedFile } from "@/lib/fileValidation";
+import { validateUploadedFile, sanitizeSvg } from "@/lib/fileValidation";
 import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 
 export const runtime = "nodejs";
@@ -145,11 +145,21 @@ export async function POST(
     }
     const sanitizedName = validation.sanitizedName ?? file.name;
 
+    let uploadFile = file;
+    if (file.type === "image/svg+xml") {
+      const rawText = await file.text();
+      const sanitized = sanitizeSvg(rawText);
+      if (!sanitized) {
+        return NextResponse.json({ error: "Invalid SVG file" }, { status: 400 });
+      }
+      uploadFile = new File([sanitized], file.name, { type: "image/svg+xml" });
+    }
+
     const storage = await resolveStorage();
     let url: string;
     let fileKey: string;
     if (storage.useS3 && storage.bucket && storage.accessKey && storage.secretKey) {
-      const result = await saveToS3(file, sanitizedName, {
+      const result = await saveToS3(uploadFile, sanitizedName, {
         bucket: storage.bucket,
         accessKey: storage.accessKey,
         secretKey: storage.secretKey,
@@ -159,7 +169,7 @@ export async function POST(
       url = result.url;
       fileKey = result.fileKey;
     } else {
-      const result = await saveToLocal(file, sanitizedName, storage.uploadDir);
+      const result = await saveToLocal(uploadFile, sanitizedName, storage.uploadDir);
       url = result.url;
       fileKey = result.fileKey;
     }

@@ -27,7 +27,7 @@ router.get("/", async (req: any, res) => {
   if (market) where.markets = { has: market.toUpperCase() };
 
   const [customEvents, seedEntries] = await Promise.all([
-    prisma.culturalEvent.findMany({ where, orderBy: { date: "asc" } }),
+    prisma.culturalEvent.findMany({ where, orderBy: { date: "asc" }, take: 500 }),
     Promise.resolve(getCalendarEntries({ market, year, month })),
   ]);
 
@@ -64,6 +64,7 @@ router.get("/upcoming", async (req: any, res) => {
       date: { gte: now, lte: thirtyDaysLater },
     },
     orderBy: { date: "asc" },
+    take: 200,
   });
 
   const seedEntries = getCalendarEntries();

@@ -21,7 +21,7 @@ router.get("/", async (req: any, res) => {
           orderBy: { date: "desc" },
           take: 90,
         }),
-        prisma.campaignPerformance.findMany({ where: { campaign: { clientId } } }),
+        prisma.campaignPerformance.findMany({ where: { campaign: { clientId } }, take: 200 }),
       ]);
       const byDate: Record<string, { date: string; impressions: number; clicks: number; engagements: number; conversions: number; spend: number; revenue: number }> = {};
       const add = (d: string, o: { impressions?: number; clicks?: number; engagements?: number; conversions?: number; spend?: number; revenue?: number }) => {

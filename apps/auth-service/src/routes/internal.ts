@@ -1,20 +1,9 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db";
+import { validatePassword } from "../lib/password-policy";
 
 const router = Router();
-
-const MIN_PASSWORD_LENGTH = 8;
-
-function validatePassword(password: unknown): { valid: boolean; message?: string } {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    return { valid: false, message: "Password must be at least 8 characters" };
-  }
-  if (!/[0-9]/.test(password) && !/[^A-Za-z0-9]/.test(password)) {
-    return { valid: false, message: "Password should include a number or special character" };
-  }
-  return { valid: true };
-}
 
 /** POST /internal/create-user - called by Platform when accepting agency invite or signup */
 router.post("/create-user", async (req, res) => {

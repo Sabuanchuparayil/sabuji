@@ -11,7 +11,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { connectionsRoutes } from "./routes/connections";
 import { publishingRoutes } from "./routes/publishing";
 import { trendsRoutes } from "./routes/trends";
@@ -55,6 +55,9 @@ if (sentryDsn) {
 const app = express();
 const port = process.env.PORT ?? 4004;
 
+const trustedProxies = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+app.set("trust proxy", trustedProxies);
+
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "social" });
 });
@@ -87,6 +90,7 @@ app.use((req, res, next) => {
   if (req.path.startsWith("/webhooks")) return next();
   return express.json({ limit: "2mb" })(req, res, next);
 });
+app.use(requestTimeout(30_000));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 

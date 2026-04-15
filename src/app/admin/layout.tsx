@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminTokenProvider } from "./AdminTokenProvider";
 import { AdminShell } from "./AdminShell";
+import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
 import { getServerBranding } from "@/lib/server-branding";
 
 export default async function AdminLayout({
@@ -36,9 +37,13 @@ export default async function AdminLayout({
           }}
         />
         <main className="flex-1 overflow-auto mt-14 md:mt-0">
-          <AdminShell>
-            <AdminTokenProvider token={token}>{children}</AdminTokenProvider>
-          </AdminShell>
+          <DashboardTokenProvider token={token}>
+          <AdminTokenProvider token={token}>
+            <AdminShell>
+              {children}
+            </AdminShell>
+          </AdminTokenProvider>
+          </DashboardTokenProvider>
         </main>
       </div>
     </div>

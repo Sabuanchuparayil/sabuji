@@ -19,6 +19,7 @@ router.get("/", async (req: any, res) => {
   const milestones = await prisma.milestone.findMany({
     where: { strategyId: strategy.id },
     orderBy: { targetDate: "asc" },
+    take: 200,
   });
 
   const now = new Date();

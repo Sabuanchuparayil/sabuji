@@ -58,7 +58,37 @@ function getClientIp(req: Request): string {
   return req.socket.remoteAddress || "unknown";
 }
 
+const STORE_MAX_SIZE = 10_000;
+let lastStoreCleanup = Date.now();
+
+function cleanupStores(): void {
+  const now = Date.now();
+  if (now - lastStoreCleanup < 60_000) return;
+  lastStoreCleanup = now;
+  for (const [store, windowMs] of [
+    [ipHits, RATE_WINDOW_MS],
+    [chatHits, CHAT_RATE_WINDOW_MS],
+    [confirmHits, CONFIRM_RATE_WINDOW_MS],
+  ] as [Map<string, number[]>, number][]) {
+    const cutoff = now - windowMs;
+    for (const [key, arr] of store) {
+      const filtered = arr.filter((t) => t > cutoff);
+      if (filtered.length === 0) store.delete(key);
+      else store.set(key, filtered);
+    }
+    if (store.size > STORE_MAX_SIZE) {
+      const excess = store.size - STORE_MAX_SIZE;
+      const iter = store.keys();
+      for (let i = 0; i < excess; i++) {
+        const next = iter.next();
+        if (!next.done) store.delete(next.value);
+      }
+    }
+  }
+}
+
 function slidingWindowCheck(store: Map<string, number[]>, key: string, windowMs: number, max: number): boolean {
+  cleanupStores();
   const now = Date.now();
   const windowStart = now - windowMs;
   let arr = store.get(key) ?? [];

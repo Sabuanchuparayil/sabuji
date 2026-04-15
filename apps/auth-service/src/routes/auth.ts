@@ -21,6 +21,7 @@ import {
   rotateRefreshToken,
   revokeAllUserTokens,
 } from "../lib/refresh-tokens";
+import { validatePassword } from "../lib/password-policy";
 
 const router = Router();
 
@@ -88,10 +89,17 @@ router.post("/login", loginRateLimit, async (req, res) => {
       where: { email: String(email).trim().toLowerCase() },
       select: { id: true, email: true, name: true, password: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
-    if (!user) return res.status(401).json({ error: "Invalid credentials" });
+    const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ?? req.ip ?? "unknown";
+    if (!user) {
+      console.warn(`[security] login_failed email=${String(email).trim().toLowerCase()} ip=${clientIp} reason=user_not_found`);
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
 
     const match = await bcrypt.compare(String(password), user.password);
-    if (!match) return res.status(401).json({ error: "Invalid credentials" });
+    if (!match) {
+      console.warn(`[security] login_failed user=${user.id} ip=${clientIp} reason=wrong_password`);
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
 
     const [suspended, memberships, customPerms] = await Promise.all([
       isAgencySuspended(user.agencyId),
@@ -120,14 +128,13 @@ router.post("/login", loginRateLimit, async (req, res) => {
     } catch (rtErr) {
       console.warn("Refresh token creation failed (table may not exist yet):", rtErr instanceof Error ? rtErr.message : rtErr);
     }
+    console.info(`[security] login_success user=${user.id} ip=${clientIp}`);
     return res.json({ token, ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
     console.error("Login error:", e);
     return res.status(500).json({ error: "Internal server error" });
   }
 });
-
-const MIN_PASSWORD_LENGTH = 8;
 
 /** POST /signup */
 router.post("/signup", loginRateLimit, async (req, res) => {
@@ -139,11 +146,9 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     if (!gdprConsent) {
       return res.status(400).json({ error: "You must accept the privacy policy and terms of service to create an account" });
     }
-    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-      return res.status(400).json({ error: "Password must be at least 8 characters" });
-    }
-    if (!/[0-9]/.test(password) && !/[^A-Za-z0-9]/.test(password)) {
-      return res.status(400).json({ error: "Password should include a number or special character" });
+    const pwCheck = validatePassword(password);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ error: pwCheck.message });
     }
     const existing = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
@@ -308,11 +313,9 @@ router.post("/reset-password", loginRateLimit, async (req, res) => {
     if (!token || typeof token !== "string") {
       return res.status(400).json({ error: "Invalid or expired reset link" });
     }
-    if (typeof newPassword !== "string" || newPassword.length < 8) {
-      return res.status(400).json({ error: "Password must be at least 8 characters" });
-    }
-    if (!/[0-9]/.test(newPassword) && !/[^A-Za-z0-9]/.test(newPassword)) {
-      return res.status(400).json({ error: "Password should include a number or special character" });
+    const pwResetCheck = validatePassword(newPassword);
+    if (!pwResetCheck.valid) {
+      return res.status(400).json({ error: pwResetCheck.message });
     }
     const record = await prisma.passwordResetToken.findUnique({ where: { token } });
     if (!record || record.expiresAt < new Date()) {
@@ -323,6 +326,7 @@ router.post("/reset-password", loginRateLimit, async (req, res) => {
       prisma.user.update({ where: { email: record.email }, data: { password: hashed } }),
       prisma.passwordResetToken.delete({ where: { id: record.id } }),
     ]);
+    console.info(`[security] password_reset email=${record.email}`);
     return res.json({ message: "Password updated. You can sign in now." });
   } catch (e) {
     console.error("Reset password error:", e);
@@ -524,11 +528,9 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
   if (typeof name === "string" && name.trim()) updates.name = name.trim();
 
   if (newPassword != null && typeof newPassword === "string") {
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return res.status(400).json({ error: "New password must be at least 8 characters" });
-    }
-    if (!/[0-9]/.test(newPassword) && !/[^A-Za-z0-9]/.test(newPassword)) {
-      return res.status(400).json({ error: "Password should include a number or special character" });
+    const pwProfileCheck = validatePassword(newPassword);
+    if (!pwProfileCheck.valid) {
+      return res.status(400).json({ error: pwProfileCheck.message });
     }
     const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { password: true } });
     if (!user) return res.status(404).json({ error: "User not found" });
@@ -548,6 +550,9 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
     return res.status(400).json({ error: "No valid updates" });
   }
   await prisma.user.update({ where: { id: payload.sub }, data: updates });
+  if (updates.password) {
+    console.info(`[security] password_changed user=${payload.sub}`);
+  }
   return res.json({ ok: true });
 });
 

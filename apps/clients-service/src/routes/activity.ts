@@ -27,6 +27,7 @@ router.get("/", async (req: any, res) => {
     await prisma.client.findMany({
       where: clientWhere,
       select: { id: true },
+      take: 500,
     })
   ).map((c) => c.id);
 

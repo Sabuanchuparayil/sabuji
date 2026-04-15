@@ -284,6 +284,7 @@ router.get("/", ensureAgencyRead, async (req: any, res) => {
   const list = await prisma.clientSiteAnalysis.findMany({
     where: { clientId: req.params.clientId },
     orderBy: { crawledAt: "desc" },
+    take: 200,
   });
   return res.json(list);
 });

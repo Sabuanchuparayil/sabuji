@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db";
 import { requireAuth, requireJwtPlatformAdmin } from "../middleware/jwt-auth";
+import { validatePassword } from "../lib/password-policy";
 
 const router = Router();
 router.use(requireAuth);
@@ -34,8 +35,12 @@ router.post("/users", async (req, res) => {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const agencyRole = typeof body.agencyRole === "string" ? body.agencyRole.trim() : "";
-  if (!name || !email || !password || password.length < 8) {
-    return res.status(400).json({ error: "name, email, and password (min 8 chars) required" });
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: "name, email, and password required" });
+  }
+  const pwCheck = validatePassword(password);
+  if (!pwCheck.valid) {
+    return res.status(400).json({ error: pwCheck.message });
   }
   if (!PLATFORM_ROLES.has(agencyRole)) {
     return res.status(400).json({ error: "Invalid agencyRole" });

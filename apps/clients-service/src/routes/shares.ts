@@ -19,6 +19,7 @@ router.get("/", ensureAccess, async (req: any, res) => {
   const shares = await prisma.clientShare.findMany({
     where: { clientId },
     orderBy: { sharedAt: "desc" },
+    take: 200,
   });
   if (!forStakeholder) return res.json(shares);
 

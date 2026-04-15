@@ -29,6 +29,7 @@ router.get("/", async (req: any, res) => {
   const invites = await prisma.clientInvite.findMany({
     where: { clientId, usedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
+    take: 100,
   });
   const userIds = [...new Set(list.map((s) => s.userId))];
   let users: { id: string; email: string; name: string }[] = [];

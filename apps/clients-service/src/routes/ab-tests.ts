@@ -117,6 +117,7 @@ router.get("/", async (req: any, res) => {
       swipeSessionId: { startsWith: "abtest_" },
     },
     orderBy: { createdAt: "desc" },
+    take: 500,
   });
 
   const grouped: Record<string, typeof all> = {};

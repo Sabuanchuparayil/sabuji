@@ -17,3 +17,4 @@ export { ErrorCodes, createAppError, sendError, type AppError, type ErrorCode } 
 export { validateRequired, validateEmail, validateLength, validatePagination, validateEnum, sanitize, checkTenantIsolation } from "./schemas";
 export { enableGracefulShutdown } from "./graceful-shutdown";
 export { CircuitBreaker, getCircuitBreaker } from "./circuit-breaker";
+export { requestTimeout } from "./request-timeout";

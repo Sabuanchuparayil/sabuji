@@ -43,11 +43,13 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
   callbacks: {
     async session({ session, token }) {
       if (session.user && token.sub) {
-        const memberships = await getStakeholderMemberships(token.sub);
-        const user = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: { agencyId: true, agencyRole: true },
-        });
+        const [memberships, user] = await Promise.all([
+          getStakeholderMemberships(token.sub),
+          prisma.user.findUnique({
+            where: { id: token.sub },
+            select: { agencyId: true, agencyRole: true },
+          }),
+        ]);
         (session as { stakeholderClients?: { clientId: string; role: string }[] }).stakeholderClients = memberships;
         (session as { agencyRole?: string }).agencyRole = user?.agencyRole ?? undefined;
         (session as { agencyId?: string | null }).agencyId = user?.agencyId ?? undefined;

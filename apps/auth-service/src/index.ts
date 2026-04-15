@@ -11,7 +11,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { authRoutes } from "./routes/auth";
 import { adminPlatformUsersRoutes } from "./routes/admin-platform-users";
 import { internalRoutes } from "./routes/internal";
@@ -36,6 +36,9 @@ if (sentryDsn) {
 const app = express();
 const port = process.env.PORT ?? 4001;
 
+const trustedProxies = parseInt(process.env.TRUSTED_PROXY_COUNT || "1", 10);
+app.set("trust proxy", trustedProxies);
+
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "auth" }));
 
 app.get("/health/ready", async (_req, res) => {
@@ -53,6 +56,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
+app.use(requestTimeout(30_000));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 

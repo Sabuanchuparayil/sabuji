@@ -60,6 +60,7 @@ router.post("/", ensureAccess, async (req: any, res) => {
       const approvers = await prisma.clientStakeholder.findMany({
         where: { clientId, role: { in: ["CLIENT_ADMIN", "CLIENT_EDITOR"] } },
         select: { userId: true },
+        take: 100,
       });
       if (approvers.length === 0) return;
       const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");

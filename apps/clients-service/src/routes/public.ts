@@ -4,7 +4,31 @@ import { prisma } from "../lib/db";
 const router = Router();
 
 const teaserHits = new Map<string, number[]>();
+const TEASER_MAP_MAX_SIZE = 10_000;
+let lastTeaserCleanup = Date.now();
+
+function cleanupTeaserMap(): void {
+  const now = Date.now();
+  if (now - lastTeaserCleanup < 60_000) return;
+  lastTeaserCleanup = now;
+  const cutoff = now - 60_000;
+  for (const [key, arr] of teaserHits) {
+    const filtered = arr.filter((t) => t > cutoff);
+    if (filtered.length === 0) teaserHits.delete(key);
+    else teaserHits.set(key, filtered);
+  }
+  if (teaserHits.size > TEASER_MAP_MAX_SIZE) {
+    const excess = teaserHits.size - TEASER_MAP_MAX_SIZE;
+    const iter = teaserHits.keys();
+    for (let i = 0; i < excess; i++) {
+      const next = iter.next();
+      if (!next.done) teaserHits.delete(next.value);
+    }
+  }
+}
+
 function teaserRateLimitOk(ip: string): boolean {
+  cleanupTeaserMap();
   const now = Date.now();
   const windowMs = 60_000;
   const max = 30;

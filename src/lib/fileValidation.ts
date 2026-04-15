@@ -124,10 +124,29 @@ export async function validateUploadedFile(
   return { valid: true, category, sanitizedName };
 }
 
+/**
+ * Sanitize SVG content by stripping elements and attributes that can execute scripts.
+ * Returns sanitized string or null if the content is not valid SVG.
+ */
+export function sanitizeSvg(raw: string): string | null {
+  if (!raw.includes('<svg')) return null;
+
+  const DANGEROUS_TAGS = /(<\s*\/?\s*(script|iframe|object|embed|applet|form|meta|link|base|foreignObject)\b[^>]*>)/gi;
+  const EVENT_ATTRS = /\s+on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
+  const HREF_SCRIPT = /\b(href|xlink:href)\s*=\s*["']\s*javascript:/gi;
+  const DATA_URI_SCRIPT = /\bdata:\s*text\/html/gi;
+
+  let sanitized = raw
+    .replace(DANGEROUS_TAGS, '')
+    .replace(EVENT_ATTRS, '')
+    .replace(HREF_SCRIPT, 'href="about:blank"')
+    .replace(DATA_URI_SCRIPT, 'data:text/plain');
+
+  return sanitized;
+}
+
 async function verifyMagicBytes(file: File, declaredMime: string): Promise<boolean> {
-  // SVG files are XML, skip magic bytes check
   if (declaredMime === 'image/svg+xml') return true;
-  // DOCX/PPTX are ZIP archives, skip for simplicity
   if (declaredMime.includes('openxmlformats')) return true;
 
   const matchingMagic = MAGIC_BYTES.filter((m) => m.mime === declaredMime);

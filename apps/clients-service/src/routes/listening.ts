@@ -36,6 +36,7 @@ router.get("/keywords", ensureRead, async (req: any, res) => {
     const rows = await prisma.listeningKeyword.findMany({
       where: { clientId, isActive: true },
       orderBy: { createdAt: "desc" },
+      take: 200,
     });
     return res.json(rows);
   } catch (e: unknown) {

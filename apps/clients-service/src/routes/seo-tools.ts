@@ -254,6 +254,7 @@ router.post("/keyword-gap", ensureWrite, requireSeoAddon, aiRateLimit("strategy"
   const analyses = await prisma.clientSiteAnalysis.findMany({
     where: { clientId },
     select: { url: true, title: true, metaDescription: true, seoNotes: true, type: true },
+    take: 100,
   });
 
   const prompt = `You are an SEO keyword gap analyst.
@@ -308,6 +309,7 @@ router.post("/seo-benchmark", ensureRead, requireSeoAddon, aiRateLimit("strategy
   const analyses = await prisma.clientSiteAnalysis.findMany({
     where: { clientId },
     select: { url: true, title: true, metaDescription: true, seoScore: true, seoNotes: true, type: true },
+    take: 200,
   });
 
   const clientAnalyses = analyses.filter((a) => a.type === "client");
