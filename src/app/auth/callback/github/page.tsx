@@ -10,15 +10,17 @@ function GitHubCallbackContent() {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
 
+  const errorParam = searchParams.get('error');
+  const errorDescParam = searchParams.get('error_description');
+  const codeParam = searchParams.get('code');
+  const stateParam = searchParams.get('state');
+
   useEffect(() => {
-    const error = searchParams.get('error');
-    if (error) {
-      setErr(searchParams.get('error_description') || error);
+    if (errorParam) {
+      setErr(errorDescParam || errorParam);
       return;
     }
-    const code = searchParams.get('code');
-    const state = searchParams.get('state');
-    if (!code || !state) {
+    if (!codeParam || !stateParam) {
       setErr('Missing authorization response. Return to login and try again.');
       return;
     }
@@ -27,7 +29,7 @@ function GitHubCallbackContent() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ code, state, redirectUri }),
+      body: JSON.stringify({ code: codeParam, state: stateParam, redirectUri }),
     })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
@@ -42,7 +44,7 @@ function GitHubCallbackContent() {
         router.refresh();
       })
       .catch(() => setErr('Network error'));
-  }, [searchParams, router]);
+  }, [errorParam, errorDescParam, codeParam, stateParam, router]);
 
   if (err) {
     return (

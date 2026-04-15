@@ -115,27 +115,29 @@ export default function UsagePage() {
       .catch(() => {});
   }, [apiFetch]);
 
+  const topupParam = searchParams.get("topup");
+  const subscriptionParam = searchParams.get("subscription");
+  const addonParam = searchParams.get("addon");
+  const slugParam = searchParams.get("slug");
+
   useEffect(() => {
-    const topup = searchParams.get("topup");
-    const subscription = searchParams.get("subscription");
-    const addon = searchParams.get("addon");
-    if (subscription === "success") {
+    if (subscriptionParam === "success") {
       setTopupMessage("Subscription activated! Your plan has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
       apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {});
-    } else if (topup === "success") {
+    } else if (topupParam === "success") {
       setTopupMessage("Credits added successfully. Your balance has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
       apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {});
-    } else if (topup === "cancelled") {
+    } else if (topupParam === "cancelled") {
       setTopupMessage("Checkout was cancelled.");
       window.history.replaceState({}, "", "/dashboard/usage");
-    } else if (addon === "success") {
-      setTopupMessage(`Add-on activated! ${searchParams.get("slug") ?? ""}`);
+    } else if (addonParam === "success") {
+      setTopupMessage(`Add-on activated! ${slugParam ?? ""}`);
       window.history.replaceState({}, "", "/dashboard/usage");
       loadAddons();
     }
-  }, [searchParams, apiFetch]);
+  }, [topupParam, subscriptionParam, addonParam, slugParam, apiFetch]);
 
   const loadUsage = useCallback(() => {
     setErrorStatus(null);

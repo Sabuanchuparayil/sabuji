@@ -101,10 +101,16 @@ router.post("/login", loginRateLimit, async (req, res) => {
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
-    const [suspended, memberships, customPerms] = await Promise.all([
+    const refreshTokenPromise = createRefreshToken(user.id).catch((rtErr) => {
+      baseLogger.warn({ err: rtErr instanceof Error ? rtErr.message : rtErr }, "refresh_token_creation_failed");
+      return null;
+    });
+
+    const [suspended, memberships, customPerms, rtResult] = await Promise.all([
       isAgencySuspended(user.agencyId),
       getStakeholderMemberships(user.id),
       getCustomRolePermissions(user.customRoleId),
+      refreshTokenPromise,
     ]);
     if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
     const perms = resolvePermissions(user.agencyRole, {
@@ -121,13 +127,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
       stakeholderClients: memberships as { clientId: string; role: "CLIENT_ADMIN" | "CLIENT_EDITOR" | "CLIENT_VIEWER" }[],
       emailVerified: user.emailVerified !== false,
     });
-    let refreshTokenStr: string | undefined;
-    try {
-      const rt = await createRefreshToken(user.id);
-      refreshTokenStr = rt.token;
-    } catch (rtErr) {
-      baseLogger.warn({ err: rtErr instanceof Error ? rtErr.message : rtErr }, "refresh_token_creation_failed");
-    }
+    const refreshTokenStr = rtResult?.token;
     baseLogger.info({ event: "login_success", userId: user.id, ip: clientIp }, "security");
     return res.json({ token, ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {

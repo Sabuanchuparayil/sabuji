@@ -46,9 +46,10 @@ export default function AuditLogsPage() {
     setActorDraft(actor);
   }, [actor]);
 
+  const searchParamsString = searchParams.toString();
   const setQuery = useCallback(
     (updates: Record<string, string | null>, resetPage = true) => {
-      const next = new URLSearchParams(searchParams.toString());
+      const next = new URLSearchParams(searchParamsString);
       for (const [k, v] of Object.entries(updates)) {
         if (v == null || v === "") next.delete(k);
         else next.set(k, v);
@@ -56,7 +57,7 @@ export default function AuditLogsPage() {
       if (resetPage) next.set("page", "1");
       router.replace(`/admin/audit-logs?${next.toString()}`);
     },
-    [router, searchParams],
+    [router, searchParamsString],
   );
 
   const apiFetch = useCallback(

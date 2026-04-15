@@ -486,6 +486,7 @@ export function ContentCalendar({
 }: ContentCalendarProps) {
   const apiFetch = useDashboardFetch();
   const searchParams = useSearchParams();
+  const highlightParam = searchParams.get('highlight');
   const openedHighlightRef = useRef<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState(() => {
@@ -551,12 +552,11 @@ export function ContentCalendar({
   };
 
   useEffect(() => {
-    const hid = searchParams.get('highlight');
-    if (!hid || contentItems.length === 0) return;
-    if (openedHighlightRef.current === hid) return;
-    const found = contentItems.find((i) => i.id === hid);
+    if (!highlightParam || contentItems.length === 0) return;
+    if (openedHighlightRef.current === highlightParam) return;
+    const found = contentItems.find((i) => i.id === highlightParam);
     if (found) {
-      openedHighlightRef.current = hid;
+      openedHighlightRef.current = highlightParam;
       setPreviewItem(found);
       setEditCaption(found.caption);
       setEditTitle(found.title);
@@ -564,7 +564,7 @@ export function ContentCalendar({
       setEditVideoUrl(found.videoUrl || '');
       setScheduleDate(found.scheduledFor ? found.scheduledFor.slice(0, 10) : '');
     }
-  }, [searchParams, contentItems]);
+  }, [highlightParam, contentItems]);
 
   const handleMoveToDate = async (itemId: string, dateKey: string) => {
     if (!dateKey || !itemId) return;
