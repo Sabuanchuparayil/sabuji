@@ -41,6 +41,14 @@ export default function ClientsPage() {
     invalidate,
   } = useClientsList(includeArchived);
 
+  useEffect(() => {
+    const close = () => setOpenMenuId(null);
+    if (openMenuId) {
+      document.addEventListener('click', close);
+      return () => document.removeEventListener('click', close);
+    }
+  }, [openMenuId]);
+
   const error =
     queryError instanceof Error
       ? queryError.message
@@ -173,13 +181,6 @@ export default function ClientsPage() {
       )
     : clients;
 
-  useEffect(() => {
-    const close = () => setOpenMenuId(null);
-    if (openMenuId) {
-      document.addEventListener('click', close);
-      return () => document.removeEventListener('click', close);
-    }
-  }, [openMenuId]);
   const avgPulse = clients.length > 0 ? Math.round(clients.reduce((s, c) => s + (c.presenceScore ?? c.healthScore ?? 0), 0) / clients.length) : 0;
   const withStrategy = clients.filter((c) => !!c.marketingStrategy).length;
   const totalContent = clients.reduce((s, c) => s + (c._count?.contentCalendar ?? 0), 0);
