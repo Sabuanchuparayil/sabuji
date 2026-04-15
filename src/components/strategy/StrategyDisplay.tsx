@@ -421,6 +421,13 @@ export function StrategyDisplay({
                   {regenerating ? 'Regenerating...' : 'Regenerate'}
                 </button>
               )}
+              <Link
+                href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`}
+                prefetch={false}
+                className="px-3 py-1.5 text-sm text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors"
+              >
+                Re-run discovery
+              </Link>
             </div>
             )}
           </div>
