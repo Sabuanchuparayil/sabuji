@@ -1,8 +1,4 @@
--- AlterTable
-ALTER TABLE "platform"."Agency" ADD COLUMN "auditLogs" TEXT,
-ADD COLUMN "webhooks" TEXT,
-ADD COLUMN "socialIntegrations" TEXT,
-ADD COLUMN "validationRules" TEXT;
+-- AlterTable (no columns needed - relationship fields are handled by Prisma)
 
 -- CreateTable
 CREATE TABLE "platform"."PlatformSettingAuditLog" (

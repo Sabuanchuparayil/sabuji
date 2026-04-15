@@ -1457,6 +1457,14 @@ router.delete("/agencies/:agencyId/social-integrations/:integrationId", async (r
   try {
     const { agencyId, integrationId } = req.params;
 
+    // Verify integration belongs to this agency
+    const integration = await prisma.socialMediaIntegration.findUnique({
+      where: { id: integrationId },
+    });
+    if (!integration || integration.agencyId !== agencyId) {
+      return res.status(404).json({ error: "Integration not found" });
+    }
+
     await prisma.socialMediaIntegration.delete({
       where: { id: integrationId },
     });
@@ -1563,6 +1571,7 @@ router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
 
     const oldWebhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
     if (!oldWebhook) return res.status(404).json({ error: "Webhook not found" });
+    if (oldWebhook.agencyId !== agencyId) return res.status(403).json({ error: "Forbidden" });
 
     const updated = await prisma.webhookConfig.update({
       where: { id: webhookId },
@@ -1606,6 +1615,7 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
 
     const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
     if (!webhook) return res.status(404).json({ error: "Webhook not found" });
+    if (webhook.agencyId !== agencyId) return res.status(403).json({ error: "Forbidden" });
 
     const testPayload = {
       event: "test",
@@ -1669,8 +1679,14 @@ router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => 
 /** GET /admin/agencies/:agencyId/webhooks/:webhookId/logs — webhook execution logs */
 router.get("/agencies/:agencyId/webhooks/:webhookId/logs", async (req, res) => {
   try {
-    const { webhookId } = req.params;
+    const { agencyId, webhookId } = req.params;
     const { limit = 50, offset = 0 } = req.query;
+
+    // Verify webhook belongs to this agency
+    const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
+    if (!webhook || webhook.agencyId !== agencyId) {
+      return res.status(404).json({ error: "Webhook not found" });
+    }
 
     const logs = await prisma.webhookLog.findMany({
       where: { webhookId },
@@ -1695,6 +1711,7 @@ router.delete("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
 
     const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
     if (!webhook) return res.status(404).json({ error: "Webhook not found" });
+    if (webhook.agencyId !== agencyId) return res.status(403).json({ error: "Forbidden" });
 
     await prisma.webhookConfig.delete({
       where: { id: webhookId },
