@@ -178,6 +178,11 @@ router.post("/signup/send-otp", loginRateLimit, async (req, res) => {
 /** POST /signup/verify-otp — validate code; returns short-lived token for POST /signup */
 router.post("/signup/verify-otp", loginRateLimit, async (req, res) => {
   try {
+    const turnstileToken =
+      typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
+    if (!(await verifyTurnstile(turnstileToken))) {
+      return res.status(403).json({ error: "Captcha verification failed. Please try again." });
+    }
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const otp = typeof req.body?.otp === "string" ? req.body.otp : "";
     if (!email || !isValidEmail(email)) {

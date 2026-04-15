@@ -263,10 +263,21 @@ function SignupForm() {
     setLoading(true);
     setError('');
     try {
+      let turnstileToken = '';
+      try {
+        turnstileToken = await getTurnstileToken();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Security check failed. Please try again.');
+        return;
+      }
       const vr = await fetch('/api/auth/signup/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), otp: code }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: code,
+          turnstileToken,
+        }),
       });
       const vd = await vr.json().catch(() => ({}));
       if (!vr.ok || typeof vd.emailVerifyToken !== 'string') {
