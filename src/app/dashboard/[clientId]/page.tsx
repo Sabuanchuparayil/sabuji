@@ -35,6 +35,7 @@ import { ScoreRing } from '@/components/dashboard/ScoreRing';
 import { EditClientModal } from '@/components/dashboard/EditClientModal';
 import { DeleteClientModal } from '@/components/dashboard/DeleteClientModal';
 import { PulseReportSection } from '@/components/dashboard/PulseReportSection';
+import { PulseProgressModal } from '@/components/dashboard/PulseProgressModal';
 import { CompetitorSectionTab } from '@/components/dashboard/CompetitorSectionTab';
 import { buildAiImageBrandHint } from '@/lib/build-ai-image-brand-hint';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -99,6 +100,7 @@ export default function ClientDetailPage() {
   };
   const [runningPulse, setRunningPulse] = useState(false);
   const [pulseError, setPulseError] = useState<string | null>(null);
+  const [pulseStage, setPulseStage] = useState<'idle' | 'crawling' | 'social' | 'analysis' | 'scoring' | 'complete'>('idle');
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [staleBannerDismissed, setStaleBannerDismissed] = useState(false);
@@ -202,8 +204,29 @@ export default function ClientDetailPage() {
   const handleRunPulse = async () => {
     setRunningPulse(true);
     setPulseError(null);
+    setPulseStage('crawling');
+    const startTime = Date.now();
+
+    const stageTimings = {
+      crawling: 0,      // 0-3s: website crawl
+      social: 3000,     // 3-8s: social profiles
+      analysis: 8000,   // 8-15s: asset extraction & analysis
+      scoring: 15000,   // 15+s: score computation
+    };
+
+    const stageUpdateInterval = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      if (elapsed < stageTimings.social) setPulseStage('crawling');
+      else if (elapsed < stageTimings.analysis) setPulseStage('social');
+      else if (elapsed < stageTimings.scoring) setPulseStage('analysis');
+      else setPulseStage('scoring');
+    }, 500);
+
     try {
       const res = await apiFetch(`/api/clients/${clientId}/pulse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }) });
+      clearInterval(stageUpdateInterval);
+      setPulseStage('complete');
+      
       if (res.status === 401) { router.push('/auth/login'); return; }
       if (res.ok) {
         const data = await res.json();
@@ -232,8 +255,12 @@ export default function ClientDetailPage() {
         }
       }
     } catch {
+      clearInterval(stageUpdateInterval);
       setPulseError('Network error. Please check your connection and try again.');
-    } finally { setRunningPulse(false); }
+    } finally { 
+      setRunningPulse(false);
+      setTimeout(() => setPulseStage('idle'), 500);
+    }
   };
 
   if (loading) return <ClientDetailSkeleton />;
@@ -713,6 +740,8 @@ export default function ClientDetailPage() {
           onDeleted={() => router.push('/dashboard/clients')}
           onClose={() => setShowDeleteModal(false)} />
       )}
+      {/* Pulse Progress Modal */}
+      <PulseProgressModal isOpen={runningPulse} stage={pulseStage} />
       {confirmDialog}
     </div>
   );
