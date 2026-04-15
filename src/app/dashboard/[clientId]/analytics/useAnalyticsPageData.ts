@@ -1,13 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import type { Client, ReportSchedule, RoiNarrative, RoiSummary } from './types';
 
 export function useAnalyticsPageData(clientId: string) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const apiFetch = useDashboardFetch();
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,7 +80,7 @@ export function useAnalyticsPageData(clientId: string) {
       try {
         const res = await apiFetch(`/api/clients/${clientId}`);
         if (res.status === 401) {
-          router.push('/auth/login');
+          routerRef.current.push('/auth/login');
           return;
         }
         if (!res.ok) {
@@ -103,7 +105,7 @@ export function useAnalyticsPageData(clientId: string) {
     return () => {
       cancelled = true;
     };
-  }, [clientId, router, apiFetch]);
+  }, [clientId, apiFetch]);
 
   useEffect(() => {
     void loadRoiSummary();
@@ -137,7 +139,7 @@ export function useAnalyticsPageData(clientId: string) {
       });
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        router.push('/auth/login');
+        routerRef.current.push('/auth/login');
         return;
       }
       if (res.status === 403) {
@@ -156,7 +158,7 @@ export function useAnalyticsPageData(clientId: string) {
     } finally {
       setNarrativeLoading(false);
     }
-  }, [apiFetch, clientId, periodDays, router]);
+  }, [apiFetch, clientId, periodDays]);
 
   const openHtmlReport = useCallback(async () => {
     if (!clientId) return;
@@ -165,7 +167,7 @@ export function useAnalyticsPageData(clientId: string) {
       const res = await apiFetch(`/api/clients/${clientId}/reports/generate?${reportQueryParams()}`);
       const body = await res.text();
       if (res.status === 401) {
-        router.push('/auth/login');
+        routerRef.current.push('/auth/login');
         return;
       }
       if (res.status === 403) {
@@ -197,7 +199,7 @@ export function useAnalyticsPageData(clientId: string) {
     } finally {
       setHtmlReportLoading(false);
     }
-  }, [apiFetch, clientId, reportQueryParams, router]);
+  }, [apiFetch, clientId, reportQueryParams]);
 
   const downloadJsonReport = useCallback(async () => {
     if (!clientId) return;

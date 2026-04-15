@@ -1,24 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useKeyboardShortcuts, type Shortcut } from "@/hooks/use-keyboard-shortcuts";
 import { Dialog } from "@/components/ui/Dialog";
 
 export function AdminShortcuts() {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [helpOpen, setHelpOpen] = useState(false);
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [
-      { keys: "ga", description: "Partners (admin home)", action: () => router.push("/admin") },
-      { keys: "gd", description: "Partner Pulse dashboard", action: () => router.push("/dashboard") },
-      { keys: "gk", description: "API & platform settings", action: () => router.push("/admin/api-settings") },
-      { keys: "gw", description: "Webhooks", action: () => router.push("/admin/webhooks") },
-      { keys: "gr", description: "Roles & permissions", action: () => router.push("/admin/roles") },
+      { keys: "ga", description: "Partners (admin home)", action: () => routerRef.current.push("/admin") },
+      { keys: "gd", description: "Partner Pulse dashboard", action: () => routerRef.current.push("/dashboard") },
+      { keys: "gk", description: "API & platform settings", action: () => routerRef.current.push("/admin/api-settings") },
+      { keys: "gw", description: "Webhooks", action: () => routerRef.current.push("/admin/webhooks") },
+      { keys: "gr", description: "Roles & permissions", action: () => routerRef.current.push("/admin/roles") },
       { keys: "?", description: "Shortcuts help", action: () => setHelpOpen(true) },
     ],
-    [router],
+    [],
   );
 
   useKeyboardShortcuts(shortcuts);

@@ -225,6 +225,8 @@ interface DiscoveryChatProps {
 
 export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatProps) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const apiFetch = useDashboardFetch();
   const { discoveryBotName } = useWhiteLabel();
   const discoveryQuestions = useMemo(() => {
@@ -310,12 +312,12 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     if (redirectCountdown == null) return;
     if (redirectCountdown <= 0) {
       setRedirectCountdown(null);
-      if (clientId) router.push(`/dashboard/${clientId}`);
+      if (clientId) routerRef.current.push(`/dashboard/${clientId}`);
       return;
     }
     const id = setTimeout(() => setRedirectCountdown((c) => (c != null ? c - 1 : c)), 1000);
     return () => clearTimeout(id);
-  }, [redirectCountdown, clientId, router]);
+  }, [redirectCountdown, clientId]);
 
   const [hasLoadedExisting, setHasLoadedExisting] = useState(false);
   const [resumePrompt, setResumePrompt] = useState<{

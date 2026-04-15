@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { performLogin, getSession, getPostLoginRedirect } from '@/lib/loginHelper';
@@ -15,6 +15,8 @@ function MagicLinkContent() {
     '/sabuji-icon.png';
   const searchParams = useSearchParams();
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const token = searchParams.get('token');
   const [status, setStatus] = useState<'verifying' | 'success' | 'error'>('verifying');
   const [error, setError] = useState('');
@@ -56,8 +58,8 @@ function MagicLinkContent() {
 
         const session = await getSession();
         const redirect = getPostLoginRedirect(session, 'agency');
-        router.push(redirect.path);
-        router.refresh();
+        routerRef.current.push(redirect.path);
+        routerRef.current.refresh();
       } catch {
         if (!cancelled) {
           setError('Network error. Please try again.');
@@ -67,7 +69,7 @@ function MagicLinkContent() {
     })();
 
     return () => { cancelled = true; };
-  }, [token, router]);
+  }, [token]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
@@ -17,6 +17,8 @@ interface ClientRow {
 
 export default function WelcomePage() {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const apiFetch = useDashboardFetch();
   const { brandLabel } = useWhiteLabel();
   const [userName, setUserName] = useState("");
@@ -49,9 +51,9 @@ export default function WelcomePage() {
   useEffect(() => {
     if (loading) return;
     if (hasBrand && hasPulse && hasStrategy) {
-      router.replace("/dashboard");
+      routerRef.current.replace("/dashboard");
     }
-  }, [loading, hasBrand, hasPulse, hasStrategy, router]);
+  }, [loading, hasBrand, hasPulse, hasStrategy]);
 
   useEffect(() => {
     if (loading || typeof window === "undefined") return;

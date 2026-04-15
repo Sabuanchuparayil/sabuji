@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useAdminToken } from "../AdminTokenProvider";
@@ -139,6 +139,8 @@ export default function AdminPlansPage() {
   const [newPlan, setNewPlan] = useState<PlanFormCreateInput>(emptyNewPlan);
   const [creating, setCreating] = useState(false);
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
 
   const apiFetch = useCallback(
     async (path: string, opts?: RequestInit) => {
@@ -159,15 +161,15 @@ export default function AdminPlansPage() {
   const fetchPlans = useCallback(async () => {
     try {
       const res = await apiFetch("/api/admin/plans");
-      if (res.status === 401) router.push("/auth/login");
-      if (res.status === 403) router.push("/dashboard");
+      if (res.status === 401) routerRef.current.push("/auth/login");
+      if (res.status === 403) routerRef.current.push("/dashboard");
       if (res.ok) setPlans(await res.json());
     } catch {
       setPlans([]);
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, router]);
+  }, [apiFetch]);
 
   useEffect(() => {
     fetchPlans();

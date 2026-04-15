@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { useAgencyMe } from "@/hooks/useAgencyMe";
 import type { ServerBranding } from "@/lib/server-branding";
 
@@ -52,14 +52,14 @@ export function WhiteLabelProvider({
   const { data, loading } = useAgencyMe();
   const pd = platformDefaultsValue(platformDefaults);
 
-  let value: WhiteLabelContextValue;
-  if (loading) {
-    value = { ...defaultConfig, brandLabel: pd.brandLabel, brandLogo: pd.brandLogo, primaryColor: pd.primaryColor, discoveryBotName: pd.discoveryBotName };
-  } else {
+  const value = useMemo<WhiteLabelContextValue>(() => {
+    if (loading) {
+      return { ...defaultConfig, brandLabel: pd.brandLabel, brandLogo: pd.brandLogo, primaryColor: pd.primaryColor, discoveryBotName: pd.discoveryBotName };
+    }
     const cfg = data?.agency?.whiteLabelConfig as WhiteLabelConfig | undefined;
     if (cfg && typeof cfg === "object" && (cfg.brandName || cfg.logoUrl)) {
       const label = cfg.brandName ?? pd.brandLabel;
-      value = {
+      return {
         brandLabel: label,
         brandLogo: cfg.logoUrl ?? null,
         primaryColor: cfg.primaryColor ?? null,
@@ -68,17 +68,16 @@ export function WhiteLabelProvider({
         config: cfg,
         loading: false,
       };
-    } else {
-      value = {
-        brandLabel: pd.brandLabel,
-        brandLogo: pd.brandLogo,
-        primaryColor: pd.primaryColor,
-        discoveryBotName: pd.discoveryBotName,
-        config: null,
-        loading: false,
-      };
     }
-  }
+    return {
+      brandLabel: pd.brandLabel,
+      brandLogo: pd.brandLogo,
+      primaryColor: pd.primaryColor,
+      discoveryBotName: pd.discoveryBotName,
+      config: null,
+      loading: false,
+    };
+  }, [loading, data, pd.brandLabel, pd.brandLogo, pd.primaryColor, pd.discoveryBotName]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

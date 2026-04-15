@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useDashboardFetch } from "../DashboardTokenProvider";
@@ -139,11 +139,14 @@ export default function UsagePage() {
     }
   }, [topupParam, subscriptionParam, addonParam, slugParam, apiFetch]);
 
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
   const loadUsage = useCallback(() => {
     setErrorStatus(null);
     apiFetch("/api/agency/usage")
       .then((res) => {
-        if (res.status === 401) { router.push("/auth/login"); return { _status: 401 }; }
+        if (res.status === 401) { routerRef.current.push("/auth/login"); return { _status: 401 }; }
         if (res.status === 502 || res.status === 503) { setErrorStatus(res.status); return null; }
         if (res.status === 400 || res.status === 403) return null;
         return res.json();
@@ -151,7 +154,7 @@ export default function UsagePage() {
       .then((d) => (d && !("_status" in d) ? setData(d) : setData(null)))
       .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [router, apiFetch]);
+  }, [apiFetch]);
 
   const loadAddons = useCallback(() => {
     apiFetch("/api/agency/addons")

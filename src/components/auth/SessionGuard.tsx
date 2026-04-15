@@ -17,12 +17,13 @@ export function SessionGuard({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [status, setStatus] = useState<'checking' | 'redirect'>('checking');
   const retriedRef = useRef(false);
 
   useEffect(() => {
     if (serverSession?.user) return;
-    // Already verified session via client fetch — waiting for router.refresh() to complete
     if (retriedRef.current) return;
     let cancelled = false;
     (async () => {
@@ -32,7 +33,7 @@ export function SessionGuard({
         if (cancelled) return;
         if (data?.user?.id) {
           retriedRef.current = true;
-          router.refresh();
+          routerRef.current.refresh();
         } else {
           setStatus('redirect');
         }
@@ -41,7 +42,7 @@ export function SessionGuard({
       }
     })();
     return () => { cancelled = true; };
-  }, [serverSession?.user, router]);
+  }, [serverSession?.user]);
 
   useEffect(() => {
     if (status === 'redirect') {

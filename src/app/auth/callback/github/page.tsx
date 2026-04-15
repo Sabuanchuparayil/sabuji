@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
@@ -8,6 +8,8 @@ import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
 function GitHubCallbackContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [err, setErr] = useState<string | null>(null);
 
   const errorParam = searchParams.get('error');
@@ -40,11 +42,11 @@ function GitHubCallbackContent() {
         const stored =
           typeof window !== 'undefined' ? sessionStorage.getItem('sabuji_oauth_return') : null;
         if (typeof window !== 'undefined') sessionStorage.removeItem('sabuji_oauth_return');
-        router.push(getSafeCallbackUrl(stored));
-        router.refresh();
+        routerRef.current.push(getSafeCallbackUrl(stored));
+        routerRef.current.refresh();
       })
       .catch(() => setErr('Network error'));
-  }, [errorParam, errorDescParam, codeParam, stateParam, router]);
+  }, [errorParam, errorDescParam, codeParam, stateParam]);
 
   if (err) {
     return (

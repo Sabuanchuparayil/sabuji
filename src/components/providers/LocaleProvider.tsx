@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { type SupportedLocale, SUPPORTED_LOCALES, RTL_LOCALES, LOCALE_NAMES } from "@/lib/i18n";
 
 interface LocaleContextValue {
@@ -55,10 +55,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("sabuji-locale", newLocale);
   }, []);
 
+  const value = useMemo<LocaleContextValue>(
+    () => ({ locale, direction, isRtl, setLocale, localeNames: LOCALE_NAMES, supportedLocales: SUPPORTED_LOCALES }),
+    [locale, direction, isRtl, setLocale],
+  );
+
   return (
-    <LocaleContext.Provider
-      value={{ locale, direction, isRtl, setLocale, localeNames: LOCALE_NAMES, supportedLocales: SUPPORTED_LOCALES }}
-    >
+    <LocaleContext.Provider value={value}>
       {children}
     </LocaleContext.Provider>
   );

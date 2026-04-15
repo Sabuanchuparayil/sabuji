@@ -114,7 +114,7 @@ export default function TeamPage() {
         setTeamAccessError((prev) => prev ?? "Some team actions are restricted by your current role.");
         console.error('[Team] invites fetch error:', err);
       });
-  }, [router, apiFetch]);
+  }, [apiFetch]);
 
   const canInvite = Boolean(
     (agencyRole && canManageAgencyUsers(agencyRole as "AGENCY_SUPER_ADMIN" | "AGENCY_ADMIN" | "AGENCY_EDITOR" | "AGENCY_VIEWER")) ||
