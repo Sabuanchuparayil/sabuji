@@ -1,5 +1,4 @@
-import type { Prisma } from "@prisma/client";
-import { PrismaClient } from "../generated/clients-client/client";
+import { PrismaClient, Prisma } from "../generated/clients-client/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { baseLogger } from "@sabuji/shared";
 
