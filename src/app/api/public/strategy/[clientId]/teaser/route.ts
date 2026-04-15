@@ -78,11 +78,15 @@ export async function GET(
       );
     }
 
+    const cacheHeader = res.ok
+      ? "public, max-age=300, s-maxage=600"
+      : "no-store";
+
     return new NextResponse(body, {
       status: res.status,
       headers: {
         "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=300, s-maxage=600",
+        "Cache-Control": cacheHeader,
       },
     });
   } catch {
