@@ -86,7 +86,58 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
     }
   };
 
-  if (loading) return <div className="flex justify-center p-8"><Spinner /></div>;
+
+  const handleSaveWebhook = async () => {
+    if (!formData.name || !formData.url || !formData.platform) {
+      toast.error('Name, URL, and platform are required');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (selectedWebhook) {
+        // Update existing webhook
+        const res = await fetch(`/api/admin/agencies/${agencyId}/webhooks/${selectedWebhook.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...formData,
+            eventTypes: ['test'], // Default events
+            reason: 'Updated via admin dashboard',
+          }),
+        });
+
+        if (!res.ok) throw new Error('Failed to update');
+        toast.success('Webhook updated successfully');
+      } else {
+        // Create new webhook
+        const res = await fetch(`/api/admin/agencies/${agencyId}/webhooks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...formData,
+            eventTypes: ['test'], // Default events
+            reason: 'Created via admin dashboard',
+          }),
+        });
+
+        if (!res.ok) throw new Error('Failed to create');
+        toast.success('Webhook created successfully');
+      }
+
+      setShowModal(false);
+      setFormData({ name: '', url: '', platform: 'webhook' });
+      setSelectedWebhook(null);
+      await fetchWebhooks();
+    } catch (error) {
+      toast.error(selectedWebhook ? 'Failed to update webhook' : 'Failed to create webhook');
+      console.error(error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+    if (loading) return <div className="flex justify-center p-8"><Spinner /></div>;
 
   return (
     <div className="space-y-6">
@@ -185,7 +236,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
 
           <div className="flex gap-3 justify-end pt-4">
             <Button variant="outline" onClick={() => setShowModal(false)}>Cancel</Button>
-            <Button onClick={() => { /* Save logic */ }} disabled={submitting}>
+            <Button onClick={handleSaveWebhook} disabled={submitting}>
               {submitting ? <Spinner /> : 'Save Webhook'}
             </Button>
           </div>

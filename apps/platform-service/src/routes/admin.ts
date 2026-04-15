@@ -1399,6 +1399,13 @@ router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
       return res.status(400).json({ error: "Missing platform or apiKey" });
     }
 
+    // Check if integration already exists to determine change type
+    const existingIntegration = await prisma.socialMediaIntegration.findUnique({
+      where: { agencyId_platform: { agencyId, platform } },
+    });
+
+    const isUpdate = !!existingIntegration;
+
     // TODO: Encrypt sensitive data using encryption service
     const integration = await prisma.socialMediaIntegration.upsert({
       where: { agencyId_platform: { agencyId, platform } },
@@ -1421,24 +1428,24 @@ router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
       },
     });
 
-    // Log this change to audit trail
+    // Log this change to audit trail with correct change type
     await prisma.platformSettingAuditLog.create({
       data: {
         agencyId,
         settingKey: `${platform}_integration`,
         settingGroup: "social_integrations",
-        changeType: "create",
+        changeType: isUpdate ? "update" : "create",
         changedBy: "system",
         changedByName: "System",
         reason: req.body.reason,
         ipAddress: req.ip,
         userAgent: req.get("user-agent"),
-        oldValue: null,
+        oldValue: isUpdate ? "***REDACTED***" : null,
         newValue: "***REDACTED***",
       },
     });
 
-    res.status(201).json({ id: integration.id, platform, accountHandle, createdAt: integration.createdAt });
+    res.status(isUpdate ? 200 : 201).json({ id: integration.id, platform, accountHandle, createdAt: integration.createdAt });
   } catch (e) {
     svcLog.error("Failed to create social integration", { error: String(e) });
     res.status(500).json({ error: "Failed to create social integration" });
@@ -1555,6 +1562,7 @@ router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
     const { name, url, eventTypes, isActive, retryCount } = req.body;
 
     const oldWebhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
+    if (!oldWebhook) return res.status(404).json({ error: "Webhook not found" });
 
     const updated = await prisma.webhookConfig.update({
       where: { id: webhookId },
@@ -1579,7 +1587,7 @@ router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
         reason: req.body.reason,
         ipAddress: req.ip,
         userAgent: req.get("user-agent"),
-        oldValue: JSON.stringify({ name: oldWebhook?.name, url: oldWebhook?.url }),
+        oldValue: JSON.stringify({ name: oldWebhook.name, url: oldWebhook.url }),
         newValue: JSON.stringify({ name: updated.name, url: updated.url }),
       },
     });
@@ -1680,6 +1688,40 @@ router.get("/agencies/:agencyId/webhooks/:webhookId/logs", async (req, res) => {
   }
 });
 
+/** DELETE /admin/agencies/:agencyId/webhooks/:webhookId — delete webhook */
+router.delete("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
+  try {
+    const { agencyId, webhookId } = req.params;
+
+    const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
+    if (!webhook) return res.status(404).json({ error: "Webhook not found" });
+
+    await prisma.webhookConfig.delete({
+      where: { id: webhookId },
+    });
+
+    await prisma.platformSettingAuditLog.create({
+      data: {
+        agencyId,
+        settingKey: `webhook_${webhookId}`,
+        settingGroup: "webhooks",
+        changeType: "delete",
+        changedBy: "system",
+        changedByName: "System",
+        reason: req.body?.reason,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent"),
+        oldValue: JSON.stringify({ name: webhook.name, url: webhook.url }),
+        newValue: null,
+      },
+    });
+
+    res.json({ success: true });
+  } catch (e) {
+    svcLog.error("Failed to delete webhook", { error: String(e) });
+    res.status(500).json({ error: "Failed to delete webhook" });
+  }
+});
 /** GET /admin/validation-rules — get all validation rules */
 router.get("/validation-rules", async (req, res) => {
   try {
