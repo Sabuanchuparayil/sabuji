@@ -2,7 +2,7 @@
  * Login/signup rate limit — Redis when REDIS_URL is set, else in-memory (see @sabuji/shared).
  */
 import type { Request } from "express";
-import { expressLoginRateLimitMiddleware, resetLoginRateLimitMemory } from "@sabuji/shared";
+import { expressLoginRateLimitMiddleware, resetLoginRateLimitMemory } from "@sabuji/shared/server";
 
 function maxAttempts(): number {
   const n = parseInt(process.env.LOGIN_RATE_LIMIT_MAX || "20", 10);

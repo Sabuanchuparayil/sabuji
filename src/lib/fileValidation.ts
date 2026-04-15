@@ -143,7 +143,7 @@ export function sanitizeSvg(raw: string): string | null {
     .replace(DATA_URI_SCRIPT, 'data:text/plain');
 
   const stripped = sanitized.replace(/<[^>]*>/g, '').trim();
-  if (!stripped && !/<svg[^>]*>.*<\/svg>/is.test(sanitized)) return null;
+  if (!stripped && !/<svg[^>]*>[\s\S]*<\/svg>/i.test(sanitized)) return null;
 
   return sanitized;
 }

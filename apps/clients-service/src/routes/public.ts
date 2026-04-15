@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { checkTeaserRateLimit } from "@sabuji/shared";
+import { checkTeaserRateLimit } from "@sabuji/shared/server";
 import { prisma } from "../lib/db";
 
 const router = Router();

@@ -1,4 +1,4 @@
-import { expressRateLimitMiddleware } from "@sabuji/shared";
+import { expressRateLimitMiddleware } from "@sabuji/shared/server";
 
 function defaultApiWindowMs(): number {
   const sec = parseInt(process.env.API_RATE_LIMIT_WINDOW_SEC || "60", 10);
