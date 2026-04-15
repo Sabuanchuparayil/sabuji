@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { CANONICAL_SITE_ORIGIN, svcLog} from "@sabuji/shared";
+import { CANONICAL_SITE_ORIGIN, svcLog, verifyTurnstile } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
@@ -98,7 +98,12 @@ router.get("/pulse-badge/:clientId", async (req, res) => {
 });
 
 router.post("/prospect-scan", async (req, res) => {
-  const { websiteUrl, email } = req.body ?? {};
+  const { websiteUrl, email, turnstileToken } = req.body ?? {};
+  const ts =
+    typeof turnstileToken === "string" ? turnstileToken.trim() : "";
+  if (!(await verifyTurnstile(ts))) {
+    return res.status(403).json({ error: "Captcha verification failed. Please try again." });
+  }
   if (!websiteUrl || typeof websiteUrl !== "string") {
     return res.status(400).json({ error: "websiteUrl required" });
   }

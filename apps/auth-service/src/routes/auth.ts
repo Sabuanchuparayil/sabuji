@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
-import { baseLogger, publicAppOrigin, isValidEmail } from "@sabuji/shared";
+import { baseLogger, publicAppOrigin, isValidEmail, verifyTurnstile } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
@@ -144,6 +144,11 @@ router.post("/login", loginRateLimit, async (req, res) => {
 /** POST /signup/send-otp — send 6-digit code for email/password signup */
 router.post("/signup/send-otp", loginRateLimit, async (req, res) => {
   try {
+    const turnstileToken =
+      typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
+    if (!(await verifyTurnstile(turnstileToken))) {
+      return res.status(403).json({ error: "Captcha verification failed. Please try again." });
+    }
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     if (!email || !isValidEmail(email)) {
       return res.status(400).json({ error: "Valid email is required" });
@@ -200,6 +205,11 @@ router.post("/signup/verify-otp", loginRateLimit, async (req, res) => {
 /** POST /signup */
 router.post("/signup", loginRateLimit, async (req, res) => {
   try {
+    const turnstileToken =
+      typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
+    if (!(await verifyTurnstile(turnstileToken))) {
+      return res.status(403).json({ error: "Captcha verification failed. Please try again." });
+    }
     const { name, email, password, gdprConsent } = req.body ?? {};
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Missing required fields" });

@@ -5,6 +5,7 @@ import {
   getServiceUrl,
   publicAppOrigin,
   svcLog,
+  verifyTurnstile,
 } from "@sabuji/shared";
 import {
   checkPulseLeadIpRateLimit,
@@ -53,6 +54,16 @@ function getClientIp(req: Request): string {
   return req.socket.remoteAddress || "unknown";
 }
 
+async function requireTurnstile(req: Request, res: Response): Promise<boolean> {
+  const token =
+    typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
+  if (!(await verifyTurnstile(token))) {
+    res.status(403).json({ error: "Captcha verification failed. Please try again." });
+    return false;
+  }
+  return true;
+}
+
 const KB = `You are a Sabuji assistant. Help users understand the product briefly.
 Sabuji is an AI-powered social media management platform for agencies and client brands.
 Features: multi-client dashboard, AI discovery and strategy, content calendar, Pulse competitive analysis, analytics, team and stakeholders, client portal, social connections (Instagram, Facebook, X, LinkedIn, TikTok, YouTube, Threads, Bluesky, Google Business).
@@ -80,6 +91,7 @@ router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) =
   if (!(await checkPulseLeadIpRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Try again later." });
   }
+  if (!(await requireTurnstile(req, res))) return;
   const body = req.body ?? {};
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -111,6 +123,7 @@ router.post("/pulse-leads/verify-email-otp", async (req: Request, res: Response)
   if (!(await checkPulseLeadConfirmRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
+  if (!(await requireTurnstile(req, res))) return;
   const body = req.body ?? {};
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -144,6 +157,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
   if (!(await checkPulseLeadIpRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Try again later." });
   }
+  if (!(await requireTurnstile(req, res))) return;
 
   const body = req.body ?? {};
   const name = typeof body.name === "string" ? body.name.trim() : "";
