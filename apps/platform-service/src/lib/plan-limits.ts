@@ -119,10 +119,10 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
 /**
  * Sync PlanLimit boolean feature flags to AgencyFeature rows.
  * Called when a partner's plan changes so plan-granted features
- * are enabled automatically. Manual overrides (features enabled by
- * an admin independently of the plan) are preserved — only features
- * that the plan grants are written; features the plan doesn't grant
- * are left untouched so admin-enabled overrides aren't revoked.
+ * match the active plan (including disabling features on downgrade).
+ * Admin overrides via PUT /admin/agencies/:id/features/:feature
+ * take effect immediately but will be re-evaluated on the next
+ * plan change.
  */
 export async function syncPlanFeatures(agencyId: string, plan: string): Promise<void> {
   const planKey = (plan || "launch").toLowerCase();
@@ -137,16 +137,23 @@ export async function syncPlanFeatures(agencyId: string, plan: string): Promise<
     },
   });
 
-  if (!planRow) return;
+  const syncOne = async (featureKey: string, enabled: boolean) => {
+    await prisma.agencyFeature.upsert({
+      where: { agencyId_feature: { agencyId, feature: featureKey } },
+      create: { agencyId, feature: featureKey, enabled },
+      update: { enabled },
+    });
+  };
+
+  if (!planRow) {
+    for (const featureKey of Object.values(PLAN_FEATURE_MAP)) {
+      await syncOne(featureKey, false);
+    }
+    return;
+  }
 
   for (const [dbCol, featureKey] of Object.entries(PLAN_FEATURE_MAP)) {
-    const planEnabled = !!(planRow as Record<string, unknown>)[dbCol];
-    if (planEnabled) {
-      await prisma.agencyFeature.upsert({
-        where: { agencyId_feature: { agencyId, feature: featureKey } },
-        create: { agencyId, feature: featureKey, enabled: true },
-        update: { enabled: true },
-      });
-    }
+    const enabled = !!(planRow as Record<string, unknown>)[dbCol];
+    await syncOne(featureKey, enabled);
   }
 }
