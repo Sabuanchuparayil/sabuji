@@ -229,9 +229,6 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
   return res.status(201).json({
     id: row.id,
     sessionId: row.sessionId,
-    confirmCode,
-    confirmCodeExp: row.confirmCodeExp?.toISOString(),
-    emailVerificationSent: true,
   });
 });
 

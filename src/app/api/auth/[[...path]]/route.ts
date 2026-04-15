@@ -168,7 +168,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (path?.[0] === "login") return handleLogin(request);
   if (
     path?.[0] === "oauth" &&
-    (path?.[1] === "google" || path?.[1] === "github") &&
+    (path?.[1] === "google" || path?.[1] === "facebook" || path?.[1] === "github") &&
     path?.[2] !== "authorize"
   ) {
     return handleOAuthExchange(request, path);

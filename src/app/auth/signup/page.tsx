@@ -125,6 +125,12 @@ function SignupForm() {
     return () => clearTimeout(t);
   }, [otpStep, otpResendSeconds]);
 
+  useEffect(() => {
+    if (otpStep === 'otp') {
+      requestAnimationFrame(() => otpRefs.current[0]?.focus());
+    }
+  }, [otpStep]);
+
   const startOAuth = async (provider: 'google' | 'facebook' | 'github') => {
     setError('');
     setOauthBusy(provider);
