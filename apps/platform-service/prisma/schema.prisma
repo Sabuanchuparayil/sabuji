@@ -74,6 +74,10 @@ model Agency {
   prospectScans    ProspectScan[]
   features         AgencyFeature[]
   apiConfigs       AgencyApiConfig[]
+  auditLogs        PlatformSettingAuditLog[]
+  webhooks         WebhookConfig[]
+  socialIntegrations SocialMediaIntegration[]
+  validationRules  SettingValidationRule[]
 
   @@index([stripeCustomerId])
   @@index([partnerStatus])
@@ -492,3 +496,116 @@ model ProspectScan {
   @@index([ipAddress, createdAt])
   @@schema("platform")
 }
+
+/// Platform Settings Audit Log — tracks all setting changes with who, what, when, why.
+model PlatformSettingAuditLog {
+  id            String   @id @default(cuid())
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  settingKey    String   // e.g., "openai_api_key", "twitter_api_key", "webhook_secret"
+  settingGroup  String   // e.g., "ai_providers", "social_integrations", "webhooks"
+  oldValue      String?  @db.Text
+  newValue      String?  @db.Text
+  changeType    String   // "create" | "update" | "delete" | "test"
+  changedBy     String   // Admin user ID or system identifier
+  changedByName String?  // Admin name for display
+  reason        String?  // Why the change was made
+  ipAddress     String?
+  userAgent     String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  @@index([agencyId, createdAt])
+  @@index([settingKey])
+  @@index([settingGroup])
+  @@schema("platform")
+}
+
+/// Webhook Configuration — store and manage webhooks for integrations.
+model WebhookConfig {
+  id           String   @id @default(cuid())
+  agencyId     String
+  agency       Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name         String   // e.g., "Slack Notifications", "Discord Alerts"
+  url          String   @db.Text
+  eventTypes   String   // JSON array: ["pulse_complete", "content_published", "performance_threshold"]
+  platform     String   // "slack" | "discord" | "webhook" (custom)
+  isActive     Boolean  @default(true)
+  retryCount   Int      @default(3)
+  retryDelay   Int      @default(5000) // milliseconds
+  secret       String?  // For signing requests (HMAC)
+  headers      Json?    // Custom headers (JSON object)
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  logs WebhookLog[]
+
+  @@index([agencyId])
+  @@index([isActive])
+  @@schema("platform")
+}
+
+/// Webhook Execution Log — track webhook calls and their results.
+model WebhookLog {
+  id           String   @id @default(cuid())
+  webhookId    String
+  webhook      WebhookConfig @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  eventType    String   // Type of event that triggered this
+  triggerData  Json?    // Event payload sent to webhook
+  statusCode   Int?     // HTTP response status
+  responseBody String?  @db.Text
+  error        String?  @db.Text
+  retryAttempt Int      @default(0)
+  duration     Int?     // milliseconds
+  createdAt    DateTime @default(now())
+
+  @@index([webhookId, createdAt])
+  @@index([eventType])
+  @@schema("platform")
+}
+
+/// Social Media Integration Settings — store API keys for Twitter/X, TikTok, LinkedIn, etc.
+model SocialMediaIntegration {
+  id            String   @id @default(cuid())
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  platform      String   // "twitter" | "tiktok" | "linkedin" | "instagram" | "facebook"
+  apiKey        String   @db.Text // Encrypted
+  apiSecret     String?  @db.Text // Encrypted (if needed)
+  accessToken   String?  @db.Text // Encrypted
+  refreshToken  String?  @db.Text // Encrypted
+  expiresAt     DateTime? // Token expiration
+  isActive      Boolean  @default(true)
+  accountHandle String?  // e.g., @username or account ID
+  metadata      Json?    // Additional platform-specific data
+  lastSyncedAt  DateTime?
+  createdBy     String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([agencyId, platform])
+  @@index([agencyId])
+  @@index([platform])
+  @@schema("platform")
+}
+
+/// Settings Validation Rules — define constraints and alerts for admin settings.
+model SettingValidationRule {
+  id              String   @id @default(cuid())
+  agencyId        String?  // Null = global rule for all agencies
+  agency          Agency?  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  settingKey      String   // e.g., "request_timeout", "api_rate_limit"
+  validationType  String   // "min" | "max" | "regex" | "enum" | "custom"
+  validationValue String   // e.g., "1000" for min, "100000" for max
+  isAlert         Boolean  @default(false) // Should trigger notification on violation?
+  alertSeverity   String   @default("warning") // "info" | "warning" | "critical"
+  description     String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([agencyId])
+  @@index([settingKey])
+  @@schema("platform")
+}
+
+// Note: Relationship fields for Agency model added above

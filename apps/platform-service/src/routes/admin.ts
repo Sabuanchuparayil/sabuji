@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { svcLog} from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
@@ -1328,5 +1329,398 @@ router.delete("/webhooks/:id", async (req, res) => {
     return res.status(502).json({ error: "Clients service unreachable" });
   }
 });
+
+
+/** 
+ * ========== NEW ADMIN SETTINGS MANAGEMENT ENDPOINTS ==========
+ * High Priority: Audit logs, social media integrations, webhooks, validation
+ */
+
+/** GET /admin/agencies/:agencyId/audit-logs — get setting audit trail */
+router.get("/agencies/:agencyId/audit-logs", async (req, res) => {
+  try {
+    const { agencyId } = req.params;
+    const { limit = 100, offset = 0, settingGroup, changeType } = req.query;
+
+    const where: any = { agencyId };
+    if (settingGroup) where.settingGroup = settingGroup;
+    if (changeType) where.changeType = changeType;
+
+    const logs = await prisma.platformSettingAuditLog.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: Math.min(Number(limit), 500),
+      skip: Number(offset),
+    });
+
+    const total = await prisma.platformSettingAuditLog.count({ where });
+
+    res.json({ logs, total, limit: Number(limit), offset: Number(offset) });
+  } catch (e) {
+    svcLog.error("Failed to fetch audit logs", { error: String(e) });
+    res.status(500).json({ error: "Failed to fetch audit logs" });
+  }
+});
+
+/** GET /admin/agencies/:agencyId/social-integrations — list all social integrations */
+router.get("/agencies/:agencyId/social-integrations", async (req, res) => {
+  try {
+    const { agencyId } = req.params;
+
+    const integrations = await prisma.socialMediaIntegration.findMany({
+      where: { agencyId },
+      select: {
+        id: true,
+        platform: true,
+        isActive: true,
+        accountHandle: true,
+        expiresAt: true,
+        lastSyncedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        // Omit apiKey, apiSecret, accessToken, refreshToken for security
+      },
+    });
+
+    res.json(integrations);
+  } catch (e) {
+    svcLog.error("Failed to fetch social integrations", { error: String(e) });
+    res.status(500).json({ error: "Failed to fetch social integrations" });
+  }
+});
+
+/** POST /admin/agencies/:agencyId/social-integrations — create social integration */
+router.post("/agencies/:agencyId/social-integrations", async (req, res) => {
+  try {
+    const { agencyId } = req.params;
+    const { platform, apiKey, apiSecret, accountHandle, metadata } = req.body;
+
+    if (!platform || !apiKey) {
+      return res.status(400).json({ error: "Missing platform or apiKey" });
+    }
+
+    // TODO: Encrypt sensitive data using encryption service
+    const integration = await prisma.socialMediaIntegration.upsert({
+      where: { agencyId_platform: { agencyId, platform } },
+      update: {
+        apiKey,
+        apiSecret,
+        accountHandle,
+        metadata,
+        updatedAt: new Date(),
+      },
+      create: {
+        agencyId,
+        platform,
+        apiKey,
+        apiSecret,
+        accountHandle,
+        metadata,
+        isActive: true,
+        createdBy: "system",
+      },
+    });
+
+    // Log this change to audit trail
+    await prisma.platformSettingAuditLog.create({
+      data: {
+        agencyId,
+        settingKey: `${platform}_integration`,
+        settingGroup: "social_integrations",
+        changeType: "create",
+        changedBy: "system",
+        changedByName: "System",
+        reason: req.body.reason,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent"),
+        oldValue: null,
+        newValue: "***REDACTED***",
+      },
+    });
+
+    res.status(201).json({ id: integration.id, platform, accountHandle, createdAt: integration.createdAt });
+  } catch (e) {
+    svcLog.error("Failed to create social integration", { error: String(e) });
+    res.status(500).json({ error: "Failed to create social integration" });
+  }
+});
+
+/** DELETE /admin/agencies/:agencyId/social-integrations/:integrationId — remove integration */
+router.delete("/agencies/:agencyId/social-integrations/:integrationId", async (req, res) => {
+  try {
+    const { agencyId, integrationId } = req.params;
+
+    await prisma.socialMediaIntegration.delete({
+      where: { id: integrationId },
+    });
+
+    await prisma.platformSettingAuditLog.create({
+      data: {
+        agencyId,
+        settingKey: `integration_${integrationId}`,
+        settingGroup: "social_integrations",
+        changeType: "delete",
+        changedBy: "system",
+        changedByName: "System",
+        reason: req.body?.reason,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent"),
+        oldValue: "***REDACTED***",
+        newValue: null,
+      },
+    });
+
+    res.json({ success: true });
+  } catch (e) {
+    svcLog.error("Failed to delete social integration", { error: String(e) });
+    res.status(500).json({ error: "Failed to delete social integration" });
+  }
+});
+
+/** GET /admin/agencies/:agencyId/webhooks — list webhooks */
+router.get("/agencies/:agencyId/webhooks", async (req, res) => {
+  try {
+    const { agencyId } = req.params;
+
+    const webhooks = await prisma.webhookConfig.findMany({
+      where: { agencyId },
+      include: { logs: { take: 10, orderBy: { createdAt: "desc" } } },
+    });
+
+    res.json(webhooks);
+  } catch (e) {
+    svcLog.error("Failed to fetch webhooks", { error: String(e) });
+    res.status(500).json({ error: "Failed to fetch webhooks" });
+  }
+});
+
+/** POST /admin/agencies/:agencyId/webhooks — create webhook */
+router.post("/agencies/:agencyId/webhooks", async (req, res) => {
+  try {
+    const { agencyId } = req.params;
+    const { name, url, eventTypes, platform, retryCount, headers } = req.body;
+
+    if (!name || !url || !eventTypes || !platform) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    const secret = crypto.randomBytes(32).toString("hex");
+
+    const webhook = await prisma.webhookConfig.create({
+      data: {
+        agencyId,
+        name,
+        url,
+        eventTypes: JSON.stringify(eventTypes),
+        platform,
+        retryCount: retryCount || 3,
+        secret,
+        headers: headers || null,
+        createdBy: "system",
+      },
+    });
+
+    await prisma.platformSettingAuditLog.create({
+      data: {
+        agencyId,
+        settingKey: `webhook_${webhook.id}`,
+        settingGroup: "webhooks",
+        changeType: "create",
+        changedBy: "system",
+        changedByName: "System",
+        reason: req.body.reason,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent"),
+      },
+    });
+
+    res.status(201).json({
+      id: webhook.id,
+      name,
+      url,
+      platform,
+      isActive: webhook.isActive,
+      createdAt: webhook.createdAt,
+    });
+  } catch (e) {
+    svcLog.error("Failed to create webhook", { error: String(e) });
+    res.status(500).json({ error: "Failed to create webhook" });
+  }
+});
+
+/** PATCH /admin/agencies/:agencyId/webhooks/:webhookId — update webhook */
+router.patch("/agencies/:agencyId/webhooks/:webhookId", async (req, res) => {
+  try {
+    const { agencyId, webhookId } = req.params;
+    const { name, url, eventTypes, isActive, retryCount } = req.body;
+
+    const oldWebhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
+
+    const updated = await prisma.webhookConfig.update({
+      where: { id: webhookId },
+      data: {
+        ...(name && { name }),
+        ...(url && { url }),
+        ...(eventTypes && { eventTypes: JSON.stringify(eventTypes) }),
+        ...(isActive !== undefined && { isActive }),
+        ...(retryCount && { retryCount }),
+        updatedAt: new Date(),
+      },
+    });
+
+    await prisma.platformSettingAuditLog.create({
+      data: {
+        agencyId,
+        settingKey: `webhook_${webhookId}`,
+        settingGroup: "webhooks",
+        changeType: "update",
+        changedBy: "system",
+        changedByName: "System",
+        reason: req.body.reason,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent"),
+        oldValue: JSON.stringify({ name: oldWebhook?.name, url: oldWebhook?.url }),
+        newValue: JSON.stringify({ name: updated.name, url: updated.url }),
+      },
+    });
+
+    res.json(updated);
+  } catch (e) {
+    svcLog.error("Failed to update webhook", { error: String(e) });
+    res.status(500).json({ error: "Failed to update webhook" });
+  }
+});
+
+/** POST /admin/agencies/:agencyId/webhooks/:webhookId/test — test webhook */
+router.post("/agencies/:agencyId/webhooks/:webhookId/test", async (req, res) => {
+  try {
+    const { agencyId, webhookId } = req.params;
+
+    const webhook = await prisma.webhookConfig.findUnique({ where: { id: webhookId } });
+    if (!webhook) return res.status(404).json({ error: "Webhook not found" });
+
+    const testPayload = {
+      event: "test",
+      timestamp: new Date().toISOString(),
+      data: { message: "Test webhook payload" },
+    };
+
+    const signedBody = JSON.stringify(testPayload);
+
+    try {
+      const customHeaders: Record<string, string> = {};
+      if (webhook.headers) {
+        try {
+          const headersObj = typeof webhook.headers === 'string' ? JSON.parse(webhook.headers) : webhook.headers;
+          Object.entries(headersObj as any).forEach(([k, v]) => {
+            if (typeof v === 'string') customHeaders[k] = v;
+          });
+        } catch {}
+      }
+
+      const response = await fetch(webhook.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...customHeaders,
+        },
+        body: signedBody,
+      });
+
+      await prisma.webhookLog.create({
+        data: {
+          webhookId,
+          eventType: "test",
+          triggerData: testPayload,
+          statusCode: response.status,
+          responseBody: await response.text(),
+          duration: 0,
+        },
+      });
+
+      res.json({ success: true, statusCode: response.status });
+    } catch (e) {
+      await prisma.webhookLog.create({
+        data: {
+          webhookId,
+          eventType: "test",
+          triggerData: testPayload,
+          error: String(e),
+          duration: 0,
+        },
+      });
+
+      res.status(400).json({ error: "Webhook test failed", details: String(e) });
+    }
+  } catch (e) {
+    svcLog.error("Failed to test webhook", { error: String(e) });
+    res.status(500).json({ error: "Failed to test webhook" });
+  }
+});
+
+/** GET /admin/agencies/:agencyId/webhooks/:webhookId/logs — webhook execution logs */
+router.get("/agencies/:agencyId/webhooks/:webhookId/logs", async (req, res) => {
+  try {
+    const { webhookId } = req.params;
+    const { limit = 50, offset = 0 } = req.query;
+
+    const logs = await prisma.webhookLog.findMany({
+      where: { webhookId },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(Number(limit), 500),
+      skip: Number(offset),
+    });
+
+    const total = await prisma.webhookLog.count({ where: { webhookId } });
+
+    res.json({ logs, total, limit: Number(limit), offset: Number(offset) });
+  } catch (e) {
+    svcLog.error("Failed to fetch webhook logs", { error: String(e) });
+    res.status(500).json({ error: "Failed to fetch webhook logs" });
+  }
+});
+
+/** GET /admin/validation-rules — get all validation rules */
+router.get("/validation-rules", async (req, res) => {
+  try {
+    const rules = await prisma.settingValidationRule.findMany({
+      where: { agencyId: null }, // Global rules
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json(rules);
+  } catch (e) {
+    svcLog.error("Failed to fetch validation rules", { error: String(e) });
+    res.status(500).json({ error: "Failed to fetch validation rules" });
+  }
+});
+
+/** POST /admin/validation-rules — create validation rule */
+router.post("/admin/validation-rules", async (req, res) => {
+  try {
+    const { settingKey, validationType, validationValue, description, alertSeverity } = req.body;
+
+    if (!settingKey || !validationType || !validationValue) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    const rule = await prisma.settingValidationRule.create({
+      data: {
+        settingKey,
+        validationType,
+        validationValue,
+        description,
+        alertSeverity: alertSeverity || "warning",
+        isAlert: true,
+      },
+    });
+
+    res.status(201).json(rule);
+  } catch (e) {
+    svcLog.error("Failed to create validation rule", { error: String(e) });
+    res.status(500).json({ error: "Failed to create validation rule" });
+  }
+});
+
 
 export { router as adminRoutes };
