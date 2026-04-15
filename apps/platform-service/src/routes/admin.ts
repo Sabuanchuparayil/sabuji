@@ -1738,7 +1738,7 @@ router.get("/validation-rules", async (req, res) => {
 });
 
 /** POST /admin/validation-rules — create validation rule */
-router.post("/admin/validation-rules", async (req, res) => {
+router.post("/validation-rules", async (req, res) => {
   try {
     const { settingKey, validationType, validationValue, description, alertSeverity } = req.body;
 
