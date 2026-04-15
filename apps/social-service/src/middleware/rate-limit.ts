@@ -30,7 +30,7 @@ export function rateLimit(opts: { windowMs?: number; max?: number; keyPrefix?: s
         if (v.resetAt <= now) store.delete(k);
       }
     }
-    const ip = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
+    const ip = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
     const key = `${prefix}:${ip}`;
     const entry = store.get(key);
     if (entry && entry.resetAt > now) {

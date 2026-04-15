@@ -136,11 +136,14 @@ export function sanitizeSvg(raw: string): string | null {
   const HREF_SCRIPT = /\b(href|xlink:href)\s*=\s*["']\s*javascript:/gi;
   const DATA_URI_SCRIPT = /\bdata:\s*text\/html/gi;
 
-  let sanitized = raw
+  const sanitized = raw
     .replace(DANGEROUS_TAGS, '')
     .replace(EVENT_ATTRS, '')
     .replace(HREF_SCRIPT, 'href="about:blank"')
     .replace(DATA_URI_SCRIPT, 'data:text/plain');
+
+  const stripped = sanitized.replace(/<[^>]*>/g, '').trim();
+  if (!stripped && !/<svg[^>]*>.*<\/svg>/is.test(sanitized)) return null;
 
   return sanitized;
 }

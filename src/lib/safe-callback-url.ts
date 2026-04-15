@@ -23,8 +23,8 @@ export function getSafeCallbackUrl(raw: string | null | undefined): string {
 /** For SSR / non-window callers: validate a path-only string. */
 export function isSafeInternalPath(p: string | null | undefined): boolean {
   if (!p || typeof p !== "string") return false;
-  const t = p.trim().toLowerCase();
-  if (t.startsWith("javascript:") || t.startsWith("data:") || t.startsWith("vbscript:") || t.startsWith("blob:")) return false;
-  const raw = p.trim();
-  return raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/api/");
+  const t = p.trim();
+  const lower = t.toLowerCase();
+  if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:") || lower.startsWith("blob:")) return false;
+  return t.startsWith("/") && !t.startsWith("//") && !t.startsWith("/api/");
 }

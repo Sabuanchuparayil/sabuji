@@ -89,7 +89,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
       where: { email: String(email).trim().toLowerCase() },
       select: { id: true, email: true, name: true, password: true, agencyId: true, agencyRole: true, customRoleId: true, emailVerified: true },
     });
-    const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ?? req.ip ?? "unknown";
+    const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() || req.ip || "unknown";
     if (!user) {
       console.warn(`[security] login_failed email=${String(email).trim().toLowerCase()} ip=${clientIp} reason=user_not_found`);
       return res.status(401).json({ error: "Invalid credentials" });
