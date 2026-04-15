@@ -166,7 +166,7 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!publishRes.ok) {
           const errBody = await publishRes.json().catch(() => ({}));
-          svcLog.error("Release publish failed:", publishRes.status, errBody);
+          svcLog.error("Release publish failed", { status: publishRes.status, errBody });
           await recordFollowUpError(`Approved but publish queue failed (${publishRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {
@@ -181,7 +181,7 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!launchRes.ok) {
           const errBody = await launchRes.json().catch(() => ({}));
-          svcLog.error("Campaign launch failed:", launchRes.status, errBody);
+          svcLog.error("Campaign launch failed", { status: launchRes.status, errBody });
           await recordFollowUpError(`Approved but launch failed (${launchRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {
@@ -199,7 +199,7 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!revertRes.ok) {
           const errBody = await revertRes.json().catch(() => ({}));
-          svcLog.error("Campaign revert failed:", revertRes.status, errBody);
+          svcLog.error("Campaign revert failed", { status: revertRes.status, errBody });
           await recordFollowUpError(`Rejected but revert failed (${revertRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {

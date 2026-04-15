@@ -725,7 +725,7 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
       if (pl?.ownApiKeys) ownApiEnabled = true;
     }
   }
-  svcLog.info(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApiEnabled}`);
+  svcLog.info("[ai-config]", { agencyId, action, ownApiEnabled });
 
   // When ownApi is enabled, try agency-specific configs first
   if (ownApiEnabled) {

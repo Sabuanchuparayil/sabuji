@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog} from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { connectionsRoutes } from "./routes/connections";
 import { publishingRoutes } from "./routes/publishing";
 import { trendsRoutes } from "./routes/trends";
@@ -34,15 +34,14 @@ import { startFollowerSnapshotScheduler } from "./lib/follower-snapshot-schedule
 import { startMentionPollScheduler } from "./lib/mention-poll-scheduler";
 
 process.on("unhandledRejection", (reason) => {
-  svcLog.error(
-    "unhandled_rejection",
-    reason instanceof Error ? reason.message : String(reason),
-    { service: "social-service" }
+  baseLogger.error(
+    { err: reason instanceof Error ? reason.message : String(reason), service: "social-service" },
+    "unhandled_rejection"
   );
 });
 
 if (!process.env.JWT_SECRET?.trim()) {
-  svcLog.error("FATAL: JWT_SECRET environment variable is required");
+  baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
   process.exit(1);
 }
 
@@ -124,7 +123,7 @@ app.use("/internal", requireInternalToken, internalRoutes);
 
 if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  svcLog.error("Unhandled error:", err.message);
+  baseLogger.error({ err: err.message, service: "social-service" }, "unhandled_error");
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
@@ -134,9 +133,10 @@ if (redisEnabled) {
   startInsightsWorker();
   startTokenRefreshWorker();
   startAdSyncWorker();
-  svcLog.info("BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
+  baseLogger.info({ service: "social-service" }, "BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
 } else {
-  svcLog.warn(
+  baseLogger.warn(
+    { service: "social-service" },
     "REDIS_URL is not set: jobs run in-process (suitable for dev/single node). Set REDIS_URL in production for durable queues and horizontal scaling."
   );
 }
@@ -147,7 +147,7 @@ startFollowerSnapshotScheduler();
 startMentionPollScheduler();
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  svcLog.info(`Social service listening on 0.0.0.0:${port}`);
+  baseLogger.info({ port, service: "social-service" }, "listening");
 });
 enableGracefulShutdown(server, {
   label: "social-service",

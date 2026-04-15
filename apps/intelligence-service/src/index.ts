@@ -6,12 +6,15 @@ config({ path: path.resolve(__dirname, "../.env") });
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog} from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { intelligenceRoutes } from "./routes/intelligence";
 import { requireAuth } from "./middleware/tenant";
 
 process.on("unhandledRejection", (reason) => {
-  svcLog.error("Unhandled rejection (intelligence-service):", reason instanceof Error ? reason.message : reason);
+  baseLogger.error(
+    { err: reason instanceof Error ? reason.message : String(reason), service: "intelligence-service" },
+    "unhandled_rejection"
+  );
 });
 
 const app = express();
@@ -45,11 +48,11 @@ app.use(requestLogMiddleware);
 app.use("/intelligence", requireAuth, intelligenceRoutes);
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  svcLog.error("Unhandled error:", err.message);
+  baseLogger.error({ err: err.message, service: "intelligence-service" }, "unhandled_error");
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  svcLog.info(`Intelligence service listening on 0.0.0.0:${port}`);
+  baseLogger.info({ port, service: "intelligence-service" }, "listening");
 });
 enableGracefulShutdown(server, { label: "intelligence-service" });

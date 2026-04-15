@@ -24,10 +24,11 @@ const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 /** Logs Prisma error code + meta (e.g. missing column) for production debugging. */
 function logPrismaError(route: string, err: unknown): void {
   const e = err as { code?: string; message?: string; meta?: unknown } | null;
-  const code = e?.code ? `[${e.code}]` : "";
-  const meta = e?.meta !== undefined ? ` meta=${JSON.stringify(e.meta)}` : "";
-  const msg = err instanceof Error ? err.message : String(err);
-  svcLog.error(route, code, msg, meta);
+  svcLog.error(route, {
+    code: e?.code,
+    meta: e?.meta,
+    err: err instanceof Error ? err.message : String(err),
+  });
 }
 
 function filterAllowedPermissions(input: unknown): string[] {

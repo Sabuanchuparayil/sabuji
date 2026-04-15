@@ -15,9 +15,27 @@ function attachLogExtras(args: unknown[]): Record<string, unknown> {
     if (a instanceof Error) {
       return { err: a.message, name: a.name, stack: a.stack };
     }
+    if (a !== null && typeof a === "object" && !Array.isArray(a)) {
+      return a as Record<string, unknown>;
+    }
     return { detail: a };
   }
-  return { details: args };
+  const merged: Record<string, unknown> = {};
+  const rest: unknown[] = [];
+  for (const a of args) {
+    if (a instanceof Error) {
+      merged.err = a.message;
+      merged.name = a.name;
+      merged.stack = a.stack;
+    } else if (a !== null && typeof a === "object" && !Array.isArray(a)) {
+      Object.assign(merged, a);
+    } else {
+      rest.push(a);
+    }
+  }
+  if (rest.length === 1) merged.detail = rest[0];
+  else if (rest.length > 1) merged.details = rest;
+  return merged;
 }
 
 /**

@@ -290,7 +290,7 @@ router.post("/whatsapp", async (req: Request, res: Response) => {
               });
               if (!r.ok) {
                 const err = await r.text();
-                svcLog.warn("[whatsapp-webhook] pulse confirm failed:", r.status, err.slice(0, 200));
+                svcLog.warn("[whatsapp-webhook] pulse confirm failed", { status: r.status, err: err.slice(0, 200) });
               }
             } catch (e) {
               svcLog.warn("[whatsapp-webhook] pulse confirm error:", e);

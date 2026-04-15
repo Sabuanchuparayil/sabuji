@@ -385,7 +385,7 @@ router.post("/create-onboarding-client", async (req, res) => {
           body: JSON.stringify({ clientId: client.id }),
         });
       } catch (e) {
-        svcLog.warn("Auto pulse trigger failed for onboarding client:", client.id, e);
+        svcLog.warn("Auto pulse trigger failed for onboarding client", { clientId: client.id, err: e instanceof Error ? e.message : e });
       }
     });
   }
@@ -584,7 +584,7 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
         await executePulseScan(client.id, client.agencyId, "cron");
         rescanned += 1;
       } catch (e) {
-        svcLog.warn("[cron/pulse-auto-rescan] scan failed", client.id, e);
+        svcLog.warn("[cron/pulse-auto-rescan] scan failed", { clientId: client.id, err: e instanceof Error ? e.message : e });
         continue;
       }
       const updated = await prisma.client.findUnique({
