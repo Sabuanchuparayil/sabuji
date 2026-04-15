@@ -906,8 +906,28 @@ export async function executePulseScan(
       console.warn("[pulse] Follower count fetch failed:", err instanceof Error ? err.message : err);
     }
   }
+
+  // Fall back to cached DB values for handles where live fetch returned null
+  for (let i = 0; i < followerResults.length; i++) {
+    if (followerResults[i].followers == null) {
+      const cached = handlesWithFollowers[i];
+      if (cached?.followers != null && cached.followers > 0) {
+        followerResults[i].followers = cached.followers;
+        totalFollowers += cached.followers;
+      }
+    }
+  }
+  // If we had no live results AND no cached results, also build followerResults from DB
+  if (followerResults.length === 0 && handlesWithFollowers.length > 0) {
+    for (const h of handlesWithFollowers) {
+      const f = h.followers != null && h.followers > 0 ? h.followers : null;
+      followerResults.push({ platform: h.platform, handle: h.handle!, followers: f, profileUrl: h.profileUrl ?? "" });
+      if (f != null) totalFollowers += f;
+    }
+  }
+
   if (handlesWithFollowers.length > 0 && followerResults.filter((f) => f.followers != null).length === 0) {
-    console.warn(`[pulse] Follower estimates: 0/${handlesWithFollowers.length} returned data. Handles: ${handlesWithFollowers.map((h) => `${h.platform}:${h.handle}`).join(", ")}`);
+    console.warn(`[pulse] Follower estimates: 0/${handlesWithFollowers.length} returned data (live + cached). Handles: ${handlesWithFollowers.map((h) => `${h.platform}:${h.handle}`).join(", ")}`);
   }
 
   const MAX_COMPETITORS_IN_PULSE = 5;
@@ -974,16 +994,17 @@ export async function executePulseScan(
         links: [],
       };
     }
+    const previousAnalysis = await prisma.clientSiteAnalysis.findFirst({
+      where: { clientId, url: rawUrl, type: "competitor" },
+      orderBy: { crawledAt: "desc" },
+      select: { seoNotes: true },
+    }).catch(() => null);
     try {
-      const previousAnalysis = await prisma.clientSiteAnalysis.findFirst({
-        where: { clientId, url: rawUrl, type: "competitor" },
-        orderBy: { crawledAt: "desc" },
-        select: { seoNotes: true },
-      });
       const previousSnapshot = coercePageSnapshot(previousAnalysis?.seoNotes);
       const result = await scanCompetitorWebsite(rawUrl, previousSnapshot);
       const compScore = computeSeoScoreFromSnapshot(result.snapshot);
 
+      const seoNotesWithLinks = { ...result.snapshot, _socialLinks: result.socialLinks } as unknown as Prisma.InputJsonValue;
       await prisma.clientSiteAnalysis.upsert({
         where: { clientId_url: { clientId, url: rawUrl } },
         create: {
@@ -995,7 +1016,7 @@ export async function executePulseScan(
           ogImage: result.snapshot.ogImage,
           statusCode: 200,
           seoScore: compScore,
-          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+          seoNotes: seoNotesWithLinks,
         },
         update: {
           title: result.snapshot.title,
@@ -1003,7 +1024,7 @@ export async function executePulseScan(
           ogImage: result.snapshot.ogImage,
           statusCode: 200,
           seoScore: compScore,
-          seoNotes: result.snapshot as unknown as Prisma.InputJsonValue,
+          seoNotes: seoNotesWithLinks,
           crawledAt: new Date(),
         },
       });
@@ -1037,6 +1058,8 @@ export async function executePulseScan(
       };
       return { base, links: result.socialLinks };
     } catch (e) {
+      const prevNotes = previousAnalysis?.seoNotes as Record<string, unknown> | null | undefined;
+      const cachedLinks = Array.isArray(prevNotes?._socialLinks) ? prevNotes!._socialLinks as string[] : [];
       return {
         base: {
           url: rawUrl,
@@ -1048,7 +1071,7 @@ export async function executePulseScan(
           error: e instanceof Error ? e.message : "Crawl failed",
           market,
         },
-        links: [],
+        links: cachedLinks,
       };
     }
   });
