@@ -111,8 +111,8 @@ if (!aiConfigured) {
 const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "clients-service", aiConfigured }, "listening");
 });
-server.keepAliveTimeout = 65_000;
-server.headersTimeout = 66_000;
+server.keepAliveTimeout = 124_000;
+server.headersTimeout = 125_000;
 enableGracefulShutdown(server, {
   label: "clients-service",
   onShutdown: () => prisma.$disconnect(),

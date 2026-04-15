@@ -55,6 +55,6 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "intelligence-service" }, "listening");
 });
-server.keepAliveTimeout = 65_000;
-server.headersTimeout = 66_000;
+server.keepAliveTimeout = 34_000;
+server.headersTimeout = 35_000;
 enableGracefulShutdown(server, { label: "intelligence-service" });
