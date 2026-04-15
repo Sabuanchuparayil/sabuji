@@ -77,6 +77,20 @@ model MagicLinkToken {
   @@schema("auth")
 }
 
+/** Short-lived email OTP for password signup verification (not OAuth). */
+model EmailOtp {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  otp                 String
+  attempts            Int       @default(0)
+  expiresAt           DateTime
+  otpSendCount        Int       @default(0)
+  otpSendWindowStart  DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@schema("auth")
+}
+
 model PasswordResetToken {
   id        String   @id @default(cuid())
   email     String

@@ -28,9 +28,19 @@ vi.mock("../lib/db", () => ({
     consentLog: {
       create: vi.fn(),
     },
+    emailOtp: {
+      findUnique: vi.fn(),
+      upsert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
     insight: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
   },
+}));
+
+vi.mock("../lib/send-otp-email", () => ({
+  sendSignupOtpEmail: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("../lib/internal-fetch", () => ({
@@ -50,7 +60,7 @@ vi.mock("../middleware/login-rate-limit", () => ({
 import { authRoutes } from "./auth";
 import { prisma } from "../lib/db";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import jwt, { type SignOptions } from "jsonwebtoken";
 
 const JWT_SECRET = "test-jwt-secret";
 
@@ -155,10 +165,28 @@ describe("Auth Routes", () => {
       });
       (prisma.user.findUnique as any).mockResolvedValue(null);
       (prisma.user.count as any).mockResolvedValue(5);
+      const emailVerifyToken = jwt.sign(
+        { typ: "signup_email_verify", email: "t@t.com" },
+        JWT_SECRET,
+        { algorithm: "HS256", expiresIn: "15m" } as SignOptions
+      );
       const app = createApp();
-      const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "Password1!", gdprConsent: true });
+      const res = await request(app)
+        .post("/signup")
+        .send({ name: "Test", email: "t@t.com", password: "Password1!", gdprConsent: true, emailVerifyToken });
       expect(res.status).toBe(403);
       expect(res.body.error).toMatch(/invite/i);
+    });
+
+    it("returns 400 when non-bootstrap signup missing email verification token", async () => {
+      (prisma.user.findUnique as any).mockResolvedValue(null);
+      (prisma.user.count as any).mockResolvedValue(3);
+      const app = createApp();
+      const res = await request(app)
+        .post("/signup")
+        .send({ name: "Test", email: "new2@test.com", password: "Password1!", gdprConsent: true });
+      expect(res.status).toBe(400);
+      expect(String(res.body.error)).toMatch(/verification/i);
     });
   });
 

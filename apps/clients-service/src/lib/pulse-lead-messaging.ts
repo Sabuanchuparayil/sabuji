@@ -81,6 +81,37 @@ async function emailSendContext(): Promise<{
 }
 
 /** Send “verify your email” after chatbot lead capture. */
+/** 6-digit OTP after chatbot lead capture (replaces link-only flow for immediate verification). */
+export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
+  const { key, from, brand } = await emailSendContext();
+  if (!key?.trim() || !from?.trim()) {
+    if (process.env.NODE_ENV === "production") {
+      console.warn("[pulse-lead] OTP email not sent: RESEND_API_KEY or EMAIL_FROM missing");
+    }
+    return false;
+  }
+  try {
+    const resend = new Resend(key);
+    const { error } = await resend.emails.send({
+      from,
+      to: [lead.email],
+      subject: `${lead.otp} is your ${brand} verification code`,
+      html: `
+        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;text-align:center;">
+          <h2 style="color:#1e293b;margin:0 0 8px;">Hi ${lead.name}</h2>
+          <p style="color:#475569;line-height:1.6;">Enter this code in the Sabuji chat to verify your email:</p>
+          <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#4f46e5;margin:24px 0;">${lead.otp}</div>
+          <p style="color:#94a3b8;font-size:13px;">Expires in 10 minutes. If you didn't use the Pulse chat on our site, ignore this email.</p>
+        </div>
+      `,
+    });
+    return !error;
+  } catch (e) {
+    console.error("[pulse-lead] OTP email:", e);
+    return false;
+  }
+}
+
 export async function sendPulseLeadEmailVerification(lead: {
   id: string;
   email: string;

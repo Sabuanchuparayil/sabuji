@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from '@/lib/passwordValidation';
 import Link from 'next/link';
@@ -28,8 +28,13 @@ function SignupForm() {
   const [couponStatus, setCouponStatus] = useState<'idle' | 'valid' | 'invalid' | 'checking'>('idle');
   const [couponMessage, setCouponMessage] = useState('');
   const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
+  const [otpStep, setOtpStep] = useState<'form' | 'otp'>('form');
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0);
+  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
+  const emailFromQuery = searchParams.get('email') ?? '';
   const pulseLeadParam = searchParams.get('pulseLead') ?? '';
   const callbackUrlParam = searchParams.get('callbackUrl');
   const callbackPath = useMemo(() => {
@@ -106,6 +111,17 @@ function SignupForm() {
     };
   }, [pulseLeadParam]);
 
+  useEffect(() => {
+    if (!emailFromQuery.trim() || pulseLeadParam.length >= 32) return;
+    setEmail((prev) => (prev.trim() ? prev : emailFromQuery.trim()));
+  }, [emailFromQuery, pulseLeadParam]);
+
+  useEffect(() => {
+    if (otpStep !== 'otp' || otpResendSeconds <= 0) return;
+    const t = setTimeout(() => setOtpResendSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpStep, otpResendSeconds]);
+
   const startOAuth = async (provider: 'google' | 'github') => {
     setError('');
     setOauthBusy(provider);
@@ -136,55 +152,143 @@ function SignupForm() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateFormFields = (): boolean => {
+    if (!name.trim()) {
+      setError('Please enter your name.');
+      return false;
+    }
     const { valid } = validate({ email, password });
-    if (!valid) return;
+    if (!valid) return false;
     if (!gdprConsent) {
       setError('You must accept the privacy policy and terms of service to create an account.');
-      return;
+      return false;
     }
     const pwCheck = validatePassword(password);
     if (!pwCheck.valid) {
       setError(pwCheck.message ?? 'Invalid password');
+      return false;
+    }
+    return true;
+  };
+
+  const completeSignupWithToken = async (emailVerifyToken: string) => {
+    const payload: Record<string, string | boolean> = {
+      name,
+      email,
+      password,
+      gdprConsent: true,
+      emailVerifyToken,
+    };
+    if (ref && !pulseLeadToken) payload.ref = ref;
+    if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
+    if (pulseLeadToken) payload.pulseLeadToken = pulseLeadToken;
+
+    const response = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const data = await response.json();
+      setError(messageFromApi(response.status, data?.error));
+      return false;
+    }
+
+    const loginRes = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    if (loginRes.ok) {
+      router.push('/dashboard/welcome');
+    } else {
+      router.push('/auth/login');
+    }
+    return true;
+  };
+
+  const sendVerificationCode = async () => {
+    setError('');
+    if (!validateFormFields()) return;
+    setLoading(true);
+    try {
+      const r = await fetch('/api/auth/signup/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setError(messageFromApi(r.status, data?.error));
+        return;
+      }
+      setOtpStep('otp');
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpResendSeconds(60);
+    } catch {
+      setError('Could not send verification code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyOtpAndSignup = async () => {
+    const code = otpDigits.join('').replace(/\D/g, '');
+    if (code.length !== 6) {
+      setError('Enter the 6-digit code from your email.');
       return;
     }
     setLoading(true);
     setError('');
-
     try {
-      const payload: Record<string, string | boolean> = { name, email, password, gdprConsent: true };
-      if (ref && !pulseLeadToken) payload.ref = ref;
-      if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
-      if (pulseLeadToken) payload.pulseLeadToken = pulseLeadToken;
-
-      const response = await fetch('/api/auth/signup', {
+      const vr = await fetch('/api/auth/signup/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), otp: code }),
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        setError(messageFromApi(response.status, data?.error));
+      const vd = await vr.json().catch(() => ({}));
+      if (!vr.ok || typeof vd.emailVerifyToken !== 'string') {
+        setError(messageFromApi(vr.status, vd?.error));
         return;
       }
-
-      const loginRes = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      if (loginRes.ok) {
-        router.push('/dashboard/welcome');
-      } else {
-        router.push('/auth/login');
-      }
-    } catch (err) {
-      setError('An error occurred');
+      await completeSignupWithToken(vd.emailVerifyToken);
+    } catch {
+      setError('Verification failed. Try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otpStep === 'form') {
+      await sendVerificationCode();
+    } else {
+      await verifyOtpAndSignup();
+    }
+  };
+
+  const setOtpDigit = (index: number, raw: string) => {
+    const d = raw.replace(/\D/g, '').slice(-1);
+    setOtpDigits((prev) => {
+      const next = [...prev];
+      next[index] = d;
+      return next;
+    });
+    if (d && index < 5) {
+      requestAnimationFrame(() => otpRefs.current[index + 1]?.focus());
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (text.length === 0) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < text.length; i++) next[i] = text[i]!;
+    setOtpDigits(next);
+    requestAnimationFrame(() => otpRefs.current[Math.min(text.length, 5)]?.focus());
   };
 
   return (
@@ -236,112 +340,173 @@ function SignupForm() {
           </div>
         )}
 
-        <div className="mb-4">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
-            Name
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
-            required
-          />
-        </div>
+        {otpStep === 'form' ? (
+          <>
+            <div className="mb-4">
+              <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+                Name
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
+                required
+              />
+            </div>
 
-        <div className="mb-4">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
-            Email
-          </label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            readOnly={!!pulseLeadToken}
-            className={`w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 placeholder:text-slate-400 dark:placeholder:text-slate-500 ${
-              pulseLeadToken
-                ? 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200'
-                : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-            }`}
-          />
-          {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
-        </div>
+            <div className="mb-4">
+              <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+                Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                readOnly={!!pulseLeadToken}
+                className={`w-full px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 placeholder:text-slate-400 dark:placeholder:text-slate-500 ${
+                  pulseLeadToken
+                    ? 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200'
+                    : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                }`}
+              />
+              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+            </div>
 
-        <div className="mb-4">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
-            Password
-          </label>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
-          <PasswordInput
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-blue-400"
-          />
-          {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
-        </div>
+            <div className="mb-4">
+              <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+                Password
+              </label>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
+              <PasswordInput
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-blue-400"
+              />
+              {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
+            </div>
 
-        <div className="mb-6">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
-            Coupon code <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value)}
-              placeholder="e.g. WELCOME20"
-              className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors dark:text-slate-100 dark:placeholder:text-slate-500 ${
-                couponStatus === 'valid'
-                  ? 'border-emerald-400 dark:border-emerald-600 focus:ring-emerald-300 dark:focus:ring-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40'
-                  : couponStatus === 'invalid'
-                    ? 'border-red-300 dark:border-red-700 focus:ring-red-300 dark:focus:ring-red-500 bg-white dark:bg-slate-800'
-                    : 'border-gray-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800'
-              }`}
-            />
-            {couponStatus === 'checking' && (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+            <div className="mb-6">
+              <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+                Coupon code <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value)}
+                  placeholder="e.g. WELCOME20"
+                  className={`w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 transition-colors dark:text-slate-100 dark:placeholder:text-slate-500 ${
+                    couponStatus === 'valid'
+                      ? 'border-emerald-400 dark:border-emerald-600 focus:ring-emerald-300 dark:focus:ring-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40'
+                      : couponStatus === 'invalid'
+                        ? 'border-red-300 dark:border-red-700 focus:ring-red-300 dark:focus:ring-red-500 bg-white dark:bg-slate-800'
+                        : 'border-gray-300 dark:border-slate-600 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-slate-800'
+                  }`}
+                />
+                {couponStatus === 'checking' && (
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                    <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+                {couponStatus === 'valid' && (
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  </div>
+                )}
               </div>
-            )}
-            {couponStatus === 'valid' && (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-              </div>
-            )}
-          </div>
-          {couponMessage && (
-            <p className={`mt-1 text-xs ${couponStatus === 'valid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
-              {couponMessage}
+              {couponMessage && (
+                <p className={`mt-1 text-xs ${couponStatus === 'valid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
+                  {couponMessage}
+                </p>
+              )}
+            </div>
+
+            <div className="mb-6">
+              <label className="flex items-start gap-3 cursor-pointer group">
+                <input
+                  type="checkbox"
+                  checked={gdprConsent}
+                  onChange={(e) => setGdprConsent(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 shrink-0"
+                />
+                <span className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed">
+                  I agree to the{' '}
+                  <Link href="/terms" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Terms of Service</Link>
+                  {' '}and{' '}
+                  <Link href="/privacy" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Privacy Policy</Link>.
+                  I consent to the processing of my data as described in the Privacy Policy.
+                </span>
+              </label>
+            </div>
+          </>
+        ) : (
+          <div className="mb-6 space-y-4">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              We sent a 6-digit code to{' '}
+              <span className="font-semibold text-slate-900 dark:text-slate-100">{email}</span>.{' '}
+              <button
+                type="button"
+                className="text-indigo-600 dark:text-indigo-400 hover:underline text-sm font-medium"
+                onClick={() => {
+                  setOtpStep('form');
+                  setOtpDigits(['', '', '', '', '', '']);
+                  setError('');
+                }}
+              >
+                Change email
+              </button>
             </p>
-          )}
-        </div>
-
-        <div className="mb-6">
-          <label className="flex items-start gap-3 cursor-pointer group">
-            <input
-              type="checkbox"
-              checked={gdprConsent}
-              onChange={(e) => setGdprConsent(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 shrink-0"
-            />
-            <span className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed">
-              I agree to the{' '}
-              <Link href="/terms" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Terms of Service</Link>
-              {' '}and{' '}
-              <Link href="/privacy" target="_blank" className="text-indigo-600 dark:text-indigo-400 hover:underline">Privacy Policy</Link>.
-              I consent to the processing of my data as described in the Privacy Policy.
-            </span>
-          </label>
-        </div>
+            <div className="flex gap-2 justify-between sm:justify-center sm:gap-3">
+              {otpDigits.map((d, i) => (
+                <input
+                  key={i}
+                  ref={(el) => {
+                    otpRefs.current[i] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                  maxLength={1}
+                  value={d}
+                  aria-label={`Digit ${i + 1}`}
+                  onChange={(e) => setOtpDigit(i, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace' && !otpDigits[i] && i > 0) {
+                      otpRefs.current[i - 1]?.focus();
+                    }
+                  }}
+                  onPaste={i === 0 ? handleOtpPaste : undefined}
+                  className="w-10 sm:w-12 h-12 text-center text-lg font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={otpResendSeconds > 0 || loading}
+              onClick={() => void sendVerificationCode()}
+              className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50 disabled:no-underline"
+            >
+              {otpResendSeconds > 0 ? `Resend code in ${otpResendSeconds}s` : 'Resend code'}
+            </button>
+          </div>
+        )}
 
         <button
           type="submit"
-          disabled={loading || !gdprConsent || !!oauthBusy}
+          disabled={loading || (otpStep === 'form' && (!gdprConsent || !!oauthBusy)) || (otpStep === 'otp' && !!oauthBusy)}
           className="w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
         >
-          {loading ? 'Signing up...' : 'Sign Up'}
+          {loading
+            ? otpStep === 'otp'
+              ? 'Creating account…'
+              : 'Sending code…'
+            : otpStep === 'otp'
+              ? 'Verify and create account'
+              : 'Send verification code'}
         </button>
 
+        {otpStep === 'form' && (
         <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
           <p className="text-center text-sm text-slate-500 dark:text-slate-400 mb-3">Or continue with</p>
           <div className="flex flex-col gap-2">
@@ -364,6 +529,7 @@ function SignupForm() {
           </div>
           <p className="mt-3 text-xs text-slate-400 dark:text-slate-500 text-center">Uses OAuth 2.0 with PKCE. Accept the terms above first.</p>
         </div>
+        )}
 
         <p className="mt-4 text-center text-gray-600 dark:text-slate-300">
           Already have an account?{' '}

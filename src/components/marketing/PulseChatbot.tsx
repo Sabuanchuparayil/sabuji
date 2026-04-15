@@ -28,18 +28,29 @@ type Step =
   | "phone"
   | "businessType"
   | "submitting"
-  | "whatsapp"
+  | "email-otp"
   | "done";
-
-/** Poll interval + max wait before we show a friendly timeout (WhatsApp webhook may be slow or misconfigured). */
-const WHATSAPP_POLL_MS = 3000;
-const WHATSAPP_TIMEOUT_MS = 2 * 60 * 1000;
 
 const DISPOSABLE_BLOCK = new Set([
   "yopmail.com",
   "guerrillamail.com",
   "tempmail.com",
   "mailinator.com",
+  "throwaway.email",
+  "temp-mail.org",
+  "10minutemail.com",
+  "trashmail.com",
+  "sharklasers.com",
+  "guerrillamailblock.com",
+  "grr.la",
+  "dispostable.com",
+  "maildrop.cc",
+  "fakeinbox.com",
+  "tempail.com",
+  "tempr.email",
+  "discard.email",
+  "mailnesia.com",
+  "getnada.com",
 ]);
 
 function isDisposable(email: string): boolean {
@@ -77,19 +88,25 @@ export function PulseChatbot() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [businessType, setBusinessType] = useState<"agency" | "business_owner" | "">("");
-  const [confirmCode, setConfirmCode] = useState<string | null>(null);
+  const [emailOtpInput, setEmailOtpInput] = useState("");
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0);
   const [error, setError] = useState("");
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: "bot" | "user"; text: string }[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
-  /** True only after WhatsApp confirmation (server marks `phoneConfirmed`). Skip/timeout/email-only paths stay false. */
+  /** True after email is verified (6-digit OTP or legacy flows). */
   const [pulseChatEnabled, setPulseChatEnabled] = useState(false);
   const confirmHandled = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const countryMeta = useMemo(() => COUNTRIES.find((c) => c.value === country) ?? COUNTRIES[0]!, [country]);
 
-  const waNumber = process.env.NEXT_PUBLIC_SABUJI_WHATSAPP_NUMBER?.replace(/\D/g, "") ?? "";
+  useEffect(() => {
+    if (step !== "email-otp" || otpResendSeconds <= 0) return;
+    const t = setTimeout(() => setOtpResendSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [step, otpResendSeconds]);
 
   const openChat = useCallback(() => {
     const pool = agentPool.length > 0 ? agentPool : FALLBACK_AGENT_NAMES;
@@ -106,6 +123,8 @@ export function PulseChatbot() {
     setError("");
     confirmHandled.current = false;
     setPulseChatEnabled(false);
+    setEmailOtpInput("");
+    setOtpResendSeconds(0);
   }, [agentPool]);
 
   useEffect(() => {
@@ -189,29 +208,41 @@ export function PulseChatbot() {
         setStep("businessType");
         return;
       }
-      const code = typeof data.confirmCode === "string" ? data.confirmCode : null;
-      setConfirmCode(code);
-      const emailVerifyHint =
-        " We also sent a short email to confirm your address — please click the link there (check spam).";
-      if (code && waNumber) {
-        setPulseChatEnabled(false);
+      setPulseChatEnabled(false);
+      setEmailOtpInput("");
+      setOtpResendSeconds(60);
+      const otpRes = await fetch("/api/public/pulse-leads/send-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, email: email.trim().toLowerCase() }),
+      });
+      const otpData = await otpRes.json().catch(() => ({}));
+      if (!otpRes.ok) {
         pushBot(
-          `${name.trim()}, to confirm your WhatsApp number, tap the button below — it opens WhatsApp with your confirmation code. Send that one message and you're all set!${emailVerifyHint}`
+          `${name.trim()}, we saved your request but couldn't send a verification code: ${typeof otpData.error === "string" ? otpData.error : "please try Resend."} Tap Resend code below.`
         );
       } else {
-        setPulseChatEnabled(false);
         pushBot(
-          `${name.trim()}, your request has been submitted!${emailVerifyHint} Our team will review your details and send you an access link at ${email.trim()} after approval. Thank you!`
+          `${name.trim()}, we've sent a 6-digit code to ${email.trim()}. Enter it below to verify your email (check spam).`
         );
       }
-      setStep(code && waNumber ? "whatsapp" : "done");
+      setStep("email-otp");
     } catch {
       setError("Network error. Please try again.");
       setStep("businessType");
     }
   };
 
-  const skipWhatsappVerification = useCallback(() => {
+  const sendEmailOtpToLead = async (): Promise<boolean> => {
+    const r = await fetch("/api/public/pulse-leads/send-email-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, email: email.trim().toLowerCase() }),
+    });
+    return r.ok;
+  };
+
+  const skipEmailVerification = useCallback(() => {
     if (confirmHandled.current) return;
     confirmHandled.current = true;
     setPulseChatEnabled(false);
@@ -219,58 +250,51 @@ export function PulseChatbot() {
       ...m,
       {
         role: "bot",
-        text: `No problem — you can skip WhatsApp for now. Our team will still review your request and contact you at ${email.trim()} within 48 hours.\n\n— ${agentName}, Sabuji`,
+        text: `No problem — you can skip verification for now. Our team will still review your request and contact you at ${email.trim()} within 48 hours.\n\n— ${agentName}, Sabuji`,
       },
     ]);
     setStep("done");
   }, [email, agentName, name]);
 
-  useEffect(() => {
-    if (step !== "whatsapp" || !sessionId) return;
-    const startedAt = Date.now();
-
-    const tick = async () => {
-      if (confirmHandled.current) return;
-
-      if (Date.now() - startedAt >= WHATSAPP_TIMEOUT_MS) {
-        confirmHandled.current = true;
-        setPulseChatEnabled(false);
-        setChatMessages((m) => [
-          ...m,
-          {
-            role: "bot",
-            text: `We haven't detected your WhatsApp confirmation yet (this can take a minute, or the message may not have reached us). No worries — our team will review your request and you'll hear from us at ${email.trim()} within 48 hours.\n\n— ${agentName}, Sabuji`,
-          },
-        ]);
-        setStep("done");
+  const verifyEmailOtp = async () => {
+    const otp = emailOtpInput.replace(/\D/g, "");
+    if (otp.length !== 6) {
+      setError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setError("");
+    setOtpSending(true);
+    try {
+      const r = await fetch("/api/public/pulse-leads/verify-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          email: email.trim().toLowerCase(),
+          otp,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setError(typeof d.error === "string" ? d.error : "Verification failed");
         return;
       }
-
-      try {
-        const r = await fetch(`/api/public/pulse-leads/confirm-status?sessionId=${encodeURIComponent(sessionId)}`);
-        if (!r.ok) return;
-        const d = await r.json();
-        if (d.confirmed) {
-          confirmHandled.current = true;
-          setPulseChatEnabled(true);
-          setChatMessages((m) => [
-            ...m,
-            {
-              role: "bot",
-              text: `You're all set, ${name.trim()}! Our team will review your request. You'll receive an access link at ${email.trim()} within 48 hours. Thank you for choosing Sabuji — we're excited to help ${businessName.trim()} grow!\n\n— ${agentName}, Sabuji`,
-            },
-          ]);
-          setStep("done");
-        }
-      } catch {
-        /* network error — retry on next interval */
+      confirmHandled.current = true;
+      setPulseChatEnabled(true);
+      let extra = "";
+      if (typeof d.registrationUrl === "string" && d.registrationUrl) {
+        extra = `\n\nWhen you're ready, open your registration link:\n${d.registrationUrl}`;
       }
-    };
-
-    const id = setInterval(() => void tick(), WHATSAPP_POLL_MS);
-    void tick();
-    return () => clearInterval(id);
-  }, [step, sessionId, name, email, businessName, agentName]);
+      pushBot(
+        `You're verified, ${name.trim()}! Ask me anything about Sabuji, or visit ${CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "")} for more.${extra}\n\n— ${agentName}, Sabuji`
+      );
+      setStep("done");
+    } catch {
+      setError("Network error. Try again.");
+    } finally {
+      setOtpSending(false);
+    }
+  };
 
   const sendChat = async () => {
     const t = chatInput.trim();
@@ -596,42 +620,65 @@ export function PulseChatbot() {
               disabled={!businessType}
               onClick={() => void submitLead()}
             >
-              Submit &amp; confirm on WhatsApp
+              Submit &amp; verify email
             </button>
           </div>
         )}
 
         {step === "submitting" && <p className="text-xs text-slate-400">Saving…</p>}
 
-        {step === "whatsapp" && confirmCode && waNumber && (
+        {step === "email-otp" && (
           <div className="space-y-2 mt-2">
-            <a
-              href={`https://wa.me/${waNumber}?text=${encodeURIComponent(confirmCode)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block w-full text-center py-3 rounded-xl bg-emerald-600 text-white font-medium"
-            >
-              Confirm on WhatsApp
-            </a>
-            <p className="text-xs text-slate-400 text-center animate-pulse">
-              Waiting for confirmation… we&apos;ll detect your message automatically.
-            </p>
+            <input
+              className="w-full rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)] tracking-widest text-center text-lg"
+              placeholder="6-digit code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={8}
+              value={emailOtpInput}
+              onChange={(e) => setEmailOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+            {error && <p className="text-xs text-amber-400">{error}</p>}
             <button
               type="button"
-              onClick={() => skipWhatsappVerification()}
+              disabled={otpSending}
+              className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-medium disabled:opacity-50"
+              onClick={() => void verifyEmailOtp()}
+            >
+              {otpSending ? "Verifying…" : "Verify code"}
+            </button>
+            <button
+              type="button"
+              disabled={otpResendSeconds > 0 || otpSending}
+              onClick={async () => {
+                setError("");
+                setOtpSending(true);
+                const ok = await sendEmailOtpToLead();
+                setOtpSending(false);
+                if (ok) {
+                  setOtpResendSeconds(60);
+                  pushBot("We sent a new code to your email.");
+                } else {
+                  setError("Could not resend. Try again shortly.");
+                }
+              }}
+              className="w-full text-center text-xs text-sky-400 hover:underline disabled:opacity-50 disabled:no-underline"
+            >
+              {otpResendSeconds > 0 ? `Resend code in ${otpResendSeconds}s` : "Resend code"}
+            </button>
+            <button
+              type="button"
+              onClick={() => skipEmailVerification()}
               className="w-full text-center text-xs text-slate-400 underline hover:text-slate-300"
             >
-              Skip for now — contact me by email only
+              Skip for now — contact me later
             </button>
           </div>
-        )}
-        {step === "whatsapp" && confirmCode && !waNumber && (
-          <p className="text-xs text-amber-400">WhatsApp number is not configured. Please contact support.</p>
         )}
 
         {step === "done" && pulseChatEnabled && (
           <div className="mt-2 space-y-2 border-t border-slate-700 pt-2">
-            <p className="text-xs text-slate-400">Ask anything about Sabuji (after confirmation).</p>
+            <p className="text-xs text-slate-400">Ask anything about Sabuji.</p>
             <div className="flex gap-2">
               <input
                 className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-sm"

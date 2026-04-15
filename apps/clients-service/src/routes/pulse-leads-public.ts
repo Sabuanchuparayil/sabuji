@@ -20,12 +20,9 @@ import {
 } from "../lib/pulse-lead-validation";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
-import {
-  generateEmailVerifyToken,
-  sendPulseLeadEmailVerification,
-  tryDeliverPulseLeadRegistrationEmail,
-} from "../lib/pulse-lead-messaging";
+import { generateEmailVerifyToken, tryDeliverPulseLeadRegistrationEmail, sendPulseLeadOtpEmail } from "../lib/pulse-lead-messaging";
 import { resolveSetting } from "../lib/platform-settings";
+import { generatePulseLeadOtp, issuePulseLeadOtp, verifyPulseLeadOtp } from "../lib/pulse-lead-email-otp";
 
 const router = Router();
 
@@ -67,6 +64,79 @@ After confirmation, give helpful concise answers. Sign with your agent name when
 function chatSystemPrompt(agentName: string, userName: string | null): string {
   return `${KB}\nYour name is ${agentName}. Address the user as ${userName ?? "there"}.`;
 }
+
+async function pulseLeadAppBase(): Promise<string> {
+  const configured =
+    (await resolveSetting("APP_URL"))?.replace(/\/$/, "") ||
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    process.env.BASE_URL?.replace(/\/$/, "") ||
+    "";
+  return configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+}
+
+/** POST /public/pulse-leads/send-email-otp — 6-digit code after lead created */
+router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!(await checkPulseLeadIpRateLimit(ip))) {
+    return res.status(429).json({ error: "Too many requests. Try again later." });
+  }
+  const body = req.body ?? {};
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!sessionId || !email) {
+    return res.status(400).json({ error: "sessionId and email required" });
+  }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: "Invalid email" });
+  }
+  const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
+  if (!lead || lead.email !== email) {
+    return res.status(404).json({ error: "Lead not found" });
+  }
+  const otp = generatePulseLeadOtp();
+  const issued = await issuePulseLeadOtp(lead.id, otp);
+  if (!issued.ok) {
+    return res.status(issued.status).json({ error: issued.error });
+  }
+  const sent = await sendPulseLeadOtpEmail({ email: lead.email, name: lead.name, otp });
+  if (!sent) {
+    return res.status(500).json({ error: "Could not send verification email. Try again later." });
+  }
+  return res.json({ success: true });
+});
+
+/** POST /public/pulse-leads/verify-email-otp */
+router.post("/pulse-leads/verify-email-otp", async (req: Request, res: Response) => {
+  const ip = getClientIp(req);
+  if (!(await checkPulseLeadConfirmRateLimit(ip))) {
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  const body = req.body ?? {};
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const otp = typeof body.otp === "string" ? body.otp : "";
+  if (!sessionId || !email || !String(otp).trim()) {
+    return res.status(400).json({ error: "sessionId, email, and otp required" });
+  }
+  const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
+  if (!lead || lead.email !== email) {
+    return res.status(404).json({ error: "Lead not found" });
+  }
+  const verified = await verifyPulseLeadOtp(lead.id, otp);
+  if (!verified.ok) {
+    return res.status(verified.status ?? 400).json({ error: verified.error });
+  }
+
+  const reloaded = await prisma.pulseLead.findUnique({ where: { id: lead.id } });
+  void tryDeliverPulseLeadRegistrationEmail(lead.id).catch(() => {});
+
+  const base = await pulseLeadAppBase();
+  let registrationUrl: string | null = null;
+  if (reloaded?.status === "approved" && reloaded.magicToken) {
+    registrationUrl = `${base}/auth/signup?pulseLead=${encodeURIComponent(reloaded.magicToken)}`;
+  }
+  return res.json({ verified: true, ...(registrationUrl ? { registrationUrl } : {}) });
+});
 
 /** POST /public/pulse-leads — create lead (rate-limited) */
 router.post("/pulse-leads", async (req: Request, res: Response) => {
@@ -142,13 +212,6 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
     },
   });
 
-  void sendPulseLeadEmailVerification({
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    emailVerifyToken,
-  }).catch(() => {});
-
   return res.status(201).json({
     id: row.id,
     sessionId: row.sessionId,
@@ -220,9 +283,6 @@ router.get("/pulse-leads/registration-preview", async (req: Request, res: Respon
   if (!row.emailVerifiedAt) {
     return res.status(403).json({ error: "Verify your email first (check your inbox for the confirmation message)" });
   }
-  if (!row.phoneConfirmed) {
-    return res.status(403).json({ error: "This invitation is not active yet" });
-  }
   return res.json({
     name: row.name,
     email: row.email,
@@ -231,7 +291,7 @@ router.get("/pulse-leads/registration-preview", async (req: Request, res: Respon
   });
 });
 
-/** POST /public/pulse-leads/chat — AI reply only after phone confirmed */
+/** POST /public/pulse-leads/chat — AI reply after email verified (OTP or link) */
 router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
   if (!(await checkPulseLeadChatRateLimit(ip))) {
@@ -244,8 +304,8 @@ router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
 
   const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
   if (!lead) return res.status(404).json({ error: "Not found" });
-  if (!lead.phoneConfirmed) {
-    return res.status(403).json({ error: "Confirm your WhatsApp number first" });
+  if (!lead.emailVerifiedAt) {
+    return res.status(403).json({ error: "Verify your email first" });
   }
 
   try {

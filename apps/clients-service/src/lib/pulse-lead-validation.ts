@@ -27,6 +27,9 @@ export const DISPOSABLE_EMAIL_DOMAINS = new Set(
     "trashmail.net",
     "yopmail.fr",
     "yopmail.net",
+    "tempr.email",
+    "discard.email",
+    "mailnesia.com",
   ].map((d) => d.toLowerCase())
 );
 

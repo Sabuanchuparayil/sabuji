@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
-import { baseLogger, publicAppOrigin } from "@sabuji/shared";
+import { baseLogger, publicAppOrigin, isValidEmail } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
@@ -22,8 +22,13 @@ import {
   revokeAllUserTokens,
 } from "../lib/refresh-tokens";
 import { validatePassword } from "../lib/password-policy";
+import { isDisposableSignupEmail } from "../lib/disposable-email";
+import { generateSignupOtp, issueSignupOtp, verifySignupOtp } from "../lib/otp";
+import { sendSignupOtpEmail } from "../lib/send-otp-email";
 
 const router = Router();
+
+const SIGNUP_VERIFY_JWT_TYP = "signup_email_verify";
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
@@ -136,6 +141,62 @@ router.post("/login", loginRateLimit, async (req, res) => {
   }
 });
 
+/** POST /signup/send-otp — send 6-digit code for email/password signup */
+router.post("/signup/send-otp", loginRateLimit, async (req, res) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ error: "Valid email is required" });
+    }
+    if (isDisposableSignupEmail(email)) {
+      return res.status(400).json({ error: "Please use a business email address" });
+    }
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) return res.status(400).json({ error: "Email already exists" });
+
+    const otp = generateSignupOtp();
+    const issued = await issueSignupOtp(email, otp);
+    if (!issued.ok) {
+      return res.status(issued.status).json({ error: issued.error });
+    }
+    const sent = await sendSignupOtpEmail(email, otp);
+    if (!sent) {
+      return res.status(500).json({ error: "Could not send verification email. Try again later." });
+    }
+    return res.json({ success: true });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "signup_send_otp_error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** POST /signup/verify-otp — validate code; returns short-lived token for POST /signup */
+router.post("/signup/verify-otp", loginRateLimit, async (req, res) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const otp = typeof req.body?.otp === "string" ? req.body.otp : "";
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ error: "Valid email is required" });
+    }
+    if (!String(otp).trim()) {
+      return res.status(400).json({ error: "Verification code is required" });
+    }
+    const result = await verifySignupOtp(email, otp);
+    if (!result.valid) {
+      return res.status(400).json({ error: result.error ?? "Verification failed" });
+    }
+    const emailVerifyToken = jwt.sign(
+      { typ: SIGNUP_VERIFY_JWT_TYP, email },
+      getJwtSecret(),
+      { algorithm: "HS256", expiresIn: "15m" } as jwt.SignOptions
+    );
+    return res.json({ verified: true, emailVerifyToken });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "signup_verify_otp_error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 /** POST /signup */
 router.post("/signup", loginRateLimit, async (req, res) => {
   try {
@@ -150,12 +211,33 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     if (!pwCheck.valid) {
       return res.status(400).json({ error: pwCheck.message });
     }
+    if (isDisposableSignupEmail(String(email))) {
+      return res.status(400).json({ error: "Please use a business email address" });
+    }
     const existing = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
     });
     if (existing) return res.status(400).json({ error: "Email already exists" });
 
     const count = await prisma.user.count();
+
+    const emailVerifyTokenRaw =
+      typeof req.body.emailVerifyToken === "string" ? req.body.emailVerifyToken.trim() : "";
+    if (count > 0) {
+      if (!emailVerifyTokenRaw) {
+        return res.status(400).json({ error: "Email verification required. Request a code first." });
+      }
+      try {
+        const payload = jwt.verify(emailVerifyTokenRaw, getJwtSecret(), {
+          algorithms: ["HS256"],
+        }) as jwt.JwtPayload & { typ?: string; email?: string };
+        if (payload.typ !== SIGNUP_VERIFY_JWT_TYP || payload.email !== String(email).trim().toLowerCase()) {
+          return res.status(400).json({ error: "Invalid or expired verification. Request a new code." });
+        }
+      } catch {
+        return res.status(400).json({ error: "Invalid or expired verification. Request a new code." });
+      }
+    }
 
     const consentNow = new Date();
     const consentIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() ?? req.ip ?? null;
