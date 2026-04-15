@@ -35,7 +35,7 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [oauthBusy, setOauthBusy] = useState<'google' | 'github' | null>(null);
+  const [oauthBusy, setOauthBusy] = useState<'google' | 'facebook' | 'github' | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const reason = searchParams.get('reason');
@@ -50,7 +50,7 @@ function LoginForm() {
     }
   }, [errorParam]);
 
-  const startOAuth = async (provider: 'google' | 'github') => {
+  const startOAuth = async (provider: 'google' | 'facebook' | 'github') => {
     setError('');
     setOauthBusy(provider);
     try {
@@ -237,6 +237,14 @@ function LoginForm() {
               className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
             >
               {oauthBusy === 'google' ? 'Redirecting…' : 'Google'}
+            </button>
+            <button
+              type="button"
+              onClick={() => startOAuth('facebook')}
+              disabled={!!oauthBusy || loading}
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+            >
+              {oauthBusy === 'facebook' ? 'Redirecting…' : 'Facebook'}
             </button>
             <button
               type="button"

@@ -18,7 +18,7 @@ export function generateCodeChallengeS256(verifier: string): string {
 export interface PkceStatePayload {
   /** code_verifier for token exchange */
   pv: string;
-  typ: "google_oauth" | "github_oauth";
+  typ: "google_oauth" | "github_oauth" | "facebook_oauth";
 }
 
 export function signPkceState(payload: PkceStatePayload, secret: string): string {
@@ -27,7 +27,11 @@ export function signPkceState(payload: PkceStatePayload, secret: string): string
 
 export function verifyPkceState(token: string, secret: string): PkceStatePayload {
   const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PkceStatePayload & { typ?: string };
-  if (decoded.typ !== "google_oauth" && decoded.typ !== "github_oauth") {
+  if (
+    decoded.typ !== "google_oauth" &&
+    decoded.typ !== "github_oauth" &&
+    decoded.typ !== "facebook_oauth"
+  ) {
     throw new Error("Invalid PKCE state type");
   }
   if (!decoded.pv || typeof decoded.pv !== "string") {

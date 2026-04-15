@@ -86,7 +86,11 @@ export default function PulseScanPage() {
   const brand = typeof b.brandCompleteness === "number" ? b.brandCompleteness : 0;
   const score = result?.score ?? 0;
   const scoreColor = score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-400" : "text-rose-400";
-  const ringColor = score >= 70 ? "stroke-emerald-400" : score >= 40 ? "stroke-amber-400" : "stroke-rose-400";
+
+  const signupAfterScanHref =
+    email.trim().length > 0
+      ? `/auth/signup?ref=pulse-scan&email=${encodeURIComponent(email.trim())}`
+      : "/auth/signup?ref=pulse-scan";
 
   const suggestions: string[] = [];
   if (seo < 50) suggestions.push("Improve page titles, meta descriptions, and social preview tags.");
@@ -292,13 +296,32 @@ export default function PulseScanPage() {
               </div>
             )}
             <div className="pt-6 border-t border-white/[0.08] space-y-4">
-              <p className="text-slate-300 text-sm font-medium">Want the full Pulse Report with competitor analysis, AI insights, and more?</p>
+              <p className="text-slate-300 text-sm font-medium">
+                Want the full Pulse Report with competitor analysis, AI insights, and more?
+              </p>
               <Link
-                href="/auth/signup"
-                className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3.5 text-sm font-bold hover:bg-slate-100 transition-colors shadow-lg shadow-white/10"
+                href={signupAfterScanHref}
+                className="inline-flex w-full justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white hover:opacity-95 transition-opacity shadow-lg shadow-indigo-500/30 ring-1 ring-white/10"
               >
-                Get started — it&apos;s free
+                Get your full AI Pulse Report
               </Link>
+              <Link
+                href={signupAfterScanHref}
+                className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3 text-sm font-semibold hover:bg-slate-100 transition-colors shadow-md shadow-black/10"
+              >
+                Create free account
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(new CustomEvent("open-pulse-chatbot"));
+                  }
+                }}
+                className="inline-flex w-full justify-center rounded-xl border border-white/15 bg-white/[0.04] py-3 text-sm font-medium text-slate-200 hover:bg-white/[0.08] transition-colors"
+              >
+                Or chat with our team
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -306,7 +329,7 @@ export default function PulseScanPage() {
                   setResult(null);
                   setError(null);
                 }}
-                className="mt-3 text-sm text-slate-500 hover:text-slate-300 w-full"
+                className="mt-1 text-sm text-slate-500 hover:text-slate-300 w-full"
               >
                 Scan another site
               </button>

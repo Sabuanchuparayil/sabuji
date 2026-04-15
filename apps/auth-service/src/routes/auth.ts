@@ -1011,10 +1011,216 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
   }
 });
 
+function getFacebookOAuthAppConfig(): { appId: string; appSecret: string; graphVer: string } | null {
+  const appId = (process.env.FACEBOOK_APP_ID || process.env.META_APP_ID || "").trim();
+  const appSecret = (process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET || "").trim();
+  const rawVer = (process.env.FACEBOOK_GRAPH_VERSION || "v21.0").trim();
+  const graphVer = rawVer.toLowerCase().startsWith("v") ? rawVer : `v${rawVer}`;
+  if (!appId || !appSecret) return null;
+  return { appId, appSecret, graphVer };
+}
+
+/** POST /oauth/facebook/authorize — Facebook Login URL with PKCE */
+router.post("/oauth/facebook/authorize", loginRateLimit, async (req, res) => {
+  try {
+    const cfg = getFacebookOAuthAppConfig();
+    if (!cfg) return res.status(503).json({ error: "Facebook OAuth not configured" });
+    const redirectUri =
+      (req.body?.redirectUri as string) || `${publicAppOrigin()}/auth/callback/facebook`;
+    const verifier = generateCodeVerifier();
+    const challenge = generateCodeChallengeS256(verifier);
+    const state = signPkceState({ pv: verifier, typ: "facebook_oauth" }, getJwtSecret());
+    const scope =
+      (process.env.FACEBOOK_LOGIN_SCOPES as string)?.trim() || "email,public_profile";
+    const params = new URLSearchParams({
+      client_id: cfg.appId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope,
+      state,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    const authorizationUrl = `https://www.facebook.com/${cfg.graphVer}/dialog/oauth?${params.toString()}`;
+    return res.json({ authorizationUrl, state });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "facebook_oauth_authorize_error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/** POST /oauth/facebook — exchange Facebook auth code for Sabuji JWT */
+router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
+  try {
+    const { code, redirectUri, state: stateBody, codeVerifier: codeVerifierBody } = req.body ?? {};
+    if (!code) return res.status(400).json({ error: "Authorization code required" });
+
+    const cfg = getFacebookOAuthAppConfig();
+    if (!cfg) return res.status(503).json({ error: "Facebook OAuth not configured" });
+
+    let codeVerifier: string | undefined;
+    if (stateBody && typeof stateBody === "string") {
+      try {
+        const decoded = verifyPkceState(stateBody, getJwtSecret());
+        if (decoded.typ !== "facebook_oauth") return res.status(400).json({ error: "Invalid OAuth state" });
+        codeVerifier = decoded.pv;
+      } catch {
+        return res.status(400).json({ error: "Invalid or expired OAuth state" });
+      }
+    } else if (typeof codeVerifierBody === "string" && codeVerifierBody.length > 0) {
+      codeVerifier = codeVerifierBody;
+    }
+    if (!codeVerifier) {
+      return res.status(400).json({ error: "Invalid OAuth state" });
+    }
+
+    const tokenParams = new URLSearchParams({
+      client_id: cfg.appId,
+      client_secret: cfg.appSecret,
+      redirect_uri: redirectUri || `${publicAppOrigin()}/auth/callback/facebook`,
+      code: String(code),
+      code_verifier: codeVerifier,
+    });
+
+    const tokenRes = await fetch(`https://graph.facebook.com/${cfg.graphVer}/oauth/access_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokenParams,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!tokenRes.ok) {
+      baseLogger.error({ status: tokenRes.status }, "facebook_token_exchange_failed");
+      return res.status(401).json({ error: "Facebook authentication failed" });
+    }
+    const tokens = (await tokenRes.json()) as { access_token?: string; error?: { message?: string } };
+    if (!tokens.access_token) {
+      return res.status(401).json({ error: tokens.error?.message ?? "Facebook authentication failed" });
+    }
+
+    const meUrl = new URL(`https://graph.facebook.com/${cfg.graphVer}/me`);
+    meUrl.searchParams.set("fields", "id,name,email,picture.type(large)");
+    meUrl.searchParams.set("access_token", tokens.access_token);
+
+    const userInfoRes = await fetch(meUrl.toString(), { signal: AbortSignal.timeout(30_000) });
+    if (!userInfoRes.ok) return res.status(401).json({ error: "Failed to fetch Facebook user info" });
+    const fbUser = (await userInfoRes.json()) as {
+      id: string;
+      name?: string;
+      email?: string;
+      picture?: { data?: { url?: string } };
+    };
+
+    if (!fbUser.email) {
+      return res.status(400).json({
+        error: "Your Facebook account has no email on file. Use an email/password account or another provider.",
+      });
+    }
+    const normalizedEmail = fbUser.email.trim().toLowerCase();
+    const profileImage = fbUser.picture?.data?.url ?? null;
+
+    let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) {
+      const count = await prisma.user.count();
+      if (count === 0) {
+        user = await prisma.user.create({
+          data: {
+            name: fbUser.name || normalizedEmail.split("@")[0],
+            email: normalizedEmail,
+            password: "",
+            profileImage,
+            agencyId: null,
+            agencyRole: "PLATFORM_ADMIN",
+          },
+        });
+      } else {
+        const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+        const createRes = await internalFetch(`${platformUrl}/internal/create-agency-with-user`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: fbUser.name || normalizedEmail.split("@")[0],
+            email: normalizedEmail,
+            password: "",
+            mode: "business",
+            profileImage,
+          }),
+        });
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          return res.status(createRes.status).json(err);
+        }
+        const result = await createRes.json();
+        user = await prisma.user.findUnique({ where: { id: result.user.id } });
+        if (!user) return res.status(500).json({ error: "User creation failed" });
+      }
+    }
+
+    await prisma.oAuthAccount.upsert({
+      where: { provider_providerUserId: { provider: "facebook", providerUserId: fbUser.id } },
+      create: {
+        userId: user.id,
+        provider: "facebook",
+        providerUserId: fbUser.id,
+        email: normalizedEmail,
+        accessToken: tokens.access_token,
+      },
+      update: {
+        userId: user.id,
+        email: normalizedEmail,
+        accessToken: tokens.access_token,
+      },
+    });
+
+    if (!user.profileImage && profileImage) {
+      await prisma.user.update({ where: { id: user.id }, data: { profileImage } });
+    }
+
+    const [suspended, memberships, customPerms] = await Promise.all([
+      isAgencySuspended(user.agencyId),
+      getStakeholderMemberships(user.id),
+      getCustomRolePermissions(user.customRoleId),
+    ]);
+    if (suspended) return res.status(403).json({ error: "Agency account is suspended" });
+
+    const perms = resolvePermissions(user.agencyRole, {
+      customPermissions: customPerms,
+    });
+    const token = signToken({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      agencyId: user.agencyId,
+      agencyRole: user.agencyRole,
+      isPlatformAdmin: user.agencyId === null && user.agencyRole === "PLATFORM_ADMIN",
+      permissions: [...perms],
+      stakeholderClients: memberships as any,
+      emailVerified: (user as { emailVerified?: boolean }).emailVerified !== false,
+    });
+    let fbRtToken: string | undefined;
+    try {
+      const rt = await createRefreshToken(user.id);
+      fbRtToken = rt.token;
+    } catch {
+      /* table may not exist */
+    }
+    return res.json({
+      token,
+      ...(fbRtToken ? { refreshToken: fbRtToken } : {}),
+      user: { id: user.id, email: user.email, name: user.name },
+      provider: "facebook",
+    });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "facebook_oauth_error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 /** GET /oauth/providers — list configured OAuth providers */
 router.get("/oauth/providers", (_req, res) => {
+  const fbCfg = getFacebookOAuthAppConfig();
   const providers: { id: string; name: string; configured: boolean }[] = [
     { id: "google", name: "Google", configured: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) },
+    { id: "facebook", name: "Facebook", configured: !!fbCfg },
     { id: "github", name: "GitHub", configured: !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) },
   ];
   return res.json({ providers });

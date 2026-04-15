@@ -303,9 +303,10 @@ describe("Auth Routes", () => {
       const app = createApp();
       const res = await request(app).get("/oauth/providers");
       expect(res.status).toBe(200);
-      expect(res.body.providers).toHaveLength(2);
+      expect(res.body.providers).toHaveLength(3);
       expect(res.body.providers[0].id).toBe("google");
-      expect(res.body.providers[1].id).toBe("github");
+      expect(res.body.providers[1].id).toBe("facebook");
+      expect(res.body.providers[2].id).toBe("github");
     });
 
     it("shows configured status based on env", async () => {
@@ -314,6 +315,14 @@ describe("Auth Routes", () => {
       const app = createApp();
       const res = await request(app).get("/oauth/providers");
       expect(res.body.providers[0].configured).toBe(true);
+    });
+
+    it("marks Facebook configured when META app credentials are set", async () => {
+      vi.stubEnv("META_APP_ID", "fbid");
+      vi.stubEnv("META_APP_SECRET", "fbsecret");
+      const app = createApp();
+      const res = await request(app).get("/oauth/providers");
+      expect(res.body.providers[1].configured).toBe(true);
     });
   });
 
@@ -345,6 +354,24 @@ describe("Auth Routes", () => {
       vi.stubEnv("GITHUB_CLIENT_SECRET", "");
       const app = createApp();
       const res = await request(app).post("/oauth/github").send({ code: "test-code" });
+      expect(res.status).toBe(503);
+    });
+  });
+
+  describe("POST /oauth/facebook", () => {
+    it("returns 400 when no code provided", async () => {
+      const app = createApp();
+      const res = await request(app).post("/oauth/facebook").send({});
+      expect(res.status).toBe(400);
+    });
+
+    it("returns 503 when Facebook OAuth not configured", async () => {
+      vi.stubEnv("FACEBOOK_APP_ID", "");
+      vi.stubEnv("FACEBOOK_APP_SECRET", "");
+      vi.stubEnv("META_APP_ID", "");
+      vi.stubEnv("META_APP_SECRET", "");
+      const app = createApp();
+      const res = await request(app).post("/oauth/facebook").send({ code: "test-code" });
       expect(res.status).toBe(503);
     });
   });

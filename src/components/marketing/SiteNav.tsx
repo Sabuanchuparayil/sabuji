@@ -68,6 +68,7 @@ export function SiteNav() {
         {NAV_LINKS.map(({ label, href }) => {
           const hash = href.replace("/#", "");
           const active = activeHash === hash;
+          const isPulse = href === "/pulse-scan";
           return (
             <a
               key={href}
@@ -80,7 +81,15 @@ export function SiteNav() {
                   : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
               ].join(" ")}
             >
-              {label}
+              <span className="inline-flex items-center gap-2">
+                {label}
+                {isPulse ? (
+                  <span
+                    className="hidden sm:inline-flex h-2 w-2 rounded-full bg-[var(--primary)] opacity-90 animate-pulse shadow-[0_0_10px_rgba(108,71,255,0.7)]"
+                    aria-hidden
+                  />
+                ) : null}
+              </span>
             </a>
           );
         })}
@@ -127,9 +136,14 @@ export function SiteNav() {
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
-                className="font-brand text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors"
+                className="font-brand text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors flex items-center justify-between gap-2"
               >
                 {label}
+                {href === "/pulse-scan" ? (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)]">
+                    Free
+                  </span>
+                ) : null}
               </a>
             ))}
             <hr className="border-[var(--border)] my-2" />

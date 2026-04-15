@@ -344,7 +344,7 @@ export default function SettingsPage() {
           <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/40 p-4 text-sm text-amber-950 dark:text-amber-100">
             <p className="font-medium">Set a password for your account</p>
             <p className="mt-1 text-amber-900/90 dark:text-amber-200/90">
-              You signed in with Google or GitHub. Adding a password lets you sign in with email if OAuth is unavailable.
+              You signed in with Google, Facebook, or GitHub. Adding a password lets you sign in with email if OAuth is unavailable.
             </p>
           </div>
         )}
