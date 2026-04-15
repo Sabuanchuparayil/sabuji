@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
@@ -77,7 +78,7 @@ router.get("/", async (req: any, res) => {
 /** POST /clients/:clientId/strategy — agency only */
 router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   const { clientId } = req.params;
-  console.log("[strategy] POST received", { clientId });
+  svcLog.info("[strategy] POST received", { clientId });
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate strategy" });
   try {
     const allowed = await canAccessClient(req.user, clientId);
@@ -112,7 +113,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         const trendRes = await internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`);
         if (trendRes.ok) trends = (await trendRes.json()) as Record<string, unknown>;
       } catch (err) {
-        console.warn("Failed to fetch trends for strategy:", err);
+        svcLog.warn("Failed to fetch trends for strategy:", err);
       }
     }
     const budgetObj = client.budget && typeof client.budget === "object" ? (client.budget as { monthly?: number }) : {};
@@ -164,13 +165,13 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     let lastErr: unknown = null;
     for (let i = 0; i < configsToTry.length; i++) {
       const { apiKey, model, provider } = configsToTry[i];
-      console.log(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}`);
+      svcLog.info(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}`);
       const aiClient = createAiClient(apiKey, provider);
       try {
         strategy = await generateStrategyChain(aiClient as any, model, strategyData, trends);
         winningAiClient = aiClient;
         winningModel = model;
-        if (i > 0) console.log(`[strategy] succeeded with fallback provider: ${provider}`);
+        if (i > 0) svcLog.info(`[strategy] succeeded with fallback provider: ${provider}`);
         break;
       } catch (chainErr: any) {
         lastErr = chainErr;
@@ -181,10 +182,10 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         const isModel = chainErr?.status === 404 || msg.includes("model") || msg.includes("not found");
         if (i < configsToTry.length - 1) {
           const reason = is429 || isQuota ? "429/quota" : isAuth ? "auth/key" : isModel ? "model" : "provider error";
-          console.warn(`[strategy] provider ${provider} failed (${reason}), trying next:`, chainErr?.message?.slice(0, 120));
+          svcLog.warn(`[strategy] provider ${provider} failed (${reason}), trying next:`, chainErr?.message?.slice(0, 120));
           continue;
         }
-        console.error("Strategy chain error:", chainErr);
+        svcLog.error("Strategy chain error:", chainErr);
         break;
       }
     }
@@ -234,7 +235,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       },
     });
     } catch (saveErr) {
-      console.error("Strategy save error:", saveErr);
+      svcLog.error("Strategy save error:", saveErr);
       if (agencyId) {
         await internalFetch(`${platformUrl}/internal/credits/refund`, {
           method: "POST",
@@ -273,7 +274,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         }
       }
     } catch (milestoneErr) {
-      console.warn("Auto-milestone generation failed (non-fatal):", milestoneErr);
+      svcLog.warn("Auto-milestone generation failed (non-fatal):", milestoneErr);
     }
 
     try {
@@ -306,7 +307,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         }
       }
     } catch (predErr) {
-      console.warn("Strategy predictions failed (non-fatal):", predErr);
+      svcLog.warn("Strategy predictions failed (non-fatal):", predErr);
     }
 
     const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
@@ -344,7 +345,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     incrementClientSpent(clientId, getCreditWeight("strategy"));
     return res.status(201).json(saved);
   } catch (e) {
-    console.error("Strategy error:", e);
+    svcLog.error("Strategy error:", e);
     return res.status(503).json({ error: "Strategy generation failed. Your discovery data was saved — try again from the Strategy tab." });
   }
 });

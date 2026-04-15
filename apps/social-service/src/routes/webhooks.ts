@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import { getServiceUrl } from "../lib/env";
@@ -26,7 +27,7 @@ async function forwardMentionsToClients(mentions: { platform: string; text: stri
       body: JSON.stringify({ mentions }),
     });
   } catch (e) {
-    console.warn("[webhooks] Failed to forward mentions to clients-service:", e);
+    svcLog.warn("[webhooks] Failed to forward mentions to clients-service:", e);
   }
 }
 
@@ -114,7 +115,7 @@ router.post("/meta", async (req: Request, res: Response) => {
               select: { contentItemId: true, clientId: true },
             });
             if (job) {
-              console.log(`[meta-webhook] Instagram comment on post ${mediaId}: "${(value.text ?? "").slice(0, 100)}"`);
+              svcLog.info(`[meta-webhook] Instagram comment on post ${mediaId}: "${(value.text ?? "").slice(0, 100)}"`);
             }
           }
         }
@@ -123,7 +124,7 @@ router.post("/meta", async (req: Request, res: Response) => {
           // DMs / Messenger messages
           const messages = value.messages ?? [];
           for (const msg of messages) {
-            console.log(`[meta-webhook] Message from ${msg.from ?? pageId}: ${(msg.text?.body ?? msg.message?.text ?? "").slice(0, 100)}`);
+            svcLog.info(`[meta-webhook] Message from ${msg.from ?? pageId}: ${(msg.text?.body ?? msg.message?.text ?? "").slice(0, 100)}`);
           }
         }
       }
@@ -133,7 +134,7 @@ router.post("/meta", async (req: Request, res: Response) => {
       await forwardMentionsToClients(mentions);
     }
   } catch (e) {
-    console.error("[meta-webhook] Error processing event:", e);
+    svcLog.error("[meta-webhook] Error processing event:", e);
   }
 });
 
@@ -216,7 +217,7 @@ router.post("/twitter", async (req: Request, res: Response) => {
       if (dm.type === "message_create") {
         const senderId = dm.message_create?.sender_id;
         const text = dm.message_create?.message_data?.text ?? "";
-        console.log(`[twitter-webhook] DM from ${senderId}: "${text.slice(0, 100)}"`);
+        svcLog.info(`[twitter-webhook] DM from ${senderId}: "${text.slice(0, 100)}"`);
       }
     }
 
@@ -224,7 +225,7 @@ router.post("/twitter", async (req: Request, res: Response) => {
     const followEvents = body?.follow_events ?? [];
     for (const follow of followEvents) {
       if (follow.type === "follow") {
-        console.log(`[twitter-webhook] New follower: @${follow.source?.screen_name}`);
+        svcLog.info(`[twitter-webhook] New follower: @${follow.source?.screen_name}`);
       }
     }
 
@@ -232,7 +233,7 @@ router.post("/twitter", async (req: Request, res: Response) => {
       await forwardMentionsToClients(mentions);
     }
   } catch (e) {
-    console.error("[twitter-webhook] Error processing event:", e);
+    svcLog.error("[twitter-webhook] Error processing event:", e);
   }
 });
 
@@ -271,7 +272,7 @@ router.post("/whatsapp", async (req: Request, res: Response) => {
         if (change.field === "messages") {
           const statuses = change.value?.statuses ?? [];
           for (const status of statuses) {
-            console.log(`[whatsapp-webhook] Message ${status.id}: ${status.status} (recipient: ${status.recipient_id})`);
+            svcLog.info(`[whatsapp-webhook] Message ${status.id}: ${status.status} (recipient: ${status.recipient_id})`);
           }
           const messages = change.value?.messages ?? [];
           const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
@@ -289,17 +290,17 @@ router.post("/whatsapp", async (req: Request, res: Response) => {
               });
               if (!r.ok) {
                 const err = await r.text();
-                console.warn("[whatsapp-webhook] pulse confirm failed:", r.status, err.slice(0, 200));
+                svcLog.warn("[whatsapp-webhook] pulse confirm failed:", r.status, err.slice(0, 200));
               }
             } catch (e) {
-              console.warn("[whatsapp-webhook] pulse confirm error:", e);
+              svcLog.warn("[whatsapp-webhook] pulse confirm error:", e);
             }
           }
         }
       }
     }
   } catch (e) {
-    console.warn("[whatsapp-webhook] Error processing:", e);
+    svcLog.warn("[whatsapp-webhook] Error processing:", e);
   }
 
   res.status(200).send("OK");

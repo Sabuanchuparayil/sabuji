@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendPasswordResetEmail } from "../lib/email";
-import { publicAppOrigin } from "@sabuji/shared";
+import { baseLogger, publicAppOrigin } from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { loginRateLimit } from "../middleware/login-rate-limit";
 import type { JwtPayload } from "@sabuji/types";
@@ -38,13 +38,13 @@ async function isAgencySuspended(agencyId: string | null): Promise<boolean> {
   try {
     const res = await internalFetch(`${platformUrl}/internal/agency/${agencyId}/suspended`);
     if (!res.ok) {
-      console.warn("isAgencySuspended: platform returned non-OK", res.status, agencyId);
+      baseLogger.warn({ status: res.status, agencyId }, "isAgencySuspended: platform returned non-OK");
       return false;
     }
     const data = await res.json();
     return data.suspended === true;
   } catch (e) {
-    console.error("isAgencySuspended: failed to reach platform service", agencyId, e);
+    baseLogger.error({ agencyId, err: e instanceof Error ? e.message : e }, "isAgencySuspended: failed to reach platform service");
     return false;
   }
 }
@@ -91,13 +91,13 @@ router.post("/login", loginRateLimit, async (req, res) => {
     });
     const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() || req.ip || "unknown";
     if (!user) {
-      console.warn(`[security] login_failed email=${String(email).trim().toLowerCase()} ip=${clientIp} reason=user_not_found`);
+      baseLogger.warn({ event: "login_failed", email: String(email).trim().toLowerCase(), ip: clientIp, reason: "user_not_found" }, "security");
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
     const match = await bcrypt.compare(String(password), user.password);
     if (!match) {
-      console.warn(`[security] login_failed user=${user.id} ip=${clientIp} reason=wrong_password`);
+      baseLogger.warn({ event: "login_failed", userId: user.id, ip: clientIp, reason: "wrong_password" }, "security");
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
@@ -126,12 +126,12 @@ router.post("/login", loginRateLimit, async (req, res) => {
       const rt = await createRefreshToken(user.id);
       refreshTokenStr = rt.token;
     } catch (rtErr) {
-      console.warn("Refresh token creation failed (table may not exist yet):", rtErr instanceof Error ? rtErr.message : rtErr);
+      baseLogger.warn({ err: rtErr instanceof Error ? rtErr.message : rtErr }, "refresh_token_creation_failed");
     }
-    console.info(`[security] login_success user=${user.id} ip=${clientIp}`);
+    baseLogger.info({ event: "login_success", userId: user.id, ip: clientIp }, "security");
     return res.json({ token, ...(refreshTokenStr ? { refreshToken: refreshTokenStr } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
-    console.error("Login error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "login_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -216,7 +216,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
     }
     return res.status(201).json({ user: result.user });
   } catch (e) {
-    console.error("Signup error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "signup_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -263,7 +263,7 @@ router.post("/refresh", loginRateLimit, async (req, res) => {
     });
     return res.json({ token: newToken, refreshToken: rotated.token });
   } catch (e) {
-    console.error("Refresh error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "refresh_error");
     return res.status(401).json({ error: "Invalid or expired refresh token" });
   }
 });
@@ -290,18 +290,18 @@ router.post("/forgot-password", loginRateLimit, async (req, res) => {
     /** Fragment keeps token off server request logs & most Referer headers (client reads hash only). */
     const resetLink = `${baseUrl}/auth/reset-password#token=${encodeURIComponent(resetToken)}`;
     if (process.env.NODE_ENV !== "production") {
-      console.log(`[dev] Password reset link for ${user.email}: ${resetLink}`);
+      baseLogger.info({ email: user.email, resetLink, dev: true }, "password_reset_link");
     }
     const sent = await sendPasswordResetEmail(user.email, resetLink);
     if (!sent) {
-      console.error("Failed to send password reset email to", user.email);
+      baseLogger.error({ email: user.email }, "password_reset_email_failed");
       return res.status(503).json({
         error: "Unable to send email right now. Try again later or contact support.",
       });
     }
     return res.json({ message: msg });
   } catch (e) {
-    console.error("Forgot password error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "forgot_password_error");
     return res.status(500).json({ error: "Something went wrong" });
   }
 });
@@ -326,10 +326,10 @@ router.post("/reset-password", loginRateLimit, async (req, res) => {
       prisma.user.update({ where: { email: record.email }, data: { password: hashed } }),
       prisma.passwordResetToken.delete({ where: { id: record.id } }),
     ]);
-    console.info(`[security] password_reset email=${record.email}`);
+    baseLogger.info({ event: "password_reset", email: record.email }, "security");
     return res.json({ message: "Password updated. You can sign in now." });
   } catch (e) {
-    console.error("Reset password error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "reset_password_error");
     return res.status(500).json({ error: "Something went wrong" });
   }
 });
@@ -399,7 +399,7 @@ router.post("/me/delete", requireAuth as any, async (req: any, res) => {
   }
 
   if (serviceErrors.length > 0) {
-    console.warn(`[GDPR delete] partial failures for user ${user.id}:`, serviceErrors);
+    baseLogger.warn({ userId: user.id, serviceErrors }, "gdpr_delete_partial_failures");
   }
 
   await revokeAllUserTokens(user.id).catch(() => {});
@@ -551,7 +551,7 @@ router.patch("/profile", requireAuth as any, async (req: any, res) => {
   }
   await prisma.user.update({ where: { id: payload.sub }, data: updates });
   if (updates.password) {
-    console.info(`[security] password_changed user=${payload.sub}`);
+    baseLogger.info({ event: "password_changed", userId: payload.sub }, "security");
   }
   return res.json({ ok: true });
 });
@@ -596,7 +596,7 @@ router.post("/oauth/google/authorize", loginRateLimit, async (req, res) => {
     const authorizationUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
     return res.json({ authorizationUrl, state });
   } catch (e) {
-    console.error("Google OAuth authorize error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "google_oauth_authorize_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -639,7 +639,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
       body: tokenParams,
     });
     if (!tokenRes.ok) {
-      console.error("Google token exchange failed: HTTP", tokenRes.status);
+      baseLogger.error({ status: tokenRes.status }, "google_token_exchange_failed");
       return res.status(401).json({ error: "Google authentication failed" });
     }
     const tokens = (await tokenRes.json()) as { access_token: string; refresh_token?: string; id_token?: string };
@@ -737,7 +737,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
     try { const rt = await createRefreshToken(user.id); googleRtToken = rt.token; } catch { /* table may not exist */ }
     return res.json({ token, ...(googleRtToken ? { refreshToken: googleRtToken } : {}), user: { id: user.id, email: user.email, name: user.name }, provider: "google" });
   } catch (e) {
-    console.error("Google OAuth error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "google_oauth_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -764,7 +764,7 @@ router.post("/oauth/github/authorize", loginRateLimit, async (req, res) => {
     const authorizationUrl = `https://github.com/login/oauth/authorize?${params.toString()}`;
     return res.json({ authorizationUrl, state });
   } catch (e) {
-    console.error("GitHub OAuth authorize error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "github_oauth_authorize_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -914,7 +914,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
     try { const rt = await createRefreshToken(user.id); ghRtToken = rt.token; } catch { /* table may not exist */ }
     return res.json({ token, ...(ghRtToken ? { refreshToken: ghRtToken } : {}), user: { id: user.id, email: user.email, name: user.name }, provider: "github" });
   } catch (e) {
-    console.error("GitHub OAuth error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "github_oauth_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -953,17 +953,17 @@ router.post("/magic-link/send", loginRateLimit, async (req, res) => {
     const baseUrl = publicAppOrigin();
     const loginLink = `${baseUrl}/auth/magic-link?token=${magicToken}`;
     if (process.env.NODE_ENV !== "production") {
-      console.log(`[dev] Magic login link for ${normalizedEmail}: ${loginLink}`);
+      baseLogger.info({ email: normalizedEmail, loginLink, dev: true }, "magic_login_link");
     }
 
     const { sendMagicLinkEmail } = await import("../lib/email");
     await sendMagicLinkEmail(normalizedEmail, loginLink).catch((e: Error) => {
-      console.error("Failed to send magic link email:", e.message);
+      baseLogger.error({ err: e.message }, "magic_link_email_failed");
     });
 
     return res.json({ message: genericMsg });
   } catch (e) {
-    console.error("Magic link send error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "magic_link_send_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -1012,7 +1012,7 @@ router.post("/magic-link/verify", loginRateLimit, async (req, res) => {
     try { const rt = await createRefreshToken(user.id); magicRtToken = rt.token; } catch { /* table may not exist */ }
     return res.json({ token: jwtToken, ...(magicRtToken ? { refreshToken: magicRtToken } : {}), user: { id: user.id, email: user.email, name: user.name } });
   } catch (e) {
-    console.error("Magic link verify error:", e);
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "magic_link_verify_error");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

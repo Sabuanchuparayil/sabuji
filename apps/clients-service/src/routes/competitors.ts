@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -227,7 +228,7 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
           });
         }
       } catch (err) {
-        console.error(`[competitor-scan] Failed to scan ${targetUrl}:`, (err as Error).message);
+        svcLog.error(`[competitor-scan] Failed to scan ${targetUrl}:`, (err as Error).message);
       }
     }
 
@@ -249,7 +250,7 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
       // Non-fatal — scan will be picked up by next scheduled trend run
     }
   })().catch((err) => {
-    console.error(`[competitor-scan] Background scan failed for client ${clientId}:`, err);
+    svcLog.error(`[competitor-scan] Background scan failed for client ${clientId}:`, err);
   });
 });
 
@@ -394,7 +395,7 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
     if (e instanceof AiConfigError) {
       return res.json({ suggestions: [], error: "AI not configured" });
     }
-    console.error("[competitors/suggest]", e);
+    svcLog.error("[competitors/suggest]", e);
     return res.status(500).json({ error: "Suggest failed", suggestions: [] });
   }
 });

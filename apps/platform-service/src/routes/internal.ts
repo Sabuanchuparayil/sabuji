@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { benchmarksInternalRouter } from "./benchmarks";
 import { prisma } from "../lib/db";
@@ -436,7 +437,7 @@ router.post("/create-agency-with-user", async (req, res) => {
           source: "referral_link",
           status: "pending",
         },
-      }).catch((e: unknown) => console.warn("Referral tracking on signup failed:", e));
+      }).catch((e: unknown) => svcLog.warn("Referral tracking on signup failed:", e));
     }
 
     if (bonusCredits > 0 && couponCode) {
@@ -478,11 +479,11 @@ router.post("/create-agency-with-user", async (req, res) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
-      }).catch((e: unknown) => console.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
+      }).catch((e: unknown) => svcLog.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
     }
     return res.status(201).json({ agency: { id: agency.id, name: agency.name }, user: userData });
   } catch (e) {
-    console.error("[create-agency-with-user] error:", e);
+    svcLog.error("[create-agency-with-user] error:", e);
     return res.status(500).json({ error: "Failed to create account" });
   }
 });
@@ -654,7 +655,7 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
       const apiKey = decrypt(a.config.apiKey);
       providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
     } catch (decErr) {
-      console.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+      svcLog.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
     }
   }
   if (providers.length > 0) return providers;
@@ -681,7 +682,7 @@ router.get("/system/ai-config", async (req, res) => {
   const action = (req.query.action as string) || "pulse_chat";
   const providers = await getAdminLevelAiProviders(action);
   if (providers.length > 0) {
-    console.log(`[system-ai-config] action=${action} providers=${providers.length}`);
+    svcLog.info(`[system-ai-config] action=${action} providers=${providers.length}`);
     return res.json({ useSystemApi: true, providers });
   }
   return res.json({ useSystemApi: true });
@@ -724,7 +725,7 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
       if (pl?.ownApiKeys) ownApiEnabled = true;
     }
   }
-  console.log(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApiEnabled}`);
+  svcLog.info(`[ai-config] agencyId=${agencyId}, action=${action}, ownApi=${ownApiEnabled}`);
 
   // When ownApi is enabled, try agency-specific configs first
   if (ownApiEnabled) {
@@ -738,21 +739,21 @@ router.get("/agency/:agencyId/ai-config", async (req, res) => {
         const apiKey = decrypt(c.apiKey);
         agencyProviders.push({ apiKey, model: c.model, provider: c.provider });
       } catch (decErr) {
-        console.error(`[ai-config] decrypt failed for agency provider ${c.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+        svcLog.error(`[ai-config] decrypt failed for agency provider ${c.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
       }
     }
     if (agencyProviders.length > 0) {
-      console.log(`[ai-config] returning ${agencyProviders.length} agency providers: ${agencyProviders.map(p => p.provider).join(", ")}`);
+      svcLog.info(`[ai-config] returning ${agencyProviders.length} agency providers: ${agencyProviders.map(p => p.provider).join(", ")}`);
       return res.json({ useSystemApi: true, providers: agencyProviders });
     }
-    console.log(`[ai-config] ownApi=true but no agency configs found, falling through to admin-level configs`);
+    svcLog.info(`[ai-config] ownApi=true but no agency configs found, falling through to admin-level configs`);
   }
 
   // Admin-level: action-specific assignments first, then global provider configs
   const providers = await getAdminLevelAiProviders(action);
-  console.log(`[ai-config] action=${action} admin-level providers: ${providers.length}`);
+  svcLog.info(`[ai-config] action=${action} admin-level providers: ${providers.length}`);
   if (providers.length > 0) {
-    console.log(`[ai-config] returning ${providers.length} providers: ${providers.map((p) => p.provider).join(", ")}`);
+    svcLog.info(`[ai-config] returning ${providers.length} providers: ${providers.map((p) => p.provider).join(", ")}`);
     return res.json({ useSystemApi: true, providers });
   }
   return res.json({ useSystemApi: true });
@@ -885,10 +886,10 @@ router.post("/credits/monthly-reset", async (_req, res) => {
       resetCount++;
     }
 
-    console.log(`[credits/monthly-reset] Reset ${resetCount}/${agencies.length} agencies`);
+    svcLog.info(`[credits/monthly-reset] Reset ${resetCount}/${agencies.length} agencies`);
     return res.json({ ok: true, resetCount, total: agencies.length });
   } catch (e) {
-    console.error("[credits/monthly-reset]", e);
+    svcLog.error("[credits/monthly-reset]", e);
     return res.status(500).json({ error: "Monthly credit reset failed" });
   }
 });
@@ -913,7 +914,7 @@ router.post("/data-retention/run", async (_req, res) => {
     const result = await runAllRetentionJobs();
     return res.json({ ok: true, pruned: result });
   } catch (e) {
-    console.error("[data-retention]", e);
+    svcLog.error("[data-retention]", e);
     return res.status(500).json({ error: "Retention job failed" });
   }
 });

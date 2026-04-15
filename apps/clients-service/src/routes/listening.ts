@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -40,7 +41,7 @@ router.get("/keywords", ensureRead, async (req: any, res) => {
     });
     return res.json(rows);
   } catch (e: unknown) {
-    console.error("[listening/keywords]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/keywords]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load keywords" });
   }
 });
@@ -70,7 +71,7 @@ router.post("/keywords", ensureWrite, async (req: any, res) => {
     if (msg.includes("Unique constraint")) {
       return res.status(400).json({ error: "This keyword is already tracked for this brand" });
     }
-    console.error("[listening/keywords POST]", msg);
+    svcLog.error("[listening/keywords POST]", msg);
     return res.status(500).json({ error: "Failed to add keyword" });
   }
 });
@@ -89,7 +90,7 @@ router.delete("/keywords/:id", ensureWrite, async (req: any, res) => {
     });
     return res.json({ ok: true });
   } catch (e: unknown) {
-    console.error("[listening/keywords DELETE]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/keywords DELETE]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to remove keyword" });
   }
 });
@@ -154,7 +155,7 @@ router.get("/mentions/stats", ensureRead, async (req: any, res) => {
 
     return res.json({ totalMentions, sentimentBreakdown, sourceBreakdown, dailyMentions, averageSentiment });
   } catch (e: unknown) {
-    console.error("[listening/mentions/stats]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/mentions/stats]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load mention stats" });
   }
 });
@@ -210,7 +211,7 @@ router.get("/mentions/velocity", ensureRead, async (req: any, res) => {
 
     return res.json(hours);
   } catch (e: unknown) {
-    console.error("[listening/mentions/velocity]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/mentions/velocity]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load mention velocity" });
   }
 });
@@ -258,7 +259,7 @@ router.get("/mentions", ensureRead, async (req: any, res) => {
 
     return res.json({ items, total, page, limit });
   } catch (e: unknown) {
-    console.error("[listening/mentions]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/mentions]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load mentions" });
   }
 });
@@ -274,7 +275,7 @@ router.get("/crisis-alerts", ensureRead, async (req: any, res) => {
     });
     return res.json(rows);
   } catch (e: unknown) {
-    console.error("[listening/crisis-alerts]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/crisis-alerts]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load crisis alerts" });
   }
 });
@@ -293,7 +294,7 @@ router.patch("/crisis-alerts/:id", ensureWrite, async (req: any, res) => {
     });
     return res.json(updated);
   } catch (e: unknown) {
-    console.error("[listening/crisis-alerts PATCH]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/crisis-alerts PATCH]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to resolve alert" });
   }
 });
@@ -347,7 +348,7 @@ router.get("/competitive", ensureRead, async (req: any, res) => {
 
     return res.json(out);
   } catch (e: unknown) {
-    console.error("[listening/competitive]", e instanceof Error ? e.message : e);
+    svcLog.error("[listening/competitive]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load competitive data" });
   }
 });

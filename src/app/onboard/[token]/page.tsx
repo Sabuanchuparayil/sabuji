@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { validatePassword } from '@/lib/passwordValidation';
+import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from '@/lib/passwordValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 
 interface OnboardInfo {
@@ -264,6 +264,7 @@ export default function OnboardPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password *</label>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
                 <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} className="px-3 py-2 text-sm dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-indigo-400" required minLength={8} />
               </div>
               <hr className="border-slate-200 dark:border-slate-700" />

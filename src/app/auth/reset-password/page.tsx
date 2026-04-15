@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { messageFromApi } from '@/lib/errors';
-import { validatePassword } from '@/lib/passwordValidation';
+import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from '@/lib/passwordValidation';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 
@@ -100,7 +100,7 @@ function ResetPasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white rounded-xl shadow-sm border border-slate-200">
       <h1 className="text-2xl font-bold text-slate-900 mb-2">Set new password</h1>
-      <p className="text-slate-600 mb-6">Enter your new password (at least 8 characters, with a number or symbol).</p>
+      <p className="text-slate-600 mb-6">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
 
       {error && (
         <div className="mb-4 p-4 bg-red-100 text-red-700 rounded text-sm">{error}</div>

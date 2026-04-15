@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
@@ -202,7 +203,7 @@ router.post("/approvals/create", async (req, res) => {
       const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true, agencyId: true } });
       const { sendApprovalRequestEmail } = await import("../lib/email");
       sendApprovalRequestEmail(emails, client?.businessName ?? "Brand", type === "content_publish" ? "content publish" : type === "campaign_launch" ? "campaign launch" : type).catch((err) => {
-        console.warn("Approval email send failed:", err);
+        svcLog.warn("Approval email send failed:", err);
       });
     }
     import("../lib/notify-in-app").then(({ createNotifications }) =>
@@ -384,7 +385,7 @@ router.post("/create-onboarding-client", async (req, res) => {
           body: JSON.stringify({ clientId: client.id }),
         });
       } catch (e) {
-        console.warn("Auto pulse trigger failed for onboarding client:", client.id, e);
+        svcLog.warn("Auto pulse trigger failed for onboarding client:", client.id, e);
       }
     });
   }
@@ -436,7 +437,7 @@ router.post("/competitor-intelligence", async (req, res) => {
     await processCompetitorIntelligence(clientId, competitorMoves, competitors ?? []);
     return res.json({ processed: competitorMoves.length });
   } catch (e) {
-    console.error("Competitor intelligence processing failed:", e);
+    svcLog.error("Competitor intelligence processing failed:", e);
     return res.status(500).json({ error: "Processing failed" });
   }
 });
@@ -451,7 +452,7 @@ router.post("/cron/scheduled-reports", async (_req, res) => {
     const result = await runScheduledReportEmails();
     return res.json(result);
   } catch (e) {
-    console.error("[cron/scheduled-reports]", e);
+    svcLog.error("[cron/scheduled-reports]", e);
     return res.status(500).json({ error: "scheduled-reports cron failed" });
   }
 });
@@ -466,7 +467,7 @@ router.post("/cron/trend-refresh", async (_req, res) => {
     const result = await runTrendRefreshCron();
     return res.json(result);
   } catch (e) {
-    console.error("[cron/trend-refresh]", e);
+    svcLog.error("[cron/trend-refresh]", e);
     return res.status(500).json({ error: "trend-refresh cron failed" });
   }
 });
@@ -481,7 +482,7 @@ router.post("/cron/pulse-refresh", async (_req, res) => {
     const result = await runPulseRefreshCron();
     return res.json(result);
   } catch (e) {
-    console.error("[cron/pulse-refresh]", e);
+    svcLog.error("[cron/pulse-refresh]", e);
     return res.status(500).json({ error: "pulse-refresh cron failed" });
   }
 });
@@ -546,12 +547,12 @@ router.post("/cron/pulse-snapshots", async (_req, res) => {
       if (ingestRes.ok) {
         benchmarkPushed = entries.length;
       } else {
-        console.warn("[cron/pulse-snapshots] benchmark ingest failed", ingestRes.status);
+        svcLog.warn("[cron/pulse-snapshots] benchmark ingest failed", ingestRes.status);
       }
     }
     return res.json({ snapshotCount: clients.length, benchmarkPushed });
   } catch (e) {
-    console.error("[cron/pulse-snapshots]", e);
+    svcLog.error("[cron/pulse-snapshots]", e);
     return res.status(500).json({ error: "pulse-snapshots cron failed" });
   }
 });
@@ -583,7 +584,7 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
         await executePulseScan(client.id, client.agencyId, "cron");
         rescanned += 1;
       } catch (e) {
-        console.warn("[cron/pulse-auto-rescan] scan failed", client.id, e);
+        svcLog.warn("[cron/pulse-auto-rescan] scan failed", client.id, e);
         continue;
       }
       const updated = await prisma.client.findUnique({
@@ -613,7 +614,7 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
           }
         }
       } catch (e) {
-        console.warn("[cron/pulse-auto-rescan] notify failed", e);
+        svcLog.warn("[cron/pulse-auto-rescan] notify failed", e);
       }
       await dispatchWebhook(client.id, "pulse.score_dropped", {
         clientId: client.id,
@@ -633,7 +634,7 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
     }
     return res.json({ rescanned, alerts });
   } catch (e) {
-    console.error("[cron/pulse-auto-rescan]", e);
+    svcLog.error("[cron/pulse-auto-rescan]", e);
     return res.status(500).json({ error: "pulse-auto-rescan cron failed" });
   }
 });
@@ -969,7 +970,7 @@ router.get("/listening/active-keywords", async (_req, res) => {
     const keywords = await getActiveListeningKeywords();
     return res.json(keywords);
   } catch (e) {
-    console.error("[listening/active-keywords]", e);
+    svcLog.error("[listening/active-keywords]", e);
     return res.status(500).json({ error: "Failed to load keywords" });
   }
 });
@@ -987,7 +988,7 @@ router.post("/cron/mention-poll", async (_req, res) => {
     const body = await pollRes.json().catch(() => ({}));
     return res.status(pollRes.status).json(body);
   } catch (e) {
-    console.error("[cron/mention-poll]", e);
+    svcLog.error("[cron/mention-poll]", e);
     return res.status(500).json({ error: "mention poll failed" });
   }
 });
@@ -1102,12 +1103,12 @@ router.post("/mentions/ingest", async (req, res) => {
     for (const cid of uniqueClients) {
       const agencyId = normalized.find((m) => m.clientId === cid)?.agencyId;
       if (agencyId) {
-        await checkForCrisis(cid, agencyId).catch((e) => console.warn("[checkForCrisis]", e));
+        await checkForCrisis(cid, agencyId).catch((e) => svcLog.warn("[checkForCrisis]", e));
       }
     }
     return res.json({ inserted: result.count });
   } catch (e) {
-    console.error("[mentions/ingest]", e);
+    svcLog.error("[mentions/ingest]", e);
     return res.status(500).json({ error: "ingest failed" });
   }
 });
@@ -1175,10 +1176,10 @@ router.post("/credit-allocations/monthly-reset", async (_req, res) => {
     const result = await prisma.clientCreditAllocation.updateMany({
       data: { spentThisMonth: 0 },
     });
-    console.log(`[credit-allocations/monthly-reset] Reset ${result.count} allocations`);
+    svcLog.info(`[credit-allocations/monthly-reset] Reset ${result.count} allocations`);
     return res.json({ ok: true, resetCount: result.count });
   } catch (e) {
-    console.error("[credit-allocations/monthly-reset]", e);
+    svcLog.error("[credit-allocations/monthly-reset]", e);
     return res.status(500).json({ error: "Monthly allocation reset failed" });
   }
 });

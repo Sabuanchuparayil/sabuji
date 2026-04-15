@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -173,12 +174,12 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
         try {
           imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
         } catch (err) {
-          console.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
+          svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
         }
       }
     }
   } catch (e: unknown) {
-    console.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
+    svcLog.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
   }
 
   // 2. Fallback: Unsplash stock photo
@@ -192,7 +193,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
         if (result.downloadUrl) trackDownload(result.downloadUrl).catch(() => {});
       }
     } catch (e: unknown) {
-      console.warn("[creatives/generate] Unsplash search failed:", e instanceof Error ? (e as Error).message : e);
+      svcLog.warn("[creatives/generate] Unsplash search failed:", e instanceof Error ? (e as Error).message : e);
     }
   }
 

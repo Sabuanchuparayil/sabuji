@@ -3,15 +3,11 @@ import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
 
-process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection (clients-service):", reason instanceof Error ? reason.message : reason);
-});
-
 import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog } from "@sabuji/shared";
 import { internalRoutes } from "./routes/internal";
 import { clientsRoutes } from "./routes/clients";
 import { portalRoutes } from "./routes/portal";
@@ -25,8 +21,16 @@ import { requireInternalToken } from "./middleware/internal";
 import { activityRoutes } from "./routes/activity";
 import { prisma } from "./lib/db";
 
+process.on("unhandledRejection", (reason) => {
+  svcLog.error(
+    "unhandled_rejection",
+    reason instanceof Error ? reason.message : String(reason),
+    { service: "clients-service" }
+  );
+});
+
 if (!process.env.JWT_SECRET?.trim()) {
-  console.error("FATAL: JWT_SECRET environment variable is required");
+  svcLog.error("FATAL: JWT_SECRET environment variable is required");
   process.exit(1);
 }
 
@@ -90,7 +94,7 @@ if (sentryDsn) {
   Sentry.setupExpressErrorHandler(app);
 }
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err.message);
+  svcLog.error("Unhandled error:", err.message);
   if (res.headersSent) return;
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
@@ -102,11 +106,11 @@ const aiConfigured = !!(
   (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
 );
 if (!aiConfigured) {
-  console.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
+  svcLog.warn("WARN: No AI API key set — set CLAUDE_API_KEY, OPENAI_API_KEY, or GOOGLE_AI_KEY for AI features.");
 }
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  console.log(`Clients service listening on 0.0.0.0:${port}${aiConfigured ? " (AI ready)" : ""}`);
+  svcLog.info(`Clients service listening on 0.0.0.0:${port}${aiConfigured ? " (AI ready)" : ""}`);
 });
 enableGracefulShutdown(server, {
   label: "clients-service",

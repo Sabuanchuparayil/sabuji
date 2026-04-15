@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Response } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -33,7 +34,7 @@ async function requireSeoAddon(req: any, res: any, next: () => void) {
 const SEO_CREDIT_COST = 5;
 
 function logSeoCreditDenial(endpoint: string, agencyId: string | undefined, reason?: string) {
-  console.warn(`[seo-tools] ${endpoint} credit denial`, { agencyId, reason: reason?.slice(0, 160) });
+  svcLog.warn(`[seo-tools] ${endpoint} credit denial`, { agencyId, reason: reason?.slice(0, 160) });
 }
 
 const PSI_API = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
@@ -120,7 +121,7 @@ router.post("/site-speed", ensureWrite, async (req: any, res) => {
 
     return res.json(result);
   } catch (e) {
-    console.error("[site-speed] PSI error:", e instanceof Error ? e.message : e);
+    svcLog.error("[site-speed] PSI error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to run PageSpeed analysis" });
   }
 });
@@ -179,7 +180,7 @@ router.post("/backlinks", ensureWrite, requireSeoAddon, async (req: any, res: Re
     return res.json(summary);
   } catch (e) {
     if (req.user.agencyId) refundCredits(req.user.agencyId, SEO_CREDIT_COST).catch(() => {});
-    console.error("[backlinks] error:", e instanceof Error ? e.message : e);
+    svcLog.error("[backlinks] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch backlink data" });
   }
 });
@@ -236,7 +237,7 @@ router.post("/keywords", ensureWrite, requireSeoAddon, async (req: any, res: Res
     return res.json({ keywords: results });
   } catch (e) {
     if (req.user.agencyId) refundCredits(req.user.agencyId, SEO_CREDIT_COST).catch(() => {});
-    console.error("[keywords] error:", e instanceof Error ? e.message : e);
+    svcLog.error("[keywords] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch keyword data" });
   }
 });

@@ -1,44 +1,8 @@
 import { Router, type Request } from "express";
+import { checkTeaserRateLimit } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 
 const router = Router();
-
-const teaserHits = new Map<string, number[]>();
-const TEASER_MAP_MAX_SIZE = 10_000;
-let lastTeaserCleanup = Date.now();
-
-function cleanupTeaserMap(): void {
-  const now = Date.now();
-  if (now - lastTeaserCleanup < 60_000) return;
-  lastTeaserCleanup = now;
-  const cutoff = now - 60_000;
-  for (const [key, arr] of teaserHits) {
-    const filtered = arr.filter((t) => t > cutoff);
-    if (filtered.length === 0) teaserHits.delete(key);
-    else teaserHits.set(key, filtered);
-  }
-  if (teaserHits.size > TEASER_MAP_MAX_SIZE) {
-    const excess = teaserHits.size - TEASER_MAP_MAX_SIZE;
-    const iter = teaserHits.keys();
-    for (let i = 0; i < excess; i++) {
-      const next = iter.next();
-      if (!next.done) teaserHits.delete(next.value);
-    }
-  }
-}
-
-function teaserRateLimitOk(ip: string): boolean {
-  cleanupTeaserMap();
-  const now = Date.now();
-  const windowMs = 60_000;
-  const max = 30;
-  let arr = teaserHits.get(ip) ?? [];
-  arr = arr.filter((t) => t > now - windowMs);
-  if (arr.length >= max) { teaserHits.set(ip, arr); return false; }
-  arr.push(now);
-  teaserHits.set(ip, arr);
-  return true;
-}
 
 function getTeaserIp(req: Request): string {
   const xf = req.headers["x-forwarded-for"];
@@ -57,7 +21,7 @@ function getTeaserIp(req: Request): string {
  * Returns a limited view of the Pulse report suitable for embedding/sharing.
  */
 router.get("/pulse/:clientId/teaser", async (req, res) => {
-  if (!teaserRateLimitOk(getTeaserIp(req))) {
+  if (!(await checkTeaserRateLimit(getTeaserIp(req), 60_000, 30))) {
     return res.status(429).json({ error: "Too many requests" });
   }
   const { clientId } = req.params;
@@ -134,7 +98,7 @@ router.get("/pulse/:clientId/teaser", async (req, res) => {
  * Returns a limited view of the strategy suitable for sharing.
  */
 router.get("/strategy/:clientId/teaser", async (req, res) => {
-  if (!teaserRateLimitOk(getTeaserIp(req))) {
+  if (!(await checkTeaserRateLimit(getTeaserIp(req), 60_000, 30))) {
     return res.status(429).json({ error: "Too many requests" });
   }
   const { clientId } = req.params;

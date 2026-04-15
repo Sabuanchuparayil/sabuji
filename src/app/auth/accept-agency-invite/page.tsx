@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { validatePassword } from "@/lib/passwordValidation";
+import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -123,6 +123,7 @@ function AcceptAgencyInviteContent() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Password *</label>
+            <p className="text-xs text-slate-500 mb-1.5">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
             <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}

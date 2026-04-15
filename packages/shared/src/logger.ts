@@ -8,6 +8,45 @@ export const baseLogger = pino({
 
 export type Logger = pino.Logger;
 
+function attachLogExtras(args: unknown[]): Record<string, unknown> {
+  if (args.length === 0) return {};
+  if (args.length === 1) {
+    const a = args[0];
+    if (a instanceof Error) {
+      return { err: a.message, name: a.name, stack: a.stack };
+    }
+    return { detail: a };
+  }
+  return { details: args };
+}
+
+/**
+ * Console-compatible API: svcLog.error("msg", ...extras) for service routes migrated from console.*.
+ * Prefer baseLogger with an object first argument for new code.
+ */
+export const svcLog = {
+  error(msg: string, ...args: unknown[]): void {
+    const x = attachLogExtras(args);
+    if (Object.keys(x).length) baseLogger.error(x, msg);
+    else baseLogger.error(msg);
+  },
+  warn(msg: string, ...args: unknown[]): void {
+    const x = attachLogExtras(args);
+    if (Object.keys(x).length) baseLogger.warn(x, msg);
+    else baseLogger.warn(msg);
+  },
+  info(msg: string, ...args: unknown[]): void {
+    const x = attachLogExtras(args);
+    if (Object.keys(x).length) baseLogger.info(x, msg);
+    else baseLogger.info(msg);
+  },
+  debug(msg: string, ...args: unknown[]): void {
+    const x = attachLogExtras(args);
+    if (Object.keys(x).length) baseLogger.debug(x, msg);
+    else baseLogger.debug(msg);
+  },
+};
+
 /** Create a child logger with correlation ID for request tracing */
 export function childLogger(correlationId: string, extra?: Record<string, unknown>): Logger {
   return baseLogger.child({ correlationId, ...extra });

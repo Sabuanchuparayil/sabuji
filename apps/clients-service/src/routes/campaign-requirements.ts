@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -211,7 +212,7 @@ Generate ${requirement.frequency === "daily" ? "14" : requirement.frequency === 
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     }
-    console.error("[campaign-generate] error:", e instanceof Error ? e.message : e);
+    svcLog.error("[campaign-generate] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate campaign plan" });
   }
 });

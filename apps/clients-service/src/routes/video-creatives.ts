@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -239,7 +240,7 @@ router.post("/generate-async", aiRateLimit("video_generate"), async (req: any, r
   });
 
   void runVideoJobWorker(job.id).catch((e) =>
-    console.error("[video-job] worker error:", e instanceof Error ? e.message : e),
+    svcLog.error("[video-job] worker error:", e instanceof Error ? e.message : e),
   );
 
   return res.status(202).json({ jobId: job.id, status: "pending" });

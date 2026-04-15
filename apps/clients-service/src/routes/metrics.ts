@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser } from "../lib/access";
@@ -61,7 +62,7 @@ router.get("/", async (req: any, res) => {
     });
     return res.json(metrics);
   } catch (e) {
-    console.error("Metrics error:", e);
+    svcLog.error("Metrics error:", e);
     return res.status(500).json({ error: "Failed to fetch metrics" });
   }
 });

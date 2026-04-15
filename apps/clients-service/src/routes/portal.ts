@@ -4,7 +4,7 @@ import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { getStakeholderRole, canEditRequirements, canEditSocialHandles, canEditBrandAssets, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
-import { publicAppOrigin } from "@sabuji/shared";
+import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
@@ -62,7 +62,7 @@ router.use(async (req: any, res, next) => {
     }
     return next();
   } catch (e) {
-    console.error("client portal gate:", e);
+    svcLog.error("client portal gate:", e);
     return res.status(500).json({ error: "Failed to verify portal access" });
   }
 });
@@ -359,7 +359,7 @@ router.get("/clients/:clientId/stakeholders", async (req: any, res) => {
       const uRes = await internalFetch(`${getAuthUrl()}/internal/users?ids=${userIds.join(",")}`);
       if (uRes.ok) users = await uRes.json();
     } catch (err) {
-      console.warn("Failed to fetch user details for stakeholders:", err);
+      svcLog.warn("Failed to fetch user details for stakeholders:", err);
     }
   }
   const userMap = Object.fromEntries(users.map((u) => [u.id, u]));

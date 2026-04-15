@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canApproveContent, getStakeholderRole, canEditAsAgency } from "../lib/access";
@@ -131,7 +132,7 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         data: { comments: [existingComments, msg].filter(Boolean).join(" | ") },
       });
     } catch (dbErr) {
-      console.error("Failed to record follow-up error on approval:", dbErr);
+      svcLog.error("Failed to record follow-up error on approval:", dbErr);
     }
   };
 
@@ -165,11 +166,11 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!publishRes.ok) {
           const errBody = await publishRes.json().catch(() => ({}));
-          console.error("Release publish failed:", publishRes.status, errBody);
+          svcLog.error("Release publish failed:", publishRes.status, errBody);
           await recordFollowUpError(`Approved but publish queue failed (${publishRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {
-        console.error("Release publish call failed:", e instanceof Error ? e.message : e);
+        svcLog.error("Release publish call failed:", e instanceof Error ? e.message : e);
         await recordFollowUpError(`Approved but publish call failed: ${e instanceof Error ? e.message : "Network error"}`);
       }
     } else if (existing.campaignId && existing.type === "campaign_launch") {
@@ -180,11 +181,11 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!launchRes.ok) {
           const errBody = await launchRes.json().catch(() => ({}));
-          console.error("Campaign launch failed:", launchRes.status, errBody);
+          svcLog.error("Campaign launch failed:", launchRes.status, errBody);
           await recordFollowUpError(`Approved but launch failed (${launchRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {
-        console.error("Campaign launch call failed:", e instanceof Error ? e.message : e);
+        svcLog.error("Campaign launch call failed:", e instanceof Error ? e.message : e);
         await recordFollowUpError(`Approved but launch call failed: ${e instanceof Error ? e.message : "Network error"}`);
       }
     }
@@ -198,11 +199,11 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
         });
         if (!revertRes.ok) {
           const errBody = await revertRes.json().catch(() => ({}));
-          console.error("Campaign revert failed:", revertRes.status, errBody);
+          svcLog.error("Campaign revert failed:", revertRes.status, errBody);
           await recordFollowUpError(`Rejected but revert failed (${revertRes.status}): ${(errBody as { error?: string }).error ?? "Unknown error"}`);
         }
       } catch (e) {
-        console.error("Campaign revert call failed:", e instanceof Error ? e.message : e);
+        svcLog.error("Campaign revert call failed:", e instanceof Error ? e.message : e);
         await recordFollowUpError(`Rejected but revert failed: ${e instanceof Error ? e.message : "Network error"}`);
       }
     }

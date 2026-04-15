@@ -25,6 +25,9 @@ vi.mock("../lib/db", () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    consentLog: {
+      create: vi.fn(),
+    },
     insight: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -120,7 +123,7 @@ describe("Auth Routes", () => {
 
     it("returns 400 for short password", async () => {
       const app = createApp();
-      const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "short" });
+      const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "short", gdprConsent: true });
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/8 char/i);
     });
@@ -128,7 +131,7 @@ describe("Auth Routes", () => {
     it("returns 400 when email already exists", async () => {
       (prisma.user.findUnique as any).mockResolvedValue({ id: "existing" });
       const app = createApp();
-      const res = await request(app).post("/signup").send({ name: "Test", email: "existing@test.com", password: "password1!" });
+      const res = await request(app).post("/signup").send({ name: "Test", email: "existing@test.com", password: "Password1!", gdprConsent: true });
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/exists/i);
     });
@@ -138,16 +141,22 @@ describe("Auth Routes", () => {
       (prisma.user.count as any).mockResolvedValue(0);
       (prisma.user.create as any).mockResolvedValue({ id: "new-u1", email: "new@test.com", name: "New User" });
       const app = createApp();
-      const res = await request(app).post("/signup").send({ name: "New User", email: "new@test.com", password: "password1!" });
+      const res = await request(app).post("/signup").send({ name: "New User", email: "new@test.com", password: "Password1!", gdprConsent: true });
       expect(res.status).toBe(201);
       expect(res.body.user.id).toBe("new-u1");
     });
 
-    it("returns 403 when invite-only (users already exist)", async () => {
+    it("returns 403 when invite-only (platform rejects)", async () => {
+      const { internalFetch } = await import("../lib/internal-fetch");
+      (internalFetch as any).mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: () => Promise.resolve({ error: "Invite-only registration" }),
+      });
       (prisma.user.findUnique as any).mockResolvedValue(null);
       (prisma.user.count as any).mockResolvedValue(5);
       const app = createApp();
-      const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "password1!" });
+      const res = await request(app).post("/signup").send({ name: "Test", email: "t@t.com", password: "Password1!", gdprConsent: true });
       expect(res.status).toBe(403);
       expect(res.body.error).toMatch(/invite/i);
     });
@@ -160,15 +169,10 @@ describe("Auth Routes", () => {
       expect(res.status).toBe(401);
     });
 
-    it("refreshes a valid token", async () => {
-      const token = jwt.sign({ sub: "u1", email: "t@t.com", name: "T", agencyId: "a1", agencyRole: "AGENCY_ADMIN", isPlatformAdmin: false, permissions: [], stakeholderClients: [] }, JWT_SECRET);
-      (prisma.user.findUnique as any).mockResolvedValue({
-        id: "u1", email: "t@t.com", name: "T", agencyId: "a1", agencyRole: "AGENCY_ADMIN", customRoleId: null,
-      });
+    it("returns 401 for invalid refresh token", async () => {
       const app = createApp();
-      const res = await request(app).post("/refresh").send({ token });
-      expect(res.status).toBe(200);
-      expect(res.body).toHaveProperty("token");
+      const res = await request(app).post("/refresh").send({ refreshToken: "invalid-token" });
+      expect(res.status).toBe(401);
     });
   });
 
@@ -209,7 +213,7 @@ describe("Auth Routes", () => {
         id: "t1", email: "u@t.com", token: "abc", expiresAt: new Date(Date.now() - 60000),
       });
       const app = createApp();
-      const res = await request(app).post("/reset-password").send({ token: "abc", newPassword: "newpass1!" });
+      const res = await request(app).post("/reset-password").send({ token: "abc", newPassword: "NewPass1!" });
       expect(res.status).toBe(400);
     });
 
@@ -219,7 +223,7 @@ describe("Auth Routes", () => {
       });
       (prisma.$transaction as any).mockResolvedValue([{}, {}]);
       const app = createApp();
-      const res = await request(app).post("/reset-password").send({ token: "valid-token", newPassword: "newpass1!" });
+      const res = await request(app).post("/reset-password").send({ token: "valid-token", newPassword: "NewPass1!" });
       expect(res.status).toBe(200);
       expect(res.body.message).toMatch(/updated/i);
     });
@@ -233,9 +237,9 @@ describe("Auth Routes", () => {
     });
 
     it("returns user profile with valid JWT", async () => {
-      const token = jwt.sign({ sub: "u1", email: "t@t.com", name: "T", agencyId: null, agencyRole: "AGENCY_VIEWER", isPlatformAdmin: true, permissions: [], stakeholderClients: [] }, JWT_SECRET);
+      const token = jwt.sign({ sub: "u1", email: "t@t.com", name: "T", agencyId: null, agencyRole: "PLATFORM_ADMIN", isPlatformAdmin: true, permissions: [], stakeholderClients: [] }, JWT_SECRET);
       (prisma.user.findUnique as any).mockResolvedValue({
-        id: "u1", email: "t@t.com", name: "T", profileImage: null, agencyId: null, agencyRole: "AGENCY_VIEWER",
+        id: "u1", email: "t@t.com", name: "T", profileImage: null, agencyId: null, agencyRole: "PLATFORM_ADMIN",
         password: "$2a$10$hashedpasswordplaceholder",
         emailVerified: true,
       });

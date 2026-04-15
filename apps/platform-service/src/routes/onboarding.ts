@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
-import { publicAppOrigin } from "@sabuji/shared";
+import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 
 const router = Router();
@@ -177,7 +177,7 @@ publicRouter.post("/complete/:token", async (req, res) => {
     userId = (userData as any).id ?? (userData as any).userId;
     if (!userId) return res.status(500).json({ error: "User creation returned no ID" });
   } catch (e) {
-    console.error("Onboarding user creation failed:", e);
+    svcLog.error("Onboarding user creation failed:", e);
     return res.status(503).json({ error: "Auth service unavailable" });
   }
 
@@ -201,10 +201,10 @@ publicRouter.post("/complete/:token", async (req, res) => {
       const clientData = await clientRes.json();
       clientId = (clientData as any).id ?? null;
     } else {
-      console.warn("Onboarding client creation failed:", await clientRes.text().catch(() => ""));
+      svcLog.warn("Onboarding client creation failed:", await clientRes.text().catch(() => ""));
     }
   } catch (e) {
-    console.warn("Clients service unavailable for onboarding:", e);
+    svcLog.warn("Clients service unavailable for onboarding:", e);
   }
 
   await prisma.onboardingLink.update({
@@ -224,7 +224,7 @@ publicRouter.post("/complete/:token", async (req, res) => {
         status: "converted",
         convertedAt: new Date(),
       },
-    }).catch((e: unknown) => console.warn("Referral tracking failed:", e));
+    }).catch((e: unknown) => svcLog.warn("Referral tracking failed:", e));
   }
 
   return res.status(201).json({

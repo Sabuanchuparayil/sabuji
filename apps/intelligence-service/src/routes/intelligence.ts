@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { getAnthropicKeyAndModel } from "../lib/platform-ai";
@@ -258,7 +259,7 @@ Provide a JSON response with EXACTLY this structure:
       generatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
-    console.error("Intelligence analyze error:", err?.message ?? err);
+    svcLog.error("Intelligence analyze error:", err?.message ?? err);
     return res.status(503).json({ error: "AI analysis failed" });
   }
 });

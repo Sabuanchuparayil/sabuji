@@ -1,10 +1,8 @@
 /**
- * In-memory rate limiter for login/signup to prevent brute force.
- * Keyed by IP address.
+ * Login/signup rate limit — Redis when REDIS_URL is set, else in-memory (see @sabuji/shared).
  */
-import type { Request, Response, NextFunction } from "express";
-
-const store = new Map<string, { count: number; resetAt: number }>();
+import type { Request } from "express";
+import { expressLoginRateLimitMiddleware, resetLoginRateLimitMemory } from "@sabuji/shared";
 
 function maxAttempts(): number {
   const n = parseInt(process.env.LOGIN_RATE_LIMIT_MAX || "20", 10);
@@ -34,39 +32,13 @@ function getIp(req: Request): string {
   return req.socket?.remoteAddress ?? "unknown";
 }
 
-function cleanup(): void {
-  const now = Date.now();
-  for (const [k, v] of store.entries()) {
-    if (v.resetAt < now) store.delete(k);
-  }
-}
-
-export function loginRateLimit(req: Request, res: Response, next: NextFunction): void {
-  cleanup();
-  const ip = getIp(req);
-  const entry = store.get(ip);
-  const now = Date.now();
-
-  const win = windowMs();
-  const max = maxAttempts();
-  if (!entry || entry.resetAt < now) {
-    store.set(ip, { count: 1, resetAt: now + win });
-    return next();
-  }
-  if (entry.count >= max) {
-    res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
-    res.status(429).json({
-      error: "Too many login attempts. Please try again later.",
-      code: "RATE_LIMIT_EXCEEDED",
-      retryAfter: Math.ceil((entry.resetAt - now) / 1000),
-    });
-    return;
-  }
-  entry.count += 1;
-  next();
-}
+export const loginRateLimit = expressLoginRateLimitMiddleware({
+  getWindowMs: windowMs,
+  getMax: maxAttempts,
+  getClientIp: getIp,
+});
 
 /** Reset store (for tests only) */
 export function resetLoginRateLimitStore(): void {
-  store.clear();
+  resetLoginRateLimitMemory();
 }

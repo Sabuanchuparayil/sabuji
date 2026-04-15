@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -26,7 +27,7 @@ function logPrismaError(route: string, err: unknown): void {
   const code = e?.code ? `[${e.code}]` : "";
   const meta = e?.meta !== undefined ? ` meta=${JSON.stringify(e.meta)}` : "";
   const msg = err instanceof Error ? err.message : String(err);
-  console.error(route, code, msg, meta);
+  svcLog.error(route, code, msg, meta);
 }
 
 function filterAllowedPermissions(input: unknown): string[] {
@@ -184,7 +185,7 @@ router.get("/agencies/:agencyId", async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("[GET /admin/agencies/:id]", err instanceof Error ? err.message : err);
+    svcLog.error("[GET /admin/agencies/:id]", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to load agency" });
   }
 });
@@ -1232,7 +1233,7 @@ router.get("/settings", async (_req, res) => {
 
     return res.json({ settings });
   } catch (err) {
-    console.error("[admin] GET /settings error:", err instanceof Error ? err.message : err);
+    svcLog.error("[admin] GET /settings error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to load settings" });
   }
 });
@@ -1259,7 +1260,7 @@ router.put("/settings", async (req: any, res) => {
 
     return res.json({ key, label: def.label, maskedValue: maskKey(value.trim()), source: "database" });
   } catch (err) {
-    console.error("[admin] PUT /settings error:", err instanceof Error ? err.message : err);
+    svcLog.error("[admin] PUT /settings error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to save setting" });
   }
 });
@@ -1272,7 +1273,7 @@ router.delete("/settings/:key", async (req, res) => {
     await prisma.platformSetting.deleteMany({ where: { key } });
     return res.json({ key, deleted: true });
   } catch (err) {
-    console.error("[admin] DELETE /settings error:", err instanceof Error ? err.message : err);
+    svcLog.error("[admin] DELETE /settings error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to delete setting" });
   }
 });

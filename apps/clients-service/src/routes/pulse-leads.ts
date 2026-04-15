@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import crypto from "crypto";
 import { prisma } from "../lib/db";
@@ -71,7 +72,7 @@ router.get("/", async (req: Request & { user?: JwtPayload }, res: Response) => {
     ]);
     return res.json({ items, total, page, limit });
   } catch (err: unknown) {
-    console.error("pulse-leads GET error:", err instanceof Error ? err.message : err);
+    svcLog.error("pulse-leads GET error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to fetch leads" });
   }
 });
@@ -123,7 +124,7 @@ router.patch("/:id", async (req: Request & { user?: JwtPayload }, res: Response)
     }
     return res.json(updated);
   } catch (err: unknown) {
-    console.error("pulse-leads PATCH error:", err instanceof Error ? err.message : err);
+    svcLog.error("pulse-leads PATCH error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to update lead" });
   }
 });

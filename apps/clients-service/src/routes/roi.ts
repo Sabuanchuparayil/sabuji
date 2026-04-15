@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser } from "../lib/access";
@@ -270,7 +271,7 @@ Return ONLY valid JSON (no markdown) with this structure:
     });
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);
-    console.error("ROI narrative generation failed:", e);
+    svcLog.error("ROI narrative generation failed:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }

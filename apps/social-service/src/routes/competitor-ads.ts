@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
@@ -77,7 +78,7 @@ router.post("/search", requireWriteAccess, async (req: any, res) => {
 
     return res.json({ ads, total: ads.length });
   } catch (e) {
-    console.error("[competitor-ads] error:", e instanceof Error ? e.message : e);
+    svcLog.error("[competitor-ads] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch competitor ads" });
   }
 });

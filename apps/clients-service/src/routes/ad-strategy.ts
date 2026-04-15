@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Response } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -114,7 +115,7 @@ Return ONLY valid JSON:
   } catch (e) {
     if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
-    console.error("[ad-strategy] plan error:", e instanceof Error ? e.message : e);
+    svcLog.error("[ad-strategy] plan error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate ad strategy" });
   }
 });
@@ -192,7 +193,7 @@ Return ONLY valid JSON:
     return res.json(result);
   } catch (e) {
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
-    console.error("[ad-strategy] analysis error:", e instanceof Error ? e.message : e);
+    svcLog.error("[ad-strategy] analysis error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to analyze creatives" });
   }
 });

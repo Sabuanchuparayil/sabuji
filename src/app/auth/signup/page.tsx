@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { validatePassword } from '@/lib/passwordValidation';
+import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from '@/lib/passwordValidation';
 import Link from 'next/link';
 import { useFormValidation } from '@/lib/useFormValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -271,6 +271,7 @@ function SignupForm() {
           <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Password
           </label>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
           <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}

@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog} from "@sabuji/shared";
 import { prisma } from "./lib/db";
 import { internalRoutes } from "./routes/internal";
 import { benchmarksPublicRouter } from "./routes/benchmarks";
@@ -24,11 +24,11 @@ import { rateLimit } from "./middleware/rate-limit";
 import { isSchemaDriftError } from "./lib/prisma-errors";
 
 process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection (platform-service):", reason instanceof Error ? reason.message : reason);
+  svcLog.error("Unhandled rejection (platform-service):", reason instanceof Error ? reason.message : reason);
 });
 
 if (!process.env.JWT_SECRET?.trim()) {
-  console.error("FATAL: JWT_SECRET environment variable is required");
+  svcLog.error("FATAL: JWT_SECRET environment variable is required");
   process.exit(1);
 }
 
@@ -105,7 +105,7 @@ app.get("/plans", rateLimit({ keyPrefix: "plans", max: 30 }), async (_req, res) 
     const mapped = plans.map(({ ownApiKeys, ...rest }) => ({ ...rest, apiAccess: ownApiKeys }));
     return res.json(mapped);
   } catch (err) {
-    console.error("[GET /plans]", err instanceof Error ? err.message : err);
+    svcLog.error("[GET /plans]", err instanceof Error ? err.message : err);
     if (isSchemaDriftError(err)) {
       return res.status(503).json({
         error:
@@ -127,12 +127,12 @@ app.use("/coupons", couponRoutes);
 
 if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err.message);
+  svcLog.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  console.log(`Platform service listening on 0.0.0.0:${port}`);
+  svcLog.info(`Platform service listening on 0.0.0.0:${port}`);
 });
 enableGracefulShutdown(server, {
   label: "platform-service",

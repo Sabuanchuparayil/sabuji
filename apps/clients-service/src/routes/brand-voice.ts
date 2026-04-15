@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -115,7 +116,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     return res.json({ voiceDna, language });
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);
-    console.error("Brand voice generation error:", e);
+    svcLog.error("Brand voice generation error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }

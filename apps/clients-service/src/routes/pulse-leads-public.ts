@@ -1,6 +1,14 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db";
-import { isValidEmail, getServiceUrl, publicAppOrigin } from "@sabuji/shared";
+import {
+  isValidEmail,
+  getServiceUrl,
+  publicAppOrigin,
+  svcLog,
+  checkPulseLeadIpRateLimit,
+  checkPulseLeadChatRateLimit,
+  checkPulseLeadConfirmRateLimit,
+} from "@sabuji/shared";
 import {
   isDisposableEmailDomain,
   validatePhoneForCountry,
@@ -35,18 +43,6 @@ router.get("/pulse-chatbot-config", async (_req: Request, res: Response) => {
   }
 });
 
-const RATE_WINDOW_MS = 60 * 60 * 1000;
-const RATE_MAX = 5;
-const ipHits = new Map<string, number[]>();
-
-const CHAT_RATE_WINDOW_MS = 60 * 1000;
-const CHAT_RATE_MAX = 10;
-const chatHits = new Map<string, number[]>();
-
-const CONFIRM_RATE_WINDOW_MS = 60 * 1000;
-const CONFIRM_RATE_MAX = 20;
-const confirmHits = new Map<string, number[]>();
-
 function getClientIp(req: Request): string {
   const xf = req.headers["x-forwarded-for"];
   if (typeof xf === "string") {
@@ -56,62 +52,6 @@ function getClientIp(req: Request): string {
     return parts[idx] || req.socket.remoteAddress || "unknown";
   }
   return req.socket.remoteAddress || "unknown";
-}
-
-const STORE_MAX_SIZE = 10_000;
-let lastStoreCleanup = Date.now();
-
-function cleanupStores(): void {
-  const now = Date.now();
-  if (now - lastStoreCleanup < 60_000) return;
-  lastStoreCleanup = now;
-  for (const [store, windowMs] of [
-    [ipHits, RATE_WINDOW_MS],
-    [chatHits, CHAT_RATE_WINDOW_MS],
-    [confirmHits, CONFIRM_RATE_WINDOW_MS],
-  ] as [Map<string, number[]>, number][]) {
-    const cutoff = now - windowMs;
-    for (const [key, arr] of store) {
-      const filtered = arr.filter((t) => t > cutoff);
-      if (filtered.length === 0) store.delete(key);
-      else store.set(key, filtered);
-    }
-    if (store.size > STORE_MAX_SIZE) {
-      const excess = store.size - STORE_MAX_SIZE;
-      const iter = store.keys();
-      for (let i = 0; i < excess; i++) {
-        const next = iter.next();
-        if (!next.done) store.delete(next.value);
-      }
-    }
-  }
-}
-
-function slidingWindowCheck(store: Map<string, number[]>, key: string, windowMs: number, max: number): boolean {
-  cleanupStores();
-  const now = Date.now();
-  const windowStart = now - windowMs;
-  let arr = store.get(key) ?? [];
-  arr = arr.filter((t) => t > windowStart);
-  if (arr.length >= max) {
-    store.set(key, arr);
-    return false;
-  }
-  arr.push(now);
-  store.set(key, arr);
-  return true;
-}
-
-function rateLimitOk(ip: string): boolean {
-  return slidingWindowCheck(ipHits, ip, RATE_WINDOW_MS, RATE_MAX);
-}
-
-function chatRateLimitOk(ip: string): boolean {
-  return slidingWindowCheck(chatHits, ip, CHAT_RATE_WINDOW_MS, CHAT_RATE_MAX);
-}
-
-function confirmRateLimitOk(ip: string): boolean {
-  return slidingWindowCheck(confirmHits, ip, CONFIRM_RATE_WINDOW_MS, CONFIRM_RATE_MAX);
 }
 
 const KB = `You are a Sabuji assistant. Help users understand the product briefly.
@@ -129,7 +69,7 @@ function chatSystemPrompt(agentName: string, userName: string | null): string {
 /** POST /public/pulse-leads — create lead (rate-limited) */
 router.post("/pulse-leads", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
-  if (!rateLimitOk(ip)) {
+  if (!(await checkPulseLeadIpRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Try again later." });
   }
 
@@ -219,7 +159,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
 /** GET /public/pulse-leads/confirm-status?sessionId= */
 router.get("/pulse-leads/confirm-status", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
-  if (!confirmRateLimitOk(ip)) {
+  if (!(await checkPulseLeadConfirmRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
   const sessionId = typeof req.query.sessionId === "string" ? req.query.sessionId : "";
@@ -232,7 +172,7 @@ router.get("/pulse-leads/confirm-status", async (req: Request, res: Response) =>
 /** GET /public/pulse-leads/verify-email?token= — double opt-in; may send registration email if already approved */
 router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
-  if (!confirmRateLimitOk(ip)) {
+  if (!(await checkPulseLeadConfirmRateLimit(ip))) {
     return res.status(429).send("Too many requests. Please try again later.");
   }
   const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
@@ -264,7 +204,7 @@ router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
 /** GET /public/pulse-leads/registration-preview?token= — prefill signup after admin approval (magic token) */
 router.get("/pulse-leads/registration-preview", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
-  if (!confirmRateLimitOk(ip)) {
+  if (!(await checkPulseLeadConfirmRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
   const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
@@ -292,7 +232,7 @@ router.get("/pulse-leads/registration-preview", async (req: Request, res: Respon
 /** POST /public/pulse-leads/chat — AI reply only after phone confirmed */
 router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
   const ip = getClientIp(req);
-  if (!chatRateLimitOk(ip)) {
+  if (!(await checkPulseLeadChatRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
   const body = req.body ?? {};
@@ -326,7 +266,7 @@ router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI is not configured" });
     }
-    console.error("[pulse-leads chat]", e);
+    svcLog.error("[pulse-leads chat]", e);
     return res.status(500).json({ error: "Failed to generate reply" });
   }
 });

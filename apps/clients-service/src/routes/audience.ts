@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type NextFunction, type Response } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -78,7 +79,7 @@ Return ONLY valid JSON:
     return res.json(result);
   } catch (e) {
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
-    console.error("[audience] persona error:", e instanceof Error ? e.message : e);
+    svcLog.error("[audience] persona error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to build personas" });
   }
 });
@@ -170,7 +171,7 @@ Return ONLY valid JSON:
     return res.json(result);
   } catch (e) {
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
-    console.error("[audience] funnel error:", e instanceof Error ? e.message : e);
+    svcLog.error("[audience] funnel error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate funnel structure" });
   }
 });

@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
@@ -114,7 +115,7 @@ Scoring guide:
     return res.json(result);
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);
-    console.error("Voice check error:", e);
+    svcLog.error("Voice check error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }
@@ -188,7 +189,7 @@ Return ONLY a JSON array with one object per item:
     const results = JSON.parse(arrayMatch[0]) as Array<{ id: string; score: number; verdict: string; topIssue: string | null }>;
     return res.json({ results, count: results.length });
   } catch (e) {
-    console.error("Batch voice check error:", e);
+    svcLog.error("Batch voice check error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
     }

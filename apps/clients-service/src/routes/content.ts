@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -193,7 +194,7 @@ async function generateCalendarAutoImage(params: {
   if (params.agencyId && !params.creditsPreDeducted) {
     const check = await checkCreditsAndDeduct(params.agencyId, creditCost);
     if (!check.allowed) {
-      console.warn("[content/batch] auto image skipped — credits:", check.reason);
+      svcLog.warn("[content/batch] auto image skipped — credits:", check.reason);
       return null;
     }
   }
@@ -250,12 +251,12 @@ async function generateCalendarAutoImage(params: {
         try {
           imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
         } catch (e) {
-          console.warn("[content/batch] logo overlay failed:", e instanceof Error ? e.message : e);
+          svcLog.warn("[content/batch] logo overlay failed:", e instanceof Error ? e.message : e);
         }
       }
     }
   } catch (e) {
-    console.warn("[content/batch] generateImage failed:", e instanceof Error ? e.message : e);
+    svcLog.warn("[content/batch] generateImage failed:", e instanceof Error ? e.message : e);
   }
 
   if (!imageUrl) {
@@ -292,7 +293,7 @@ async function generateCalendarAutoVideo(params: {
   creditsPreDeducted?: boolean;
 }): Promise<string | null> {
   if (!params.agencyId) {
-    console.warn("[content/batch] auto video skipped — agency required");
+    svcLog.warn("[content/batch] auto video skipped — agency required");
     return null;
   }
   const prompt = [params.title, params.caption].filter(Boolean).join("\n\n").slice(0, 4000);
@@ -309,7 +310,7 @@ async function generateCalendarAutoVideo(params: {
     });
     return out.creative.url ?? null;
   } catch (e) {
-    console.warn("[content/batch] auto video failed:", e instanceof Error ? e.message : e);
+    svcLog.warn("[content/batch] auto video failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }
@@ -534,7 +535,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
             voiceNotes = recheck.notes;
           }
         } catch (voiceErr) {
-          console.error("Voice check failed (non-fatal):", voiceErr);
+          svcLog.error("Voice check failed (non-fatal):", voiceErr);
         }
       }
 
@@ -591,7 +592,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       throw createErr;
     }
   } catch (e) {
-    console.error("Content error:", e);
+    svcLog.error("Content error:", e);
     const { status, body } = contentAiErrorPayload(e);
     return res.status(status).json(body);
   }
@@ -817,7 +818,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
 
         created.push(item);
       } catch (itemErr) {
-        console.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);
+        svcLog.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);
         break;
       }
     }
@@ -849,7 +850,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     incrementClientSpent(clientId, created.length);
     return res.status(201).json(created);
   } catch (e) {
-    console.error("Batch content error:", e);
+    svcLog.error("Batch content error:", e);
     const { status, body } = contentAiErrorPayload(e);
     return res.status(status).json(body);
   }

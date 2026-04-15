@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency, isAgencyUser } from "../lib/access";
@@ -216,7 +217,7 @@ router.post("/", aiRateLimit("content_batch"), async (req: any, res) => {
         "Each variation has its own draft calendar item (optional seed media copied from contentItemId). Publish drafts to collect per-variant metrics.",
     });
   } catch (e) {
-    console.error("Swipe generation error:", e);
+    svcLog.error("Swipe generation error:", e);
     if (agencyId) {
       await internalFetch(`${platformUrl}/internal/credits/refund`, {
         method: "POST",

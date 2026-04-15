@@ -4,7 +4,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendClientInviteEmail } from "../lib/email";
-import { publicAppOrigin } from "@sabuji/shared";
+import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
 
@@ -38,7 +38,7 @@ router.get("/", async (req: any, res) => {
       const uRes = await internalFetch(`${getAuthUrl()}/internal/users?ids=${userIds.join(",")}`);
       if (uRes.ok) users = await uRes.json();
     } catch (err) {
-      console.warn("Failed to fetch user details for stakeholders:", err);
+      svcLog.warn("Failed to fetch user details for stakeholders:", err);
     }
   }
   const userMap = Object.fromEntries(users.map((u) => [u.id, u]));

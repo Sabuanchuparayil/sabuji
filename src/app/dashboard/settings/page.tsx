@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { messageFromApi } from "@/lib/errors";
-import { validatePassword } from "@/lib/passwordValidation";
+import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
@@ -389,6 +389,7 @@ export default function SettingsPage() {
             )}
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">New password</label>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">{PASSWORD_REQUIREMENTS_SUMMARY}</p>
               <PasswordInput
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}

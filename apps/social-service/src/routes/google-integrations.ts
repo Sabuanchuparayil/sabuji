@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Response } from "express";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
@@ -129,7 +130,7 @@ router.get("/:id/ga4-properties", requireGoogleAddon, async (req: any, res: Resp
     );
     return res.json({ properties });
   } catch (e) {
-    console.error("[ga4-properties]", e instanceof Error ? e.message : e);
+    svcLog.error("[ga4-properties]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch GA4 properties" });
   }
 });
@@ -198,7 +199,7 @@ router.get("/:id/ga4-report", requireGoogleAddon, async (req: any, res: Response
     }));
     return res.json({ propertyId: integration.propertyId, period: { startDate, endDate, days }, rows });
   } catch (e) {
-    console.error("[ga4-report]", e instanceof Error ? e.message : e);
+    svcLog.error("[ga4-report]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch GA4 report" });
   }
 });
@@ -221,7 +222,7 @@ router.get("/:id/gsc-sites", requireGoogleAddon, async (req: any, res: Response)
     const data = (await apiRes.json()) as { siteEntry?: Array<{ siteUrl: string; permissionLevel: string }> };
     return res.json({ sites: data.siteEntry ?? [] });
   } catch (e) {
-    console.error("[gsc-sites]", e instanceof Error ? e.message : e);
+    svcLog.error("[gsc-sites]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch GSC sites" });
   }
 });
@@ -284,7 +285,7 @@ router.get("/:id/gsc-report", requireGoogleAddon, async (req: any, res: Response
     }));
     return res.json({ siteUrl: integration.propertyId, period: { startDate, endDate, days }, keywords });
   } catch (e) {
-    console.error("[gsc-report]", e instanceof Error ? e.message : e);
+    svcLog.error("[gsc-report]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to fetch GSC report" });
   }
 });

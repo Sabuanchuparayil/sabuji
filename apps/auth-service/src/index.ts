@@ -3,23 +3,26 @@ import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
 
-process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection (auth-service):", reason instanceof Error ? reason.message : reason);
-});
-
 import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
 import { authRoutes } from "./routes/auth";
 import { adminPlatformUsersRoutes } from "./routes/admin-platform-users";
 import { internalRoutes } from "./routes/internal";
 import { requireInternalToken } from "./middleware/internal";
 import { prisma } from "./lib/db";
 
+process.on("unhandledRejection", (reason) => {
+  baseLogger.error(
+    { err: reason instanceof Error ? reason.message : String(reason), service: "auth-service" },
+    "unhandled_rejection"
+  );
+});
+
 if (!process.env.JWT_SECRET?.trim()) {
-  console.error("FATAL: JWT_SECRET environment variable is required");
+  baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
   process.exit(1);
 }
 
@@ -66,12 +69,12 @@ app.use("/", authRoutes);
 
 if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err.message);
+  baseLogger.error({ err: err.message, service: "auth-service" }, "unhandled_error");
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  console.log(`Auth service listening on 0.0.0.0:${port}`);
+  baseLogger.info({ port, service: "auth-service" }, "listening");
 });
 enableGracefulShutdown(server, {
   label: "auth-service",

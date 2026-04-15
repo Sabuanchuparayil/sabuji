@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
@@ -20,7 +21,7 @@ router.post("/mentions/poll", async (req, res) => {
     const result = await runMentionPoll(keywords);
     return res.json(result);
   } catch (e) {
-    console.error("[internal/mentions/poll]", e);
+    svcLog.error("[internal/mentions/poll]", e);
     return res.status(500).json({ error: "poll failed" });
   }
 });
@@ -84,7 +85,7 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         where: { id },
         data: { status: "active", platformCampaignId: result.platformCampaignId, platformData: result.platformData ?? undefined },
       });
-      await addAdSyncJob(id).catch((e) => console.warn("[ads] ad-sync enqueue:", e));
+      await addAdSyncJob(id).catch((e) => svcLog.warn("[ads] ad-sync enqueue:", e));
       return res.json({ ok: true, platformCampaignId: result.platformCampaignId });
     } catch (e) {
       return res.status(502).json({ error: e instanceof Error ? e.message : "Launch failed" });
@@ -191,7 +192,7 @@ router.post("/users/:userId/delete", async (req, res) => {
 
     return res.json({ ok: true, connectionsRedacted: connections.length });
   } catch (e) {
-    console.error("[internal/users/delete] GDPR cleanup failed:", e);
+    svcLog.error("[internal/users/delete] GDPR cleanup failed:", e);
     return res.status(500).json({ error: "GDPR cleanup failed" });
   }
 });
@@ -232,7 +233,7 @@ router.get("/users/:userId/export-data", async (req, res) => {
 
     return res.json({ connections, publishJobs });
   } catch (e) {
-    console.error("[internal/users/export-data] GDPR export failed:", e);
+    svcLog.error("[internal/users/export-data] GDPR export failed:", e);
     return res.status(500).json({ error: "Export failed" });
   }
 });

@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, Request, Response } from "express";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
@@ -54,7 +55,7 @@ router.get("/", async (req: AuthReq, res: Response) => {
     const total = await prisma.supportTicket.count({ where: where as any });
     return res.json({ tickets, total });
   } catch (err) {
-    console.error("[support] GET / error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] GET / error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to load tickets" });
   }
 });
@@ -72,7 +73,7 @@ router.get("/stats", async (req: AuthReq, res: Response) => {
     ]);
     return res.json({ open, inProgress, resolved, closed });
   } catch (err) {
-    console.error("[support] GET /stats error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] GET /stats error:", err instanceof Error ? err.message : err);
     return res.json({ open: 0, inProgress: 0, resolved: 0, closed: 0 });
   }
 });
@@ -108,7 +109,7 @@ router.post("/", async (req: AuthReq, res: Response) => {
     });
     return res.status(201).json(ticket);
   } catch (err) {
-    console.error("[support] POST / error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] POST / error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to create ticket" });
   }
 });
@@ -135,7 +136,7 @@ router.get("/:ticketId", async (req: AuthReq, res: Response) => {
     if (!canView) return res.status(403).json({ error: "Access denied" });
     return res.json(ticket);
   } catch (err) {
-    console.error("[support] GET /:ticketId error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] GET /:ticketId error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to load ticket" });
   }
 });
@@ -186,7 +187,7 @@ router.post("/:ticketId/messages", async (req: AuthReq, res: Response) => {
 
     return res.status(201).json(reply);
   } catch (err) {
-    console.error("[support] POST /:ticketId/messages error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] POST /:ticketId/messages error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to send reply" });
   }
 });
@@ -234,7 +235,7 @@ router.patch("/:ticketId", async (req: AuthReq, res: Response) => {
     });
     return res.json(updated);
   } catch (err) {
-    console.error("[support] PATCH /:ticketId error:", err instanceof Error ? err.message : err);
+    svcLog.error("[support] PATCH /:ticketId error:", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Failed to update ticket" });
   }
 });

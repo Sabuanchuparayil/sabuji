@@ -5,7 +5,7 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
 import jwt from "jsonwebtoken";
 import { addInsightsJob } from "../lib/queue";
-import { publicAppOrigin } from "@sabuji/shared";
+import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { verifyClientAccess } from "../lib/verify-client-access";
 
@@ -30,7 +30,7 @@ async function tryRevokeConnectionTokens(conn: { platform: string; accessToken: 
   try {
     await adapter.revokeAccess(decrypt(conn.accessToken));
   } catch (e) {
-    console.warn("revokeAccess failed (non-fatal):", conn.platform, e);
+    svcLog.warn("revokeAccess failed (non-fatal):", conn.platform, e);
   }
 }
 
@@ -62,7 +62,7 @@ router.get("/callback", async (req, res) => {
   try {
     tokens = await adapter.exchangeCode(code, redirectUri, state);
   } catch (e) {
-    console.error("OAuth exchange error:", e);
+    svcLog.error("OAuth exchange error:", e);
     return res.redirect(callbackRedirect(payload.clientId, "error=exchange_failed"));
   }
   const accessEnc = encrypt(tokens.accessToken);
@@ -110,7 +110,7 @@ router.get("/callback", async (req, res) => {
           isActive: true,
         },
       });
-      addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+      addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
     }
     for (const page of accounts) {
       if (page.instagram_business_account?.id) {
@@ -147,7 +147,7 @@ router.get("/callback", async (req, res) => {
             isActive: true,
           },
         });
-        addInsightsJob(igConn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+        addInsightsJob(igConn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
       }
     }
     if (accounts.length === 0) {
@@ -204,7 +204,7 @@ router.get("/callback", async (req, res) => {
         }
       }
     } catch (e) {
-      console.warn("Ad account discovery failed (non-fatal):", e);
+      svcLog.warn("Ad account discovery failed (non-fatal):", e);
     }
   } else if (platform === "twitter") {
     const meRes = await fetch("https://api.twitter.com/2/users/me?user.fields=username,name", {
@@ -243,7 +243,7 @@ router.get("/callback", async (req, res) => {
         isActive: true,
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "linkedin") {
     const meRes = await fetch("https://api.linkedin.com/v2/me", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
@@ -281,7 +281,7 @@ router.get("/callback", async (req, res) => {
         isActive: true,
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "tiktok") {
     const userRes = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
       headers: {
@@ -322,7 +322,7 @@ router.get("/callback", async (req, res) => {
         isActive: true,
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "whatsapp") {
     const graph = "https://graph.facebook.com/v21.0";
     let wabaId = "unknown";
@@ -379,7 +379,7 @@ router.get("/callback", async (req, res) => {
         metadata: { wabaId, displayPhoneNumber: displayPhone },
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "google_business" || platform === "gbp") {
     let accountId = "unknown";
     let locationId = "unknown";
@@ -441,7 +441,7 @@ router.get("/callback", async (req, res) => {
         metadata: { accountId, locationId },
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else if (platform === "youtube") {
     const channelRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
@@ -482,7 +482,7 @@ router.get("/callback", async (req, res) => {
         isActive: true,
       },
     });
-    addInsightsJob(conn.id, payload.clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else {
     await prisma.platformConnection.upsert({
       where: {
@@ -619,7 +619,7 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("must be set")) {
-      console.error(`[auth-url] ${platform} adapter not configured: ${msg}`);
+      svcLog.error(`[auth-url] ${platform} adapter not configured: ${msg}`);
       return res.status(503).json({ error: `${platform} integration is not configured. Contact your administrator to set up the OAuth credentials.` });
     }
     throw err;
@@ -645,7 +645,7 @@ router.post("/bluesky", requireWriteAccess, async (req, res) => {
   try {
     tokens = await adapter.exchangeCode("", "", `${identifier}::${appPassword}`);
   } catch (e) {
-    console.error("[connections] Bluesky session error:", e);
+    svcLog.error("[connections] Bluesky session error:", e);
     return res.status(502).json({ error: "Bluesky login failed" });
   }
 
@@ -683,7 +683,7 @@ router.post("/bluesky", requireWriteAccess, async (req, res) => {
       isActive: true,
     },
   });
-  addInsightsJob(conn.id, clientId).catch((e) => console.error("Insights job enqueue failed:", e?.message));
+  addInsightsJob(conn.id, clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   return res.json({ ok: true, connectionId: conn.id });
 });
 
@@ -722,7 +722,7 @@ router.post("/:id/refresh", requireWriteAccess, async (req, res) => {
     });
     res.json({ ok: true });
   } catch (e) {
-    console.error("Token refresh error:", e);
+    svcLog.error("Token refresh error:", e);
     res.status(502).json({ error: "Refresh failed" });
   }
 });

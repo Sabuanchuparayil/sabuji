@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { Prisma } from "../generated/social-client/client";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
@@ -221,7 +222,7 @@ router.get("/campaigns/:id/insights", async (req, res) => {
         source: "live",
       });
     } catch (e) {
-      console.warn("[ads/insights] live fetch failed:", e instanceof Error ? e.message : e);
+      svcLog.warn("[ads/insights] live fetch failed:", e instanceof Error ? e.message : e);
       return res.json({
         ...fromCache,
         source: "cache",

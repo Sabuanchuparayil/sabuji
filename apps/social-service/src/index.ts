@@ -3,15 +3,11 @@ import { config } from "dotenv";
 config(); // root .env (cwd)
 config({ path: path.resolve(__dirname, "../.env") }); // app .env
 
-process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection (social-service):", reason instanceof Error ? reason.message : reason);
-});
-
 import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog} from "@sabuji/shared";
 import { connectionsRoutes } from "./routes/connections";
 import { publishingRoutes } from "./routes/publishing";
 import { trendsRoutes } from "./routes/trends";
@@ -37,8 +33,16 @@ import { startContentScheduler } from "./lib/content-scheduler";
 import { startFollowerSnapshotScheduler } from "./lib/follower-snapshot-scheduler";
 import { startMentionPollScheduler } from "./lib/mention-poll-scheduler";
 
+process.on("unhandledRejection", (reason) => {
+  svcLog.error(
+    "unhandled_rejection",
+    reason instanceof Error ? reason.message : String(reason),
+    { service: "social-service" }
+  );
+});
+
 if (!process.env.JWT_SECRET?.trim()) {
-  console.error("FATAL: JWT_SECRET environment variable is required");
+  svcLog.error("FATAL: JWT_SECRET environment variable is required");
   process.exit(1);
 }
 
@@ -120,7 +124,7 @@ app.use("/internal", requireInternalToken, internalRoutes);
 
 if (sentryDsn) Sentry.setupExpressErrorHandler(app);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err.message);
+  svcLog.error("Unhandled error:", err.message);
   res.status(500).json({ error: process.env.NODE_ENV === "production" ? "Internal server error" : err.message });
 });
 
@@ -130,9 +134,9 @@ if (redisEnabled) {
   startInsightsWorker();
   startTokenRefreshWorker();
   startAdSyncWorker();
-  console.log("BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
+  svcLog.info("BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
 } else {
-  console.warn(
+  svcLog.warn(
     "REDIS_URL is not set: jobs run in-process (suitable for dev/single node). Set REDIS_URL in production for durable queues and horizontal scaling."
   );
 }
@@ -143,7 +147,7 @@ startFollowerSnapshotScheduler();
 startMentionPollScheduler();
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
-  console.log(`Social service listening on 0.0.0.0:${port}`);
+  svcLog.info(`Social service listening on 0.0.0.0:${port}`);
 });
 enableGracefulShutdown(server, {
   label: "social-service",

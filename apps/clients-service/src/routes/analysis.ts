@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
@@ -334,7 +335,7 @@ router.post("/crawl", ensureAgencyWrite, async (req: any, res) => {
     metaDescription = meta.metaDescription ?? null;
     ogImage = meta.ogImage ?? null;
   } catch (e: any) {
-    console.error("Crawl error:", e?.message || e);
+    svcLog.error("Crawl error:", e?.message || e);
     return res.status(502).json({ error: "Could not fetch URL" });
   }
 
@@ -439,7 +440,7 @@ Return ONLY valid JSON in this exact format:
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured. Set up AI in API Settings.", code: "AI_NOT_CONFIGURED" });
     }
-    console.error("[meta-rewrites] AI error:", e instanceof Error ? e.message : e);
+    svcLog.error("[meta-rewrites] AI error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate meta rewrite suggestions" });
   }
 });
@@ -522,7 +523,7 @@ router.post("/deep-crawl", ensureAgencyWrite, async (req: any, res) => {
     const { upserted } = await fetchAndAuditPage(url, req.params.clientId, type);
     return res.status(201).json(upserted);
   } catch (e: any) {
-    console.error("Deep crawl error:", e?.message || e);
+    svcLog.error("Deep crawl error:", e?.message || e);
     return res.status(502).json({ error: "Could not fetch URL" });
   }
 });

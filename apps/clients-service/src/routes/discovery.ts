@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
@@ -48,7 +49,7 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
     return res.json({ questions: Array.isArray(questions) ? questions.slice(0, 2) : [] });
   } catch (e) {
     if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
-    console.error("Follow-ups error:", e);
+    svcLog.error("Follow-ups error:", e);
     if (e instanceof AiConfigError) {
       return res.status(503).json({
         error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings.",
@@ -105,7 +106,7 @@ router.post("/", async (req: any, res) => {
     });
     return res.json(updated);
   } catch (e) {
-    console.error("Discovery error:", e);
+    svcLog.error("Discovery error:", e);
     return res.status(500).json({ error: "Failed to save discovery data" });
   }
 });

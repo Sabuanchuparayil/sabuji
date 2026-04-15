@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router, type Response } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -93,7 +94,7 @@ Return ONLY valid JSON:
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     }
-    console.error("[ad-copy] error:", e instanceof Error ? e.message : e);
+    svcLog.error("[ad-copy] error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate ad copy" });
   }
 });

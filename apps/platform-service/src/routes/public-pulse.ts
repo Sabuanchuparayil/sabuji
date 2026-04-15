@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+import { CANONICAL_SITE_ORIGIN, svcLog} from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
@@ -178,7 +178,7 @@ router.post("/prospect-scan", async (req, res) => {
     }
     return res.json({ id: scan.id, score: composite, breakdown, status: "complete" });
   } catch (e) {
-    console.error("[public/prospect-scan]", e);
+    svcLog.error("[public/prospect-scan]", e);
     await prisma.prospectScan.update({
       where: { id: scan.id },
       data: { status: "failed" },

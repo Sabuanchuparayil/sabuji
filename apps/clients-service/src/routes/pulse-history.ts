@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient } from "../lib/access";
@@ -20,7 +21,7 @@ router.get("/", async (req: any, res) => {
     });
     return res.json(rows);
   } catch (e: unknown) {
-    console.error("[pulse-history]", e instanceof Error ? e.message : e);
+    svcLog.error("[pulse-history]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load pulse history" });
   }
 });
@@ -72,7 +73,7 @@ router.get("/delta", async (req: any, res) => {
       currentMonth,
     });
   } catch (e: unknown) {
-    console.error("[pulse-history/delta]", e instanceof Error ? e.message : e);
+    svcLog.error("[pulse-history/delta]", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to load pulse delta" });
   }
 });

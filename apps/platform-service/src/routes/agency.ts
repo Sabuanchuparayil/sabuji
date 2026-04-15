@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
-import { publicAppOrigin } from "@sabuji/shared";
+import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { sendAgencyInviteEmail } from "../lib/email";
@@ -58,7 +58,7 @@ router.get("/usage", async (req: any, res) => {
       totals = data.totals ?? {};
     }
   } catch (err) {
-    console.warn("Failed to fetch agency usage:", err);
+    svcLog.warn("Failed to fetch agency usage:", err);
   }
   const planLimits = await getPlanLimitsForAgency(agency.id);
   return res.json({

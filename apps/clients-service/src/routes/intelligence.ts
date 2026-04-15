@@ -1,3 +1,4 @@
+import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -200,7 +201,7 @@ Return JSON with:
     return res.json({ brief });
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);
-    console.error("Intelligence brief error:", e);
+    svcLog.error("Intelligence brief error:", e);
     const { status, body } = intelligenceBriefErrorPayload(e);
     return res.status(status).json(body);
   }
