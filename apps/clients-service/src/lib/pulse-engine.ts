@@ -9,6 +9,7 @@ import {
   type PageSnapshot,
   extractHeadingsFromHtml,
   coercePageSnapshot,
+  emptyPageSnapshot,
 } from "./competitor-scanner";
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
@@ -997,69 +998,133 @@ export async function executePulseScan(
     const previousAnalysis = await prisma.clientSiteAnalysis.findFirst({
       where: { clientId, url: rawUrl, type: "competitor" },
       orderBy: { crawledAt: "desc" },
-      select: { seoNotes: true },
+      select: { seoNotes: true, seoScore: true, title: true, metaDescription: true, ogImage: true },
     }).catch(() => null);
     try {
       const previousSnapshot = coercePageSnapshot(previousAnalysis?.seoNotes);
       const result = await scanCompetitorWebsite(rawUrl, previousSnapshot);
-      const compScore = computeSeoScoreFromSnapshot(result.snapshot);
-
-      const seoNotesWithLinks = { ...result.snapshot, _socialLinks: result.socialLinks } as unknown as Prisma.InputJsonValue;
-      await prisma.clientSiteAnalysis.upsert({
-        where: { clientId_url: { clientId, url: rawUrl } },
-        create: {
-          clientId,
-          url: rawUrl,
-          type: "competitor",
-          title: result.snapshot.title,
-          metaDescription: result.snapshot.metaDescription,
-          ogImage: result.snapshot.ogImage,
-          statusCode: 200,
-          seoScore: compScore,
-          seoNotes: seoNotesWithLinks,
-        },
-        update: {
-          title: result.snapshot.title,
-          metaDescription: result.snapshot.metaDescription,
-          ogImage: result.snapshot.ogImage,
-          statusCode: 200,
-          seoScore: compScore,
-          seoNotes: seoNotesWithLinks,
-          crawledAt: new Date(),
-        },
-      });
 
       const crawlOk =
-        !!result.snapshot.title ||
-        !!result.snapshot.metaDescription ||
-        result.snapshot.headings.length > 0 ||
-        !!result.snapshot.ogImage ||
-        result.snapshot.techIndicators.length > 0;
+        result.fetchOk && (
+          !!result.snapshot.title ||
+          !!result.snapshot.metaDescription ||
+          result.snapshot.headings.length > 0 ||
+          !!result.snapshot.ogImage ||
+          result.snapshot.techIndicators.length > 0
+        );
 
-      const headingKeywords = topKeywordsFromHeadings(result.snapshot.headings);
-      const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
-        url: rawUrl,
-        host,
-        seoScore: compScore,
-        title: result.snapshot.title,
-        techStack: result.snapshot.techIndicators,
-        crawlOk,
-        market,
-        ogImage: result.snapshot.ogImage,
-        estimatedContentCount: result.snapshot.estimatedContentCount,
-        conversionSignals: result.snapshot.conversionSignals,
-        responseTimeMs: result.responseTimeMs,
-        pageSizeKb: result.pageSizeKb,
-        headingKeywords,
-        vsYourWebsite:
-          client.websiteUrl != null && websiteScore >= 0
-            ? { yourSeoScore: websiteScore, competitorSeoScore: compScore, delta: websiteScore - compScore }
-            : undefined,
+      if (crawlOk) {
+        const compScore = computeSeoScoreFromSnapshot(result.snapshot);
+        const seoNotesWithLinks = { ...result.snapshot, _socialLinks: result.socialLinks } as unknown as Prisma.InputJsonValue;
+        await prisma.clientSiteAnalysis.upsert({
+          where: { clientId_url: { clientId, url: rawUrl } },
+          create: {
+            clientId,
+            url: rawUrl,
+            type: "competitor",
+            title: result.snapshot.title,
+            metaDescription: result.snapshot.metaDescription,
+            ogImage: result.snapshot.ogImage,
+            statusCode: 200,
+            seoScore: compScore,
+            seoNotes: seoNotesWithLinks,
+          },
+          update: {
+            title: result.snapshot.title,
+            metaDescription: result.snapshot.metaDescription,
+            ogImage: result.snapshot.ogImage,
+            statusCode: 200,
+            seoScore: compScore,
+            seoNotes: seoNotesWithLinks,
+            crawledAt: new Date(),
+          },
+        });
+
+        const headingKeywords = topKeywordsFromHeadings(result.snapshot.headings);
+        const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
+          url: rawUrl,
+          host,
+          seoScore: compScore,
+          title: result.snapshot.title,
+          techStack: result.snapshot.techIndicators,
+          crawlOk: true,
+          market,
+          ogImage: result.snapshot.ogImage,
+          estimatedContentCount: result.snapshot.estimatedContentCount,
+          conversionSignals: result.snapshot.conversionSignals,
+          responseTimeMs: result.responseTimeMs,
+          pageSizeKb: result.pageSizeKb,
+          headingKeywords,
+          vsYourWebsite:
+            client.websiteUrl != null && websiteScore >= 0
+              ? { yourSeoScore: websiteScore, competitorSeoScore: compScore, delta: websiteScore - compScore }
+              : undefined,
+        };
+        return { base, links: result.socialLinks };
+      }
+
+      /* Crawl failed or returned empty — fall back to previously stored data */
+      if (previousAnalysis) {
+        const prevSnapshot = previousSnapshot ?? emptyPageSnapshot();
+        const prevNotes = previousAnalysis.seoNotes as Record<string, unknown> | null | undefined;
+        const cachedLinks = Array.isArray(prevNotes?._socialLinks) ? prevNotes!._socialLinks as string[] : [];
+        const prevScore = previousAnalysis.seoScore ?? computeSeoScoreFromSnapshot(prevSnapshot);
+        const headingKeywords = topKeywordsFromHeadings(prevSnapshot.headings);
+        const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
+          url: rawUrl,
+          host,
+          seoScore: prevScore,
+          title: previousAnalysis.title ?? prevSnapshot.title,
+          techStack: prevSnapshot.techIndicators,
+          crawlOk: true,
+          market,
+          ogImage: previousAnalysis.ogImage ?? prevSnapshot.ogImage,
+          estimatedContentCount: prevSnapshot.estimatedContentCount,
+          conversionSignals: prevSnapshot.conversionSignals,
+          responseTimeMs: 0,
+          pageSizeKb: 0,
+          headingKeywords,
+          vsYourWebsite:
+            client.websiteUrl != null && websiteScore >= 0
+              ? { yourSeoScore: websiteScore, competitorSeoScore: prevScore, delta: websiteScore - prevScore }
+              : undefined,
+        };
+        return { base, links: cachedLinks };
+      }
+
+      return {
+        base: {
+          url: rawUrl,
+          host,
+          seoScore: null,
+          title: null,
+          techStack: [],
+          crawlOk: false,
+          error: "Fetch failed — site may be unreachable from our servers",
+          market,
+        },
+        links: [],
       };
-      return { base, links: result.socialLinks };
     } catch (e) {
       const prevNotes = previousAnalysis?.seoNotes as Record<string, unknown> | null | undefined;
       const cachedLinks = Array.isArray(prevNotes?._socialLinks) ? prevNotes!._socialLinks as string[] : [];
+      if (previousAnalysis) {
+        const prevSnapshot = coercePageSnapshot(previousAnalysis.seoNotes) ?? emptyPageSnapshot();
+        const prevScore = previousAnalysis.seoScore ?? computeSeoScoreFromSnapshot(prevSnapshot);
+        return {
+          base: {
+            url: rawUrl,
+            host,
+            seoScore: prevScore,
+            title: previousAnalysis.title ?? prevSnapshot.title,
+            techStack: prevSnapshot.techIndicators,
+            crawlOk: true,
+            market,
+            ogImage: previousAnalysis.ogImage ?? prevSnapshot.ogImage,
+          },
+          links: cachedLinks,
+        };
+      }
       return {
         base: {
           url: rawUrl,

@@ -195,27 +195,37 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
         const previousSnapshot = coercePageSnapshot(previousAnalysis?.seoNotes);
         const result = await scanCompetitorWebsite(targetUrl, previousSnapshot);
 
-        // Upsert site analysis with current snapshot for next comparison
-        await prisma.clientSiteAnalysis.upsert({
-          where: { clientId_url: { clientId, url: targetUrl } },
-          create: {
-            clientId,
-            url: targetUrl,
-            type: "competitor",
-            title: result.snapshot.title,
-            metaDescription: result.snapshot.metaDescription,
-            ogImage: result.snapshot.ogImage,
-            seoNotes: result.snapshot as any,
-            crawledAt: new Date(),
-          },
-          update: {
-            title: result.snapshot.title,
-            metaDescription: result.snapshot.metaDescription,
-            ogImage: result.snapshot.ogImage,
-            seoNotes: result.snapshot as any,
-            crawledAt: new Date(),
-          },
-        });
+        const hasContent =
+          result.fetchOk && (
+            !!result.snapshot.title ||
+            !!result.snapshot.metaDescription ||
+            result.snapshot.headings.length > 0 ||
+            !!result.snapshot.ogImage ||
+            result.snapshot.techIndicators.length > 0
+          );
+
+        if (hasContent) {
+          await prisma.clientSiteAnalysis.upsert({
+            where: { clientId_url: { clientId, url: targetUrl } },
+            create: {
+              clientId,
+              url: targetUrl,
+              type: "competitor",
+              title: result.snapshot.title,
+              metaDescription: result.snapshot.metaDescription,
+              ogImage: result.snapshot.ogImage,
+              seoNotes: result.snapshot as any,
+              crawledAt: new Date(),
+            },
+            update: {
+              title: result.snapshot.title,
+              metaDescription: result.snapshot.metaDescription,
+              ogImage: result.snapshot.ogImage,
+              seoNotes: result.snapshot as any,
+              crawledAt: new Date(),
+            },
+          });
+        }
 
         for (const change of result.changes) {
           allAlerts.push({

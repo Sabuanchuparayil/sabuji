@@ -21,6 +21,8 @@ export interface CompetitorScanResult {
   socialLinks: string[];
   responseTimeMs: number;
   pageSizeKb: number;
+  /** Whether the HTTP fetch itself succeeded (vs timeout / DNS / network failure). */
+  fetchOk: boolean;
 }
 
 export interface PageSnapshot {
@@ -34,7 +36,7 @@ export interface PageSnapshot {
   conversionSignals: string[];
 }
 
-const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 20_000;
 
 /** Merge DB-stored JSON (possibly from older scans) into a full PageSnapshot for diffing. */
 export function coercePageSnapshot(raw: unknown): PageSnapshot | null {
@@ -51,7 +53,7 @@ export function coercePageSnapshot(raw: unknown): PageSnapshot | null {
   };
 }
 
-function emptyPageSnapshot(): PageSnapshot {
+export function emptyPageSnapshot(): PageSnapshot {
   return {
     title: null,
     metaDescription: null,
@@ -321,7 +323,6 @@ export async function scanCompetitorWebsite(
 ): Promise<CompetitorScanResult> {
   const validation = await validateExternalUrlWithDns(url);
   if (!validation.valid) {
-    // Retry with basic validation only (DNS can fail in certain environments)
     const basicVal = validateExternalUrl(url);
     if (!basicVal.valid) {
       console.warn(`[competitor-scanner] URL validation failed for ${url}: ${basicVal.error}`);
@@ -332,6 +333,7 @@ export async function scanCompetitorWebsite(
         socialLinks: [],
         responseTimeMs: 0,
         pageSizeKb: 0,
+        fetchOk: false,
       };
     }
     console.warn(
@@ -349,6 +351,7 @@ export async function scanCompetitorWebsite(
       socialLinks: [],
       responseTimeMs: 0,
       pageSizeKb: 0,
+      fetchOk: false,
     };
   }
 
@@ -356,7 +359,7 @@ export async function scanCompetitorWebsite(
   const changes = previousSnapshot ? diffSnapshots(snapshot, previousSnapshot) : [];
   const socialLinks = extractSocialLinksFromHtml(result.html);
 
-  return { url, changes, snapshot, socialLinks, responseTimeMs: result.responseTimeMs, pageSizeKb: result.pageSizeKb };
+  return { url, changes, snapshot, socialLinks, responseTimeMs: result.responseTimeMs, pageSizeKb: result.pageSizeKb, fetchOk: true };
 }
 
 export async function scanCompetitorSocial(
