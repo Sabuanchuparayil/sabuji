@@ -14,12 +14,13 @@ router.post("/follow-ups", aiRateLimit("discovery_followups"), async (req: any, 
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Discovery is restricted to agency editors" });
   const agencyId: string | null = req.user?.agencyId ?? null;
   const creditCost = getCreditWeight("discovery_followups");
+  const { lastKey, lastValue, businessProfile } = req.body ?? {};
+  if (!lastKey || lastValue === undefined) {
+    return res.status(400).json({ error: "lastKey and lastValue required" });
+  }
   try {
     const allowed = await canAccessClient(req.user, req.params.clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
-
-    const { lastKey, lastValue, businessProfile } = req.body ?? {};
-    if (!lastKey || lastValue === undefined) return res.status(400).json({ error: "lastKey and lastValue required" });
 
     if (agencyId) {
       const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);

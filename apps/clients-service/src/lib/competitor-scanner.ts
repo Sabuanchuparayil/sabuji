@@ -334,7 +334,10 @@ export async function scanCompetitorWebsite(
         pageSizeKb: 0,
       };
     }
-    console.warn(`[competitor-scanner] DNS validation failed for ${url} (${validation.error}), proceeding with basic validation`);
+    console.warn(
+      `[competitor-scanner] DNS validation failed for ${url}: ${validation.error ?? "unknown"}. ` +
+        "Basic URL validation passed; proceeding with fetch."
+    );
   }
 
   const result = await fetchWithRetry(url);
