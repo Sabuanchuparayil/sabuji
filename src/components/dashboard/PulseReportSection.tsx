@@ -464,27 +464,32 @@ export function PulseReportSection({
                     <title>Pulse Report - ${safeBizName}</title>
                     <link href="https://fonts.googleapis.com/css2?family=Amaranth:wght@400;700&display=swap" rel="stylesheet" />
                     <style>
-                      body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem 2rem 3rem; max-width: 800px; margin: 0 auto; color: #334155; font-size: 14px; position: relative; }
+                      @page { margin: 1.8cm 1.5cm 2.4cm; }
+                      body { font-family: system-ui, -apple-system, sans-serif; padding: 0; max-width: 800px; margin: 0 auto; color: #334155; font-size: 14px; }
                       h1 { font-size: 1.5rem; color: #0f172a; margin-bottom: 0.5rem; }
-                      h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; break-after: avoid; }
-                      h3 { font-size: 0.95rem; color: #475569; margin: 1rem 0 0.5rem; break-after: avoid; }
-                      p, li { font-size: 0.9rem; line-height: 1.5; margin: 0.25rem 0; }
+                      h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; break-after: avoid; page-break-after: avoid; }
+                      h3 { font-size: 0.95rem; color: #475569; margin: 1rem 0 0.5rem; break-after: avoid; page-break-after: avoid; }
+                      p, li { font-size: 0.9rem; line-height: 1.5; margin: 0.25rem 0; orphans: 3; widows: 3; }
                       ul { margin: 0.25rem 0; padding-left: 1.25rem; }
-                      .card, .improvement { break-inside: avoid; }
+                      .card, .improvement { break-inside: avoid; page-break-inside: avoid; margin-bottom: 0.5rem; }
+                      .section-block { break-inside: avoid; page-break-inside: avoid; }
                       .watermark { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 9999; }
                       .watermark span { font-family: 'Amaranth', sans-serif; font-size: 6rem; font-weight: 700; color: #94a3b8; opacity: 0.18; transform: rotate(-30deg); letter-spacing: 0.3rem; white-space: nowrap; text-transform: uppercase; }
-                      .report-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 0.5rem 2rem; font-size: 0.75rem; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; background: #fff; z-index: 9998; }
+                      .report-header { position: fixed; top: 0; left: 0; right: 0; padding: 0.25rem 2rem; font-size: 0.7rem; color: #94a3b8; text-align: right; border-bottom: 1px solid #f1f5f9; background: #fff; z-index: 9998; }
+                      .report-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 0.35rem 2rem; font-size: 0.7rem; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; background: #fff; z-index: 9998; }
                       @media print {
                         .watermark span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                        h2, h3 { break-after: avoid; }
-                        .card, .improvement { break-inside: avoid; }
-                        ul { break-inside: avoid; }
-                        body { padding-bottom: 3rem; }
+                        h2, h3 { break-after: avoid; page-break-after: avoid; }
+                        .card, .improvement { break-inside: avoid; page-break-inside: avoid; }
+                        .section-block { break-inside: avoid; page-break-inside: avoid; }
+                        ul { break-inside: avoid; page-break-inside: avoid; }
+                        tr { break-inside: avoid; page-break-inside: avoid; }
                       }
                     </style>
                   </head>
                   <body>
                     ${isEnterprise ? '' : '<div class="watermark" aria-hidden="true"><span>sabujipro.com</span></div>'}
+                    <div class="report-header">Pulse Report - ${safeBizName}</div>
                     <div class="report-footer">${footerBy}</div>
                     ${html}
                   </body>
