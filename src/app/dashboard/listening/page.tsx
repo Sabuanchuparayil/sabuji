@@ -11,7 +11,14 @@ export default function SocialListeningHubPage() {
   useEffect(() => {
     apiFetch("/api/clients")
       .then((r) => (r.ok ? r.json() : []))
-      .then((data: unknown) => setClients(Array.isArray(data) ? data : []))
+      .then((data: unknown) => {
+        const arr = Array.isArray(data)
+          ? data
+          : Array.isArray((data as Record<string, unknown>)?.items)
+            ? (data as Record<string, unknown>).items as Array<{ id: string; businessName: string }>
+            : [];
+        setClients(arr);
+      })
       .catch(() => setClients([]));
   }, [apiFetch]);
 
