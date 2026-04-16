@@ -44,6 +44,8 @@ interface IntegrationStatus {
     resend: { configured: boolean; label: string };
     stripe: { configured: boolean; label: string };
     encryption: { configured: boolean; label: string };
+    /** Present after platform-service exposes GET /admin/integrations with googleSignIn */
+    googleSignIn?: { configured: boolean; label: string };
   };
   services: Record<string, { url: string; healthy: boolean }>;
   clientsIntegrations: {
@@ -805,6 +807,14 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
+                title: "User sign-in (Google OAuth)",
+                keys: [
+                  { settingKey: "GOOGLE_CLIENT_ID", testKey: "", icon: "M12 11c0 .9-.4 1.7-1 2.3V15a1 1 0 01-2 0v-1.1A4 4 0 1112 11z M12 2a1 1 0 011 1v1.1A7 7 0 1013 9h-2a5 5 0 11-1-3.9V3a1 1 0 011-1z" },
+                  { settingKey: "GOOGLE_CLIENT_SECRET", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
+                  { settingKey: "GOOGLE_OAUTH_SCOPES", testKey: "", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
+                ],
+              },
+              {
                 title: "SEO & competitor intelligence",
                 keys: [
                   { settingKey: "GOOGLE_PSI_API_KEY", testKey: "", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
@@ -878,8 +888,31 @@ export default function ApiSettingsPage() {
                     );
                   })}
                 </div>
+                {section.title === "User sign-in (Google OAuth)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    In Google Cloud Console → Credentials, add authorized redirect URI{" "}
+                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/auth/callback/google</code>
+                    . Replace YOUR_DOMAIN with your real app host (same origin as users use to open the login page).
+                  </p>
+                )}
               </div>
             ))}
+
+            <div className="px-5 py-4">
+              <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
+                <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0 .9-.4 1.7-1 2.3V15a1 1 0 01-2 0v-1.1A4 4 0 1112 11z M12 2a1 1 0 011 1v1.1A7 7 0 1013 9h-2a5 5 0 11-1-3.9V3a1 1 0 011-1z" /></svg>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {integrations.platform.googleSignIn?.label ?? "Google sign-in (users)"}
+                  </p>
+                  <p className={`text-[10px] ${integrations.platform.googleSignIn?.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                    {integrations.platform.googleSignIn?.configured
+                      ? "Client ID and secret configured (admin panel or environment)"
+                      : "Not configured — set Google OAuth Client ID and Secret in the section above or via environment variables on auth-service"}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             <div className="px-5 py-4">
               <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">

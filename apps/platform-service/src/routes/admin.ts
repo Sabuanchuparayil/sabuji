@@ -1058,6 +1058,10 @@ router.get("/integrations", async (_req, res) => {
     resend: { configured: has("RESEND_API_KEY"), label: "Email (Resend)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
+    googleSignIn: {
+      configured: has("GOOGLE_CLIENT_ID") && has("GOOGLE_CLIENT_SECRET"),
+      label: "Google sign-in (users)",
+    },
   };
 
   const services: Record<string, { url: string; healthy: boolean }> = {};
@@ -1204,6 +1208,27 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   AI_RATE_LIMIT_WINDOW_MIN: { label: "Clients AI: window (minutes)", category: "rate_limit", envKey: "AI_RATE_LIMIT_WINDOW_MIN" },
   BFF_RATE_LIMIT_LOGIN_MAX: { label: "BFF: login bucket max (Next.js)", category: "rate_limit", envKey: "BFF_RATE_LIMIT_LOGIN_MAX" },
   BFF_RATE_LIMIT_SOCIAL_MAX: { label: "BFF: social proxy max per IP per minute", category: "rate_limit", envKey: "BFF_RATE_LIMIT_SOCIAL_MAX" },
+  GOOGLE_CLIENT_ID: {
+    label: "Google OAuth Client ID (user sign-in)",
+    category: "auth",
+    envKey: "GOOGLE_CLIENT_ID",
+    service: "auth",
+    sensitive: true,
+  },
+  GOOGLE_CLIENT_SECRET: {
+    label: "Google OAuth Client Secret (user sign-in)",
+    category: "auth",
+    envKey: "GOOGLE_CLIENT_SECRET",
+    service: "auth",
+    sensitive: true,
+  },
+  GOOGLE_OAUTH_SCOPES: {
+    label: "Google OAuth scopes (user sign-in, space-separated)",
+    category: "auth",
+    envKey: "GOOGLE_OAUTH_SCOPES",
+    service: "auth",
+    sensitive: false,
+  },
 };
 
 function maskKey(val: string): string {

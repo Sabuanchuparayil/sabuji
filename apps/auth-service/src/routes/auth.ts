@@ -25,6 +25,7 @@ import { validatePassword } from "../lib/password-policy";
 import { isDisposableSignupEmail } from "../lib/disposable-email";
 import { generateSignupOtp, issueSignupOtp, verifySignupOtp } from "../lib/otp";
 import { sendSignupOtpEmail } from "../lib/send-otp-email";
+import { resolveSetting } from "../lib/platform-settings";
 
 const router = Router();
 
@@ -670,15 +671,17 @@ router.get("/agency/users", requireAuth as any, async (req: any, res) => {
 /** POST /oauth/google/authorize — Google sign-in URL with PKCE (use this from the browser) */
 router.post("/oauth/google/authorize", loginRateLimit, async (req, res) => {
   try {
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const [clientId, clientSecret] = await Promise.all([
+      resolveSetting("GOOGLE_CLIENT_ID"),
+      resolveSetting("GOOGLE_CLIENT_SECRET"),
+    ]);
     if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
     const redirectUri =
       (req.body?.redirectUri as string) || `${publicAppOrigin()}/auth/callback/google`;
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallengeS256(verifier);
     const state = signPkceState({ pv: verifier, typ: "google_oauth" }, getJwtSecret());
-    const scope = (process.env.GOOGLE_OAUTH_SCOPES as string) || "openid email profile";
+    const scope = (await resolveSetting("GOOGLE_OAUTH_SCOPES")) || "openid email profile";
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
@@ -704,8 +707,10 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
     const { code, redirectUri, state: stateBody, codeVerifier: codeVerifierBody } = req.body ?? {};
     if (!code) return res.status(400).json({ error: "Authorization code required" });
 
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const [clientId, clientSecret] = await Promise.all([
+      resolveSetting("GOOGLE_CLIENT_ID"),
+      resolveSetting("GOOGLE_CLIENT_SECRET"),
+    ]);
     if (!clientId || !clientSecret) return res.status(503).json({ error: "Google OAuth not configured" });
 
     let codeVerifier: string | undefined;
@@ -1221,10 +1226,14 @@ router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
 });
 
 /** GET /oauth/providers — list configured OAuth providers */
-router.get("/oauth/providers", (_req, res) => {
+router.get("/oauth/providers", async (_req, res) => {
   const fbCfg = getFacebookOAuthAppConfig();
+  const [googleId, googleSecret] = await Promise.all([
+    resolveSetting("GOOGLE_CLIENT_ID"),
+    resolveSetting("GOOGLE_CLIENT_SECRET"),
+  ]);
   const providers: { id: string; name: string; configured: boolean }[] = [
-    { id: "google", name: "Google", configured: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) },
+    { id: "google", name: "Google", configured: !!(googleId && googleSecret) },
     { id: "facebook", name: "Facebook", configured: !!fbCfg },
     { id: "github", name: "GitHub", configured: !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) },
   ];
