@@ -1227,17 +1227,30 @@ router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
 
 /** GET /oauth/providers — list configured OAuth providers */
 router.get("/oauth/providers", async (_req, res) => {
-  const fbCfg = getFacebookOAuthAppConfig();
-  const [googleId, googleSecret] = await Promise.all([
-    resolveSetting("GOOGLE_CLIENT_ID"),
-    resolveSetting("GOOGLE_CLIENT_SECRET"),
-  ]);
-  const providers: { id: string; name: string; configured: boolean }[] = [
-    { id: "google", name: "Google", configured: !!(googleId && googleSecret) },
-    { id: "facebook", name: "Facebook", configured: !!fbCfg },
-    { id: "github", name: "GitHub", configured: !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) },
-  ];
-  return res.json({ providers });
+  try {
+    const fbCfg = getFacebookOAuthAppConfig();
+    let googleId: string | null = null;
+    let googleSecret: string | null = null;
+    try {
+      [googleId, googleSecret] = await Promise.all([
+        resolveSetting("GOOGLE_CLIENT_ID"),
+        resolveSetting("GOOGLE_CLIENT_SECRET"),
+      ]);
+    } catch (e) {
+      baseLogger.warn({ err: e instanceof Error ? e.message : e }, "oauth_providers_google_resolve_failed");
+      googleId = process.env.GOOGLE_CLIENT_ID?.trim() ?? null;
+      googleSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() ?? null;
+    }
+    const providers: { id: string; name: string; configured: boolean }[] = [
+      { id: "google", name: "Google", configured: !!(googleId && googleSecret) },
+      { id: "facebook", name: "Facebook", configured: !!fbCfg },
+      { id: "github", name: "GitHub", configured: !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) },
+    ];
+    return res.json({ providers });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "oauth_providers_error");
+    return res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 /** POST /magic-link/send — send a magic login link */
