@@ -1175,8 +1175,9 @@ router.post("/integrations/test", async (req, res) => {
 
 const SETTING_DEFINITIONS: Record<string, { label: string; category: string; envKey?: string; service?: string; sensitive?: boolean }> = {
   SERPER_API_KEY:       { label: "Serper.dev API Key (web search / Pulse footprint)", category: "pulse", envKey: "SERPER_API_KEY", service: "clients", sensitive: true },
-  NEWS_API_KEY:         { label: "NewsAPI Key", category: "pulse", envKey: "NEWS_API_KEY", service: "clients", sensitive: true },
+  NEWS_API_KEY:         { label: "NewsAPI Key (Pulse footprint + social listening)", category: "pulse", envKey: "NEWS_API_KEY", service: "clients", sensitive: true },
   YOUTUBE_DATA_API_KEY: { label: "YouTube Data API Key", category: "pulse", envKey: "YOUTUBE_DATA_API_KEY", service: "clients", sensitive: true },
+  TWITTER_BEARER_TOKEN: { label: "Twitter / X Bearer Token (social listening mentions)", category: "social_listening", envKey: "TWITTER_BEARER_TOKEN", service: "social", sensitive: true },
   GOOGLE_PSI_API_KEY:   { label: "Google PageSpeed Insights API Key", category: "seo", envKey: "GOOGLE_PSI_API_KEY", service: "clients", sensitive: true },
   DATAFORSEO_LOGIN:     { label: "DataForSEO login (email)", category: "seo", envKey: "DATAFORSEO_LOGIN", service: "clients", sensitive: true },
   DATAFORSEO_PASSWORD:  { label: "DataForSEO password", category: "seo", envKey: "DATAFORSEO_PASSWORD", service: "clients", sensitive: true },

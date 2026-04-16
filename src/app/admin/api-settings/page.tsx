@@ -792,6 +792,12 @@ export default function ApiSettingsPage() {
             {/* Editable Integration Keys */}
             {([
               {
+                title: "Social Listening (mentions)",
+                keys: [
+                  { settingKey: "TWITTER_BEARER_TOKEN", testKey: "", icon: "M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" },
+                ],
+              },
+              {
                 title: "Pulse Footprint APIs",
                 keys: [
                   { settingKey: "SERPER_API_KEY", testKey: "serper", icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" },
@@ -893,6 +899,14 @@ export default function ApiSettingsPage() {
                     In Google Cloud Console → Credentials, add authorized redirect URI{" "}
                     <code className="font-mono text-[10px]">https://YOUR_DOMAIN/auth/callback/google</code>
                     . Replace YOUR_DOMAIN with your real app host (same origin as users use to open the login page).
+                  </p>
+                )}
+                {section.title === "Social Listening (mentions)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Twitter/X Bearer Token is required for Twitter mention polling. Get it from{" "}
+                    <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developer.twitter.com</a>
+                    . Reddit mentions are collected for free. NewsAPI key (below) also feeds social listening.
+                    You must also enable <strong>social_listening</strong> for the agency plan or via the Agency management page.
                   </p>
                 )}
               </div>

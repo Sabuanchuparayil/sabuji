@@ -803,6 +803,20 @@ const SETTINGS_ALLOWLIST = new Set([
   "RESEND_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",
+  /** Social listening (social-service mention poller) */
+  "TWITTER_BEARER_TOKEN",
+  /** Pulse footprint — clients-service online footprint & social-service mention poller */
+  "NEWS_API_KEY",
+  "SERPER_API_KEY",
+  "YOUTUBE_DATA_API_KEY",
+  /** Competitor ads / Ad Library — social-service */
+  "META_AD_LIBRARY_TOKEN",
+  /** SEO tools — clients-service */
+  "GOOGLE_PSI_API_KEY",
+  "DATAFORSEO_LOGIN",
+  "DATAFORSEO_PASSWORD",
+  /** Branding / app config resolved by clients and auth services */
+  "APP_URL",
 ]);
 
 router.get("/settings/:keys", async (req, res) => {
