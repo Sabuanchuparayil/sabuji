@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { Spinner } from '@/components/ui/spinner';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { Spinner } from '@/components/ui/Spinner';
 
 const PLATFORMS = [
   { id: 'twitter', label: 'Twitter/X', icon: '𝕏' },
@@ -153,7 +153,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
                 {integration ? (
                   <Button
                     size="sm"
-                    variant="destructive"
+                    variant="danger"
                     onClick={() => handleDeleteIntegration(integration.id)}
                   >
                     Remove
@@ -161,7 +161,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
                 ) : (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => { setSelectedPlatform(platform.id); setShowModal(true); }}
                   >
                     Connect
@@ -219,7 +219,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
           </div>
 
           <div className="flex gap-3 justify-end pt-4">
-            <Button variant="outline" onClick={() => setShowModal(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setShowModal(false)}>Cancel</Button>
             <Button onClick={handleAddIntegration} disabled={submitting}>
               {submitting ? <Spinner /> : 'Save Integration'}
             </Button>

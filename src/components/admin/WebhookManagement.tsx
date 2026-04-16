@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { Spinner } from '@/components/ui/spinner';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { Spinner } from '@/components/ui/Spinner';
 
 interface Webhook {
   id: string;
@@ -175,7 +175,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
               <div className="flex gap-2 flex-shrink-0">
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => handleTestWebhook(webhook.id)}
                   disabled={testingId === webhook.id}
                 >
@@ -183,7 +183,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => {
                     setSelectedWebhook(webhook);
                     setFormData({ name: webhook.name, url: webhook.url, platform: webhook.platform });
@@ -194,7 +194,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
                 </Button>
                 <Button
                   size="sm"
-                  variant="destructive"
+                  variant="danger"
                   onClick={() => handleDeleteWebhook(webhook.id)}
                 >
                   Delete
@@ -240,7 +240,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
           </div>
 
           <div className="flex gap-3 justify-end pt-4">
-            <Button variant="outline" onClick={() => setShowModal(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setShowModal(false)}>Cancel</Button>
             <Button onClick={handleSaveWebhook} disabled={submitting}>
               {submitting ? <Spinner /> : 'Save Webhook'}
             </Button>
