@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { SocialIntegrations } from '@/components/admin/SocialIntegrations';
 import { WebhookManagement } from '@/components/admin/WebhookManagement';
 import { SettingsAuditTrail } from '@/components/admin/SettingsAuditTrail';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/Button';
 
 interface AdminSettingsTabsProps {
   agencyId: string;
@@ -26,7 +26,7 @@ export function AdminSettingsTabs({ agencyId }: AdminSettingsTabsProps) {
         {TABS.map((tab) => (
           <Button
             key={tab.id}
-            variant={activeTab === tab.id ? 'default' : 'ghost'}
+            variant={activeTab === tab.id ? 'primary' : 'ghost'}
             onClick={() => setActiveTab(tab.id)}
             className="flex items-center gap-2"
           >
