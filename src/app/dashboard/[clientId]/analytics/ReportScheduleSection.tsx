@@ -31,8 +31,8 @@ export function ReportScheduleSection({
         Recipients receive a monthly report on the <strong>1st</strong> (UTC) or a <strong>weekly</strong> report on the chosen weekday.
         Your host should call{' '}
         <code className="text-xs bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-1 rounded">POST …/internal/cron/scheduled-reports</code> daily (e.g. Railway Cron) with{' '}
-        <code className="text-xs bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-1 rounded">x-internal-token: INTERNAL_SERVICE_TOKEN</code>. Requires Resend (
-        <code className="text-xs dark:text-slate-300">RESEND_API_KEY</code>).
+        <code className="text-xs bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-1 rounded">x-internal-token: INTERNAL_SERVICE_TOKEN</code>. Requires Plunk (
+        <code className="text-xs dark:text-slate-300">PLUNK_API_KEY</code> — secret sk_… key).
       </p>
       {reportSchedule && (
         <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-sm text-emerald-900">

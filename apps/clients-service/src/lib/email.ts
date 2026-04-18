@@ -1,5 +1,4 @@
-import { defaultTransactionalFromHeader, publicAppOrigin } from "@sabuji/shared";
-import { Resend } from "resend";
+import { defaultTransactionalFromHeader, publicAppOrigin, sendPlunkTransactional } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
 function escHtml(s: string): string {
@@ -46,12 +45,17 @@ async function emailContext(): Promise<{
   brand: string;
   appBase: string;
 }> {
-  const [key, fromEmail, platformName, appUrlSetting] = await Promise.all([
+  const [plunkKey, legacyResendKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+    resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
+  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
+    console.warn("[email] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
+  }
   const configured =
     (appUrlSetting ||
       process.env.BASE_URL ||
@@ -60,242 +64,226 @@ async function emailContext(): Promise<{
   const appBase =
     configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
   return {
-    key: key ?? process.env.RESEND_API_KEY?.trim() ?? null,
+    key,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
     appBase,
   };
 }
 
+async function sendVia(
+  key: string,
+  from: string,
+  brand: string,
+  to: string | string[],
+  subject: string,
+  html: string
+): Promise<boolean> {
+  const result = await sendPlunkTransactional({
+    apiKey: key,
+    from,
+    fromName: brand,
+    to,
+    subject,
+    html,
+  });
+  if (!result.ok) console.error("[email] Plunk error:", result.error);
+  return result.ok;
+}
+
 export async function sendApprovalRequestEmail(to: string[], clientName: string, contentType: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Approval requested for ${clientName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Approval requested</h2>
-          <p style="color:#475569;line-height:1.6;">Your team has requested approval for <strong>${contentType}</strong> for <strong>${clientName}</strong>. Please log in to the portal to review and approve.</p>
-          ${ctaButton(appBase, "/portal", "Review in portal")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Approval requested for ${clientName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Approval requested</h2>
+        <p style="color:#475569;line-height:1.6;">Your team has requested approval for <strong>${contentType}</strong> for <strong>${clientName}</strong>. Please log in to the portal to review and approve.</p>
+        ${ctaButton(appBase, "/portal", "Review in portal")}
+      </div>
+    `
+  );
 }
 
 export async function sendStrategyReadyEmail(to: string[], clientName: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Strategy ready for ${clientName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Strategy ready</h2>
-          <p style="color:#475569;line-height:1.6;">Your marketing strategy for <strong>${clientName}</strong> is ready. Log in to the portal to view it.</p>
-          ${ctaButton(appBase, "/portal", "View portal")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Strategy ready for ${clientName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Strategy ready</h2>
+        <p style="color:#475569;line-height:1.6;">Your marketing strategy for <strong>${clientName}</strong> is ready. Log in to the portal to view it.</p>
+        ${ctaButton(appBase, "/portal", "View portal")}
+      </div>
+    `
+  );
 }
 
 export async function sendClientInviteEmail(to: string, inviteLink: string, clientName: string): Promise<boolean> {
   const { key, from, brand } = await emailContext();
   if (!key?.trim()) {
-    if (process.env.NODE_ENV === "production") console.warn("RESEND_API_KEY not set; skipping client invite email");
+    if (process.env.NODE_ENV === "production") console.warn("PLUNK_API_KEY not set; skipping client invite email");
     return false;
   }
   if (!from?.trim()) {
     if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send client invite email");
     return false;
   }
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `You're invited to ${clientName} on ${brand}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">You've been invited!</h2>
-          <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${clientName}</strong> on ${brand}. Click below to accept and access the brand portal.</p>
-          <a href="${inviteLink}" style="${CTA_BTN_STYLE}">Accept invite</a>
-          <p style="color:#94a3b8;font-size:12px;">This link expires in 7 days.</p>
-        </div>
-      `,
-    });
-    if (error) {
-      console.error("[email] Resend error:", error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    console.error("[email] Failed to send:", e);
-    return false;
-  }
+  return sendVia(
+    key,
+    from,
+    brand,
+    to,
+    `You're invited to ${clientName} on ${brand}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">You've been invited!</h2>
+        <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${clientName}</strong> on ${brand}. Click below to accept and access the brand portal.</p>
+        <a href="${inviteLink}" style="${CTA_BTN_STYLE}">Accept invite</a>
+        <p style="color:#94a3b8;font-size:12px;">This link expires in 7 days.</p>
+      </div>
+    `
+  );
 }
 
 export async function sendContentScheduledEmail(to: string[], clientName: string, contentCount: number, scheduledDate: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Content scheduled for ${clientName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Content scheduled</h2>
-          <p style="color:#475569;line-height:1.6;"><strong>${contentCount}</strong> content item${contentCount === 1 ? "" : "s"} have been scheduled for <strong>${clientName}</strong> on <strong>${scheduledDate}</strong>.</p>
-          ${ctaButton(appBase, "/portal", "View schedule")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Content scheduled for ${clientName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Content scheduled</h2>
+        <p style="color:#475569;line-height:1.6;"><strong>${contentCount}</strong> content item${contentCount === 1 ? "" : "s"} have been scheduled for <strong>${clientName}</strong> on <strong>${scheduledDate}</strong>.</p>
+        ${ctaButton(appBase, "/portal", "View schedule")}
+      </div>
+    `
+  );
 }
 
 export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const label = decision === "approved" ? "Approved" : "Rejected";
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: ${contentType} ${decision} for ${clientName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">${contentType} ${label}</h2>
-          <p style="color:#475569;line-height:1.6;">The <strong>${contentType}</strong> for <strong>${clientName}</strong> has been <strong>${decision}</strong>.</p>
-          ${ctaButton(appBase, "/portal", "View in portal")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  const label = decision === "approved" ? "Approved" : "Rejected";
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: ${contentType} ${decision} for ${clientName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">${contentType} ${label}</h2>
+        <p style="color:#475569;line-height:1.6;">The <strong>${contentType}</strong> for <strong>${clientName}</strong> has been <strong>${decision}</strong>.</p>
+        ${ctaButton(appBase, "/portal", "View in portal")}
+      </div>
+    `
+  );
 }
 
 export async function sendCompetitorAlertEmail(to: string[], clientName: string, alertCount: number): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: ${alertCount} competitor alert${alertCount === 1 ? "" : "s"} for ${clientName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Competitor alerts</h2>
-          <p style="color:#475569;line-height:1.6;">There are <strong>${alertCount}</strong> new competitor alert${alertCount === 1 ? "" : "s"} for <strong>${clientName}</strong>. Review them to stay ahead of the competition.</p>
-          ${ctaButton(appBase, "/portal", "View alerts")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: ${alertCount} competitor alert${alertCount === 1 ? "" : "s"} for ${clientName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Competitor alerts</h2>
+        <p style="color:#475569;line-height:1.6;">There are <strong>${alertCount}</strong> new competitor alert${alertCount === 1 ? "" : "s"} for <strong>${clientName}</strong>. Review them to stay ahead of the competition.</p>
+        ${ctaButton(appBase, "/portal", "View alerts")}
+      </div>
+    `
+  );
 }
 
 export async function sendCreditLowEmail(to: string[], agencyName: string, creditsRemaining: number): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Credits running low`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Credits running low</h2>
-          <p style="color:#475569;line-height:1.6;"><strong>${agencyName}</strong> has only <strong>${creditsRemaining}</strong> credit${creditsRemaining === 1 ? "" : "s"} remaining. Top up to avoid service interruptions.</p>
-          ${ctaButton(appBase, "/dashboard/usage", "Top up credits")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Credits running low`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Credits running low</h2>
+        <p style="color:#475569;line-height:1.6;"><strong>${agencyName}</strong> has only <strong>${creditsRemaining}</strong> credit${creditsRemaining === 1 ? "" : "s"} remaining. Top up to avoid service interruptions.</p>
+        ${ctaButton(appBase, "/dashboard/usage", "Top up credits")}
+      </div>
+    `
+  );
 }
 
 export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error: sendError } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Publish failed on ${platform}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Publish failed</h2>
-          <p style="color:#475569;line-height:1.6;">A post for <strong>${clientName}</strong> failed to publish on <strong>${platform}</strong>.</p>
-          <p style="color:#475569;line-height:1.6;">Error: <em>${error}</em></p>
-          ${ctaButton(appBase, "/portal", "View details")}
-        </div>
-      `,
-    });
-    return !sendError;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Publish failed on ${platform}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Publish failed</h2>
+        <p style="color:#475569;line-height:1.6;">A post for <strong>${clientName}</strong> failed to publish on <strong>${platform}</strong>.</p>
+        <p style="color:#475569;line-height:1.6;">Error: <em>${escHtml(error)}</em></p>
+        ${ctaButton(appBase, "/portal", "View details")}
+      </div>
+    `
+  );
 }
 
 export async function sendWeeklyDigestEmail(to: string[], agencyName: string, stats: { published: number; engagement: number; newAlerts: number; pendingApprovals: number }): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Weekly digest for ${agencyName}`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Weekly digest</h2>
-          <p style="color:#475569;line-height:1.6;">Here's your weekly summary for <strong>${agencyName}</strong>:</p>
-          <table style="width:100%;border-collapse:collapse;margin:16px 0;">
-            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Published</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.published}</td></tr>
-            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Engagement</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.engagement}</td></tr>
-            <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">New alerts</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.newAlerts}</td></tr>
-            <tr><td style="color:#475569;padding:8px 0;">Pending approvals</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;">${stats.pendingApprovals}</td></tr>
-          </table>
-          ${ctaButton(appBase, "/dashboard", "View dashboard")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Weekly digest for ${agencyName}`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Weekly digest</h2>
+        <p style="color:#475569;line-height:1.6;">Here's your weekly summary for <strong>${agencyName}</strong>:</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+          <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Published</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.published}</td></tr>
+          <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">Engagement</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.engagement}</td></tr>
+          <tr><td style="color:#475569;padding:8px 0;border-bottom:1px solid #e2e8f0;">New alerts</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;border-bottom:1px solid #e2e8f0;">${stats.newAlerts}</td></tr>
+          <tr><td style="color:#475569;padding:8px 0;">Pending approvals</td><td style="color:#1e293b;font-weight:bold;text-align:right;padding:8px 0;">${stats.pendingApprovals}</td></tr>
+        </table>
+        ${ctaButton(appBase, "/dashboard", "View dashboard")}
+      </div>
+    `
+  );
 }
 
-/** Scheduled executive report: short email body + full HTML report as attachment (avoids nested &lt;html&gt; in clients). */
+/**
+ * Scheduled executive report. Plunk's transactional API has no attachment support
+ * (unlike Resend), so the report HTML is inlined directly in the email body. The
+ * report is already styled standalone HTML, so it renders cleanly when the body
+ * is delivered as the message body.
+ */
 export async function sendScheduledReportEmail(
   to: string[],
   clientName: string,
@@ -307,51 +295,38 @@ export async function sendScheduledReportEmail(
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   const startStr = periodStart.toLocaleDateString("en-US", { dateStyle: "medium" });
   const endStr = periodEnd.toLocaleDateString("en-US", { dateStyle: "medium" });
-  const safeFile = `report-${clientName.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "brand"}.html`;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `${brand}: Performance report — ${clientName} (${startStr} – ${endStr})`,
-      html: `
-        <div style="max-width:560px;margin:0 auto;padding:24px;font-family:sans-serif;">
-          <p style="color:#334155;line-height:1.6;">Your scheduled performance report for <strong>${escHtml(clientName)}</strong> (${escHtml(startStr)} – ${escHtml(endStr)}) is attached as HTML. Open the file in a browser for the full layout.</p>
-          ${ctaButton(appBase, "/dashboard", "Open dashboard")}
-        </div>
-      `,
-      attachments: [
-        {
-          filename: safeFile,
-          content: Buffer.from(reportHtml, "utf-8"),
-        },
-      ],
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  const intro = `
+    <div style="max-width:560px;margin:0 auto;padding:24px;font-family:sans-serif;">
+      <p style="color:#334155;line-height:1.6;">Your scheduled performance report for <strong>${escHtml(clientName)}</strong> (${escHtml(startStr)} – ${escHtml(endStr)}) is below.</p>
+      ${ctaButton(appBase, "/dashboard", "Open dashboard")}
+    </div>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;" />
+  `;
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `${brand}: Performance report — ${clientName} (${startStr} – ${endStr})`,
+    intro + reportHtml
+  );
 }
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<boolean> {
   const { key, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from)) return false;
-  try {
-    const resend = new Resend(key!);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject: `Welcome to ${brand}!`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-          <h2 style="color:#1e293b;">Welcome to ${brand}!</h2>
-          <p style="color:#475569;line-height:1.6;">Hi <strong>${name}</strong>, thanks for joining ${brand}! We're excited to help you manage your social media presence.</p>
-          ${ctaButton(appBase, "/dashboard", "Get started")}
-        </div>
-      `,
-    });
-    return !error;
-  } catch {
-    return false;
-  }
+  return sendVia(
+    key!,
+    from,
+    brand,
+    to,
+    `Welcome to ${brand}!`,
+    `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
+        <h2 style="color:#1e293b;">Welcome to ${brand}!</h2>
+        <p style="color:#475569;line-height:1.6;">Hi <strong>${escHtml(name)}</strong>, thanks for joining ${brand}! We're excited to help you manage your social media presence.</p>
+        ${ctaButton(appBase, "/dashboard", "Get started")}
+      </div>
+    `
+  );
 }

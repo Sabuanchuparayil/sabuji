@@ -1,7 +1,7 @@
 /**
- * Notification helpers (email via Resend when configured).
+ * Notification helpers (email via Plunk when configured).
  */
-import { defaultTransactionalFromHeader } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
@@ -16,35 +16,34 @@ export async function notifyPublishFailed(params: {
   recipientEmails?: string[];
 }): Promise<void> {
   console.error("[notify] Publish failed:", params);
-  const [key, emailFrom, platformName] = await Promise.all([
+  const [plunkKey, legacyResendKey, emailFrom, platformName] = await Promise.all([
+    resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
+  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
+    console.warn("[notify] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
+  }
   const from =
     process.env.NOTIFY_EMAIL_FROM?.trim() ||
     emailFrom ||
     process.env.EMAIL_FROM?.trim() ||
     NEUTRAL_DEFAULT_FROM;
   const brand = platformName || NEUTRAL_DEFAULT_BRAND;
-  if (key && from && params.recipientEmails?.length) {
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          from,
-          to: params.recipientEmails,
-          subject: `${brand}: Publish failed`,
-          text: `Content publish failed for client ${params.clientId}. Error: ${params.error}`,
-        }),
-      });
-      if (!res.ok) console.error("[notify] Resend error:", await res.text());
-    } catch (e) {
-      console.error("[notify] Send failed:", e);
-    }
-  }
+  if (!key || !from || !params.recipientEmails?.length) return;
+
+  const text = `Content publish failed for client ${params.clientId}. Error: ${params.error}`;
+  const result = await sendPlunkTransactional({
+    apiKey: key,
+    from,
+    fromName: brand,
+    to: params.recipientEmails,
+    subject: `${brand}: Publish failed`,
+    html: `<pre style="font-family:monospace;white-space:pre-wrap;">${text.replace(/[<>&]/g, (c) =>
+      c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
+    )}</pre>`,
+  });
+  if (!result.ok) console.error("[notify] Plunk error:", result.error);
 }

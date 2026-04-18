@@ -1,9 +1,8 @@
 import crypto from "crypto";
-import { Resend } from "resend";
+import { defaultTransactionalFromHeader, publicAppOrigin, sendPlunkTransactional } from "@sabuji/shared";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
-import { defaultTransactionalFromHeader, publicAppOrigin } from "@sabuji/shared";
 
 type PulseLeadTemplates = {
   emailVerifySubject: string;
@@ -60,12 +59,17 @@ async function emailSendContext(): Promise<{
   brand: string;
   appBase: string;
 }> {
-  const [key, fromEmail, platformName, appUrlSetting] = await Promise.all([
+  const [plunkKey, legacyResendKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+    resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
+  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
+    console.warn("[pulse-lead] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
+  }
   const configured =
     (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
@@ -73,43 +77,39 @@ async function emailSendContext(): Promise<{
   const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
   const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {
-    key: key ?? process.env.RESEND_API_KEY?.trim() ?? null,
+    key,
     from,
     brand,
     appBase,
   };
 }
 
-/** Send “verify your email” after chatbot lead capture. */
-/** 6-digit OTP after chatbot lead capture (replaces link-only flow for immediate verification). */
+/** 6-digit OTP after chatbot lead capture. */
 export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
   const { key, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] OTP email not sent: RESEND_API_KEY or EMAIL_FROM missing");
+      console.warn("[pulse-lead] OTP email not sent: PLUNK_API_KEY or EMAIL_FROM missing");
     }
     return false;
   }
-  try {
-    const resend = new Resend(key);
-    const { error } = await resend.emails.send({
-      from,
-      to: [lead.email],
-      subject: `${lead.otp} is your ${brand} verification code`,
-      html: `
-        <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;text-align:center;">
-          <h2 style="color:#1e293b;margin:0 0 8px;">Hi ${lead.name}</h2>
-          <p style="color:#475569;line-height:1.6;">Enter this code in the Sabuji chat to verify your email:</p>
-          <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#4f46e5;margin:24px 0;">${lead.otp}</div>
-          <p style="color:#94a3b8;font-size:13px;">Expires in 10 minutes. If you didn't use the Pulse chat on our site, ignore this email.</p>
-        </div>
-      `,
-    });
-    return !error;
-  } catch (e) {
-    console.error("[pulse-lead] OTP email:", e);
-    return false;
-  }
+  const result = await sendPlunkTransactional({
+    apiKey: key,
+    from,
+    fromName: brand,
+    to: lead.email,
+    subject: `${lead.otp} is your ${brand} verification code`,
+    html: `
+      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;text-align:center;">
+        <h2 style="color:#1e293b;margin:0 0 8px;">Hi ${lead.name}</h2>
+        <p style="color:#475569;line-height:1.6;">Enter this code in the Sabuji chat to verify your email:</p>
+        <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#4f46e5;margin:24px 0;">${lead.otp}</div>
+        <p style="color:#94a3b8;font-size:13px;">Expires in 10 minutes. If you didn't use the Pulse chat on our site, ignore this email.</p>
+      </div>
+    `,
+  });
+  if (!result.ok) console.error("[pulse-lead] OTP email:", result.error);
+  return result.ok;
 }
 
 export async function sendPulseLeadEmailVerification(lead: {
@@ -121,7 +121,7 @@ export async function sendPulseLeadEmailVerification(lead: {
   const { key, from, brand, appBase } = await emailSendContext();
   if (!key?.trim() || !from?.trim() || !appBase) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] Email not sent: RESEND_API_KEY, EMAIL_FROM, or APP_URL missing");
+      console.warn("[pulse-lead] Email not sent: PLUNK_API_KEY, EMAIL_FROM, or APP_URL missing");
     }
     return false;
   }
@@ -130,19 +130,16 @@ export async function sendPulseLeadEmailVerification(lead: {
   const vars = { name: lead.name, brand, verifyUrl, email: lead.email };
   const subject = interpolate(tpl.emailVerifySubject, vars);
   const html = interpolate(tpl.emailVerifyHtml, vars);
-  try {
-    const resend = new Resend(key);
-    const { error } = await resend.emails.send({
-      from,
-      to: [lead.email],
-      subject,
-      html,
-    });
-    return !error;
-  } catch (e) {
-    console.error("[pulse-lead] verification email:", e);
-    return false;
-  }
+  const result = await sendPlunkTransactional({
+    apiKey: key,
+    from,
+    fromName: brand,
+    to: lead.email,
+    subject,
+    html,
+  });
+  if (!result.ok) console.error("[pulse-lead] verification email:", result.error);
+  return result.ok;
 }
 
 /** After email is verified + lead is approved: send registration link and record magicLinkSentAt. */
@@ -172,20 +169,16 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string): Prom
   const subject = interpolate(tpl.registrationSubject, vars);
   const html = interpolate(tpl.registrationHtml, vars);
 
-  try {
-    const resend = new Resend(key);
-    const { error } = await resend.emails.send({
-      from,
-      to: [lead.email],
-      subject,
-      html,
-    });
-    if (error) {
-      console.error("[pulse-lead] registration email:", error);
-      return false;
-    }
-  } catch (e) {
-    console.error("[pulse-lead] registration email:", e);
+  const result = await sendPlunkTransactional({
+    apiKey: key,
+    from,
+    fromName: brand,
+    to: lead.email,
+    subject,
+    html,
+  });
+  if (!result.ok) {
+    console.error("[pulse-lead] registration email:", result.error);
     return false;
   }
 

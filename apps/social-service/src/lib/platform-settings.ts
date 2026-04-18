@@ -4,6 +4,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 let cache: { data: Record<string, string | null>; ts: number } | null = null;
 
 const KEYS = [
+  "PLUNK_API_KEY",
   "RESEND_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",

@@ -11,7 +11,7 @@
 # Database URLs (AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc.): add in Railway dashboard
 # as variable references, e.g. AUTH_DATABASE_URL = ${{Postgres.DATABASE_URL}}
 #
-# API keys: use ./scripts/railway-set-api-keys.sh after setting CLAUDE_API_KEY, RESEND_API_KEY, etc.
+# API keys: use ./scripts/railway-set-api-keys.sh after setting CLAUDE_API_KEY, PLUNK_API_KEY, etc.
 
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -158,7 +158,7 @@ echo ""
 echo "Done. Next steps:"
 echo "  1. Database URLs: In Railway dashboard add for each service: AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc. = \${{Postgres.DATABASE_URL}}"
 echo "  2. Social: add REDIS_URL = \${{Redis.REDIS_URL}} if using Redis"
-echo "  3. API keys: export CLAUDE_API_KEY=... RESEND_API_KEY=... && ./scripts/railway-set-api-keys.sh"
+echo "  3. API keys: export CLAUDE_API_KEY=... PLUNK_API_KEY=... && ./scripts/railway-set-api-keys.sh"
 echo "     Pulse footprint (optional): export SERPER_API_KEY=... NEWS_API_KEY=... YOUTUBE_DATA_API_KEY=... && ./scripts/railway-set-api-keys.sh"
 echo "  4. If any service URL was missing, get it from dashboard (Settings → Domains) and run:"
 echo "     BFF_URL=https://... AUTH_URL=... PLATFORM_URL=... CLIENTS_URL=... SOCIAL_URL=... \\"

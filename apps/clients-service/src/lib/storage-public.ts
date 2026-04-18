@@ -11,9 +11,9 @@ async function resolveS3ConfigFromPlatform(): Promise<{
   bucket?: string;
   accessKey?: string;
   secretKey?: string;
-  region: string;
+  region?: string;
   cdnUrl?: string;
-  uploadDir: string;
+  uploadDir?: string;
 } | null> {
   const token = process.env.INTERNAL_SERVICE_TOKEN?.trim();
   if (!token) return null;
@@ -27,9 +27,9 @@ async function resolveS3ConfigFromPlatform(): Promise<{
       bucket: d.AWS_S3_BUCKET?.trim() || undefined,
       accessKey: d.AWS_ACCESS_KEY_ID?.trim() || undefined,
       secretKey: d.AWS_SECRET_ACCESS_KEY?.trim() || undefined,
-      region: d.AWS_REGION?.trim() || "us-east-1",
+      region: d.AWS_REGION?.trim() || undefined,
       cdnUrl: d.AWS_S3_PUBLIC_URL?.trim() || undefined,
-      uploadDir: d.UPLOAD_DIR?.trim() || path.join(process.cwd(), "public", "uploads"),
+      uploadDir: d.UPLOAD_DIR?.trim() || undefined,
     };
   } catch {
     return null;
@@ -43,28 +43,23 @@ export async function persistPublicMediaBuffer(
   const ext = opts.fileExt.startsWith(".") ? opts.fileExt : `.${opts.fileExt}`;
   const folder = opts.folder.replace(/\/$/, "");
 
+  // DB-first precedence: admin-panel values are the source of truth, env vars only
+  // fill blanks. This matches platform-service `resolveSetting()` semantics.
   const envBucket = process.env.AWS_S3_BUCKET?.trim();
   const envKey = process.env.AWS_ACCESS_KEY_ID?.trim();
   const envSecret = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  const envRegion = process.env.AWS_REGION?.trim();
+  const envCdn = process.env.AWS_S3_PUBLIC_URL?.trim();
+  const envUploadDir = process.env.UPLOAD_DIR?.trim();
 
-  let bucket = envBucket;
-  let accessKey = envKey;
-  let secretKey = envSecret;
-  let region = process.env.AWS_REGION?.trim() || "us-east-1";
-  let cdnUrl = process.env.AWS_S3_PUBLIC_URL?.trim();
-  let uploadDir = process.env.UPLOAD_DIR?.trim();
+  const remote = await resolveS3ConfigFromPlatform();
 
-  if (!bucket || !accessKey || !secretKey) {
-    const remote = await resolveS3ConfigFromPlatform();
-    if (remote) {
-      bucket = bucket || remote.bucket;
-      accessKey = accessKey || remote.accessKey;
-      secretKey = secretKey || remote.secretKey;
-      region = remote.region || region;
-      cdnUrl = cdnUrl || remote.cdnUrl;
-      uploadDir = uploadDir || remote.uploadDir;
-    }
-  }
+  const bucket = remote?.bucket || envBucket;
+  const accessKey = remote?.accessKey || envKey;
+  const secretKey = remote?.secretKey || envSecret;
+  const region = remote?.region || envRegion || "us-east-1";
+  const cdnUrl = remote?.cdnUrl || envCdn;
+  const uploadDir = remote?.uploadDir || envUploadDir;
 
   if (bucket && accessKey && secretKey) {
     const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");

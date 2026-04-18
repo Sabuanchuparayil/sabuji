@@ -24,7 +24,6 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.18.0",
-    "resend": "^6.9.2",
     "@sabuji/shared": "workspace:*",
     "@sabuji/types": "workspace:*"
   },

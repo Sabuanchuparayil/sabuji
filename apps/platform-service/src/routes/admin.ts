@@ -1055,7 +1055,7 @@ router.get("/integrations", async (_req, res) => {
   const has = (key: string) => dbKeys.has(key) || !!(process.env[key]?.trim());
 
   const platform = {
-    resend: { configured: has("RESEND_API_KEY"), label: "Email (Resend)" },
+    plunk: { configured: has("PLUNK_API_KEY") || has("RESEND_API_KEY"), label: "Email (Plunk)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
     googleSignIn: {
@@ -1119,19 +1119,34 @@ router.post("/integrations/test", async (req, res) => {
   const { integration } = req.body ?? {};
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
 
-  if (!integration || integration === "resend") {
-    const key = await resolveSetting("RESEND_API_KEY");
+  if (!integration || integration === "plunk" || integration === "resend") {
+    const plunkKey = await resolveSetting("PLUNK_API_KEY");
+    const legacyKey = await resolveSetting("RESEND_API_KEY");
+    const key = plunkKey || legacyKey;
     if (!key) {
-      results.push({ name: "Email (Resend)", status: "not_configured" });
+      results.push({ name: "Email (Plunk)", status: "not_configured" });
     } else {
       try {
-        const r = await fetch("https://api.resend.com/domains", {
+        // Plunk doesn't expose a cheap "ping" endpoint — call /v1/contacts which only
+        // requires a valid secret key and returns 200 (with paginated contacts) for
+        // valid credentials, 401 otherwise.
+        const r = await fetch("https://api.useplunk.com/v1/contacts", {
           headers: { Authorization: `Bearer ${key}` },
           signal: AbortSignal.timeout(8000),
         });
-        results.push({ name: "Email (Resend)", status: r.ok ? "ok" : "error", message: r.ok ? undefined : `HTTP ${r.status}` });
+        results.push({
+          name: "Email (Plunk)",
+          status: r.ok ? "ok" : "error",
+          message: r.ok
+            ? plunkKey
+              ? undefined
+              : "Using legacy RESEND_API_KEY value — set PLUNK_API_KEY (sk_…) for clarity."
+            : r.status === 401
+              ? "Invalid key — must be a Plunk SECRET key (sk_…)."
+              : `HTTP ${r.status}`,
+        });
       } catch (e) {
-        results.push({ name: "Email (Resend)", status: "error", message: "Connection failed" });
+        results.push({ name: "Email (Plunk)", status: "error", message: "Connection failed" });
       }
     }
   }
@@ -1194,7 +1209,8 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   DATAFORSEO_LOGIN:     { label: "DataForSEO login (email)", category: "seo", envKey: "DATAFORSEO_LOGIN", service: "clients", sensitive: true },
   DATAFORSEO_PASSWORD:  { label: "DataForSEO password", category: "seo", envKey: "DATAFORSEO_PASSWORD", service: "clients", sensitive: true },
   META_AD_LIBRARY_TOKEN: { label: "Meta Marketing API token (Ad Library)", category: "social", envKey: "META_AD_LIBRARY_TOKEN", service: "social", sensitive: true },
-  RESEND_API_KEY:       { label: "Email Service (Resend) API Key", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
+  PLUNK_API_KEY:        { label: "Email Service (Plunk) — secret API key (sk_…)", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
+  RESEND_API_KEY:       { label: "Email Service (Resend) API Key — DEPRECATED, use PLUNK_API_KEY", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
   PLATFORM_NAME:        { label: "Platform Name", category: "branding", envKey: "PLATFORM_NAME" },

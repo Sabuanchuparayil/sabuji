@@ -41,7 +41,7 @@ type ApiTestResult = { id: string; provider: string; displayName: string; model:
 
 interface IntegrationStatus {
   platform: {
-    resend: { configured: boolean; label: string };
+    plunk: { configured: boolean; label: string };
     stripe: { configured: boolean; label: string };
     encryption: { configured: boolean; label: string };
     /** Present after platform-service exposes GET /admin/integrations with googleSignIn */
@@ -811,7 +811,8 @@ export default function ApiSettingsPage() {
               {
                 title: "Platform Services",
                 keys: [
-                  { settingKey: "RESEND_API_KEY", testKey: "resend", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
+                  { settingKey: "PLUNK_API_KEY", testKey: "plunk", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
+                  { settingKey: "RESEND_API_KEY", testKey: "resend", icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" },
                   { settingKey: "STRIPE_SECRET_KEY", testKey: "stripe", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
                 ],
               },
@@ -910,6 +911,12 @@ export default function ApiSettingsPage() {
                     );
                   })}
                 </div>
+                {section.title === "Platform Services" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <strong>Plunk</strong> (<a href="https://docs.useplunk.com/api-reference/transactional/send" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">docs</a>) replaced Resend as the transactional email provider. Paste your Plunk <strong>secret</strong> API key (starts with <code className="font-mono text-[10px]">sk_</code>) — find it under <em>Project Settings → API Keys</em>. The "secret" key is required; the "public" pk_ key cannot send mail.
+                    {" "}The legacy <strong>RESEND_API_KEY</strong> row is kept only for back-compat: if Plunk is unset and a Resend key is still present, services will warn and the email will fail (Plunk's API rejects Resend keys). Migrate by saving a Plunk key here and removing the Resend value.
+                  </p>
+                )}
                 {section.title === "User sign-in (Google OAuth)" && (
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
                     In Google Cloud Console → Credentials, add authorized redirect URI{" "}
@@ -1078,6 +1085,11 @@ export default function ApiSettingsPage() {
           ] as const).map((section) => (
             <div key={section.title} className="px-5 py-4">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">{section.title}</p>
+              {section.title === "File storage (S3 or local)" && (
+                <p className="mb-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Values saved here are the <strong>source of truth</strong> and override any matching Railway / environment variables. The <em>via</em> badge below each row tells you whether the live value is coming from the admin panel or an env var.
+                </p>
+              )}
               <div className="space-y-2">
                 {section.items.map((item) => {
                   const setting = platformSettings.find((s) => s.key === item.settingKey);
