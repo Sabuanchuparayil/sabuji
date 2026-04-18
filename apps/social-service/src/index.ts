@@ -147,22 +147,47 @@ startContentScheduler();
 startFollowerSnapshotScheduler();
 startMentionPollScheduler();
 
-// Best-effort: pull Meta App ID/Secret + webhook verify tokens from platform DB
-// so that adapters and webhook signature verification (which read process.env at
-// call time) pick up admin-panel values when env vars aren't provided.
-void hydrateProcessEnvFromPlatform().catch((err) => {
-  baseLogger.warn(
-    { err: err instanceof Error ? err.message : String(err), service: "social-service" },
-    "platform_settings_hydration_failed"
-  );
-});
+// Pull Meta App ID/Secret + webhook verify tokens from platform DB BEFORE we start
+// accepting traffic. Platform adapters and webhook signature/handshake verification
+// read these from process.env at call time, so a request arriving during the
+// hydration window would otherwise see empty values and 403 the caller (Meta /
+// WhatsApp webhook dashboards retry on failure but log the rejected handshake,
+// which is a noisy false alarm). Bounded by an internal 5s timeout — if platform
+// is unreachable we still start so existing env-only deployments aren't blocked.
+async function startServer(): Promise<void> {
+  const hydrationStart = Date.now();
+  try {
+    await hydrateProcessEnvFromPlatform();
+    baseLogger.info(
+      { elapsedMs: Date.now() - hydrationStart, service: "social-service" },
+      "platform_settings_hydrated"
+    );
+  } catch (err) {
+    baseLogger.warn(
+      {
+        err: err instanceof Error ? err.message : String(err),
+        elapsedMs: Date.now() - hydrationStart,
+        service: "social-service",
+      },
+      "platform_settings_hydration_failed"
+    );
+  }
 
-const server = app.listen(Number(port), "0.0.0.0", () => {
-  baseLogger.info({ port, service: "social-service" }, "listening");
-});
-server.keepAliveTimeout = 65_000;
-server.headersTimeout = 66_000;
-enableGracefulShutdown(server, {
-  label: "social-service",
-  onShutdown: () => prisma.$disconnect(),
+  const server = app.listen(Number(port), "0.0.0.0", () => {
+    baseLogger.info({ port, service: "social-service" }, "listening");
+  });
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  enableGracefulShutdown(server, {
+    label: "social-service",
+    onShutdown: () => prisma.$disconnect(),
+  });
+}
+
+void startServer().catch((err) => {
+  baseLogger.error(
+    { err: err instanceof Error ? err.message : String(err), service: "social-service" },
+    "startup_failed"
+  );
+  process.exit(1);
 });
