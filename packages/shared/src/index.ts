@@ -1,7 +1,14 @@
 export { CANONICAL_SITE_ORIGIN, publicAppOrigin } from "./site";
 export { getServiceUrl, getRequiredEnv } from "./env";
 export { defaultTransactionalFromHeader } from "./transactional-email-from";
-export { sendPlunkTransactional, type PlunkSendInput, type PlunkSendResult } from "./plunk-email";
+export {
+  sendPlunkTransactional,
+  probePlunkBaseUrl,
+  DEFAULT_PLUNK_BASE_URL,
+  NEXT_PLUNK_BASE_URL,
+  type PlunkSendInput,
+  type PlunkSendResult,
+} from "./plunk-email";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
 export {
   getAiConfig,

@@ -802,6 +802,7 @@ const SETTINGS_ALLOWLIST = new Set([
   "GOOGLE_OAUTH_SCOPES",
   /** Email transport (Plunk replaced Resend; RESEND_API_KEY still readable for legacy fallback) */
   "PLUNK_API_KEY",
+  "PLUNK_API_BASE_URL",
   "RESEND_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",

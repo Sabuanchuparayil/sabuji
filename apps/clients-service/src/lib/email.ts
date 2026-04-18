@@ -41,13 +41,15 @@ function ctaButton(appBase: string, path: string, label: string): string {
 
 async function emailContext(): Promise<{
   key: string | null;
+  baseUrl: string | undefined;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [plunkKey, legacyResendKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
+    resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
@@ -65,6 +67,7 @@ async function emailContext(): Promise<{
     configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
   return {
     key,
+    baseUrl: plunkBaseUrl?.trim() || undefined,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
     appBase,
@@ -73,6 +76,7 @@ async function emailContext(): Promise<{
 
 async function sendVia(
   key: string,
+  baseUrl: string | undefined,
   from: string,
   brand: string,
   to: string | string[],
@@ -81,6 +85,7 @@ async function sendVia(
 ): Promise<boolean> {
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to,
@@ -92,10 +97,11 @@ async function sendVia(
 }
 
 export async function sendApprovalRequestEmail(to: string[], clientName: string, contentType: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -111,10 +117,11 @@ export async function sendApprovalRequestEmail(to: string[], clientName: string,
 }
 
 export async function sendStrategyReadyEmail(to: string[], clientName: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -130,7 +137,7 @@ export async function sendStrategyReadyEmail(to: string[], clientName: string): 
 }
 
 export async function sendClientInviteEmail(to: string, inviteLink: string, clientName: string): Promise<boolean> {
-  const { key, from, brand } = await emailContext();
+  const { key, baseUrl, from, brand } = await emailContext();
   if (!key?.trim()) {
     if (process.env.NODE_ENV === "production") console.warn("PLUNK_API_KEY not set; skipping client invite email");
     return false;
@@ -141,6 +148,7 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
   }
   return sendVia(
     key,
+    baseUrl,
     from,
     brand,
     to,
@@ -157,10 +165,11 @@ export async function sendClientInviteEmail(to: string, inviteLink: string, clie
 }
 
 export async function sendContentScheduledEmail(to: string[], clientName: string, contentCount: number, scheduledDate: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -176,11 +185,12 @@ export async function sendContentScheduledEmail(to: string[], clientName: string
 }
 
 export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   const label = decision === "approved" ? "Approved" : "Rejected";
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -196,10 +206,11 @@ export async function sendApprovalDecisionEmail(to: string[], clientName: string
 }
 
 export async function sendCompetitorAlertEmail(to: string[], clientName: string, alertCount: number): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -215,10 +226,11 @@ export async function sendCompetitorAlertEmail(to: string[], clientName: string,
 }
 
 export async function sendCreditLowEmail(to: string[], agencyName: string, creditsRemaining: number): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -234,10 +246,11 @@ export async function sendCreditLowEmail(to: string[], agencyName: string, credi
 }
 
 export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -254,10 +267,11 @@ export async function sendPublishFailedEmail(to: string[], clientName: string, p
 }
 
 export async function sendWeeklyDigestEmail(to: string[], agencyName: string, stats: { published: number; engagement: number; newAlerts: number; pendingApprovals: number }): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -291,7 +305,7 @@ export async function sendScheduledReportEmail(
   periodStart: Date,
   periodEnd: Date
 ): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
   const startStr = periodStart.toLocaleDateString("en-US", { dateStyle: "medium" });
   const endStr = periodEnd.toLocaleDateString("en-US", { dateStyle: "medium" });
@@ -304,6 +318,7 @@ export async function sendScheduledReportEmail(
   `;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,
@@ -313,10 +328,11 @@ export async function sendScheduledReportEmail(
 }
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailContext();
+  const { key, baseUrl, from, brand, appBase } = await emailContext();
   if (!canSendTransactionalEmail(key, from)) return false;
   return sendVia(
     key!,
+    baseUrl,
     from,
     brand,
     to,

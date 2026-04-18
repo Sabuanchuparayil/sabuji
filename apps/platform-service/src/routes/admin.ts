@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { svcLog} from "@sabuji/shared";
+import { svcLog, probePlunkBaseUrl, DEFAULT_PLUNK_BASE_URL, NEXT_PLUNK_BASE_URL } from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -1122,37 +1122,52 @@ router.post("/integrations/test", async (req, res) => {
   if (!integration || integration === "plunk" || integration === "resend") {
     const plunkKey = await resolveSetting("PLUNK_API_KEY");
     const legacyKey = await resolveSetting("RESEND_API_KEY");
+    const configuredBaseUrl = (await resolveSetting("PLUNK_API_BASE_URL"))?.trim() || "";
     const key = plunkKey || legacyKey;
     if (!key) {
       results.push({ name: "Email (Plunk)", status: "not_configured" });
     } else {
-      try {
-        // Plunk's legacy v1 API only exposes POST endpoints (no GET /v1/contacts),
-        // so probe authentication by POSTing an intentionally empty body to /v1/send:
-        //   - invalid key  → 401 Unauthorized
-        //   - valid key    → 4xx validation error (e.g. 400) — proves credentials work
-        //                    without sending any email.
-        const r = await fetch("https://api.useplunk.com/v1/send", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${key}`,
-            "Content-Type": "application/json",
-          },
-          body: "{}",
-          signal: AbortSignal.timeout(8000),
-        });
-        const isAuthOk = r.status !== 401 && r.status !== 403;
+      // Plunk has two hosts (legacy api.useplunk.com and the new next-api.useplunk.com)
+      // and a key is only valid on whichever platform issued it. Probe the configured
+      // host first, then the other so we can tell the operator which base URL their key
+      // actually belongs to instead of failing opaquely.
+      const primary = configuredBaseUrl || DEFAULT_PLUNK_BASE_URL;
+      const secondary = primary === NEXT_PLUNK_BASE_URL ? DEFAULT_PLUNK_BASE_URL : NEXT_PLUNK_BASE_URL;
+      const primaryProbe = await probePlunkBaseUrl(key, primary);
+      let working: string | null = primaryProbe.ok ? primary : null;
+      let secondaryProbe: { ok: boolean; status: number; error?: string } | null = null;
+      if (!working) {
+        const probe = await probePlunkBaseUrl(key, secondary);
+        secondaryProbe = probe;
+        if (probe.ok) working = secondary;
+      }
+
+      if (!working) {
+        const sec = secondaryProbe;
+        const lastStatus = sec ? sec.status : primaryProbe.status;
+        const networkErr = primaryProbe.error || (sec ? sec.error : undefined);
+        const message =
+          lastStatus === 0
+            ? `Connection failed${networkErr ? `: ${networkErr}` : ""}`
+            : "Invalid key — must be a Plunk SECRET key (sk_…) issued by the same Plunk account you want to send from.";
+        results.push({ name: "Email (Plunk)", status: "error", message });
+      } else {
+        const messages: string[] = [];
+        if (!plunkKey) {
+          messages.push("Using legacy RESEND_API_KEY value — set PLUNK_API_KEY (sk_…) for clarity.");
+        }
+        if (working !== primary) {
+          messages.push(
+            `Key is for ${working} — set PLUNK_API_BASE_URL to "${working}" in Admin → API Settings (currently ${configuredBaseUrl ? `"${configuredBaseUrl}"` : "default https://api.useplunk.com"}); otherwise transactional emails will fail with 401.`
+          );
+        } else if (configuredBaseUrl) {
+          messages.push(`Verified against ${working}.`);
+        }
         results.push({
           name: "Email (Plunk)",
-          status: isAuthOk ? "ok" : "error",
-          message: isAuthOk
-            ? plunkKey
-              ? undefined
-              : "Using legacy RESEND_API_KEY value — set PLUNK_API_KEY (sk_…) for clarity."
-            : "Invalid key — must be a Plunk SECRET key (sk_…).",
+          status: "ok",
+          message: messages.length > 0 ? messages.join(" ") : undefined,
         });
-      } catch (e) {
-        results.push({ name: "Email (Plunk)", status: "error", message: "Connection failed" });
       }
     }
   }
@@ -1216,6 +1231,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   DATAFORSEO_PASSWORD:  { label: "DataForSEO password", category: "seo", envKey: "DATAFORSEO_PASSWORD", service: "clients", sensitive: true },
   META_AD_LIBRARY_TOKEN: { label: "Meta Marketing API token (Ad Library)", category: "social", envKey: "META_AD_LIBRARY_TOKEN", service: "social", sensitive: true },
   PLUNK_API_KEY:        { label: "Email Service (Plunk) — secret API key (sk_…)", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
+  PLUNK_API_BASE_URL:   { label: "Plunk API base URL — leave blank for legacy https://api.useplunk.com; set to https://next-api.useplunk.com if your account lives on Plunk's new platform", category: "platform", envKey: "PLUNK_API_BASE_URL" },
   RESEND_API_KEY:       { label: "Email Service (Resend) API Key — DEPRECATED, use PLUNK_API_KEY", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },

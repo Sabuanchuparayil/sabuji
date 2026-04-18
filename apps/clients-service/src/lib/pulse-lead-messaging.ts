@@ -55,13 +55,15 @@ async function fetchTemplates(): Promise<PulseLeadTemplates> {
 
 async function emailSendContext(): Promise<{
   key: string | null;
+  baseUrl: string | undefined;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [plunkKey, legacyResendKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
+    resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
@@ -78,6 +80,7 @@ async function emailSendContext(): Promise<{
   const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {
     key,
+    baseUrl: plunkBaseUrl?.trim() || undefined,
     from,
     brand,
     appBase,
@@ -86,7 +89,7 @@ async function emailSendContext(): Promise<{
 
 /** 6-digit OTP after chatbot lead capture. */
 export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
-  const { key, from, brand } = await emailSendContext();
+  const { key, baseUrl, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
       console.warn("[pulse-lead] OTP email not sent: PLUNK_API_KEY or EMAIL_FROM missing");
@@ -95,6 +98,7 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
   }
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to: lead.email,
@@ -118,7 +122,7 @@ export async function sendPulseLeadEmailVerification(lead: {
   name: string;
   emailVerifyToken: string;
 }): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailSendContext();
+  const { key, baseUrl, from, brand, appBase } = await emailSendContext();
   if (!key?.trim() || !from?.trim() || !appBase) {
     if (process.env.NODE_ENV === "production") {
       console.warn("[pulse-lead] Email not sent: PLUNK_API_KEY, EMAIL_FROM, or APP_URL missing");
@@ -132,6 +136,7 @@ export async function sendPulseLeadEmailVerification(lead: {
   const html = interpolate(tpl.emailVerifyHtml, vars);
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to: lead.email,
@@ -152,7 +157,7 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string): Prom
     return true;
   }
 
-  const { key, from, brand, appBase } = await emailSendContext();
+  const { key, baseUrl, from, brand, appBase } = await emailSendContext();
   if (!key?.trim() || !from?.trim() || !appBase) {
     return false;
   }
@@ -171,6 +176,7 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string): Prom
 
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to: lead.email,

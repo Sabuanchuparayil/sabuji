@@ -7,9 +7,10 @@ const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
 async function loadEmailConfig() {
-  const [plunkKey, legacyResendKey, fromEmail, platformName] = await Promise.all([
+  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
     resolveSetting("RESEND_API_KEY"),
+    resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
@@ -22,13 +23,14 @@ async function loadEmailConfig() {
   }
   return {
     key: key?.trim() ?? null,
+    baseUrl: plunkBaseUrl?.trim() || undefined,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
   };
 }
 
 export async function sendMagicLinkEmail(to: string, loginLink: string): Promise<boolean> {
-  const { key, from, brand } = await loadEmailConfig();
+  const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
     if (process.env.NODE_ENV === "production") console.error("PLUNK_API_KEY not set; cannot send email");
     return false;
@@ -39,6 +41,7 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
   }
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to,
@@ -57,7 +60,7 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
 }
 
 export async function sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
-  const { key, from, brand } = await loadEmailConfig();
+  const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
     if (process.env.NODE_ENV === "production") console.error("PLUNK_API_KEY not set; cannot send password reset email");
     return false;
@@ -68,6 +71,7 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
   }
   const result = await sendPlunkTransactional({
     apiKey: key,
+    baseUrl,
     from,
     fromName: brand,
     to,
