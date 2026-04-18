@@ -1127,23 +1127,29 @@ router.post("/integrations/test", async (req, res) => {
       results.push({ name: "Email (Plunk)", status: "not_configured" });
     } else {
       try {
-        // Plunk doesn't expose a cheap "ping" endpoint — call /v1/contacts which only
-        // requires a valid secret key and returns 200 (with paginated contacts) for
-        // valid credentials, 401 otherwise.
-        const r = await fetch("https://api.useplunk.com/v1/contacts", {
-          headers: { Authorization: `Bearer ${key}` },
+        // Plunk's legacy v1 API only exposes POST endpoints (no GET /v1/contacts),
+        // so probe authentication by POSTing an intentionally empty body to /v1/send:
+        //   - invalid key  → 401 Unauthorized
+        //   - valid key    → 4xx validation error (e.g. 400) — proves credentials work
+        //                    without sending any email.
+        const r = await fetch("https://api.useplunk.com/v1/send", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
           signal: AbortSignal.timeout(8000),
         });
+        const isAuthOk = r.status !== 401 && r.status !== 403;
         results.push({
           name: "Email (Plunk)",
-          status: r.ok ? "ok" : "error",
-          message: r.ok
+          status: isAuthOk ? "ok" : "error",
+          message: isAuthOk
             ? plunkKey
               ? undefined
               : "Using legacy RESEND_API_KEY value — set PLUNK_API_KEY (sk_…) for clarity."
-            : r.status === 401
-              ? "Invalid key — must be a Plunk SECRET key (sk_…)."
-              : `HTTP ${r.status}`,
+            : "Invalid key — must be a Plunk SECRET key (sk_…).",
         });
       } catch (e) {
         results.push({ name: "Email (Plunk)", status: "error", message: "Connection failed" });
