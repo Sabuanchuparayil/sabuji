@@ -46,6 +46,9 @@ interface IntegrationStatus {
     encryption: { configured: boolean; label: string };
     /** Present after platform-service exposes GET /admin/integrations with googleSignIn */
     googleSignIn?: { configured: boolean; label: string };
+    facebookSignIn?: { configured: boolean; label: string };
+    metaApi?: { configured: boolean; label: string };
+    whatsappWebhook?: { configured: boolean; label: string };
   };
   services: Record<string, { url: string; healthy: boolean }>;
   clientsIntegrations: {
@@ -821,6 +824,19 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
+                title: "Meta / Facebook / Instagram / WhatsApp / Threads",
+                keys: [
+                  { settingKey: "META_APP_ID", testKey: "", icon: "M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" },
+                  { settingKey: "META_APP_SECRET", testKey: "", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
+                  { settingKey: "META_WEBHOOK_VERIFY_TOKEN", testKey: "", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
+                  { settingKey: "WHATSAPP_WEBHOOK_VERIFY_TOKEN", testKey: "", icon: "M3 5h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0020 4H5.21l-.94-2H1v2h2zm5 16c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm10 0c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z" },
+                  { settingKey: "FACEBOOK_APP_ID", testKey: "", icon: "M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" },
+                  { settingKey: "FACEBOOK_APP_SECRET", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
+                  { settingKey: "FACEBOOK_LOGIN_SCOPES", testKey: "", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
+                  { settingKey: "FACEBOOK_GRAPH_VERSION", testKey: "", icon: "M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" },
+                ],
+              },
+              {
                 title: "SEO & competitor intelligence",
                 keys: [
                   { settingKey: "GOOGLE_PSI_API_KEY", testKey: "", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
@@ -909,21 +925,73 @@ export default function ApiSettingsPage() {
                     You must also enable <strong>social_listening</strong> for the agency plan or via the Agency management page.
                   </p>
                 )}
+                {section.title === "Meta / Facebook / Instagram / WhatsApp / Threads" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Create an app at{" "}
+                    <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developers.facebook.com</a>
+                    . <strong>App ID</strong> and <strong>App secret</strong> live in <em>Settings → Basic</em>. They are shared by Facebook page publishing, Instagram publishing, WhatsApp Business messaging, Threads, Facebook user login, and webhook signature verification (Meta signs payloads with the App secret).
+                    Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/auth/callback/facebook</code> as a Valid OAuth Redirect URI under <em>Facebook Login → Settings</em> if you use Facebook sign-in.
+                    Set the same <strong>Verify token</strong> string here and in the Meta App Webhooks dashboard so subscriptions handshake successfully.
+                    The optional <strong>FACEBOOK_APP_ID/SECRET</strong> let you use a different Facebook Login app from the Graph publishing app — leave blank to reuse Meta credentials. <strong>Restart social-service after changing these</strong> so adapters pick up the new values (auth-service reflects changes within ~5 min cache).
+                  </p>
+                )}
               </div>
             ))}
 
             <div className="px-5 py-4">
-              <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
-                <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0 .9-.4 1.7-1 2.3V15a1 1 0 01-2 0v-1.1A4 4 0 1112 11z M12 2a1 1 0 011 1v1.1A7 7 0 1013 9h-2a5 5 0 11-1-3.9V3a1 1 0 011-1z" /></svg>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {integrations.platform.googleSignIn?.label ?? "Google sign-in (users)"}
-                  </p>
-                  <p className={`text-[10px] ${integrations.platform.googleSignIn?.configured ? "text-emerald-600" : "text-amber-600"}`}>
-                    {integrations.platform.googleSignIn?.configured
-                      ? "Client ID and secret configured (admin panel or environment)"
-                      : "Not configured — set Google OAuth Client ID and Secret in the section above or via environment variables on auth-service"}
-                  </p>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">Sign-in & API status</p>
+              <div className="space-y-2">
+                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
+                  <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0 .9-.4 1.7-1 2.3V15a1 1 0 01-2 0v-1.1A4 4 0 1112 11z M12 2a1 1 0 011 1v1.1A7 7 0 1013 9h-2a5 5 0 11-1-3.9V3a1 1 0 011-1z" /></svg>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {integrations.platform.googleSignIn?.label ?? "Google sign-in (users)"}
+                    </p>
+                    <p className={`text-[10px] ${integrations.platform.googleSignIn?.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                      {integrations.platform.googleSignIn?.configured
+                        ? "Client ID and secret configured (admin panel or environment)"
+                        : "Not configured — set Google OAuth Client ID and Secret in the section above or via environment variables on auth-service"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
+                  <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" /></svg>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {integrations.platform.facebookSignIn?.label ?? "Facebook sign-in (users)"}
+                    </p>
+                    <p className={`text-[10px] ${integrations.platform.facebookSignIn?.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                      {integrations.platform.facebookSignIn?.configured
+                        ? "Configured — uses FACEBOOK_APP_* if set, otherwise META_APP_*"
+                        : "Not configured — set Meta App ID/Secret (or Facebook App ID/Secret) above"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
+                  <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z M9 12l2 2 4-4" /></svg>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {integrations.platform.metaApi?.label ?? "Meta Graph API (Facebook / Instagram / WhatsApp / Threads)"}
+                    </p>
+                    <p className={`text-[10px] ${integrations.platform.metaApi?.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                      {integrations.platform.metaApi?.configured
+                        ? "App ID + Secret configured — required for posting, OAuth, and webhook verification"
+                        : "Not configured — Meta posting, WhatsApp, Threads, and Meta webhooks will fail"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-700">
+                  <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M3 5h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0020 4H5.21l-.94-2H1v2h2zm5 16c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm10 0c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z" /></svg>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {integrations.platform.whatsappWebhook?.label ?? "WhatsApp webhook verification"}
+                    </p>
+                    <p className={`text-[10px] ${integrations.platform.whatsappWebhook?.configured ? "text-emerald-600" : "text-amber-600"}`}>
+                      {integrations.platform.whatsappWebhook?.configured
+                        ? "Configured — Pulse lead WhatsApp confirmation will accept signed callbacks"
+                        : "Set Meta App Secret + WhatsApp / Meta verify token above. Without these, POST /webhooks/whatsapp returns 503"}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

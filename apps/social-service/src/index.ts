@@ -32,6 +32,7 @@ import { startTokenRefreshScheduler } from "./lib/token-refresh-scheduler";
 import { startContentScheduler } from "./lib/content-scheduler";
 import { startFollowerSnapshotScheduler } from "./lib/follower-snapshot-scheduler";
 import { startMentionPollScheduler } from "./lib/mention-poll-scheduler";
+import { hydrateProcessEnvFromPlatform } from "./lib/platform-settings";
 
 process.on("unhandledRejection", (reason) => {
   baseLogger.error(
@@ -145,6 +146,16 @@ startTokenRefreshScheduler();
 startContentScheduler();
 startFollowerSnapshotScheduler();
 startMentionPollScheduler();
+
+// Best-effort: pull Meta App ID/Secret + webhook verify tokens from platform DB
+// so that adapters and webhook signature verification (which read process.env at
+// call time) pick up admin-panel values when env vars aren't provided.
+void hydrateProcessEnvFromPlatform().catch((err) => {
+  baseLogger.warn(
+    { err: err instanceof Error ? err.message : String(err), service: "social-service" },
+    "platform_settings_hydration_failed"
+  );
+});
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "social-service" }, "listening");

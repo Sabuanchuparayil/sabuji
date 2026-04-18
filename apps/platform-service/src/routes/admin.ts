@@ -1062,6 +1062,18 @@ router.get("/integrations", async (_req, res) => {
       configured: has("GOOGLE_CLIENT_ID") && has("GOOGLE_CLIENT_SECRET"),
       label: "Google sign-in (users)",
     },
+    facebookSignIn: {
+      configured: (has("FACEBOOK_APP_ID") || has("META_APP_ID")) && (has("FACEBOOK_APP_SECRET") || has("META_APP_SECRET")),
+      label: "Facebook sign-in (users)",
+    },
+    metaApi: {
+      configured: has("META_APP_ID") && has("META_APP_SECRET"),
+      label: "Meta Graph API (Facebook / Instagram / WhatsApp / Threads publishing & webhooks)",
+    },
+    whatsappWebhook: {
+      configured: has("META_APP_SECRET") && (has("WHATSAPP_WEBHOOK_VERIFY_TOKEN") || has("META_WEBHOOK_VERIFY_TOKEN")),
+      label: "WhatsApp webhook verification",
+    },
   };
 
   const services: Record<string, { url: string; healthy: boolean }> = {};
@@ -1227,6 +1239,65 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
     label: "Google OAuth scopes (user sign-in, space-separated)",
     category: "auth",
     envKey: "GOOGLE_OAUTH_SCOPES",
+    service: "auth",
+    sensitive: false,
+  },
+  /** Meta / Facebook / Instagram / WhatsApp / Threads — shared App ID + Secret (Graph API).
+   *  Used by social-service for posting, webhook signature verification, OAuth, and by
+   *  auth-service as the default Facebook user-login app when FACEBOOK_APP_* are not set. */
+  META_APP_ID: {
+    label: "Meta App ID (Facebook / Instagram / WhatsApp / Threads)",
+    category: "meta",
+    envKey: "META_APP_ID",
+    service: "social",
+    sensitive: true,
+  },
+  META_APP_SECRET: {
+    label: "Meta App Secret (signs Graph API + webhook payloads)",
+    category: "meta",
+    envKey: "META_APP_SECRET",
+    service: "social",
+    sensitive: true,
+  },
+  META_WEBHOOK_VERIFY_TOKEN: {
+    label: "Meta webhook verify token (Facebook / Instagram subscriptions)",
+    category: "meta",
+    envKey: "META_WEBHOOK_VERIFY_TOKEN",
+    service: "social",
+    sensitive: true,
+  },
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: {
+    label: "WhatsApp webhook verify token (falls back to META_WEBHOOK_VERIFY_TOKEN)",
+    category: "meta",
+    envKey: "WHATSAPP_WEBHOOK_VERIFY_TOKEN",
+    service: "social",
+    sensitive: true,
+  },
+  FACEBOOK_APP_ID: {
+    label: "Facebook App ID — user login override (optional, defaults to META_APP_ID)",
+    category: "meta",
+    envKey: "FACEBOOK_APP_ID",
+    service: "auth",
+    sensitive: true,
+  },
+  FACEBOOK_APP_SECRET: {
+    label: "Facebook App Secret — user login override (optional, defaults to META_APP_SECRET)",
+    category: "meta",
+    envKey: "FACEBOOK_APP_SECRET",
+    service: "auth",
+    sensitive: true,
+  },
+  FACEBOOK_LOGIN_SCOPES: {
+    label: "Facebook Login scopes (comma-separated, default: email,public_profile)",
+    category: "meta",
+    envKey: "FACEBOOK_LOGIN_SCOPES",
+    service: "auth",
+    sensitive: false,
+  },
+  FACEBOOK_GRAPH_VERSION: {
+    label: "Facebook Graph API version (default: v21.0)",
+    category: "meta",
+    envKey: "FACEBOOK_GRAPH_VERSION",
     service: "auth",
     sensitive: false,
   },

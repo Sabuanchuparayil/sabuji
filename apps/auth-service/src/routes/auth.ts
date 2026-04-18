@@ -1021,11 +1021,35 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
   }
 });
 
-function getFacebookOAuthAppConfig(): { appId: string; appSecret: string; graphVer: string } | null {
-  const appId = (process.env.FACEBOOK_APP_ID || process.env.META_APP_ID || "").trim();
-  const appSecret = (process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET || "").trim();
-  const rawVer = (process.env.FACEBOOK_GRAPH_VERSION || "v21.0").trim();
-  const graphVer = rawVer.toLowerCase().startsWith("v") ? rawVer : `v${rawVer}`;
+async function getFacebookOAuthAppConfig(): Promise<{ appId: string; appSecret: string; graphVer: string } | null> {
+  let fbId: string | null = null;
+  let fbSecret: string | null = null;
+  let metaId: string | null = null;
+  let metaSecret: string | null = null;
+  let rawVer: string | null = null;
+  try {
+    [fbId, fbSecret, metaId, metaSecret, rawVer] = await Promise.all([
+      resolveSetting("FACEBOOK_APP_ID"),
+      resolveSetting("FACEBOOK_APP_SECRET"),
+      resolveSetting("META_APP_ID"),
+      resolveSetting("META_APP_SECRET"),
+      resolveSetting("FACEBOOK_GRAPH_VERSION"),
+    ]);
+  } catch (e) {
+    baseLogger.warn(
+      { err: e instanceof Error ? e.message : e },
+      "facebook_oauth_resolve_failed"
+    );
+    fbId = process.env.FACEBOOK_APP_ID?.trim() ?? null;
+    fbSecret = process.env.FACEBOOK_APP_SECRET?.trim() ?? null;
+    metaId = process.env.META_APP_ID?.trim() ?? null;
+    metaSecret = process.env.META_APP_SECRET?.trim() ?? null;
+    rawVer = process.env.FACEBOOK_GRAPH_VERSION?.trim() ?? null;
+  }
+  const appId = (fbId || metaId || "").trim();
+  const appSecret = (fbSecret || metaSecret || "").trim();
+  const verRaw = (rawVer || "v21.0").trim();
+  const graphVer = verRaw.toLowerCase().startsWith("v") ? verRaw : `v${verRaw}`;
   if (!appId || !appSecret) return null;
   return { appId, appSecret, graphVer };
 }
@@ -1033,15 +1057,15 @@ function getFacebookOAuthAppConfig(): { appId: string; appSecret: string; graphV
 /** POST /oauth/facebook/authorize — Facebook Login URL with PKCE */
 router.post("/oauth/facebook/authorize", loginRateLimit, async (req, res) => {
   try {
-    const cfg = getFacebookOAuthAppConfig();
+    const cfg = await getFacebookOAuthAppConfig();
     if (!cfg) return res.status(503).json({ error: "Facebook OAuth not configured" });
     const redirectUri =
       (req.body?.redirectUri as string) || `${publicAppOrigin()}/auth/callback/facebook`;
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallengeS256(verifier);
     const state = signPkceState({ pv: verifier, typ: "facebook_oauth" }, getJwtSecret());
-    const scope =
-      (process.env.FACEBOOK_LOGIN_SCOPES as string)?.trim() || "email,public_profile";
+    const resolvedScopes = await resolveSetting("FACEBOOK_LOGIN_SCOPES");
+    const scope = (resolvedScopes ?? "").trim() || "email,public_profile";
     const params = new URLSearchParams({
       client_id: cfg.appId,
       redirect_uri: redirectUri,
@@ -1065,7 +1089,7 @@ router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
     const { code, redirectUri, state: stateBody, codeVerifier: codeVerifierBody } = req.body ?? {};
     if (!code) return res.status(400).json({ error: "Authorization code required" });
 
-    const cfg = getFacebookOAuthAppConfig();
+    const cfg = await getFacebookOAuthAppConfig();
     if (!cfg) return res.status(503).json({ error: "Facebook OAuth not configured" });
 
     let codeVerifier: string | undefined;
@@ -1228,7 +1252,7 @@ router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
 /** GET /oauth/providers — list configured OAuth providers */
 router.get("/oauth/providers", async (_req, res) => {
   try {
-    const fbCfg = getFacebookOAuthAppConfig();
+    const fbCfg = await getFacebookOAuthAppConfig();
     let googleId: string | null = null;
     let googleSecret: string | null = null;
     try {

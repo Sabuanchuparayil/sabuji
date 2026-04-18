@@ -14,8 +14,6 @@ import type {
   CampaignInsights,
 } from "./types";
 
-const META_APP_ID = process.env.META_APP_ID ?? "";
-const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
 const META_GRAPH = "https://graph.facebook.com";
 const META_GRAPH_VER = "v21.0";
 
@@ -28,19 +26,21 @@ function accountInsightsCacheKey(connection: ConnectionForAdapter, dateRange: Da
 }
 
 function getMetaConfig() {
-  if (!META_APP_ID || !META_APP_SECRET) {
+  const appId = process.env.META_APP_ID?.trim() ?? "";
+  const appSecret = process.env.META_APP_SECRET?.trim() ?? "";
+  if (!appId || !appSecret) {
     throw new Error("META_APP_ID and META_APP_SECRET must be set for Meta adapter");
   }
-  return { appId: META_APP_ID, appSecret: META_APP_SECRET };
+  return { appId, appSecret };
 }
 
 export const metaAdapter: PlatformAdapter = {
   platform: "meta",
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
-    getMetaConfig();
+    const { appId } = getMetaConfig();
     const scope = scopes.length > 0 ? scopes.join(",") : "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish";
-    return `${META_GRAPH}/${META_GRAPH_VER}/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`;
+    return `${META_GRAPH}/${META_GRAPH_VER}/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`;
   },
 
   async exchangeCode(code: string, redirectUri: string, _state?: string): Promise<OAuthTokens> {

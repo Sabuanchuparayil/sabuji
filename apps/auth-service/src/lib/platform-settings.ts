@@ -11,6 +11,12 @@ const KEYS = [
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_SCOPES",
+  "FACEBOOK_APP_ID",
+  "FACEBOOK_APP_SECRET",
+  "FACEBOOK_LOGIN_SCOPES",
+  "FACEBOOK_GRAPH_VERSION",
+  "META_APP_ID",
+  "META_APP_SECRET",
 ] as const;
 
 async function fetchAll(): Promise<Record<string, string | null>> {

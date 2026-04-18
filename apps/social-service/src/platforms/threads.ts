@@ -9,28 +9,28 @@ import type {
   DateRange,
 } from "./types";
 
-const THREADS_APP_ID = process.env.THREADS_APP_ID ?? process.env.META_APP_ID ?? "";
-const THREADS_APP_SECRET = process.env.THREADS_APP_SECRET ?? process.env.META_APP_SECRET ?? "";
 const THREADS_GRAPH = "https://graph.threads.net";
 
 function getConfig() {
-  if (!THREADS_APP_ID || !THREADS_APP_SECRET) {
+  const appId = (process.env.THREADS_APP_ID || process.env.META_APP_ID || "").trim();
+  const appSecret = (process.env.THREADS_APP_SECRET || process.env.META_APP_SECRET || "").trim();
+  if (!appId || !appSecret) {
     throw new Error("THREADS_APP_ID/META_APP_ID and THREADS_APP_SECRET/META_APP_SECRET must be set for Threads adapter");
   }
-  return { appId: THREADS_APP_ID, appSecret: THREADS_APP_SECRET };
+  return { appId, appSecret };
 }
 
 export const threadsAdapter: PlatformAdapter = {
   platform: "threads",
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
-    getConfig();
+    const { appId } = getConfig();
     const scope =
       scopes.length > 0
         ? scopes.join(",")
         : "threads_basic,threads_content_publish,threads_read_replies,threads_manage_insights";
     const params = new URLSearchParams({
-      client_id: THREADS_APP_ID,
+      client_id: appId,
       redirect_uri: redirectUri,
       scope,
       response_type: "code",

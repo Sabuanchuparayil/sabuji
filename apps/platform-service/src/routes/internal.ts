@@ -817,6 +817,15 @@ const SETTINGS_ALLOWLIST = new Set([
   "DATAFORSEO_PASSWORD",
   /** Branding / app config resolved by clients and auth services */
   "APP_URL",
+  /** Meta / Facebook / Instagram / WhatsApp / Threads — social-service & auth-service */
+  "META_APP_ID",
+  "META_APP_SECRET",
+  "META_WEBHOOK_VERIFY_TOKEN",
+  "WHATSAPP_WEBHOOK_VERIFY_TOKEN",
+  "FACEBOOK_APP_ID",
+  "FACEBOOK_APP_SECRET",
+  "FACEBOOK_LOGIN_SCOPES",
+  "FACEBOOK_GRAPH_VERSION",
 ]);
 
 router.get("/settings/:keys", async (req, res) => {
