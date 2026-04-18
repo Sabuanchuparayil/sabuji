@@ -90,13 +90,19 @@ router.patch("/:id", async (req: Request & { user?: JwtPayload }, res: Response)
     const row = await prisma.pulseLead.findUnique({ where: { id } });
     if (!row) return res.status(404).json({ error: "Not found" });
 
-    // Resend registration email for an already-approved lead (no status change)
     if (resendEmail && row.status === "approved" && row.magicToken) {
+      if (!row.emailVerifiedAt) {
+        return res.status(422).json({ error: "Cannot resend: lead has not verified their email yet." });
+      }
       const sent = await tryDeliverPulseLeadRegistrationEmail(row.id, true).catch((err: unknown) => {
         svcLog.error("[pulse-leads] resend email failed:", err instanceof Error ? err.message : err);
         return false;
       });
-      return res.json({ ...row, emailResent: sent });
+      if (!sent) {
+        return res.status(502).json({ error: "Email delivery failed. Check Plunk API key and settings." });
+      }
+      const fresh = await prisma.pulseLead.findUnique({ where: { id } });
+      return res.json({ ...fresh, emailResent: true });
     }
 
     const data: {
