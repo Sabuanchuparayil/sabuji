@@ -839,6 +839,13 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
+                title: "Cloudflare Turnstile (bot protection)",
+                keys: [
+                  { settingKey: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", testKey: "", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
+                  { settingKey: "TURNSTILE_SECRET_KEY", testKey: "", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
+                ],
+              },
+              {
                 title: "SEO & competitor intelligence",
                 keys: [
                   { settingKey: "GOOGLE_PSI_API_KEY", testKey: "", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
@@ -932,6 +939,14 @@ export default function ApiSettingsPage() {
                     <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developer.twitter.com</a>
                     . Reddit mentions are collected for free. NewsAPI key (below) also feeds social listening.
                     You must also enable <strong>social_listening</strong> for the agency plan or via the Agency management page.
+                  </p>
+                )}
+                {section.title === "Cloudflare Turnstile (bot protection)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Create a Turnstile widget at{" "}
+                    <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">dash.cloudflare.com/turnstile</a>
+                    . <strong>Site Key</strong> (public) goes into <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> — because Next.js bakes <code className="font-mono text-[10px]">NEXT_PUBLIC_*</code> vars into the client bundle at build time, <strong>a redeploy is required</strong> after setting or changing it. Save it here for reference, but you must <em>also</em> set the Railway env var <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> and trigger a rebuild.
+                    The <strong>Secret Key</strong> is used server-side by auth-service, platform-service, and clients-service; saving it here takes effect within 5 minutes (no redeploy needed).
                   </p>
                 )}
                 {section.title === "Meta / Facebook / Instagram / WhatsApp / Threads" && (

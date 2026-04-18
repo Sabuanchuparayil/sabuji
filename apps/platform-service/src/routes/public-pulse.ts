@@ -3,8 +3,14 @@ import { CANONICAL_SITE_ORIGIN, svcLog, verifyTurnstile } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { resolveSetting } from "../lib/resolve-setting";
 
 const PROSPECT_UA = `SabujiPulseProspect/1.0 (+${CANONICAL_SITE_ORIGIN})`;
+
+async function checkTurnstile(token: string): Promise<boolean> {
+  const secret = await resolveSetting("TURNSTILE_SECRET_KEY");
+  return verifyTurnstile(token, secret);
+}
 
 const router = Router();
 
@@ -101,7 +107,7 @@ router.post("/prospect-scan", async (req, res) => {
   const { websiteUrl, email, turnstileToken } = req.body ?? {};
   const ts =
     typeof turnstileToken === "string" ? turnstileToken.trim() : "";
-  if (!(await verifyTurnstile(ts))) {
+  if (!(await checkTurnstile(ts))) {
     return res.status(403).json({ error: "Captcha verification failed. Please try again." });
   }
   if (!websiteUrl || typeof websiteUrl !== "string") {

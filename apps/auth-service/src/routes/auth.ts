@@ -27,6 +27,11 @@ import { generateSignupOtp, issueSignupOtp, verifySignupOtp } from "../lib/otp";
 import { sendSignupOtpEmail } from "../lib/send-otp-email";
 import { resolveSetting } from "../lib/platform-settings";
 
+async function checkTurnstile(token: string): Promise<boolean> {
+  const secret = await resolveSetting("TURNSTILE_SECRET_KEY");
+  return verifyTurnstile(token, secret);
+}
+
 const router = Router();
 
 const SIGNUP_VERIFY_JWT_TYP = "signup_email_verify";
@@ -147,7 +152,7 @@ router.post("/signup/send-otp", loginRateLimit, async (req, res) => {
   try {
     const turnstileToken =
       typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
-    if (!(await verifyTurnstile(turnstileToken))) {
+    if (!(await checkTurnstile(turnstileToken))) {
       return res.status(403).json({ error: "Captcha verification failed. Please try again." });
     }
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
@@ -181,7 +186,7 @@ router.post("/signup/verify-otp", loginRateLimit, async (req, res) => {
   try {
     const turnstileToken =
       typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
-    if (!(await verifyTurnstile(turnstileToken))) {
+    if (!(await checkTurnstile(turnstileToken))) {
       return res.status(403).json({ error: "Captcha verification failed. Please try again." });
     }
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
@@ -213,7 +218,7 @@ router.post("/signup", loginRateLimit, async (req, res) => {
   try {
     const turnstileToken =
       typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
-    if (!(await verifyTurnstile(turnstileToken))) {
+    if (!(await checkTurnstile(turnstileToken))) {
       return res.status(403).json({ error: "Captcha verification failed. Please try again." });
     }
     const { name, email, password, gdprConsent } = req.body ?? {};

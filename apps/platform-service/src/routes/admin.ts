@@ -1259,6 +1259,18 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   AI_RATE_LIMIT_WINDOW_MIN: { label: "Clients AI: window (minutes)", category: "rate_limit", envKey: "AI_RATE_LIMIT_WINDOW_MIN" },
   BFF_RATE_LIMIT_LOGIN_MAX: { label: "BFF: login bucket max (Next.js)", category: "rate_limit", envKey: "BFF_RATE_LIMIT_LOGIN_MAX" },
   BFF_RATE_LIMIT_SOCIAL_MAX: { label: "BFF: social proxy max per IP per minute", category: "rate_limit", envKey: "BFF_RATE_LIMIT_SOCIAL_MAX" },
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: {
+    label: "Cloudflare Turnstile Site Key (public, baked into frontend at build time)",
+    category: "security",
+    envKey: "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+    sensitive: false,
+  },
+  TURNSTILE_SECRET_KEY: {
+    label: "Cloudflare Turnstile Secret Key (server-side verification)",
+    category: "security",
+    envKey: "TURNSTILE_SECRET_KEY",
+    sensitive: true,
+  },
   GOOGLE_CLIENT_ID: {
     label: "Google OAuth Client ID (user sign-in)",
     category: "auth",

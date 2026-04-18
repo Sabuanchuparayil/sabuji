@@ -57,7 +57,8 @@ function getClientIp(req: Request): string {
 async function requireTurnstile(req: Request, res: Response): Promise<boolean> {
   const token =
     typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
-  if (!(await verifyTurnstile(token))) {
+  const secret = await resolveSetting("TURNSTILE_SECRET_KEY");
+  if (!(await verifyTurnstile(token, secret))) {
     res.status(403).json({ error: "Captcha verification failed. Please try again." });
     return false;
   }
