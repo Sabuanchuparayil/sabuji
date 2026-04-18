@@ -25,11 +25,20 @@ router.use(requireAuth);
 /** POST /onboarding/links — create an onboarding link */
 router.post("/links", async (req: any, res) => {
   if (!canManage(req.user)) return res.status(403).json({ error: "Insufficient permissions" });
-  const { agencyId } = req.user;
-  if (!agencyId) return res.status(403).json({ error: "Agency context required" });
 
   const body = req.body ?? {};
   const { label, maxUses, expiresInDays, metadata, agencyName, email, plan, partnerType } = body;
+
+  // Platform admins have no agencyId — allow them to target any agency via body.agencyId
+  let agencyId: string | null = req.user.agencyId ?? null;
+  if (!agencyId && req.user.isPlatformAdmin && body.agencyId) {
+    agencyId = String(body.agencyId).trim();
+  }
+  if (!agencyId) {
+    return res.status(400).json({
+      error: "Agency context required. Platform admins must include agencyId in the request body.",
+    });
+  }
   const token = crypto.randomBytes(24).toString("hex");
 
   let expiresAt: Date | null = null;

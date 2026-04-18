@@ -148,12 +148,12 @@ export async function sendPulseLeadEmailVerification(lead: {
 }
 
 /** After email is verified + lead is approved: send registration link and record magicLinkSentAt. */
-export async function tryDeliverPulseLeadRegistrationEmail(leadId: string): Promise<boolean> {
+export async function tryDeliverPulseLeadRegistrationEmail(leadId: string, force = false): Promise<boolean> {
   const lead = await prisma.pulseLead.findUnique({ where: { id: leadId } });
   if (!lead?.emailVerifiedAt || lead.status !== "approved" || !lead.magicToken) {
     return false;
   }
-  if (lead.magicLinkSentAt) {
+  if (lead.magicLinkSentAt && !force) {
     return true;
   }
 

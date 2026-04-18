@@ -23,6 +23,11 @@ interface PlanOption {
   displayName: string;
 }
 
+interface AgencyOption {
+  id: string;
+  name: string;
+}
+
 export default function OnboardingLinksPage() {
   const token = useAdminToken();
   const [links, setLinks] = useState<OnboardingLink[]>([]);
@@ -34,8 +39,10 @@ export default function OnboardingLinksPage() {
     email: "",
     plan: "",
     partnerType: "AGENCY",
+    agencyId: "",
   });
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
+  const [agencies, setAgencies] = useState<AgencyOption[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
 
   const apiFetch = useCallback(
@@ -76,23 +83,32 @@ export default function OnboardingLinksPage() {
         if (Array.isArray(plans)) setPlanOptions(plans);
       })
       .catch(() => {});
-  }, []);
+    apiFetch("/api/admin/agencies")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: AgencyOption[] | { agencies?: AgencyOption[] }) => {
+        const list = Array.isArray(data) ? data : (data as { agencies?: AgencyOption[] }).agencies ?? [];
+        setAgencies(list);
+      })
+      .catch(() => {});
+  }, [apiFetch]);
 
   const createLink = async () => {
     if (!form.agencyName.trim()) return;
     setCreating(true);
     try {
+      const payload: Record<string, string | undefined> = {
+        agencyName: form.agencyName.trim(),
+        email: form.email.trim() || undefined,
+        plan: form.plan.trim() || undefined,
+        partnerType: form.partnerType || undefined,
+      };
+      if (form.agencyId) payload.agencyId = form.agencyId;
       const res = await apiFetch("/api/onboarding/links", {
         method: "POST",
-        body: JSON.stringify({
-          agencyName: form.agencyName.trim(),
-          email: form.email.trim() || undefined,
-          plan: form.plan.trim() || undefined,
-          partnerType: form.partnerType || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
-        setForm({ agencyName: "", email: "", plan: "", partnerType: "AGENCY" });
+        setForm({ agencyName: "", email: "", plan: "", partnerType: "AGENCY", agencyId: "" });
         setShowForm(false);
         fetchLinks();
       }
@@ -189,11 +205,29 @@ export default function OnboardingLinksPage() {
                 ))}
               </select>
             </div>
+            {agencies.length > 0 && (
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-slate-700 mb-1">Target Agency *</label>
+                <select
+                  value={form.agencyId}
+                  onChange={(e) => setForm({ ...form, agencyId: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+                >
+                  <option value="">— Select agency —</option>
+                  {agencies.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-400 mt-1">The onboarding link will create the user under this agency.</p>
+              </div>
+            )}
           </div>
           <div className="flex gap-2">
             <button
               onClick={createLink}
-              disabled={creating || !form.agencyName.trim()}
+              disabled={creating || !form.agencyName.trim() || (agencies.length > 0 && !form.agencyId)}
               className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
             >
               {creating ? "Creating..." : "Create Link"}

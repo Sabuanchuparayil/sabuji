@@ -212,13 +212,22 @@ export default function PulseLeadsAdminPage() {
                           </button>
                         )}
                         {row.status === "approved" && (
-                          <button
-                            type="button"
-                            className="text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
-                            onClick={() => void patchLead(row.id, { status: "link_sent" })}
-                          >
-                            Mark link sent
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+                              onClick={() => void patchLead(row.id, { resendEmail: true })}
+                            >
+                              Resend email
+                            </button>
+                            <button
+                              type="button"
+                              className="text-xs px-2 py-1 rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
+                              onClick={() => void patchLead(row.id, { status: "link_sent" })}
+                            >
+                              Mark link sent
+                            </button>
+                          </>
                         )}
                       </div>
                       <textarea

@@ -84,10 +84,20 @@ router.patch("/:id", async (req: Request & { user?: JwtPayload }, res: Response)
   const body = req.body ?? {};
   const status = typeof body.status === "string" ? body.status.trim() : undefined;
   const adminNotes = typeof body.adminNotes === "string" ? body.adminNotes : undefined;
+  const resendEmail = body.resendEmail === true;
 
   try {
     const row = await prisma.pulseLead.findUnique({ where: { id } });
     if (!row) return res.status(404).json({ error: "Not found" });
+
+    // Resend registration email for an already-approved lead (no status change)
+    if (resendEmail && row.status === "approved" && row.magicToken) {
+      const sent = await tryDeliverPulseLeadRegistrationEmail(row.id, true).catch((err: unknown) => {
+        svcLog.error("[pulse-leads] resend email failed:", err instanceof Error ? err.message : err);
+        return false;
+      });
+      return res.json({ ...row, emailResent: sent });
+    }
 
     const data: {
       status?: string;
@@ -120,7 +130,14 @@ router.patch("/:id", async (req: Request & { user?: JwtPayload }, res: Response)
       updated.magicToken &&
       updated.status === "approved"
     ) {
-      void tryDeliverPulseLeadRegistrationEmail(updated.id).catch(() => {});
+      void tryDeliverPulseLeadRegistrationEmail(updated.id).catch((err: unknown) => {
+        svcLog.error("[pulse-leads] registration email delivery failed:", err instanceof Error ? err.message : err);
+      });
+    } else if (status === "approved" && !updated.emailVerifiedAt) {
+      svcLog.info(
+        "[pulse-leads] lead %s approved but email not verified yet — registration email deferred",
+        updated.id
+      );
     }
     return res.json(updated);
   } catch (err: unknown) {
