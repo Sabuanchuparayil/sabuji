@@ -20,6 +20,12 @@ const WA_API_BASE = "https://graph.facebook.com/v21.0";
 export const whatsappAdapter: PlatformAdapter = {
   platform: "whatsapp",
 
+  isConfigured(): boolean {
+    const appId = process.env.META_APP_ID ?? "";
+    const appSecret = process.env.META_APP_SECRET ?? "";
+    return !!(appId && appSecret);
+  },
+
   getAuthUrl(state: string, _scopes: string[], redirectUri: string): string {
     const appId = process.env.META_APP_ID ?? "";
     return `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&scope=whatsapp_business_management,whatsapp_business_messaging`;

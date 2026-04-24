@@ -116,6 +116,9 @@ export interface CampaignInsights {
 export interface PlatformAdapter {
   readonly platform: string;
 
+  /** Check if the adapter has all required credentials configured. Fast, sync, no I/O. */
+  isConfigured(): boolean;
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string;
   exchangeCode(code: string, redirectUri: string, state?: string): Promise<OAuthTokens>;
   refreshAccessToken(refreshToken: string): Promise<OAuthTokens>;

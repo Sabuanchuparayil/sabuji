@@ -24,6 +24,10 @@ function getConfig() {
 export const linkedinAdapter: PlatformAdapter = {
   platform: "linkedin",
 
+  isConfigured(): boolean {
+    return !!(LINKEDIN_CLIENT_ID && LINKEDIN_CLIENT_SECRET);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     getConfig();
     const scope = scopes.length > 0 ? scopes.join(" ") : "openid profile w_member_social";

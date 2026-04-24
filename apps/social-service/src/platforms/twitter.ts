@@ -37,6 +37,10 @@ function generateCodeChallenge(verifier: string): string {
 export const twitterAdapter: PlatformAdapter = {
   platform: "twitter",
 
+  isConfigured(): boolean {
+    return !!(TWITTER_CLIENT_ID && TWITTER_CLIENT_SECRET);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     getConfig();
     const scope = scopes.length > 0 ? scopes.join(" ") : "tweet.read tweet.write users.read offline.access";

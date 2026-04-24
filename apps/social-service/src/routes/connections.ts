@@ -584,10 +584,19 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   const platform = (req.query.platform as string)?.toLowerCase();
   const clientId = req.query.clientId as string;
   if (!platform || !clientId) return res.status(400).json({ error: "platform and clientId required" });
-  const allowedAuth = await verifyClientAccess(req.user!, clientId);
-  if (!allowedAuth) return res.status(403).json({ error: "Forbidden" });
+
+  // Check adapter availability and configuration BEFORE expensive verifyClientAccess call
+  // This ensures fast failure (no 8s+ delay) when OAuth credentials are not configured
   const adapter = getAdapter(platform);
   if (!adapter) return res.status(400).json({ error: "Unsupported platform", platform });
+  if (!adapter.isConfigured()) {
+    svcLog.warn(`[auth-url] ${platform} adapter not configured — returning 503 immediately`);
+    return res.status(503).json({ error: `${platform} integration is not configured. Contact your administrator to set up the OAuth credentials.` });
+  }
+
+  const allowedAuth = await verifyClientAccess(req.user!, clientId);
+  if (!allowedAuth) return res.status(403).json({ error: "Forbidden" });
+
   const agencyId = req.user!.agencyId ?? "platform";
   const state = jwt.sign(
     { clientId, userId: req.user!.sub, agencyId, platform },

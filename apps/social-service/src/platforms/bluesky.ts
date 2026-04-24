@@ -14,8 +14,10 @@ const BLUESKY_SERVICE = process.env.BLUESKY_SERVICE ?? "https://bsky.social";
 export const blueskyAdapter: PlatformAdapter = {
   platform: "bluesky",
 
-  // Bluesky uses app passwords, not OAuth. This returns a custom scheme URL
-  // that the frontend intercepts to show a credential form.
+  isConfigured(): boolean {
+    return true;
+  },
+
   getAuthUrl(state: string, _scopes: string[], redirectUri: string): string {
     const params = new URLSearchParams({
       service: BLUESKY_SERVICE,

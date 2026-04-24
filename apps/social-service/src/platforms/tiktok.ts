@@ -24,6 +24,10 @@ function getConfig() {
 export const tiktokAdapter: PlatformAdapter = {
   platform: "tiktok",
 
+  isConfigured(): boolean {
+    return !!(TIKTOK_CLIENT_KEY && TIKTOK_CLIENT_SECRET);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     getConfig();
     const scope = scopes.length > 0 ? scopes.join(",") : "user.info.basic,video.list,video.publish";

@@ -20,6 +20,12 @@ const OAUTH_BASE = "https://accounts.google.com/o/oauth2";
 export const gbpAdapter: PlatformAdapter = {
   platform: "google_business",
 
+  isConfigured(): boolean {
+    const clientId = process.env.GOOGLE_CLIENT_ID ?? "";
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
+    return !!(clientId && clientSecret);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const clientId = process.env.GOOGLE_CLIENT_ID ?? "";
     const scope = scopes.length > 0

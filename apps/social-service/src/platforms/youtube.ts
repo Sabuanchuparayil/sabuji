@@ -24,6 +24,10 @@ function getConfig() {
 export const youtubeAdapter: PlatformAdapter = {
   platform: "youtube",
 
+  isConfigured(): boolean {
+    return !!(YOUTUBE_CLIENT_ID && YOUTUBE_CLIENT_SECRET);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     getConfig();
     const scope = scopes.length > 0 ? scopes.join(" ") : "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube";

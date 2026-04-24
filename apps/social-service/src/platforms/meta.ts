@@ -37,6 +37,12 @@ function getMetaConfig() {
 export const metaAdapter: PlatformAdapter = {
   platform: "meta",
 
+  isConfigured(): boolean {
+    const appId = process.env.META_APP_ID?.trim() ?? "";
+    const appSecret = process.env.META_APP_SECRET?.trim() ?? "";
+    return !!(appId && appSecret);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const { appId } = getMetaConfig();
     const scope = scopes.length > 0 ? scopes.join(",") : "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish";

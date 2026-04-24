@@ -23,6 +23,12 @@ function getConfig() {
 export const threadsAdapter: PlatformAdapter = {
   platform: "threads",
 
+  isConfigured(): boolean {
+    const appId = (process.env.THREADS_APP_ID || process.env.META_APP_ID || "").trim();
+    const appSecret = (process.env.THREADS_APP_SECRET || process.env.META_APP_SECRET || "").trim();
+    return !!(appId && appSecret);
+  },
+
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const { appId } = getConfig();
     const scope =

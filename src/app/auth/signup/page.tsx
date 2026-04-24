@@ -547,12 +547,22 @@ function SignupForm() {
         {otpStep === 'form' && (
         <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
           <p className="text-center text-sm text-slate-500 dark:text-slate-400 mb-3">Or continue with</p>
+          {!gdprConsent && (
+            <div className="mb-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+              <p className="text-xs text-amber-700 dark:text-amber-300 text-center flex items-center justify-center gap-1.5">
+                <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Accept the Terms of Service and Privacy Policy above to enable social sign-in
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={() => startOAuth('google')}
               disabled={!!oauthBusy || loading || !gdprConsent}
-              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
             >
               {oauthBusy === 'google' ? 'Redirecting…' : 'Google'}
             </button>
@@ -560,7 +570,7 @@ function SignupForm() {
               type="button"
               onClick={() => startOAuth('facebook')}
               disabled={!!oauthBusy || loading || !gdprConsent}
-              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
             >
               {oauthBusy === 'facebook' ? 'Redirecting…' : 'Facebook'}
             </button>
@@ -568,12 +578,12 @@ function SignupForm() {
               type="button"
               onClick={() => startOAuth('github')}
               disabled={!!oauthBusy || loading || !gdprConsent}
-              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 text-sm font-medium"
+              className="w-full py-2 px-4 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
             >
               {oauthBusy === 'github' ? 'Redirecting…' : 'GitHub'}
             </button>
           </div>
-          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500 text-center">Uses OAuth 2.0 with PKCE. Accept the terms above first.</p>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500 text-center">Uses OAuth 2.0 with PKCE for secure authentication.</p>
         </div>
         )}
 
