@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
@@ -66,7 +66,7 @@ router.put("/", async (req: any, res) => {
   await prisma.client.update({
     where: { id: clientId },
     data: {
-      brandKit: merged as Prisma.InputJsonValue,
+      brandKit: merged as unknown as Prisma.InputJsonValue,
     },
   });
   return res.json({ ok: true, brandKit: merged, stylePresetVersion: nextVersion });

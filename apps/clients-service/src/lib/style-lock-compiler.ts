@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/clients-client/client";
 import { normalizeGeminiModelId } from "@sabuji/shared";
 import { prisma } from "./db";
 import { getAiConfig } from "./ai";
@@ -117,7 +117,7 @@ export async function invalidateStyleLockPreset(clientId: string): Promise<void>
         ...kit,
         stylePresetCompiled: null,
         stylePresetVersion: v,
-      } as Prisma.InputJsonValue,
+      } as unknown as Prisma.InputJsonValue,
     },
   });
 }
@@ -158,7 +158,7 @@ export async function getOrCompileStyleLockPreset(clientId: string): Promise<str
         ...kit,
         stylePresetCompiled: compiled,
         stylePresetVersion: nextV,
-      } as Prisma.InputJsonValue,
+      } as unknown as Prisma.InputJsonValue,
     },
   });
   return compiled;
