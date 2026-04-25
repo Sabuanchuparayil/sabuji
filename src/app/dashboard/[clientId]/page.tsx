@@ -294,6 +294,9 @@ export default function ClientDetailPage() {
 
   const scanCov = client.pulseReport?.scanCoverage ?? [];
   const failedScanItems = scanCov.filter((s) => !s.completed);
+  const USER_ACTION_IDS = new Set(["discovery_qa", "website", "social_registry", "competitor_sites", "competitor_social"]);
+  const userActionItems = failedScanItems.filter((s) => USER_ACTION_IDS.has(s.id));
+  const technicalItems = failedScanItems.filter((s) => !USER_ACTION_IDS.has(s.id));
   const pulseAge = client.pulseGeneratedAt ? Date.now() - new Date(client.pulseGeneratedAt).getTime() : Infinity;
   const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
   const scanIsStale = pulseAge > SEVEN_DAYS;
@@ -340,11 +343,15 @@ export default function ClientDetailPage() {
                 {neverScanned ? (
                   <span><strong>No scan yet.</strong> Run your first Pulse Check to analyse this brand&apos;s digital presence.</span>
                 ) : scanIsStale && scanHasFailures ? (
-                  <span><strong>Scan is outdated</strong> (last run {Math.floor(pulseAge / (24 * 60 * 60 * 1000))}d ago) and <strong>{failedScanItems.length} source{failedScanItems.length > 1 ? 's' : ''} failed</strong>. Re-scan for fresh results.</span>
+                  <span><strong>Scan is outdated</strong> (last run {Math.floor(pulseAge / (24 * 60 * 60 * 1000))}d ago) and <strong>{failedScanItems.length} source{failedScanItems.length > 1 ? 's' : ''} incomplete</strong>. Re-scan for fresh results.</span>
                 ) : scanIsStale ? (
                   <span><strong>Scan is outdated</strong> — last run {Math.floor(pulseAge / (24 * 60 * 60 * 1000))} days ago. Re-scan to refresh your Presence Score.</span>
+                ) : userActionItems.length > 0 && technicalItems.length === 0 ? (
+                  <span><strong>{userActionItems.length} scan source{userActionItems.length > 1 ? 's' : ''} incomplete</strong> — {userActionItems.map((s) => s.label).join(', ')}. Complete your brand profile to improve scan accuracy.</span>
+                ) : technicalItems.length > 0 && userActionItems.length === 0 ? (
+                  <span><strong>{technicalItems.length} scan source{technicalItems.length > 1 ? 's' : ''} failed</strong> (e.g. {technicalItems[0]?.label}). This may be a temporary issue — re-scan to retry.</span>
                 ) : (
-                  <span><strong>{failedScanItems.length} scan source{failedScanItems.length > 1 ? 's' : ''} failed</strong> (e.g. {failedScanItems[0]?.label}). API keys may have been updated — re-scan to pick up the fix.</span>
+                  <span><strong>{failedScanItems.length} scan source{failedScanItems.length > 1 ? 's' : ''} incomplete</strong> — some need your input ({userActionItems[0]?.label}){technicalItems.length > 0 ? ` and ${technicalItems.length} had technical issues` : ''}. Complete your profile and re-scan.</span>
                 )}
               </div>
             </div>
