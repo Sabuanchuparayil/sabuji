@@ -7,6 +7,7 @@ import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
 import { SocialPostPreview } from '@/components/content/SocialPostPreview';
+import { LeanPromptPanel } from '@/components/content/LeanPromptPanel';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
 
@@ -67,6 +68,7 @@ function GenerateContentButton({
 
   const hasStrategy = !!(platformStrategies && Object.keys(platformStrategies).length > 0);
   const [mode, setMode] = useState<GenMode>(hasStrategy ? 'recommended' : 'custom');
+  const [uiMode, setUiMode] = useState<'simple' | 'advanced'>('advanced');
   const [spreadDays, setSpreadDays] = useState<7 | 30>(7);
   /** Opt-in: server generates AI images (~2 credits) or videos (~5 credits) per slot when the assigned format needs media. */
   const [autoGenerateMedia, setAutoGenerateMedia] = useState(false);
@@ -110,6 +112,15 @@ function GenerateContentButton({
   useEffect(() => {
     setLanguage(defaultLanguage ?? languages?.[0] ?? langOptions[0] ?? 'en');
   }, [defaultLanguage, languages, langOptions]);
+
+  useEffect(() => {
+    apiFetch(`/api/clients/${clientId}/brand-blueprint`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { hasCompiledPreset?: boolean } | null) => {
+        if (d?.hasCompiledPreset) setUiMode('simple');
+      })
+      .catch(() => {});
+  }, [apiFetch, clientId]);
 
   const payloadBase = useMemo(
     () => ({ platform, contentType: 'post' as const, language }),
@@ -166,8 +177,24 @@ function GenerateContentButton({
 
   return (
     <div className="flex flex-col gap-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/80 p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">AI content generation</p>
+        <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 text-xs overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setUiMode('simple')}
+            className={`px-3 py-1.5 font-medium transition-colors ${uiMode === 'simple' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+          >
+            Simple
+          </button>
+          <button
+            type="button"
+            onClick={() => setUiMode('advanced')}
+            className={`px-3 py-1.5 font-medium transition-colors ${uiMode === 'advanced' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+          >
+            Advanced
+          </button>
+        </div>
         {hasStrategy && (
           <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 text-xs overflow-hidden">
             <button
@@ -188,7 +215,14 @@ function GenerateContentButton({
         )}
       </div>
 
-      {mode === 'recommended' && slots.length > 0 ? (
+      {uiMode === 'simple' ? (
+        <LeanPromptPanel
+          clientId={clientId}
+          languages={languages}
+          defaultLanguage={defaultLanguage}
+          onCreated={onCreated}
+        />
+      ) : mode === 'recommended' && slots.length > 0 ? (
         <>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Based on your marketing strategy. Adjust posts per week for each platform or switch to Custom mode.

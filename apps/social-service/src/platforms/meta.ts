@@ -6,6 +6,7 @@ import type {
   PublishResult,
   PostInsights,
   AccountInsights,
+  AudienceDemographics,
   DateRange,
   TrendParams,
   TrendData,
@@ -174,6 +175,18 @@ export const metaAdapter: PlatformAdapter = {
     }
   },
 
+  async getBatchPostInsights(connection: ConnectionForAdapter, platformPostIds: string[]): Promise<PostInsights[]> {
+    const out: PostInsights[] = [];
+    for (const id of platformPostIds.slice(0, 15)) {
+      try {
+        out.push(await metaAdapter.getPostInsights(connection, id));
+      } catch {
+        /* single post may not expose insights (permissions / age) */
+      }
+    }
+    return out;
+  },
+
   async getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights> {
     const isInstagram = connection.platform === "instagram";
     const metrics = isInstagram
@@ -242,6 +255,45 @@ export const metaAdapter: PlatformAdapter = {
     };
     accountInsightsCache.set(cacheKey, { expiresAt: nowMs + ACCOUNT_INSIGHTS_TTL_MS, payload });
     return payload;
+  },
+
+  async getAudienceDemographics(connection: ConnectionForAdapter): Promise<AudienceDemographics> {
+    const isInstagram = connection.platform === "instagram";
+    const id = (connection.metadata?.instagramBusinessAccountId as string | undefined) ?? (connection.metadata?.pageId as string | undefined) ?? "me";
+    const metrics = isInstagram ? "audience_gender_age,audience_city" : "page_fans_gender_age,page_fans_city";
+    const res = await fetch(
+      `${META_GRAPH}/${META_GRAPH_VER}/${id}/insights?metric=${encodeURIComponent(metrics)}&period=lifetime&access_token=${encodeURIComponent(connection.accessToken)}`,
+      { signal: AbortSignal.timeout(25_000) }
+    );
+    if (!res.ok) {
+      return { fetchedAt: new Date() };
+    }
+    const data = (await res.json()) as {
+      data?: Array<{ name: string; values?: Array<{ value: Record<string, number> | string }> }>;
+    };
+    const ageGenderPercent: Record<string, number> = {};
+    const topCities: Array<{ name: string; percent: number }> = [];
+    for (const row of data.data ?? []) {
+      const v = row.values?.[0]?.value;
+      if (row.name === "audience_gender_age" || row.name === "page_fans_gender_age") {
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+            const num = typeof n === "number" ? n : parseFloat(String(n));
+            if (!Number.isNaN(num)) ageGenderPercent[k] = num;
+          }
+        }
+      }
+      if (row.name === "audience_city" || row.name === "page_fans_city") {
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          for (const [city, n] of Object.entries(v as Record<string, unknown>)) {
+            const num = typeof n === "number" ? n : parseFloat(String(n));
+            if (!Number.isNaN(num)) topCities.push({ name: city, percent: num });
+          }
+        }
+      }
+    }
+    topCities.sort((a, b) => b.percent - a.percent);
+    return { ageGenderPercent: Object.keys(ageGenderPercent).length ? ageGenderPercent : undefined, topCities: topCities.slice(0, 10), fetchedAt: new Date() };
   },
 
   async getTrends(connection: ConnectionForAdapter, _params: TrendParams): Promise<TrendData> {
@@ -380,5 +432,43 @@ export const metaAdapter: PlatformAdapter = {
     } catch {
       return null;
     }
+  },
+
+  async replyToComment(connection: ConnectionForAdapter, commentId: string, text: string): Promise<{ id: string }> {
+    const isInstagram = connection.platform === "instagram";
+    const path = isInstagram ? `${commentId}/replies` : `${commentId}/comments`;
+    const url = `${META_GRAPH}/${META_GRAPH_VER}/${path}?access_token=${encodeURIComponent(connection.accessToken)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta replyToComment failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id?: string };
+    return { id: data.id ?? commentId };
+  },
+
+  async sendDirectMessage(connection: ConnectionForAdapter, recipientId: string, text: string): Promise<{ id: string }> {
+    const url = `${META_GRAPH}/${META_GRAPH_VER}/me/messages?access_token=${encodeURIComponent(connection.accessToken)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient: { id: recipientId },
+        messaging_type: "RESPONSE",
+        message: { text },
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta sendDirectMessage failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { message_id?: string };
+    return { id: data.message_id ?? "sent" };
   },
 };

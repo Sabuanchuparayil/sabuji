@@ -7,6 +7,21 @@ export interface MetricRow {
   conversions: number;
   spend: number;
   revenue?: number;
+  /** Populated by insights worker (top posts, demographics, etc.) */
+  breakdown?: {
+    topPosts?: Array<{
+      platformPostId: string;
+      impressions?: number;
+      reach?: number;
+      engagement?: number;
+      contentItemId?: string;
+    }>;
+    demographics?: {
+      ageGender?: Record<string, number>;
+      topCities?: Array<{ name: string; percent: number }>;
+    };
+    windowDays?: number;
+  } | null;
 }
 
 export interface Prediction {

@@ -12,6 +12,13 @@ export type BrandKitJson = {
   secondaryColor?: string;
   accentColor?: string;
   voiceSummary?: string;
+  imageStyle?: {
+    lighting?: string;
+    composition?: string;
+    colorGrading?: string;
+    moodKeywords?: string[];
+    avoidInImagery?: string[];
+  };
 };
 
 export type ClientImageContext = {
@@ -46,6 +53,17 @@ export function buildEnrichedImagePrompt(
   }
   if (kit?.voiceSummary?.trim()) {
     lines.push(`Brand voice (mood): ${kit.voiceSummary.trim().slice(0, 200)}${kit.voiceSummary.length > 200 ? "…" : ""}`);
+  }
+
+  if (kit?.imageStyle) {
+    const i = kit.imageStyle;
+    const bits: string[] = [];
+    if (i.lighting) bits.push(`Lighting: ${i.lighting}`);
+    if (i.composition) bits.push(`Composition: ${i.composition}`);
+    if (i.colorGrading) bits.push(`Color grading: ${i.colorGrading}`);
+    if (i.moodKeywords?.length) bits.push(`Mood: ${i.moodKeywords.join(", ")}`);
+    if (i.avoidInImagery?.length) bits.push(`Avoid in imagery: ${i.avoidInImagery.join(", ")}`);
+    if (bits.length) lines.push(bits.join(". "));
   }
 
   if (ctx.businessLocation?.trim()) lines.push(`Primary geography / market: ${ctx.businessLocation.trim()}`);

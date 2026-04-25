@@ -1,8 +1,20 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
+import { svcLog } from "@sabuji/shared";
 
 const router = Router({ mergeParams: true });
+
+export const VALID_ASSET_TYPES = [
+  "logo",
+  "image",
+  "video",
+  "document",
+  "mood_board",
+  "typography_sample",
+  "style_reference",
+  "color_palette_export",
+] as const;
 
 async function ensureAccess(req: any, res: any, next: () => void) {
   const allowed = await canAccessClient(req.user, req.params.clientId);
@@ -16,6 +28,18 @@ async function ensureAgencyAndAccess(req: any, res: any, next: () => void) {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   next();
 }
+
+/** GET /clients/:clientId/brand-assets/by-type/:type — list assets of a type */
+router.get("/by-type/:type", ensureAccess, async (req: any, res) => {
+  const type = String(req.params.type ?? "").trim();
+  if (!type) return res.status(400).json({ error: "type is required" });
+  const list = await prisma.clientBrandAsset.findMany({
+    where: { clientId: req.params.clientId, type },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  return res.json(list);
+});
 
 /** GET /clients/:clientId/brand-assets — list brand assets (agency or portal) */
 router.get("/", ensureAccess, async (req: any, res) => {
@@ -31,10 +55,14 @@ router.get("/", ensureAccess, async (req: any, res) => {
 router.post("/", ensureAgencyAndAccess, async (req: any, res) => {
   const body = req.body ?? {};
   if (!body.type || typeof body.type !== "string") return res.status(400).json({ error: "Type is required" });
+  const t = body.type.trim();
+  if (!VALID_ASSET_TYPES.includes(t as (typeof VALID_ASSET_TYPES)[number])) {
+    svcLog.warn(`[brand-assets] Unusual asset type (allowed but not in preset list): ${t}`);
+  }
   const item = await prisma.clientBrandAsset.create({
     data: {
       clientId: req.params.clientId,
-      type: body.type.trim(),
+      type: t,
       name: body.name?.trim() ?? null,
       url: body.url?.trim() ?? null,
       fileKey: body.fileKey ?? null,

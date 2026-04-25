@@ -74,6 +74,14 @@ export interface AccountInsights {
   fetchedAt: Date;
 }
 
+/** Best-effort audience breakdown (Meta IG / Page when permitted). */
+export interface AudienceDemographics {
+  /** e.g. { "F.18-24": 12, "M.25-34": 8 } */
+  ageGenderPercent?: Record<string, number>;
+  topCities?: Array<{ name: string; percent: number }>;
+  fetchedAt: Date;
+}
+
 export interface TrendParams {
   industry?: string;
   region?: string;
@@ -127,7 +135,10 @@ export interface PlatformAdapter {
   deletePost(connection: ConnectionForAdapter, platformPostId: string): Promise<void>;
 
   getPostInsights(connection: ConnectionForAdapter, platformPostId: string): Promise<PostInsights>;
+  /** Fetch several post insights (sequential; caller limits count). */
+  getBatchPostInsights?(connection: ConnectionForAdapter, platformPostIds: string[]): Promise<PostInsights[]>;
   getAccountInsights(connection: ConnectionForAdapter, dateRange: DateRange): Promise<AccountInsights>;
+  getAudienceDemographics?(connection: ConnectionForAdapter): Promise<AudienceDemographics>;
 
   getTrends?(connection: ConnectionForAdapter, params: TrendParams): Promise<TrendData>;
   createCampaign?(connection: ConnectionForAdapter, campaign: AdCampaignPayload): Promise<PlatformCampaign>;
@@ -138,6 +149,11 @@ export interface PlatformAdapter {
 
   /** Best-effort OAuth revocation before disconnect (platform-specific). */
   revokeAccess?(accessToken: string): Promise<void>;
+
+  /** Reply to a comment (Graph: POST /{comment-id}/comments or IG /{id}/replies). */
+  replyToComment?(connection: ConnectionForAdapter, commentId: string, text: string): Promise<{ id: string }>;
+  /** Send a Messenger / Page DM (Graph: POST /me/messages). */
+  sendDirectMessage?(connection: ConnectionForAdapter, recipientId: string, text: string): Promise<{ id: string }>;
 }
 
 export function notImplemented(platform: string, method: string): never {

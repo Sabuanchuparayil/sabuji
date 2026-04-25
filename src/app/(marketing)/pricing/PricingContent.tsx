@@ -261,12 +261,12 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
         </button>
       </div>
 
-      {/* Plan Cards — 4 columns */}
-      <div className="grid gap-5 max-w-[1100px] mx-auto sm:grid-cols-2 lg:grid-cols-4">
-        {plansToShow.map((p, idx) => {
+      {/* Plan Cards — 5 tiers (Launch → Enterprise); responsive grid */}
+      <div className="grid gap-5 max-w-[1400px] mx-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {plansToShow.map((p) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
           const isFree = price != null && price === 0;
-          const isPopular = idx === 1;
+          const isPopular = p.plan === "growth";
           const isEnt = isEnterprise(p);
           const features = featureList(p);
 

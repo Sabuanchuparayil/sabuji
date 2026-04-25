@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface ApprovalRequest {
@@ -24,6 +24,9 @@ export default function PortalApprovalsPage() {
   const [items, setItems] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const pullStartY = useRef(0);
+  const swipeRef = useRef({ x0: 0, cardId: null as string | null });
 
   const loadApprovals = useCallback(
     (silent?: boolean) => {
@@ -41,6 +44,26 @@ export default function PortalApprovalsPage() {
 
   useEffect(() => {
     loadApprovals();
+  }, [loadApprovals]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onStart = (e: TouchEvent) => {
+      pullStartY.current = e.touches[0].clientY;
+    };
+    const onEnd = (e: TouchEvent) => {
+      const dy = e.changedTouches[0].clientY - pullStartY.current;
+      if (el.scrollTop === 0 && dy > 72) {
+        void loadApprovals(true);
+      }
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchend", onEnd);
+    };
   }, [loadApprovals]);
 
   useEffect(() => {
@@ -83,10 +106,11 @@ export default function PortalApprovalsPage() {
   if (loading) return <div className="text-slate-500">Loading…</div>;
 
   return (
-    <div className="max-w-3xl">
+    <div ref={containerRef} className="max-w-3xl min-h-screen pb-8 touch-pan-y">
       <h2 className="text-lg font-semibold text-slate-900 mb-2">Review & Approve</h2>
       <p className="text-slate-600 text-sm mb-6">
-        Review content and campaigns your growth partner has submitted for approval.
+        Review content and campaigns your growth partner has submitted for approval.{" "}
+        <span className="text-slate-500 sm:hidden">Pull down to refresh. Swipe a card right to approve, left to reject.</span>
       </p>
 
       {pending.length > 0 && (
@@ -98,9 +122,19 @@ export default function PortalApprovalsPage() {
             {pending.map((a) => (
               <li
                 key={a.id}
-                className="bg-white rounded-xl border border-amber-200 p-4 shadow-sm"
+                className="bg-white rounded-xl border border-amber-200 p-4 shadow-sm touch-pan-y"
+                onTouchStart={(e) => {
+                  swipeRef.current = { x0: e.touches[0].clientX, cardId: a.id };
+                }}
+                onTouchEnd={(e) => {
+                  if (swipeRef.current.cardId !== a.id) return;
+                  const dx = e.changedTouches[0].clientX - swipeRef.current.x0;
+                  if (Math.abs(dx) < 64) return;
+                  if (dx > 0) void handleReview(a.id, "approved");
+                  else void handleReview(a.id, "rejected");
+                }}
               >
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <span className="font-medium text-slate-900">
                       {a.type === "content_publish"
@@ -128,7 +162,7 @@ export default function PortalApprovalsPage() {
                       type="button"
                       onClick={() => handleReview(a.id, "approved")}
                       disabled={actionId === a.id}
-                      className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                      className="min-h-[44px] min-w-[100px] px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                     >
                       Approve
                     </button>
@@ -136,7 +170,7 @@ export default function PortalApprovalsPage() {
                       type="button"
                       onClick={() => handleReview(a.id, "rejected")}
                       disabled={actionId === a.id}
-                      className="px-3 py-1.5 bg-slate-600 text-white rounded-lg text-xs font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors"
+                      className="min-h-[44px] min-w-[100px] px-4 py-2.5 bg-slate-600 text-white rounded-xl text-sm font-medium hover:bg-slate-700 disabled:opacity-50 transition-colors"
                     >
                       Reject
                     </button>

@@ -1,13 +1,23 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sidebar, type NavGroup } from './Sidebar';
 import { useFeatures } from '@/app/dashboard/FeaturesProvider';
+import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { DashboardTourTrigger } from '@/components/tours/DashboardTourTrigger';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { CommandPaletteTrigger } from '@/hooks/use-command-palette';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { hasUiPermission } from '@/lib/agency-rbac';
+
+/** First segment after /dashboard/ that is not a client-scoped area (cuid live under /dashboard/:id/...) */
+const DASHBOARD_STATIC_SEGMENTS = new Set([
+  'inbox', 'settings', 'clients', 'team', 'welcome', 'usage', 'api-settings', 'library',
+  'webhooks', 'notifications', 'referrals', 'intelligence', 'support', 'ads', 'channels', 'listening',
+  'onboarding', 'search', 'new',
+]);
 
 interface Props {
   isPlatformAdmin: boolean;
@@ -20,8 +30,35 @@ interface Props {
 }
 
 export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, signOutAction, signOutHref, userName, userEmail }: Props) {
+  const apiFetch = useDashboardFetch();
+  const pathname = usePathname();
   const { brandLabel, brandLogo } = useWhiteLabel();
   const features = useFeatures();
+  const [inboxUnread, setInboxUnread] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    const m = pathname?.match(/^\/dashboard\/([^/]+)/);
+    const seg1 = m?.[1];
+    const clientIdFromPath = seg1 && !DASHBOARD_STATIC_SEGMENTS.has(seg1) ? seg1 : null;
+    const q = clientIdFromPath ? `?clientId=${encodeURIComponent(clientIdFromPath)}` : '';
+    const load = () => {
+      void apiFetch(`/api/social/inbox/unread-count${q}`)
+        .then((r) => (r.ok ? r.json() : { count: 0 }))
+        .then((d: { count?: number }) => {
+          if (alive) setInboxUnread(typeof d.count === 'number' ? d.count : 0);
+        })
+        .catch(() => {
+          if (alive) setInboxUnread(0);
+        });
+    };
+    load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [apiFetch, pathname]);
   const intelLocked = features.loaded && !features.trend_intelligence;
   const listeningLocked = features.loaded && !features.social_listening;
   const webhooksLocked = features.loaded && !features.webhooks;
@@ -43,6 +80,13 @@ export function DashboardSidebar({ isPlatformAdmin, agencyRole, permissions, sig
       label: 'Home',
       items: [
         { href: '/dashboard', label: 'Pulse Dashboard', iconPath: 'M3 3v18h18M7 14l3-3 2 2 5-5', matchPrefix: false },
+        {
+          href: '/dashboard/inbox',
+          label: 'Inbox',
+          iconPath: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+          matchPrefix: true,
+          badgeCount: inboxUnread,
+        },
         ...(multiClient
           ? [{ href: '/dashboard/clients', label: 'Brands', iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z', dataTour: 'nav-clients', matchPrefix: true }]
           : []),

@@ -14,6 +14,8 @@ export interface NavItem {
   matchPrefix?: boolean;
   fullPage?: boolean;
   locked?: boolean;
+  /** Unread / notification count (e.g. Social Inbox) */
+  badgeCount?: number;
 }
 
 export interface NavGroup {
@@ -105,13 +107,18 @@ export function Sidebar({
       </span>
     );
     const labelEl = (
-      <span className="flex items-center gap-1.5 min-w-0">
+      <span className="flex items-center gap-1.5 min-w-0 flex-1">
         <span className="truncate">{item.label}</span>
         {locked && (
           <svg className="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
         )}
+        {item.badgeCount != null && item.badgeCount > 0 ? (
+          <span className="ml-auto shrink-0 text-[10px] font-bold bg-rose-500 text-white rounded-full min-w-[1.25rem] h-5 px-1 flex items-center justify-center">
+            {item.badgeCount > 99 ? "99+" : item.badgeCount}
+          </span>
+        ) : null}
       </span>
     );
     if (locked) {

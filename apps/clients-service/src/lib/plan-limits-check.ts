@@ -23,11 +23,12 @@ export async function checkClientLimit(agencyId: string, currentCount: number): 
   return { allowed: true };
 }
 
-export async function checkContentLimit(agencyId: string, currentCount: number): Promise<{ allowed: boolean; reason?: string }> {
+/** Pass the projected total for the month *after* the operation (e.g. `count + n` for `n` new items). */
+export async function checkContentLimit(agencyId: string, projectedCount: number): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxContentPerMonth;
   if (max == null || max <= 0) return { allowed: true };
-  if (currentCount >= max) {
+  if (projectedCount > max) {
     return { allowed: false, reason: `Monthly content limit reached (${max} per month). Upgrade your plan to create more content.` };
   }
   return { allowed: true };

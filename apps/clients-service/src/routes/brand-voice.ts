@@ -6,6 +6,7 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
+import { invalidateStyleLockPreset } from "../lib/style-lock-compiler";
 
 const router = Router({ mergeParams: true });
 
@@ -110,6 +111,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
         brandTone: voiceDna.elevatorPitch?.slice(0, 255) ?? client.brandTone,
       },
     });
+    await invalidateStyleLockPreset(clientId).catch(() => {});
 
     if (agencyId) recordUsage(agencyId, "brand_voice");
     incrementClientSpent(clientId, creditCost);

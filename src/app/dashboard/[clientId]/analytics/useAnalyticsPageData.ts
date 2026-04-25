@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
-import type { Client, ReportSchedule, RoiNarrative, RoiSummary } from './types';
+import type { Client, MetricRow, ReportSchedule, RoiNarrative, RoiSummary } from './types';
 
 export function useAnalyticsPageData(clientId: string) {
   const router = useRouter();
@@ -92,8 +92,12 @@ export function useAnalyticsPageData(clientId: string) {
         setClient(data);
         const mRes = await apiFetch(`/api/clients/${clientId}/metrics`);
         if (cancelled || !mRes.ok) return;
-        const metrics = await mRes.json();
-        if (cancelled || !Array.isArray(metrics)) return;
+        const raw = await mRes.json();
+        if (cancelled || !Array.isArray(raw)) return;
+        const metrics = raw.map((m: Record<string, unknown>) => ({
+          ...m,
+          date: typeof m.date === "string" ? m.date : new Date(m.date as string).toISOString(),
+        })) as MetricRow[];
         setClient((prev) => (prev ? { ...prev, performanceMetrics: metrics } : null));
       } catch (err) {
         toast.error('Network error loading analytics');

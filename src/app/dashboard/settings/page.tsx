@@ -87,6 +87,7 @@ export default function SettingsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [singleClientId, setSingleClientId] = useState<string | null>(null);
   const hasPermission = (permission: string) => (me?.isPlatformAdmin === true) || (me?.permissions?.includes(permission) ?? false);
 
   useEffect(() => {
@@ -107,6 +108,15 @@ export default function SettingsPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => setFeatures(data ?? { own_api: false, trend_intelligence: false, ad_management: false }))
       .catch(() => setFeatures(null));
+    apiFetch("/api/clients?limit=2")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const items = data?.items ?? data;
+        if (Array.isArray(items) && items.length === 1 && items[0]?.id) {
+          setSingleClientId(items[0].id);
+        }
+      })
+      .catch(() => {});
   }, [apiFetch]);
 
   useEffect(() => {
@@ -312,11 +322,20 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
-      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-200 dark:bg-slate-700 overflow-hidden">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-px rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-200 dark:bg-slate-700 overflow-hidden">
         {hasPermission("clients.view") && (
           <a href="/dashboard/clients" className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Brand Management</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage all brands and operations.</p>
+          </a>
+        )}
+        {hasPermission("clients.edit") && (
+          <a
+            href={singleClientId ? `/dashboard/${singleClientId}/brand-blueprint` : "/dashboard/clients"}
+            className="bg-white dark:bg-slate-900 p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Brand Blueprint</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Configure visual identity and content presets per brand.</p>
           </a>
         )}
         {hasPermission("creatives.view") && (

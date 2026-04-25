@@ -6,6 +6,7 @@ import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { LocaleProvider } from "@/components/providers/LocaleProvider";
 import { Toaster } from "sonner";
 import { WebVitalsReporter } from "@/components/analytics/WebVitalsReporter";
+import { PwaRegister } from "@/components/PwaRegister";
 import { getServerBranding } from "@/lib/server-branding";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,6 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title: `${b.name} — ${subtitle}`,
       description: b.tagline || undefined,
+    },
+    manifest: "/manifest.json",
+    themeColor: "#4f46e5",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: b.name,
     },
   };
 }
@@ -54,6 +62,9 @@ export default async function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM site info" />
         <link rel="alternate" type="application/json" href="/.well-known/ai-plugin.json" title="AI plugin manifest" />
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#4f46e5" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=Amaranth:ital,wght@0,400;0,700;1,400;1,700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap"
@@ -76,6 +87,7 @@ export default async function RootLayout({
             </CsrfProvider>
           </LocaleProvider>
           <WebVitalsReporter />
+          <PwaRegister />
           <Toaster
             position="top-right"
             closeButton

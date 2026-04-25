@@ -8,6 +8,17 @@ vi.mock("../lib/db", () => ({
   },
 }));
 
+vi.mock("../lib/url-validator", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../lib/url-validator")>();
+  return {
+    ...mod,
+    validateExternalUrlWithDns: async (raw: string) => {
+      const r = mod.validateExternalUrl(raw);
+      return { valid: r.valid, url: r.url, error: r.error };
+    },
+  };
+});
+
 import { validateExternalUrl } from "../lib/url-validator";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { generateReportHtml, type ReportData } from "../lib/report-generator";

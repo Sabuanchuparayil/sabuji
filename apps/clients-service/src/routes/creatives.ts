@@ -14,6 +14,13 @@ import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
 import { videoCreativeRoutes } from "./video-creatives";
+import {
+  getOrCompileStyleLockPreset,
+  validateVisualCompliance,
+  stricterImagePromptForRetry,
+  extractVisualStylePrompt,
+} from "../lib/style-lock-compiler";
+import { asBrandKit } from "../types/brand-kit";
 
 const router = Router({ mergeParams: true });
 
@@ -149,6 +156,15 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     includeMarketContext,
   );
 
+  const kit = asBrandKit(clientRow?.brandKit ?? null);
+  const styleLock = (await getOrCompileStyleLockPreset(clientId).catch(() => "")) || kit.stylePresetCompiled?.trim() || "";
+  const visualExtra = extractVisualStylePrompt(kit);
+  if (styleLock) {
+    enrichedPrompt = `Brand style-lock (follow closely):\n${styleLock.slice(0, 2000)}\n\n${enrichedPrompt}`;
+  } else if (visualExtra) {
+    enrichedPrompt = `${visualExtra}\n\n${enrichedPrompt}`;
+  }
+
   const refForGen = referenceImage
     ? { base64: referenceImage, mimeType: referenceImageMime ?? "image/png" }
     : undefined;
@@ -161,25 +177,38 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   let imageUrl: string | null = null;
   let source = "placeholder";
+  let complianceScore: number | undefined;
+  let genPrompt = enrichedPrompt;
 
-  // 1. Try AI image generation (multi-provider fallback chain)
-  try {
-    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, refForGen);
-    if (result) {
-      imageUrl = result.url;
-      source = result.source;
-
-      // Overlay brand logo programmatically (reliable pixel-perfect placement)
-      if (includeBrandLogo && logoUrl && imageUrl.startsWith("data:")) {
-        try {
-          imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
-        } catch (err) {
-          svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
+  // 1. Try AI image generation (multi-provider fallback chain); optional compliance retry
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await generateImage(agencyId, genPrompt, { width: template.width, height: template.height }, refForGen);
+      if (result) {
+        let u = result.url;
+        if (includeBrandLogo && logoUrl && u.startsWith("data:")) {
+          try {
+            u = await overlayLogoOnImage(u, logoUrl);
+          } catch (err) {
+            svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
+          }
         }
+        if (kit.imageStyle && u) {
+          const vis = await validateVisualCompliance({ imageUrl: u, brandKit: kit, agencyId });
+          complianceScore = vis.overallScore;
+          if (vis.overallScore < 50 && attempt === 0) {
+            genPrompt = stricterImagePromptForRetry(enrichedPrompt, kit);
+            continue;
+          }
+        }
+        imageUrl = u;
+        source = result.source;
+        break;
       }
+    } catch (e: unknown) {
+      svcLog.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
+      break;
     }
-  } catch (e: unknown) {
-    svcLog.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
   }
 
   // 2. Fallback: Unsplash stock photo
@@ -216,11 +245,12 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       url: imageUrl,
       fileKey: null,
       uploadedBy: req.user.sub,
+      complianceScore: complianceScore ?? null,
     },
   });
   if (agencyId) recordUsage(agencyId, "creatives_generate");
   incrementClientSpent(clientId, creditCost);
-  return res.status(201).json({ ...creative, source });
+  return res.status(201).json({ ...creative, source, compliance: complianceScore != null ? { overallScore: complianceScore } : undefined });
 });
 
 /** GET /clients/:clientId/creatives — agency sees all; stakeholder sees only shared creatives */

@@ -8,6 +8,7 @@ import { ReportsExportSection } from './ReportsExportSection';
 import { RoiNarrativeSection } from './RoiNarrativeSection';
 import { RoiSummarySection } from './RoiSummarySection';
 import { StoredMetricsSection } from './StoredMetricsSection';
+import { AnalyticsInsightSections } from './AnalyticsInsightSections';
 import { useAnalyticsPageData } from './useAnalyticsPageData';
 
 export default function AnalyticsPage() {
@@ -96,6 +97,8 @@ export default function AnalyticsPage() {
         />
 
         <StoredMetricsSection metrics={metrics} clientId={clientId} periodDays={periodDays} />
+
+        <AnalyticsInsightSections metrics={metrics} clientId={clientId} periodDays={periodDays} />
 
         <PredictionsSection predictions={predictions} />
       </div>

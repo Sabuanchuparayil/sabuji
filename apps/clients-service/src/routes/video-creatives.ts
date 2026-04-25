@@ -13,6 +13,8 @@ import {
 import { getCreditWeight } from "../lib/credit-weights";
 import { generateClientVideo } from "../lib/video-generate";
 import { persistPublicMediaBuffer } from "../lib/storage-public";
+import { appendVideoStyleToPrompt } from "../lib/style-lock-compiler";
+import { asBrandKit } from "../types/brand-kit";
 
 const router = Router({ mergeParams: true });
 
@@ -59,11 +61,17 @@ export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
     deducted = creditCost;
   }
 
+  const clientRow = await prisma.client.findUnique({
+    where: { id: ctx.clientId },
+    select: { brandKit: true },
+  });
+  const videoPrompt = appendVideoStyleToPrompt(ctx.prompt, asBrandKit(clientRow?.brandKit ?? null));
+
   let result: { buffer: Buffer; source: "veo-2" | "kling" } | null;
   try {
     result = await generateClientVideo({
       agencyId: ctx.agencyId,
-      prompt: ctx.prompt,
+      prompt: videoPrompt,
       aspectRatio: ctx.aspectRatio,
       durationSeconds,
       referenceImage: ctx.referenceImage,

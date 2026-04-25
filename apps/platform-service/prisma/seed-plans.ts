@@ -1,8 +1,8 @@
 /**
  * Seed default plan limits + add-on catalog. Run: npx tsx prisma/seed-plans.ts
  *
- * 4-plan universal model (no segment split):
- *   Launch (free) → Pro ($29) → Scale ($79) → Enterprise (custom/contact)
+ * 5-plan universal model (no segment split):
+ *   Launch (free) → Pro ($29) → Growth ($49) → Scale ($79) → Enterprise (custom/contact)
  */
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/platform-client/client";
@@ -66,6 +66,32 @@ const DEFAULT_PLANS = [
     monthlyCreditsIncluded: 200,
   },
   {
+    plan: "growth",
+    displayName: "Growth",
+    description: "For growing agencies managing multiple brands with advanced tools",
+    maxClients: 15,
+    maxContentPerMonth: 300,
+    maxCampaigns: 15,
+    maxTeamMembers: 5,
+    maxPlatformConnections: 25,
+    maxApiCallsPerMonth: 3000,
+    priceMonthlyCents: 4900,
+    priceAnnualCents: 47000,
+    adManagement: true,
+    trendIntelligence: true,
+    socialListening: true,
+    ownApiKeys: true,
+    whiteLabel: false,
+    prioritySupport: false,
+    webhooks: true,
+    clientPortal: false,
+    videoTrialGenerationsPerMonth: null,
+    videoTrialMaxSeconds: null,
+    videoGenerationIncluded: false,
+    sortOrder: 2,
+    monthlyCreditsIncluded: 500,
+  },
+  {
     plan: "scale",
     displayName: "Scale",
     description: "For teams and agencies managing brands at scale",
@@ -88,7 +114,7 @@ const DEFAULT_PLANS = [
     videoTrialGenerationsPerMonth: null,
     videoTrialMaxSeconds: null,
     videoGenerationIncluded: false,
-    sortOrder: 2,
+    sortOrder: 3,
     monthlyCreditsIncluded: 1000,
   },
   {
@@ -114,14 +140,14 @@ const DEFAULT_PLANS = [
     videoTrialGenerationsPerMonth: null,
     videoTrialMaxSeconds: null,
     videoGenerationIncluded: true,
-    sortOrder: 3,
+    sortOrder: 4,
     monthlyCreditsIncluded: null,
   },
 ];
 
 async function main() {
-  // Deactivate legacy plans that no longer exist in the new 4-plan model
-  const legacySlugs = ["starter", "growth", "business", "agency_starter", "agency_scale", "agency_unlimited"];
+  // Deactivate legacy plans that no longer exist in the 5-plan model ("growth" is a live tier — not listed here)
+  const legacySlugs = ["starter", "business", "agency_starter", "agency_scale", "agency_unlimited"];
   for (const slug of legacySlugs) {
     await prisma.planLimit.updateMany({
       where: { plan: slug },
@@ -131,9 +157,16 @@ async function main() {
 
   for (const p of DEFAULT_PLANS) {
     const { monthlyCreditsIncluded, ...planData } = p;
+    const growthStripe =
+      p.plan === "growth"
+        ? {
+            stripePriceIdMonthly: process.env.STRIPE_PRICE_GROWTH_MONTHLY?.trim() || null,
+            stripePriceIdAnnual: process.env.STRIPE_PRICE_GROWTH_ANNUAL?.trim() || null,
+          }
+        : ({} as { stripePriceIdMonthly?: string | null; stripePriceIdAnnual?: string | null });
     await prisma.planLimit.upsert({
       where: { plan: p.plan },
-      create: { ...planData, isActive: true },
+      create: { ...planData, ...growthStripe, isActive: true },
       update: {
         displayName: planData.displayName,
         description: planData.description,
@@ -158,12 +191,13 @@ async function main() {
         videoGenerationIncluded: planData.videoGenerationIncluded ?? false,
         sortOrder: planData.sortOrder,
         isActive: true,
+        ...(p.plan === "growth" ? growthStripe : {}),
       },
     });
     console.log(`Upserted plan: ${p.plan} (${p.displayName}) — ${monthlyCreditsIncluded ?? "unlimited"} credits/mo`);
   }
 
-  console.log("\nDone. Legacy plans deactivated, 4 new plans active.");
+  console.log("\nDone. Legacy plans deactivated, 5 new plans active.");
 }
 
 main()

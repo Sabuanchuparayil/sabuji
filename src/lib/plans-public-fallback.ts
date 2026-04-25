@@ -2,7 +2,7 @@
  * Default plans for public pricing when platform-service is unreachable or returns an error.
  * Keep in sync with apps/platform-service/prisma/seed-plans.ts (display fields only).
  *
- * Universal 4-plan model: Launch / Pro / Scale / Enterprise
+ * Universal 5-plan model: Launch / Pro / Growth / Scale / Enterprise
  */
 export type PublicPlan = {
   plan: string;
@@ -74,6 +74,29 @@ export const PUBLIC_PLANS_FALLBACK: PublicPlan[] = [
     webhooks: false,
     clientPortal: false,
     monthlyCreditsIncluded: 200,
+  },
+  {
+    plan: "growth",
+    displayName: "Growth",
+    description: "For growing agencies managing multiple brands with advanced tools",
+    priceMonthlyCents: 4900,
+    priceAnnualCents: 47000,
+    stripePriceIdMonthly: null,
+    stripePriceIdAnnual: null,
+    maxClients: 15,
+    maxContentPerMonth: 300,
+    maxCampaigns: 15,
+    maxTeamMembers: 5,
+    maxPlatformConnections: 25,
+    adManagement: true,
+    trendIntelligence: true,
+    socialListening: true,
+    apiAccess: true,
+    whiteLabel: false,
+    prioritySupport: false,
+    webhooks: true,
+    clientPortal: false,
+    monthlyCreditsIncluded: 500,
   },
   {
     plan: "scale",
@@ -224,6 +247,7 @@ export const CREDIT_WEIGHTS_PUBLIC: CreditWeight[] = [
 export const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
   launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, video_generate: 2, discovery_followups: 10, competitor_suggest: 5 },
   pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, video_generate: 5, discovery_followups: 30, competitor_suggest: 20 },
+  growth:     { strategy: 7, content: 25, content_batch: 7, creatives_generate: 12, video_generate: 7, discovery_followups: 40, competitor_suggest: 25 },
   scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, video_generate: 10, discovery_followups: 50, competitor_suggest: 30 },
   enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, video_generate: 30, discovery_followups: 100, competitor_suggest: 100 },
 };
@@ -232,6 +256,7 @@ export const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
 export const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
   launch: 25,
   pro: 200,
+  growth: 500,
   scale: 1000,
   enterprise: null,
 };

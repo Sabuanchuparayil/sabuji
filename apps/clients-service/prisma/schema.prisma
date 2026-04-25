@@ -169,6 +169,8 @@ model Creative {
   url        String?  @db.Text
   fileKey    String?
   uploadedBy String?
+  /** 0–100 visual brand alignment when checked (AI image pipeline) */
+  complianceScore Int?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -495,6 +497,8 @@ model PerformanceMetric {
   conversions  Int
   spend        Float
   revenue      Float?
+  /** Rich analytics: top posts, demographics, platform-specific breakdown (insights worker). */
+  breakdown    Json?
   createdAt    DateTime @default(now())
 
   @@index([clientId, date])

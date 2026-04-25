@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -26,6 +26,13 @@ import {
 } from "../lib/content-format";
 import { executeVideoGeneration } from "./video-creatives";
 import { CREATIVE_TEMPLATES } from "./creatives";
+import {
+  getOrCompileStyleLockPreset,
+  validateVisualCompliance,
+  stricterImagePromptForRetry,
+} from "../lib/style-lock-compiler";
+import { asBrandKit } from "../types/brand-kit";
+import { fetchTrendTagsForClient, resolveTrendContext } from "../lib/trend-tags-service";
 
 const router = Router({ mergeParams: true });
 
@@ -86,6 +93,8 @@ async function generateContent(params: {
   keyMessages?: string[];
   language?: string;
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
+  stylePreset?: string;
+  trendContext?: string;
 }): Promise<{
   caption: string;
   hashtags: string[];
@@ -115,8 +124,13 @@ async function generateContent(params: {
 
   const jsonShape = `{ "title": "...", "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}", "slides": ["optional — only for carousel"], "mediaType": "image" | "video" | "none" }`;
 
-  const prompt = `${langPrefix}Create ${fmtLabel} content for ${params.platform}. ${formatBlock}
-Theme: ${params.contentTheme}. Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""}
+  const trendLine = params.trendContext?.trim()
+    ? ` Current market trends to incorporate: ${params.trendContext.trim()}.`
+    : "";
+  const presetBlock = params.stylePreset?.trim() ? `${params.stylePreset.trim()}\n\n` : "";
+
+  const prompt = `${presetBlock}${langPrefix}Create ${fmtLabel} content for ${params.platform}. ${formatBlock}
+Theme: ${params.contentTheme}.${trendLine} Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""}
 The "title" must be a short headline (max ~80 chars). "caption" is the main post text (or script outline for video/reel). Both MUST be in language "${langCode}". ${mediaHint}
 Return ONLY JSON: ${jsonShape}`;
 
@@ -242,21 +256,37 @@ async function generateCalendarAutoImage(params: {
   );
 
   const template = templateForCalendar(params.platform, params.contentFormat);
+  const brandKitObj = asBrandKit(clientRow?.brandKit ?? null);
   let imageUrl: string | null = null;
-  try {
-    const result = await generateImage(params.agencyId, enrichedPrompt, { width: template.width, height: template.height }, undefined);
-    if (result?.url) {
-      imageUrl = result.url;
-      if (logoUrl && imageUrl.startsWith("data:")) {
-        try {
-          imageUrl = await overlayLogoOnImage(imageUrl, logoUrl);
-        } catch (e) {
-          svcLog.warn("[content/batch] logo overlay failed:", e instanceof Error ? e.message : e);
+  let complianceScore: number | undefined;
+  let attemptPrompt = enrichedPrompt;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await generateImage(params.agencyId, attemptPrompt, { width: template.width, height: template.height }, undefined);
+      if (result?.url) {
+        let u = result.url;
+        if (logoUrl && u.startsWith("data:")) {
+          try {
+            u = await overlayLogoOnImage(u, logoUrl);
+          } catch (e) {
+            svcLog.warn("[content/batch] logo overlay failed:", e instanceof Error ? e.message : e);
+          }
         }
+        if (brandKitObj.imageStyle && u) {
+          const vis = await validateVisualCompliance({ imageUrl: u, brandKit: brandKitObj, agencyId: params.agencyId });
+          complianceScore = vis.overallScore;
+          if (vis.overallScore < 50 && attempt === 0) {
+            attemptPrompt = stricterImagePromptForRetry(enrichedPrompt, brandKitObj);
+            continue;
+          }
+        }
+        imageUrl = u;
+        break;
       }
+    } catch (e) {
+      svcLog.warn("[content/batch] generateImage failed:", e instanceof Error ? e.message : e);
+      break;
     }
-  } catch (e) {
-    svcLog.warn("[content/batch] generateImage failed:", e instanceof Error ? e.message : e);
   }
 
   if (!imageUrl) {
@@ -272,6 +302,7 @@ async function generateCalendarAutoImage(params: {
       url: imageUrl,
       fileKey: null,
       uploadedBy: params.userId,
+      complianceScore: complianceScore ?? null,
     },
   });
 
@@ -438,7 +469,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       const contentThisMonth = await prisma.contentItem.count({
         where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
       });
-      const limitCheck = await checkContentLimit(agencyId, contentThisMonth);
+      const limitCheck = await checkContentLimit(agencyId, contentThisMonth + 1);
       if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
       const checkRes = await internalFetch(`${url}/internal/credits/check`, {
         method: "POST",
@@ -481,6 +512,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     }
 
     try {
+      const stylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
       let generated = await generateContent({
         agencyId: req.user.agencyId ?? null,
         platform,
@@ -493,6 +525,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
         keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
         language,
         brandVoiceDna,
+        stylePreset: stylePreset || undefined,
       });
 
       let voiceScore: number | undefined;
@@ -524,6 +557,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
               keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
               language,
               brandVoiceDna,
+              stylePreset: stylePreset || undefined,
             });
 
             const recheck = await checkVoiceAlignment({
@@ -740,6 +774,8 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     const userId = req.user.sub ?? req.user.id ?? "system";
     let mediaCreditsUsed = 0;
 
+    const batchStylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
+
     for (let i = 0; i < totalCount; i++) {
       const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
       const storedFormat = formatForStorage(contentFormat);
@@ -758,6 +794,7 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
           keyMessages: keyMessages.length > 0 ? keyMessages : undefined,
           language: batchLanguage,
           brandVoiceDna: batchVoiceDna,
+          stylePreset: batchStylePreset || undefined,
         });
         const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
         let item = await prisma.contentItem.create({
@@ -851,6 +888,204 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     return res.status(201).json(created);
   } catch (e) {
     svcLog.error("Batch content error:", e);
+    const { status, body } = contentAiErrorPayload(e);
+    return res.status(status).json(body);
+  }
+});
+
+/** POST /clients/:clientId/content/lean-generate — simple prompt + style-lock + optional trends */
+router.post("/lean-generate", aiRateLimit("content"), async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate content" });
+  try {
+    const { clientId } = req.params;
+    const allowed = await canAccessClient(req.user, clientId);
+    if (!allowed) return res.status(404).json({ error: "Client not found" });
+    const client = await prisma.client.findFirst({
+      where: { id: clientId },
+      include: { marketingStrategy: true },
+    });
+    if (!client) return res.status(404).json({ error: "Client not found" });
+
+    const body = req.body ?? {};
+    const userPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+    if (!userPrompt) return res.status(400).json({ error: "prompt is required" });
+    const platform = typeof body.platform === "string" ? body.platform : "instagram";
+    const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const goal = typeof body.goal === "string" ? body.goal : "engagement";
+    const autoGenerateMedia = body.autoGenerateMedia === true;
+    const selectedTrendTags = Array.isArray(body.selectedTrendTags) ? (body.selectedTrendTags as string[]) : undefined;
+    const optimizeForTrends = body.optimizeForTrends === true;
+    const mediaCreditEstimate = autoGenerateMedia ? Math.max(getCreditWeight("creatives_generate"), getCreditWeight("video_generate")) : 0;
+
+    const agencyId = req.user.agencyId;
+    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+    if (agencyId) {
+      const now = new Date();
+      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const contentThisMonth = await prisma.contentItem.count({
+        where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+      });
+      const limitCheck = await checkContentLimit(agencyId, contentThisMonth + 1);
+      if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
+      const checkRes = await internalFetch(`${url}/internal/credits/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, required: 1 + mediaCreditEstimate }),
+      });
+      const checkData = await checkRes.json();
+      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
+      const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: 1 + mediaCreditEstimate }),
+      });
+      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
+    }
+
+    const brandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
+    const brandVoiceDna = (brandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
+
+    const ps =
+      client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
+        ? (client.marketingStrategy.platformStrategies as Record<string, { contentTypes?: string[] }>)
+        : null;
+    const strategyTypes = ps?.[platform]?.contentTypes;
+    const effectiveFormat = assignContentFormat(platform, strategyTypes);
+
+    let trendContext = "";
+    if (optimizeForTrends || (selectedTrendTags?.length ?? 0) > 0) {
+      const tags = await fetchTrendTagsForClient(clientId, platform);
+      trendContext = resolveTrendContext(tags, selectedTrendTags, optimizeForTrends);
+    }
+
+    const stylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
+
+    const generated = await generateContent({
+      agencyId: req.user.agencyId ?? null,
+      platform,
+      contentFormat: effectiveFormat,
+      contentTheme: userPrompt,
+      businessDescription: client.businessDescription,
+      targetAudience: client.targetAudience,
+      tone: client.brandTone ?? "professional",
+      goal,
+      keyMessages: Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : undefined,
+      language,
+      brandVoiceDna,
+      stylePreset: stylePreset || undefined,
+      trendContext: trendContext || undefined,
+    });
+
+    let voiceScore: number | undefined;
+    let voiceNotes: string | undefined;
+    if (brandVoiceDna) {
+      try {
+        const voiceResult = await checkVoiceAlignment({
+          caption: generated.caption,
+          brandVoiceDna,
+          agencyId: req.user.agencyId ?? null,
+        });
+        voiceScore = voiceResult.score;
+        voiceNotes = voiceResult.notes;
+      } catch (voiceErr) {
+        svcLog.error("Voice check failed (lean):", voiceErr);
+      }
+    }
+
+    const item = await prisma.contentItem.create({
+      data: {
+        clientId,
+        contentType: effectiveFormat,
+        platform,
+        title: body.title ?? generated.title ?? userPrompt.slice(0, 80),
+        caption: generated.caption,
+        contentTheme: userPrompt,
+        cta: generated.cta,
+        hashtags: generated.hashtags ?? [],
+        scheduledFor: null,
+        status: "draft",
+      },
+    });
+    await prisma.contentVersion.create({
+      data: {
+        contentItemId: item.id,
+        version: 1,
+        caption: generated.caption,
+        title: item.title,
+        cta: generated.cta,
+        hashtags: generated.hashtags ?? [],
+        editedBy: req.user.sub ?? req.user.id ?? "system",
+        changeNote: "Lean AI generation",
+      },
+    });
+
+    let imageUrl: string | null = null;
+    let videoUrl: string | null = null;
+    if (autoGenerateMedia) {
+      const uid = req.user.sub ?? req.user.id ?? "system";
+      const fmt = normalizeContentFormat(effectiveFormat);
+      if (fmt === "image_post" || fmt === "carousel" || generated.mediaType === "image") {
+        imageUrl = await generateCalendarAutoImage({
+          clientId,
+          agencyId: req.user.agencyId ?? null,
+          userId: uid,
+          platform,
+          contentFormat: effectiveFormat,
+          title: item.title,
+          caption: generated.caption,
+          theme: userPrompt,
+          creditsPreDeducted: true,
+        });
+      } else if (fmt === "video" || fmt === "reel" || generated.mediaType === "video") {
+        videoUrl = await generateCalendarAutoVideo({
+          clientId,
+          agencyId: req.user.agencyId ?? null,
+          userId: uid,
+          platform,
+          contentFormat: effectiveFormat,
+          title: item.title,
+          caption: generated.caption,
+          creditsPreDeducted: true,
+        });
+      }
+      if (imageUrl || videoUrl) {
+        await prisma.contentItem.update({
+          where: { id: item.id },
+          data: {
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(videoUrl ? { videoUrl } : {}),
+          },
+        });
+      } else if (agencyId && mediaCreditEstimate > 0) {
+        await internalFetch(`${url}/internal/credits/refund`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agencyId, amount: mediaCreditEstimate }),
+        }).catch(() => {});
+      }
+    }
+
+    if (agencyId) recordUsage(agencyId, "content");
+    incrementClientSpent(clientId, 1);
+    return res.status(201).json({
+      ...item,
+      imageUrl: imageUrl ?? undefined,
+      videoUrl: videoUrl ?? undefined,
+      voiceScore,
+      voiceNotes,
+      trendContext: trendContext || undefined,
+    });
+  } catch (e) {
+    if (req.user?.agencyId) {
+      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+      const mediaRefund = req.body?.autoGenerateMedia ? Math.max(getCreditWeight("creatives_generate"), getCreditWeight("video_generate")) : 0;
+      await internalFetch(`${url}/internal/credits/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId: req.user.agencyId, amount: 1 + mediaRefund }),
+      }).catch(() => {});
+    }
+    svcLog.error("Lean content error:", e);
     const { status, body } = contentAiErrorPayload(e);
     return res.status(status).json(body);
   }

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
+import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/hooks/use-confirm';
 
 interface ClientProfile {
@@ -681,6 +682,16 @@ export default function ClientEditPage() {
           {/* Brand & Strategy */}
           <CollapsibleSection title="Brand & Strategy" subtitle="Tone, platforms, goals, competitors, and markets" defaultOpen={false}>
             <div className="space-y-4">
+              <div className="rounded-lg border border-dashed border-indigo-200 dark:border-indigo-800 p-4 text-center bg-indigo-50/50 dark:bg-indigo-950/20">
+                <p className="text-sm text-muted-foreground mb-2 text-slate-600 dark:text-slate-400">
+                  Set up your complete brand identity for AI-powered content generation
+                </p>
+                <Link href={`/dashboard/${clientId}/brand-blueprint`}>
+                  <Button type="button" variant="secondary" size="sm">
+                    Configure Brand Blueprint
+                  </Button>
+                </Link>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Brand Tone</label>
                 <div className="flex flex-wrap gap-2">

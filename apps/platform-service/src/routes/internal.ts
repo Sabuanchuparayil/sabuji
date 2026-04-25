@@ -897,6 +897,7 @@ router.post("/webhook-event/unclaim", async (req, res) => {
 const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
   launch: 25,
   pro: 200,
+  growth: 500,
   scale: 1000,
   enterprise: null,
 };

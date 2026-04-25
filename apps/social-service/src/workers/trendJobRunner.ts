@@ -3,6 +3,8 @@ import { prisma } from "../lib/db";
 import { getAiConfig } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
+import { decrypt } from "../lib/encryption";
+import { fetchAggregatedPlatformTrends } from "../lib/platform-trends";
 
 function getClientsServiceUrl(): string {
   return getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
@@ -34,8 +36,49 @@ export async function runTrendJob(data: TrendJobData): Promise<void> {
     }
   }
 
+  let platformVerified: { hashtags: string[]; searchQueries: string[] } = { hashtags: [], searchQueries: [] };
+  let platformSources: string[] = [];
+  if (clientId) {
+    try {
+      const igConn = await prisma.platformConnection.findFirst({
+        where: { clientId, platform: "instagram", isActive: true },
+        select: { accessToken: true, metadata: true },
+      });
+      if (igConn) {
+        const token = decrypt(igConn.accessToken);
+        const meta = igConn.metadata as Record<string, unknown> | null;
+        const igUser = meta?.instagramBusinessAccountId != null ? String(meta.instagramBusinessAccountId) : null;
+        const agg = await fetchAggregatedPlatformTrends({
+          metaAccessToken: token,
+          instagramBusinessUserId: igUser,
+        });
+        const tagSet = new Set<string>();
+        for (const h of [...agg.meta.hashtags, ...agg.tiktok.hashtags]) {
+          const clean = String(h).replace(/^#/, "").toLowerCase();
+          if (clean) tagSet.add(`#${clean}`);
+        }
+        platformVerified = {
+          hashtags: [...tagSet].slice(0, 20),
+          searchQueries: agg.google.queries.slice(0, 10),
+        };
+        platformSources = [...new Set([...agg.sources, "ai_enrichment"])];
+      }
+    } catch (e) {
+      console.warn("[trendJob] platform trend fetch non-fatal:", e);
+    }
+  }
+  if (platformSources.length === 0) platformSources = ["ai_enrichment"];
+
   const { apiKey, model } = await getAiConfig(agencyId, "trend_analysis");
   const anthropic = new Anthropic({ apiKey });
+  const verifiedBlock =
+    platformVerified.hashtags.length || platformVerified.searchQueries.length
+      ? `
+VERIFIED PLATFORM DATA (use these as factual anchors; do not contradict):
+- Platform-sourced hashtag signals: ${JSON.stringify(platformVerified.hashtags)}
+- Search interest (Google Trends / region): ${JSON.stringify(platformVerified.searchQueries)}
+`
+      : "";
   const prompt = `You are a social media trends analyst. Analyze current trends for:
 - Platform: ${platform}
 - Industry: ${industry || "general"}
@@ -43,6 +86,7 @@ export async function runTrendJob(data: TrendJobData): Promise<void> {
 - Competitors: ${competitors.join(", ") || "none"}
 - Goals: ${goals.join(", ") || "engagement"}
 ${businessDescription ? `- Business: ${businessDescription.slice(0, 500)}` : ""}
+${verifiedBlock}
 
 Return ONLY valid JSON (no markdown) with this exact structure:
 {
@@ -64,6 +108,26 @@ Return ONLY valid JSON (no markdown) with this exact structure:
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) throw new Error("No JSON in trend response");
   const parsed = JSON.parse(match[0]) as Record<string, unknown>;
+  const mergeUnique = (a: string[], b: string[]) => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const x of [...a, ...b]) {
+      const s = String(x).trim();
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+    }
+    return out;
+  };
+  const aiTags = Array.isArray(parsed.trendingHashtags) ? (parsed.trendingHashtags as string[]) : [];
+  const aiTopics = Array.isArray(parsed.trendingTopics) ? (parsed.trendingTopics as string[]) : [];
+  const merged: Record<string, unknown> = {
+    ...parsed,
+    trendingHashtags: mergeUnique(platformVerified.hashtags, aiTags),
+    trendingTopics: mergeUnique(platformVerified.searchQueries, aiTopics),
+    platformVerified,
+    sources: platformSources.length ? platformSources : ["ai_enrichment"],
+  };
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   await prisma.trendReport.create({
@@ -73,13 +137,13 @@ Return ONLY valid JSON (no markdown) with this exact structure:
       platform,
       industry: industry || null,
       reportType: "full",
-      data: parsed as object,
+      data: merged as object,
       aiAnalysis: null,
       expiresAt,
     },
   });
 
-  const competitorMoves = Array.isArray(parsed.competitorMoves) ? (parsed.competitorMoves as string[]) : [];
+  const competitorMoves = Array.isArray(merged["competitorMoves"]) ? (merged["competitorMoves"] as string[]) : [];
   if (clientId && competitorMoves.length > 0 && competitors.length > 0) {
     internalFetch(`${getClientsServiceUrl()}/internal/competitor-intelligence`, {
       method: "POST",

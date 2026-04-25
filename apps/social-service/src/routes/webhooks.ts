@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { prisma } from "../lib/db";
+import { appendInboxMessage, findConnectionByPageId, createMentionInboxFromWebhook } from "../lib/inbox-persist";
 
 const router = Router();
 
@@ -64,7 +65,38 @@ router.post("/meta", async (req: Request, res: Response) => {
     const mentions: { platform: string; text: string; author: string; externalId: string; url?: string }[] = [];
 
     for (const entry of entries) {
-      const pageId = entry.id;
+      const pageId = String(entry.id ?? "");
+      // Messenger (Page) — each entry may include messaging[] (PSID DMs)
+      const messagingEvents = (entry as { messaging?: any[] })?.messaging ?? [];
+      for (const ev of messagingEvents) {
+        const senderId = ev?.sender?.id;
+        const text =
+          typeof ev?.message?.text === "string"
+            ? ev.message.text
+            : typeof ev?.message?.body === "string"
+              ? ev.message.body
+              : "";
+        if (!senderId || !pageId) continue;
+        const conn = await findConnectionByPageId(pageId);
+        if (!conn) continue;
+        const mid = ev?.message?.mid ?? ev?.message?.message_id;
+        try {
+          await appendInboxMessage({
+            connectionId: conn.id,
+            clientId: conn.clientId,
+            platform: "facebook",
+            threadType: "dm",
+            externalThreadId: `dm_${String(senderId)}`,
+            participantId: String(senderId),
+            text: text || null,
+            externalMessageId: mid != null ? String(mid) : null,
+            direction: "inbound",
+          });
+        } catch (err) {
+          svcLog.warn("[meta-webhook] inbox DM persist failed:", err);
+        }
+      }
+
       const changes = entry?.changes ?? [];
 
       for (const change of changes) {
@@ -82,7 +114,7 @@ router.post("/meta", async (req: Request, res: Response) => {
             if (platformPostId) {
               const job = await prisma.publishJob.findFirst({
                 where: { platformPostId: String(platformPostId), platform: "facebook" },
-                select: { contentItemId: true, clientId: true },
+                select: { id: true, contentItemId: true, clientId: true, connectionId: true },
               });
 
               if (job?.clientId) {
@@ -93,6 +125,26 @@ router.post("/meta", async (req: Request, res: Response) => {
                   externalId: String(value.comment_id ?? value.post_id ?? ""),
                   url: value.link ?? undefined,
                 });
+                const cid = value.comment_id != null ? String(value.comment_id) : null;
+                if (cid && job.connectionId) {
+                  try {
+                    await appendInboxMessage({
+                      connectionId: job.connectionId,
+                      clientId: job.clientId,
+                      platform: "facebook",
+                      threadType: "comment",
+                      externalThreadId: `fb_comment_${cid}`,
+                      publishJobId: job.id,
+                      participantName: value.from?.name ?? value.sender_name ?? null,
+                      participantId: value.from?.id != null ? String(value.from.id) : null,
+                      text: (value.message ?? value.text ?? null) as string | null,
+                      externalMessageId: cid,
+                      direction: "inbound",
+                    });
+                  } catch (err) {
+                    svcLog.warn("[meta-webhook] inbox FB comment persist failed:", err);
+                  }
+                }
               }
             }
           }
@@ -105,6 +157,19 @@ router.post("/meta", async (req: Request, res: Response) => {
             author: value.username ?? "Unknown",
             externalId: String(value.media_id ?? value.comment_id ?? ""),
           });
+          if (pageId) {
+            const conn = await findConnectionByPageId(pageId);
+            if (conn) {
+              await createMentionInboxFromWebhook({
+                connectionId: conn.id,
+                clientId: conn.clientId,
+                platform: "instagram",
+                externalId: String(value.media_id ?? value.comment_id ?? "mention"),
+                text: value.text ?? value.caption ?? "",
+                author: value.username ?? "Unknown",
+              });
+            }
+          }
         }
 
         if (field === "comments" && value) {
@@ -112,19 +177,62 @@ router.post("/meta", async (req: Request, res: Response) => {
           if (mediaId) {
             const job = await prisma.publishJob.findFirst({
               where: { platformPostId: String(mediaId), platform: "instagram" },
-              select: { contentItemId: true, clientId: true },
+              select: { id: true, contentItemId: true, clientId: true, connectionId: true },
             });
             if (job) {
               svcLog.info(`[meta-webhook] Instagram comment on post ${mediaId}: "${(value.text ?? "").slice(0, 100)}"`);
+              const commentId = value.id != null ? String(value.id) : `ig_${String(mediaId)}_${Date.now()}`;
+              try {
+                await appendInboxMessage({
+                  connectionId: job.connectionId,
+                  clientId: job.clientId,
+                  platform: "instagram",
+                  threadType: "comment",
+                  externalThreadId: `ig_comment_${commentId}`,
+                  publishJobId: job.id,
+                  participantName: (value.from?.username ?? value.from?.name ?? null) as string | null,
+                  participantId: value.from?.id != null ? String(value.from.id) : null,
+                  text: (value.text ?? null) as string | null,
+                  externalMessageId: commentId,
+                  direction: "inbound",
+                });
+              } catch (err) {
+                svcLog.warn("[meta-webhook] inbox IG comment persist failed:", err);
+              }
             }
           }
         }
 
         if (field === "messages" && value) {
-          // DMs / Messenger messages
-          const messages = value.messages ?? [];
+          const messages = (value as { messages?: any[] }).messages ?? [];
+          const senderFromValue = (value as { sender?: { id?: string } }).sender;
           for (const msg of messages) {
-            svcLog.info(`[meta-webhook] Message from ${msg.from ?? pageId}: ${(msg.text?.body ?? msg.message?.text ?? "").slice(0, 100)}`);
+            const body =
+              (typeof msg.text === "string" ? msg.text : null) ??
+              (typeof msg.text?.body === "string" ? msg.text.body : null) ??
+              (typeof msg.message?.text === "string" ? msg.message.text : null) ??
+              "";
+            svcLog.info(`[meta-webhook] Message from ${msg.from ?? pageId}: ${body.slice(0, 100)}`);
+            const sender = msg.from ?? senderFromValue?.id;
+            if (!sender || !pageId) continue;
+            const conn = await findConnectionByPageId(pageId);
+            if (!conn) continue;
+            const mid = msg.mid ?? msg.message?.mid ?? msg.message_id;
+            try {
+              await appendInboxMessage({
+                connectionId: conn.id,
+                clientId: conn.clientId,
+                platform: "facebook",
+                threadType: "dm",
+                externalThreadId: `dm_${String(sender)}`,
+                participantId: String(sender),
+                text: body || null,
+                externalMessageId: mid != null ? String(mid) : null,
+                direction: "inbound",
+              });
+            } catch (err) {
+              svcLog.warn("[meta-webhook] inbox message field persist failed:", err);
+            }
           }
         }
       }

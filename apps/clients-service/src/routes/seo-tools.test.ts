@@ -18,6 +18,9 @@ vi.mock("../lib/access", () => ({
 vi.mock("../lib/plan-limits-check", () => ({
   checkAddonEnabled: vi.fn(),
   checkCreditsAndDeduct: vi.fn(),
+  recordUsage: vi.fn(),
+  incrementClientSpent: vi.fn(),
+  refundCredits: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("../middleware/ai-rate-limit", () => ({

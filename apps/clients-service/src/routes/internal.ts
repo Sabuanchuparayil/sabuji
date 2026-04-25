@@ -236,7 +236,7 @@ router.get("/approvals/check", async (req, res) => {
 /** POST /internal/metrics - used by Social service insights worker to push platform metrics (upsert by day) */
 router.post("/metrics", async (req, res) => {
   const body = req.body ?? {};
-  const { clientId, platform, date, impressions, clicks, engagements, conversions, spend, revenue } = body;
+  const { clientId, platform, date, impressions, clicks, engagements, conversions, spend, revenue, breakdown } = body;
   if (!clientId || !platform || !date) return res.status(400).json({ error: "clientId, platform, date required" });
   const d = new Date(date);
   const startOfDay = new Date(d);
@@ -253,6 +253,7 @@ router.post("/metrics", async (req, res) => {
     conversions: Number(conversions) || 0,
     spend: Number(spend) || 0,
     revenue: revenue != null ? Number(revenue) : null,
+    breakdown: breakdown !== undefined ? (breakdown as object) : undefined,
   };
   if (existing) {
     await prisma.performanceMetric.update({

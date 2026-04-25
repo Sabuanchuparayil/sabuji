@@ -28,6 +28,7 @@ model PlatformConnection {
 
   publishJobs     PublishJob[]
   adCampaigns     AdCampaign[]
+  inboxThreads    InboxThread[]
 
   @@unique([clientId, platform, platformUserId])
   @@index([agencyId])
@@ -51,9 +52,56 @@ model PublishJob {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
+  inboxThreads     InboxThread[]
+
   @@index([status, scheduledFor])
   @@index([clientId])
   @@index([connectionId])
+  @@schema("social")
+}
+
+/// Social inbox: Meta (FB/IG) comments, DMs, and feed mentions — unified thread view.
+model InboxThread {
+  id                 String   @id @default(cuid())
+  connectionId       String
+  connection         PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  platform         String
+  externalThreadId String
+  participantName    String?
+  participantId      String?
+  participantAvatar  String?
+  threadType         String   @default("comment") // comment | dm | mention
+  publishJobId       String?
+  publishJob         PublishJob? @relation(fields: [publishJobId], references: [id], onDelete: SetNull)
+  clientId           String
+  status             String   @default("open") // open | replied | archived
+  lastMessageAt      DateTime @default(now())
+  unreadCount        Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  messages           InboxMessage[]
+
+  @@unique([connectionId, externalThreadId])
+  @@index([clientId, status])
+  @@index([connectionId])
+  @@schema("social")
+}
+
+model InboxMessage {
+  id         String   @id @default(cuid())
+  threadId   String
+  thread     InboxThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  direction  String
+  externalId String?
+  text       String?  @db.Text
+  mediaUrl   String?
+  senderName String?
+  senderId   String?
+  sentAt     DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([threadId])
   @@schema("social")
 }
 
