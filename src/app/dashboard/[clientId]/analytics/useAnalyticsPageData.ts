@@ -94,9 +94,9 @@ export function useAnalyticsPageData(clientId: string) {
         if (cancelled || !mRes.ok) return;
         const raw = await mRes.json();
         if (cancelled || !Array.isArray(raw)) return;
-        const metrics = raw.map((m: Record<string, unknown>) => ({
+        const metrics = raw.filter((m: Record<string, unknown>) => m.date != null).map((m: Record<string, unknown>) => ({
           ...m,
-          date: typeof m.date === "string" ? m.date : new Date(m.date as string).toISOString(),
+          date: typeof m.date === "string" ? m.date : new Date(m.date as number | string).toISOString(),
         })) as MetricRow[];
         setClient((prev) => (prev ? { ...prev, performanceMetrics: metrics } : null));
       } catch (err) {

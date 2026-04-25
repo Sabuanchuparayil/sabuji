@@ -273,11 +273,15 @@ async function generateCalendarAutoImage(params: {
           }
         }
         if (brandKitObj.imageStyle && u) {
-          const vis = await validateVisualCompliance({ imageUrl: u, brandKit: brandKitObj, agencyId: params.agencyId });
-          complianceScore = vis.overallScore;
-          if (vis.overallScore < 50 && attempt === 0) {
-            attemptPrompt = stricterImagePromptForRetry(enrichedPrompt, brandKitObj);
-            continue;
+          try {
+            const vis = await validateVisualCompliance({ imageUrl: u, brandKit: brandKitObj, agencyId: params.agencyId });
+            complianceScore = vis.overallScore;
+            if (vis.overallScore < 50 && attempt === 0) {
+              attemptPrompt = stricterImagePromptForRetry(enrichedPrompt, brandKitObj);
+              continue;
+            }
+          } catch (visErr) {
+            svcLog.warn("[content/batch] visual compliance check failed, using image as-is:", visErr instanceof Error ? visErr.message : visErr);
           }
         }
         imageUrl = u;

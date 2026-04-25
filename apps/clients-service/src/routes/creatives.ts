@@ -194,11 +194,15 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
           }
         }
         if (kit.imageStyle && u) {
-          const vis = await validateVisualCompliance({ imageUrl: u, brandKit: kit, agencyId });
-          complianceScore = vis.overallScore;
-          if (vis.overallScore < 50 && attempt === 0) {
-            genPrompt = stricterImagePromptForRetry(enrichedPrompt, kit);
-            continue;
+          try {
+            const vis = await validateVisualCompliance({ imageUrl: u, brandKit: kit, agencyId });
+            complianceScore = vis.overallScore;
+            if (vis.overallScore < 50 && attempt === 0) {
+              genPrompt = stricterImagePromptForRetry(enrichedPrompt, kit);
+              continue;
+            }
+          } catch (visErr) {
+            svcLog.warn("[creatives/generate] visual compliance check failed, using image as-is:", visErr instanceof Error ? visErr.message : visErr);
           }
         }
         imageUrl = u;

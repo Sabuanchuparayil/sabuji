@@ -149,15 +149,20 @@ export default function BrandBlueprintPage() {
       }
       const s = data.suggested as BrandKitForm;
       if (s) {
+        const formImage = imageStyleForForm(s.imageStyle);
         setKit((prev) => ({
           ...prev,
           colorPalette: s.colorPalette ?? prev.colorPalette,
-          imageStyle: { ...prev.imageStyle, ...imageStyleForForm(s.imageStyle) },
+          imageStyle: { ...prev.imageStyle, ...formImage },
           videoStyle: { ...prev.videoStyle, ...s.videoStyle },
         }));
         await savePartial({
           colorPalette: s.colorPalette,
-          imageStyle: s.imageStyle,
+          imageStyle: {
+            ...s.imageStyle,
+            moodKeywords: parseCommaListField(s.imageStyle?.moodKeywords),
+            avoidInImagery: parseCommaListField(s.imageStyle?.avoidInImagery),
+          },
           videoStyle: s.videoStyle,
         });
       }
