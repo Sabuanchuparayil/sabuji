@@ -403,7 +403,7 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
     return res.json({ suggestions: out });
   } catch (e) {
     if (e instanceof AiConfigError) {
-      return res.json({ suggestions: [], error: "AI not configured" });
+      return res.status(503).json({ suggestions: [], error: "AI not configured. Set CLAUDE_API_KEY or configure AI providers in API Settings." });
     }
     svcLog.error("[competitors/suggest]", e);
     return res.status(500).json({ error: "Suggest failed", suggestions: [] });
