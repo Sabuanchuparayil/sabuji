@@ -4,6 +4,7 @@ import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
+import { CRAWL_UA } from "../lib/crawl-ua";
 import dns from "dns/promises";
 import net from "net";
 
@@ -311,7 +312,7 @@ router.post("/crawl", ensureAgencyWrite, async (req: any, res) => {
   try {
     const response = await fetch(url, {
       method: "GET",
-      headers: { "User-Agent": "SabujiBot/1.0 (Discovery)" },
+      headers: { "User-Agent": CRAWL_UA },
       redirect: "follow",
       signal: AbortSignal.timeout(15000),
     });
@@ -452,7 +453,7 @@ async function fetchAndAuditPage(
 ): Promise<{ upserted: any; score: number; title: string | null; issues: string[] }> {
   const response = await fetch(url, {
     method: "GET",
-    headers: { "User-Agent": "SabujiBot/1.0 (DeepAudit)" },
+    headers: { "User-Agent": CRAWL_UA },
     redirect: "follow",
     signal: AbortSignal.timeout(15000),
   });
@@ -576,7 +577,7 @@ router.post("/site-crawl", ensureAgencyWrite, async (req: any, res) => {
 
       const response = await fetch(url, {
         method: "GET",
-        headers: { "User-Agent": "SabujiBot/1.0 (SiteCrawl)" },
+        headers: { "User-Agent": CRAWL_UA },
         redirect: "follow",
         signal: AbortSignal.timeout(15000),
       });

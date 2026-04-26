@@ -16,6 +16,7 @@ import { fetchOnlineFootprint } from "./online-footprint";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
+import { CRAWL_UA } from "./crawl-ua";
 
 const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
   {
@@ -698,7 +699,7 @@ export async function executePulseScan(
     if (urlSafe.valid) try {
       const response = await fetch(url, {
         method: "GET",
-        headers: { "User-Agent": "SabujiBot/2.0 (PulseCheck)" },
+        headers: { "User-Agent": CRAWL_UA },
         redirect: "follow",
         signal: AbortSignal.timeout(15000),
       });

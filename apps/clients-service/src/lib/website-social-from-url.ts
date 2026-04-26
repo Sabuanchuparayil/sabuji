@@ -5,6 +5,7 @@
 
 import { fetchFollowerCounts } from "./follower-fetcher";
 import { validateExternalUrlWithDns } from "./url-validator";
+import { CRAWL_UA } from "./crawl-ua";
 
 export function normalizeUrl(url: string): string {
   let u = url.trim();
@@ -79,7 +80,7 @@ export async function fetchSocialHandlesFromWebsiteUrl(rawUrl: string): Promise<
   }
   const response = await fetch(url, {
     method: "GET",
-    headers: { "User-Agent": "SabujiBot/2.0 (PreviewSocial)" },
+    headers: { "User-Agent": CRAWL_UA },
     redirect: "follow",
     signal: AbortSignal.timeout(15000),
   });
