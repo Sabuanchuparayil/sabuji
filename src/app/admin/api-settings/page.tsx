@@ -839,6 +839,20 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
+                title: "Twitter / X (publishing & OAuth)",
+                keys: [
+                  { settingKey: "TWITTER_CLIENT_ID", testKey: "", icon: "M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" },
+                  { settingKey: "TWITTER_CLIENT_SECRET", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
+                ],
+              },
+              {
+                title: "LinkedIn (publishing & OAuth)",
+                keys: [
+                  { settingKey: "LINKEDIN_CLIENT_ID", testKey: "", icon: "M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2zM4 6a2 2 0 100-4 2 2 0 000 4z" },
+                  { settingKey: "LINKEDIN_CLIENT_SECRET", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
+                ],
+              },
+              {
                 title: "Cloudflare Turnstile (bot protection)",
                 keys: [
                   { settingKey: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", testKey: "", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
@@ -939,6 +953,27 @@ export default function ApiSettingsPage() {
                     <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developer.twitter.com</a>
                     . Reddit mentions are collected for free. NewsAPI key (below) also feeds social listening.
                     You must also enable <strong>social_listening</strong> for the agency plan or via the Agency management page.
+                  </p>
+                )}
+                {section.title === "Twitter / X (publishing & OAuth)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Create an app at{" "}
+                    <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developer.twitter.com</a>
+                    . Under <em>User authentication settings</em>, enable OAuth 2.0, set callback URL to{" "}
+                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback/twitter</code>.
+                    The <strong>Client ID</strong> and <strong>Client Secret</strong> are required for connecting Twitter accounts and publishing posts.
+                    The <strong>Bearer Token</strong> (above, in Social Listening) is a separate read-only token for mention polling.
+                    <strong> Restart social-service after changing these</strong> so the adapter picks up new values.
+                  </p>
+                )}
+                {section.title === "LinkedIn (publishing & OAuth)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Create an app at{" "}
+                    <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">linkedin.com/developers</a>
+                    . Under <em>Auth</em>, copy the <strong>Client ID</strong> and <strong>Client Secret</strong>.
+                    Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback/linkedin</code> as an authorized redirect URL.
+                    Required products: <em>Share on LinkedIn</em> and <em>Sign In with LinkedIn using OpenID Connect</em>.
+                    <strong> Restart social-service after changing these</strong> so the adapter picks up new values.
                   </p>
                 )}
                 {section.title === "Cloudflare Turnstile (bot protection)" && (
