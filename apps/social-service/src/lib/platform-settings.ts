@@ -27,6 +27,12 @@ export const STARTUP_HYDRATED_KEYS = [
   "META_APP_SECRET",
   "META_WEBHOOK_VERIFY_TOKEN",
   "WHATSAPP_WEBHOOK_VERIFY_TOKEN",
+  "THREADS_APP_ID",
+  "THREADS_APP_SECRET",
+  "TWITTER_CLIENT_ID",
+  "TWITTER_CLIENT_SECRET",
+  "LINKEDIN_CLIENT_ID",
+  "LINKEDIN_CLIENT_SECRET",
 ] as const;
 
 /** Fetch hydration keys from platform-service and write them into `process.env`

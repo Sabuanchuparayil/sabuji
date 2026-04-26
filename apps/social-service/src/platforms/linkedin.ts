@@ -9,31 +9,31 @@ import type {
   DateRange,
 } from "./types";
 
-const LINKEDIN_CLIENT_ID = process.env.LINKEDIN_CLIENT_ID ?? "";
-const LINKEDIN_CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET ?? "";
 const LINKEDIN_API = "https://api.linkedin.com";
 const LINKEDIN_VERSION = "202402";
 
 function getConfig() {
-  if (!LINKEDIN_CLIENT_ID || !LINKEDIN_CLIENT_SECRET) {
+  const clientId = process.env.LINKEDIN_CLIENT_ID?.trim() ?? "";
+  const clientSecret = process.env.LINKEDIN_CLIENT_SECRET?.trim() ?? "";
+  if (!clientId || !clientSecret) {
     throw new Error("LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET must be set for LinkedIn adapter");
   }
-  return { clientId: LINKEDIN_CLIENT_ID, clientSecret: LINKEDIN_CLIENT_SECRET };
+  return { clientId, clientSecret };
 }
 
 export const linkedinAdapter: PlatformAdapter = {
   platform: "linkedin",
 
   isConfigured(): boolean {
-    return !!(LINKEDIN_CLIENT_ID && LINKEDIN_CLIENT_SECRET);
+    return !!(process.env.LINKEDIN_CLIENT_ID?.trim() && process.env.LINKEDIN_CLIENT_SECRET?.trim());
   },
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
-    getConfig();
+    const { clientId } = getConfig();
     const scope = scopes.length > 0 ? scopes.join(" ") : "openid profile w_member_social";
     const params = new URLSearchParams({
       response_type: "code",
-      client_id: LINKEDIN_CLIENT_ID,
+      client_id: clientId,
       redirect_uri: redirectUri,
       scope,
       state,

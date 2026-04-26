@@ -836,6 +836,9 @@ export default function ApiSettingsPage() {
                   { settingKey: "FACEBOOK_APP_SECRET", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
                   { settingKey: "FACEBOOK_LOGIN_SCOPES", testKey: "", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
                   { settingKey: "FACEBOOK_GRAPH_VERSION", testKey: "", icon: "M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" },
+                  { settingKey: "THREADS_APP_ID", testKey: "", icon: "M12 2a10 10 0 100 20 10 10 0 000-20zm0 2a8 8 0 110 16 8 8 0 010-16z" },
+                  { settingKey: "THREADS_APP_SECRET", testKey: "", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
+                  { settingKey: "META_AD_LIBRARY_TOKEN", testKey: "", icon: "M7 4V2a1 1 0 011-1h8a1 1 0 011 1v2m4 0H3m16 0v12a2 2 0 01-2 2H5a2 2 0 01-2-2V4" },
                 ],
               },
               {
@@ -865,7 +868,6 @@ export default function ApiSettingsPage() {
                   { settingKey: "GOOGLE_PSI_API_KEY", testKey: "", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
                   { settingKey: "DATAFORSEO_LOGIN", testKey: "", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
                   { settingKey: "DATAFORSEO_PASSWORD", testKey: "", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
-                  { settingKey: "META_AD_LIBRARY_TOKEN", testKey: "", icon: "M7 4V2a1 1 0 011-1h8a1 1 0 011 1v2m4 0H3m16 0v12a2 2 0 01-2 2H5a2 2 0 01-2-2V4" },
                 ],
               },
             ] as const).map((section) => (
@@ -960,7 +962,8 @@ export default function ApiSettingsPage() {
                     Create an app at{" "}
                     <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developer.twitter.com</a>
                     . Under <em>User authentication settings</em>, enable OAuth 2.0, set callback URL to{" "}
-                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback/twitter</code>.
+                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback</code>{" "}
+                    (same as Meta / LinkedIn channel OAuth in the block above).
                     The <strong>Client ID</strong> and <strong>Client Secret</strong> are required for connecting Twitter accounts and publishing posts.
                     The <strong>Bearer Token</strong> (above, in Social Listening) is a separate read-only token for mention polling.
                     <strong> Restart social-service after changing these</strong> so the adapter picks up new values.
@@ -971,7 +974,7 @@ export default function ApiSettingsPage() {
                     Create an app at{" "}
                     <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">linkedin.com/developers</a>
                     . Under <em>Auth</em>, copy the <strong>Client ID</strong> and <strong>Client Secret</strong>.
-                    Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback/linkedin</code> as an authorized redirect URL.
+                    Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback</code> as an authorized redirect URL.
                     Required products: <em>Share on LinkedIn</em> and <em>Sign In with LinkedIn using OpenID Connect</em>.
                     <strong> Restart social-service after changing these</strong> so the adapter picks up new values.
                   </p>
@@ -988,10 +991,13 @@ export default function ApiSettingsPage() {
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
                     Create an app at{" "}
                     <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">developers.facebook.com</a>
-                    . <strong>App ID</strong> and <strong>App secret</strong> live in <em>Settings → Basic</em>. They are shared by Facebook page publishing, Instagram publishing, WhatsApp Business messaging, Threads, Facebook user login, and webhook signature verification (Meta signs payloads with the App secret).
-                    Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/auth/callback/facebook</code> as a Valid OAuth Redirect URI under <em>Facebook Login → Settings</em> if you use Facebook sign-in.
-                    Set the same <strong>Verify token</strong> string here and in the Meta App Webhooks dashboard so subscriptions handshake successfully.
-                    The optional <strong>FACEBOOK_APP_ID/SECRET</strong> let you use a different Facebook Login app from the Graph publishing app — leave blank to reuse Meta credentials. <strong>Restart social-service after changing these</strong> so adapters pick up the new values (auth-service reflects changes within ~5 min cache).
+                    . <strong>App ID</strong> and <strong>App secret</strong> (Settings → Basic) power Facebook/Instagram page connections, WhatsApp, webhook signature verification, and (by default) Threads. Add{" "}
+                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback</code>{" "}
+                    as a <strong>Valid OAuth redirect URI</strong> for Facebook Login / Instagram / Threads products your app uses (same URL for all channel OAuth — the app passes <code className="font-mono text-[10px]">platform</code> in signed state). For <strong>partner user sign-in</strong> with Facebook, also add{" "}
+                    <code className="font-mono text-[10px]">https://YOUR_DOMAIN/auth/callback/facebook</code> under Facebook Login. Webhooks: set the same <strong>Verify token</strong> here and in the Meta app&apos;s Webhooks UI.
+                    <strong> Threads:</strong> optional <strong>THREADS_APP_ID / THREADS_APP_SECRET</strong> override Meta credentials if you use a separate Threads app; otherwise leave blank.
+                    <strong> Ad Library (competitor intel):</strong> <strong>META_AD_LIBRARY_TOKEN</strong> is a long-lived User or System access token with <code className="font-mono text-[10px]">ads_read</code> (or Marketing API access as required by your use case) — not the same as the app secret. The optional <strong>FACEBOOK_APP_ID/SECRET</strong> override Meta for <em>user login only</em>.
+                    <strong> Restart social-service</strong> after changing these (auth-service uses a short cache for login keys).
                   </p>
                 )}
               </div>

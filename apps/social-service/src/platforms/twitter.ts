@@ -10,16 +10,16 @@ import type {
   DateRange,
 } from "./types";
 
-const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID ?? "";
-const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET ?? "";
 const TWITTER_API = "https://api.twitter.com";
 const TWITTER_UPLOAD = "https://upload.twitter.com";
 
 function getConfig() {
-  if (!TWITTER_CLIENT_ID || !TWITTER_CLIENT_SECRET) {
+  const clientId = process.env.TWITTER_CLIENT_ID?.trim() ?? "";
+  const clientSecret = process.env.TWITTER_CLIENT_SECRET?.trim() ?? "";
+  if (!clientId || !clientSecret) {
     throw new Error("TWITTER_CLIENT_ID and TWITTER_CLIENT_SECRET must be set for Twitter adapter");
   }
-  return { clientId: TWITTER_CLIENT_ID, clientSecret: TWITTER_CLIENT_SECRET };
+  return { clientId, clientSecret };
 }
 
 function base64UrlEncode(buf: Buffer): string {
@@ -38,18 +38,18 @@ export const twitterAdapter: PlatformAdapter = {
   platform: "twitter",
 
   isConfigured(): boolean {
-    return !!(TWITTER_CLIENT_ID && TWITTER_CLIENT_SECRET);
+    return !!(process.env.TWITTER_CLIENT_ID?.trim() && process.env.TWITTER_CLIENT_SECRET?.trim());
   },
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
-    getConfig();
+    const { clientId } = getConfig();
     const scope = scopes.length > 0 ? scopes.join(" ") : "tweet.read tweet.write users.read offline.access";
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallenge(verifier);
     const stateWithVerifier = `${state}::${verifier}`;
     const params = new URLSearchParams({
       response_type: "code",
-      client_id: TWITTER_CLIENT_ID,
+      client_id: clientId,
       redirect_uri: redirectUri,
       scope,
       state: stateWithVerifier,

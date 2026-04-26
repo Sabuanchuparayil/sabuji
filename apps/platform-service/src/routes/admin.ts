@@ -1351,6 +1351,49 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
     service: "auth",
     sensitive: false,
   },
+  /** Optional Threads-only app; threads adapter falls back to META_APP_* when unset. */
+  THREADS_APP_ID: {
+    label: "Threads App ID (optional; defaults to Meta App ID)",
+    category: "meta",
+    envKey: "THREADS_APP_ID",
+    service: "social",
+    sensitive: true,
+  },
+  THREADS_APP_SECRET: {
+    label: "Threads App Secret (optional; defaults to Meta App Secret)",
+    category: "meta",
+    envKey: "THREADS_APP_SECRET",
+    service: "social",
+    sensitive: true,
+  },
+  TWITTER_CLIENT_ID: {
+    label: "Twitter / X OAuth 2.0 Client ID (publishing)",
+    category: "social",
+    envKey: "TWITTER_CLIENT_ID",
+    service: "social",
+    sensitive: true,
+  },
+  TWITTER_CLIENT_SECRET: {
+    label: "Twitter / X OAuth 2.0 Client Secret (publishing)",
+    category: "social",
+    envKey: "TWITTER_CLIENT_SECRET",
+    service: "social",
+    sensitive: true,
+  },
+  LINKEDIN_CLIENT_ID: {
+    label: "LinkedIn OAuth Client ID (publishing)",
+    category: "social",
+    envKey: "LINKEDIN_CLIENT_ID",
+    service: "social",
+    sensitive: true,
+  },
+  LINKEDIN_CLIENT_SECRET: {
+    label: "LinkedIn OAuth Client Secret (publishing)",
+    category: "social",
+    envKey: "LINKEDIN_CLIENT_SECRET",
+    service: "social",
+    sensitive: true,
+  },
 };
 
 function maskKey(val: string): string {

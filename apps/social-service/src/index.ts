@@ -150,7 +150,7 @@ startContentScheduler();
 startFollowerSnapshotScheduler();
 startMentionPollScheduler();
 
-// Pull Meta App ID/Secret + webhook verify tokens from platform DB BEFORE we start
+// Pull Meta/Threads/Twitter/LinkedIn OAuth + webhook verify tokens from platform DB BEFORE we start
 // accepting traffic. Platform adapters and webhook signature/handshake verification
 // read these from process.env at call time, so a request arriving during the
 // hydration window would otherwise see empty values and 403 the caller (Meta /
