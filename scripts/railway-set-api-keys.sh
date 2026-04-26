@@ -56,7 +56,10 @@ set_var() {
 echo "Configuring API keys and optional variables for Railway services..."
 echo ""
 
-# --- Anthropic (AI: discovery, strategy) ---
+# --- Anthropic (AI: discovery, content, brand voice, etc.) ---
+# After setting env keys, a platform admin should still map tasks to models in
+# Admin → API & Platform → "LLM providers & task routing" → AI Action Assignments
+# (or rely on a single key + platform-service defaults, depending on deployment).
 if [[ -n "$CLAUDE_API_KEY" ]]; then
   set_var "clients-service" "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
   set_var "social-service"  "CLAUDE_API_KEY" "$CLAUDE_API_KEY"

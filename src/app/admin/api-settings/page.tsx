@@ -768,8 +768,300 @@ export default function ApiSettingsPage() {
         </button>
       </div>
 
+      <div className="mb-6 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/90 dark:bg-indigo-950/40 px-4 py-3 text-sm text-slate-800 dark:text-slate-200">
+        <p className="font-semibold text-slate-900 dark:text-slate-100">LLM keys &amp; AI Action Assignments</p>
+        <p className="mt-1.5 text-slate-600 dark:text-slate-300 leading-relaxed">
+          <strong>1.</strong> In <strong>LLM providers &amp; task routing</strong> (section below), click <em>Add provider</em> and save a key, or set <code className="text-xs font-mono bg-white/60 dark:bg-slate-800/80 px-1 py-0.5 rounded">CLAUDE_API_KEY</code> on <code className="text-xs font-mono">clients-service</code> (Railway CLI or <code className="text-xs font-mono">./scripts/railway-set-api-keys.sh</code>).{" "}
+          <strong>2.</strong> In the same section, open <strong>AI Action Assignments</strong> and map each task (content, discovery, strategy, etc.) to a provider. Without both steps, product features can return 503. Quick CLI:{" "}
+          <code className="text-xs font-mono">railway variable set -s clients-service &quot;CLAUDE_API_KEY=sk-ant-...&quot;</code>
+        </p>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <a className="text-indigo-600 dark:text-indigo-400 hover:underline" href="#platform-integrations">Platform integrations (email, Meta, etc.)</a>
+          {" · "}
+          <a className="text-indigo-600 dark:text-indigo-400 hover:underline" href="#branding-settings">Branding &amp; storage</a>
+        </p>
+      </div>
+
+      {/* LLM providers, tests, and per-task AI routing (anchor #ai-llm-section) */}
+      <div id="ai-llm-section" className="scroll-mt-6 space-y-6">
+      <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">LLM providers &amp; task routing</h2>
+      <p className="text-sm text-slate-500 dark:text-slate-400 -mt-4">
+        Configure keys below, then use <strong>AI Action Assignments</strong> to pick which model handles Content vs Discovery, etc.
+      </p>
+      {/* AI Provider Connection Test */}
+      <div className="mb-6 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">AI Provider Status</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Test each configured AI provider connection</p>
+          </div>
+        <button
+          type="button"
+          onClick={() => testApiConnections()}
+          disabled={testLoading || configs.length === 0}
+          className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+            {testLoading ? "Testing..." : "Test all providers"}
+        </button>
+        </div>
+        {testResults != null && (
+          <div className="space-y-2">
+            {testResults.map((r) => (
+              <div key={r.id || r.displayName} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${r.status === "ok" ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"}`}>
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${r.status === "ok" ? "bg-emerald-500" : "bg-red-500"}`} />
+                <span className="font-medium">{r.displayName || r.provider || "\u2014"}</span>
+                <span className="text-xs">{r.status === "ok" ? "Connection OK" : r.message ?? "Error"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Provider cards */}
+
+      <div className="space-y-3 mb-8">
+        {configs.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-8 text-center">
+            <p className="text-slate-500 dark:text-slate-400 mb-2">No API providers configured yet.</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">
+              The application falls back to <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">CLAUDE_API_KEY</code> and <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">AI_MODEL</code> env vars if no providers are configured here.
+            </p>
+          </div>
+        ) : (
+          configs.map((c) => {
+            const tr = testResults?.find((r) => r.id === c.id);
+            const dotColor = tr
+              ? tr.status === "ok" ? "bg-emerald-500" : "bg-red-500"
+              : c.isActive ? "bg-emerald-500" : "bg-slate-300";
+            return (
+            <div
+              key={c.id}
+              className={`bg-white dark:bg-slate-900/95 rounded-xl border ${
+                c.isActive ? "border-slate-200 dark:border-slate-700" : "border-slate-200 dark:border-slate-700 opacity-60"
+              } p-4`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                    <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
+                  <div>
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{c.displayName}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {c.provider} / {c.model} · Priority {c.priority} · Max {c.maxTokens} tokens
+                    </p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                      Key: {c.apiKey} · Cost: ${c.costPer1kIn}/1K in, ${c.costPer1kOut}/1K out
+                    </p>
+                    {c.notes && <p className="text-xs text-slate-400 mt-1">{c.notes}</p>}
+                      {tr && (
+                        <p className={`text-xs mt-1 font-medium ${tr.status === "ok" ? "text-emerald-600" : "text-red-600"}`}>
+                          {tr.status === "ok" ? "Connection verified" : tr.message || "Connection failed"}
+                        </p>
+                      )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => testApiConnections(c.id)}
+                    disabled={testLoading}
+                    className="px-2 py-1 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
+                  >
+                    Test
+                  </button>
+                  <button
+                    onClick={() => handleToggleActive(c)}
+                    className={`px-2 py-1 rounded text-xs ${
+                      c.isActive
+                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                    }`}
+                  >
+                    {c.isActive ? "Active" : "Inactive"}
+                  </button>
+                  <button
+                    onClick={() => startEdit(c)}
+                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(c.id)}
+                    className="text-xs text-red-600 dark:text-red-400 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Add / Edit form */}
+      {showAdd && (
+        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
+            {editId ? "Edit provider" : "Add provider"}
+          </h2>
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 rounded text-sm border border-red-100 dark:border-red-900/50">{error}</div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Provider</label>
+              <select
+                value={form.provider}
+                onChange={(e) => handleProviderChange(e.target.value)}
+                disabled={!!editId}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              >
+                {Object.entries(PROVIDER_PRESETS).map(([key, p]) => (
+                  <option key={key} value={key}>
+                    {p.displayName}
+                  </option>
+                ))}
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Display name</label>
+              <input
+                type="text"
+                value={form.displayName}
+                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Key</label>
+              <PasswordInput
+                value={form.apiKey}
+                onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
+                placeholder={editId ? "Leave blank to keep current" : "sk-..."}
+                className="border-slate-300 dark:border-slate-600 text-sm font-mono dark:bg-slate-800 dark:text-slate-100 focus:ring-indigo-500 dark:focus:ring-indigo-400"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Model</label>
+              {PROVIDER_PRESETS[form.provider] ? (
+                <select
+                  value={form.model}
+                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+                >
+                  {PROVIDER_PRESETS[form.provider].models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={form.model}
+                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+                />
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Max tokens</label>
+              <input
+                type="number"
+                value={form.maxTokens}
+                onChange={(e) => setForm((f) => ({ ...f, maxTokens: parseInt(e.target.value) || 4000 }))}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Priority (lower = used first)</label>
+              <input
+                type="number"
+                value={form.priority}
+                onChange={(e) => setForm((f) => ({ ...f, priority: parseInt(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Cost per 1K input tokens ($)</label>
+              <input
+                type="number"
+                step="0.001"
+                value={form.costPer1kIn}
+                onChange={(e) => setForm((f) => ({ ...f, costPer1kIn: parseFloat(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Cost per 1K output tokens ($)</label>
+              <input
+                type="number"
+                step="0.001"
+                value={form.costPer1kOut}
+                onChange={(e) => setForm((f) => ({ ...f, costPer1kOut: parseFloat(e.target.value) || 0 }))}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Notes</label>
+              <textarea
+                value={form.notes}
+                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                rows={2}
+                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
+                placeholder="Optional notes (e.g. use for content only, budget limit)"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+                  className="rounded"
+                />
+                <span className="text-sm text-slate-700 dark:text-slate-300">Active</span>
+              </label>
+            </div>
+          </div>
+          <div className="flex gap-3 mt-6">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50 text-sm"
+            >
+              {saving ? "Saving..." : editId ? "Update" : "Create"}
+            </button>
+            <button
+              onClick={resetForm}
+              className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* AI Action Assignments — Platform admin only */}
+      <div id="ai-action-assignments" className="mt-10 mb-8 scroll-mt-6">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">AI Action Assignments</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
+          Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried. For the marketing Pulse chatbot, use{" "}
+          <strong>Pulse (marketing chatbot)</strong> or click <strong>Sync with Content</strong> to match your Content chain (e.g. Gemini Flash first, Groq second — as on Railway).
+        </p>
+        <AiActionAssignments
+          configs={configs.filter((c) => c.isActive)}
+          assignments={aiAssignments}
+          onSave={fetchConfigs}
+          apiFetch={apiFetch}
+        />
+        <PulseChatbotAgentsPanel apiFetch={apiFetch} />
+      </div>
+      </div>
+
       {/* Platform Integrations Dashboard */}
-      <div className="mb-8 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div id="platform-integrations" className="mb-8 scroll-mt-6 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Platform Integrations</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Live status of all APIs and services powering the platform</p>
@@ -1097,7 +1389,7 @@ export default function ApiSettingsPage() {
       </div>
 
       {/* Branding & Business Settings */}
-      <div className="mb-8 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div id="branding-settings" className="mb-8 scroll-mt-6 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Branding &amp; Business Settings</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Configurable platform-wide settings stored in the database</p>
@@ -1216,278 +1508,7 @@ export default function ApiSettingsPage() {
         </div>
       </div>
 
-      {/* AI Provider Connection Test */}
-      <div className="mb-6 bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-5">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">AI Provider Status</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Test each configured AI provider connection</p>
-          </div>
-        <button
-          type="button"
-          onClick={() => testApiConnections()}
-          disabled={testLoading || configs.length === 0}
-          className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-            {testLoading ? "Testing..." : "Test all providers"}
-        </button>
-        </div>
-        {testResults != null && (
-          <div className="space-y-2">
-            {testResults.map((r) => (
-              <div key={r.id || r.displayName} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${r.status === "ok" ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"}`}>
-                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${r.status === "ok" ? "bg-emerald-500" : "bg-red-500"}`} />
-                <span className="font-medium">{r.displayName || r.provider || "\u2014"}</span>
-                <span className="text-xs">{r.status === "ok" ? "Connection OK" : r.message ?? "Error"}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Provider cards */}
-
-      <div className="space-y-3 mb-8">
-        {configs.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-8 text-center">
-            <p className="text-slate-500 dark:text-slate-400 mb-2">No API providers configured yet.</p>
-            <p className="text-sm text-slate-400 dark:text-slate-500">
-              The application falls back to <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">CLAUDE_API_KEY</code> and <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-slate-800 dark:text-slate-200">AI_MODEL</code> env vars if no providers are configured here.
-            </p>
-          </div>
-        ) : (
-          configs.map((c) => {
-            const tr = testResults?.find((r) => r.id === c.id);
-            const dotColor = tr
-              ? tr.status === "ok" ? "bg-emerald-500" : "bg-red-500"
-              : c.isActive ? "bg-emerald-500" : "bg-slate-300";
-            return (
-            <div
-              key={c.id}
-              className={`bg-white dark:bg-slate-900/95 rounded-xl border ${
-                c.isActive ? "border-slate-200 dark:border-slate-700" : "border-slate-200 dark:border-slate-700 opacity-60"
-              } p-4`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{c.displayName}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {c.provider} / {c.model} · Priority {c.priority} · Max {c.maxTokens} tokens
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">
-                      Key: {c.apiKey} · Cost: ${c.costPer1kIn}/1K in, ${c.costPer1kOut}/1K out
-                    </p>
-                    {c.notes && <p className="text-xs text-slate-400 mt-1">{c.notes}</p>}
-                      {tr && (
-                        <p className={`text-xs mt-1 font-medium ${tr.status === "ok" ? "text-emerald-600" : "text-red-600"}`}>
-                          {tr.status === "ok" ? "Connection verified" : tr.message || "Connection failed"}
-                        </p>
-                      )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => testApiConnections(c.id)}
-                    disabled={testLoading}
-                    className="px-2 py-1 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
-                  >
-                    Test
-                  </button>
-                  <button
-                    onClick={() => handleToggleActive(c)}
-                    className={`px-2 py-1 rounded text-xs ${
-                      c.isActive
-                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    {c.isActive ? "Active" : "Inactive"}
-                  </button>
-                  <button
-                    onClick={() => startEdit(c)}
-                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(c.id)}
-                    className="text-xs text-red-600 dark:text-red-400 hover:underline"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Add / Edit form */}
-      {showAdd && (
-        <div className="bg-white dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-            {editId ? "Edit provider" : "Add provider"}
-          </h2>
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 rounded text-sm border border-red-100 dark:border-red-900/50">{error}</div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Provider</label>
-              <select
-                value={form.provider}
-                onChange={(e) => handleProviderChange(e.target.value)}
-                disabled={!!editId}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              >
-                {Object.entries(PROVIDER_PRESETS).map(([key, p]) => (
-                  <option key={key} value={key}>
-                    {p.displayName}
-                  </option>
-                ))}
-                <option value="custom">Custom</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Display name</label>
-              <input
-                type="text"
-                value={form.displayName}
-                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API Key</label>
-              <PasswordInput
-                value={form.apiKey}
-                onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
-                placeholder={editId ? "Leave blank to keep current" : "sk-..."}
-                className="border-slate-300 dark:border-slate-600 text-sm font-mono dark:bg-slate-800 dark:text-slate-100 focus:ring-indigo-500 dark:focus:ring-indigo-400"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Model</label>
-              {PROVIDER_PRESETS[form.provider] ? (
-                <select
-                  value={form.model}
-                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-                >
-                  {PROVIDER_PRESETS[form.provider].models.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={form.model}
-                  onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-                />
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Max tokens</label>
-              <input
-                type="number"
-                value={form.maxTokens}
-                onChange={(e) => setForm((f) => ({ ...f, maxTokens: parseInt(e.target.value) || 4000 }))}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Priority (lower = used first)</label>
-              <input
-                type="number"
-                value={form.priority}
-                onChange={(e) => setForm((f) => ({ ...f, priority: parseInt(e.target.value) || 0 }))}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Cost per 1K input tokens ($)</label>
-              <input
-                type="number"
-                step="0.001"
-                value={form.costPer1kIn}
-                onChange={(e) => setForm((f) => ({ ...f, costPer1kIn: parseFloat(e.target.value) || 0 }))}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Cost per 1K output tokens ($)</label>
-              <input
-                type="number"
-                step="0.001"
-                value={form.costPer1kOut}
-                onChange={(e) => setForm((f) => ({ ...f, costPer1kOut: parseFloat(e.target.value) || 0 }))}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Notes</label>
-              <textarea
-                value={form.notes}
-                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                rows={2}
-                className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 outline-none"
-                placeholder="Optional notes (e.g. use for content only, budget limit)"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-                  className="rounded"
-                />
-                <span className="text-sm text-slate-700 dark:text-slate-300">Active</span>
-              </label>
-            </div>
-          </div>
-          <div className="flex gap-3 mt-6">
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-50 text-sm"
-            >
-              {saving ? "Saving..." : editId ? "Update" : "Create"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 text-sm"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* AI Action Assignments — Platform admin only */}
-      <div className="mt-10 mb-8">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">AI Action Assignments</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-          Assign which API provider is used for each AI action. Set fallback order — if the primary fails, the next is tried. For the marketing Pulse chatbot, use{" "}
-          <strong>Pulse (marketing chatbot)</strong> or click <strong>Sync with Content</strong> to match your Content chain (e.g. Gemini Flash first, Groq second — as on Railway).
-        </p>
-        <AiActionAssignments
-          configs={configs.filter((c) => c.isActive)}
-          assignments={aiAssignments}
-          onSave={fetchConfigs}
-          apiFetch={apiFetch}
-        />
-        <PulseChatbotAgentsPanel apiFetch={apiFetch} />
-      </div>
-
-      {/* Strategy guide */}
+            {/* Strategy guide */}
       <div className="mt-8 bg-indigo-50/50 dark:bg-indigo-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/40 p-6">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Multi-API Strategy Guide</h3>
         <div className="text-sm text-slate-700 dark:text-slate-300 space-y-3">

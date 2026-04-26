@@ -253,10 +253,12 @@ export default function ApiSettingsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">API Settings</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Configure AI providers for your agency. Active providers are used in order of priority.
+            Configure AI provider keys for your agency (own-API plans). They are used in priority order.
           </p>
           <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
-            Pulse search, news, and YouTube footprint integrations are managed by the platform administrator.
+            <strong>Task routing</strong> (which model runs Content vs Discovery, brand voice, etc.) is set by the <strong>platform admin</strong> in{" "}
+            <a href="/admin/api-settings" className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">Admin → API &amp; Platform</a>
+            → <em>LLM providers &amp; task routing</em> → AI Action Assignments. Pulse / Serper / Meta keys are also set there.
           </p>
         </div>
         <button
