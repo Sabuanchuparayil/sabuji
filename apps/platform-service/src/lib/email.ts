@@ -6,18 +6,14 @@ const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
 export async function sendAgencyInviteEmail(to: string, inviteLink: string, agencyName: string): Promise<boolean> {
-  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
+  const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("RESEND_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  const key = plunkKey?.trim() ?? null;
   const baseUrl = plunkBaseUrl?.trim() || undefined;
-  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
-    console.warn("[email] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
-  }
   const from = fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM;
   const brand = platformName || NEUTRAL_DEFAULT_BRAND;
 

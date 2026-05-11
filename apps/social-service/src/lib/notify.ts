@@ -16,18 +16,14 @@ export async function notifyPublishFailed(params: {
   recipientEmails?: string[];
 }): Promise<void> {
   console.error("[notify] Publish failed:", params);
-  const [plunkKey, legacyResendKey, plunkBaseUrl, emailFrom, platformName] = await Promise.all([
+  const [plunkKey, plunkBaseUrl, emailFrom, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("RESEND_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  const key = plunkKey?.trim() ?? null;
   const baseUrl = plunkBaseUrl?.trim() || undefined;
-  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
-    console.warn("[notify] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
-  }
   const from =
     process.env.NOTIFY_EMAIL_FROM?.trim() ||
     emailFrom ||

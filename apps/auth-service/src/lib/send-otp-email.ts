@@ -2,18 +2,14 @@ import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/
 import { resolveSetting } from "./platform-settings";
 
 export async function sendSignupOtpEmail(to: string, otp: string): Promise<boolean> {
-  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
+  const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("RESEND_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
+  const key = plunkKey?.trim() ?? null;
   const baseUrl = plunkBaseUrl?.trim() || undefined;
-  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
-    console.warn("[email] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
-  }
   const from = fromEmail || process.env.EMAIL_FROM || defaultTransactionalFromHeader();
   const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
 

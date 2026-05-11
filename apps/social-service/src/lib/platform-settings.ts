@@ -6,7 +6,6 @@ let cache: { data: Record<string, string | null>; ts: number } | null = null;
 const KEYS = [
   "PLUNK_API_KEY",
   "PLUNK_API_BASE_URL",
-  "RESEND_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",
   "META_AD_LIBRARY_TOKEN",

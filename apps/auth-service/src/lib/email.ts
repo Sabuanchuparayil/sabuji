@@ -7,34 +7,25 @@ const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
 async function loadEmailConfig() {
-  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
+  const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("RESEND_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const key = plunkKey || legacyResendKey;
 
-  // Diagnostic logging for email configuration issues
-  if (!key) {
-    console.warn("[email] No PLUNK_API_KEY or RESEND_API_KEY found. Check Admin → API Settings or environment variables.");
+  if (!plunkKey) {
+    console.warn("[email] PLUNK_API_KEY not found. Set it in Admin → API Settings or as an environment variable.");
   }
   if (!fromEmail && !process.env.EMAIL_FROM) {
-    console.warn("[email] No EMAIL_FROM configured. Set it in Admin → API Settings or as an environment variable.");
+    console.warn("[email] EMAIL_FROM not configured. Set it in Admin → API Settings or as an environment variable.");
   }
-  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
-    console.warn(
-      "[email] RESEND_API_KEY is set but PLUNK_API_KEY is not — Plunk transport will reject Resend keys. " +
-        "Set PLUNK_API_KEY (sk_…) in admin settings."
-    );
-  }
-  if (key && process.env.NODE_ENV !== "production") {
-    console.log(`[email] Config loaded: key=${key ? "set" : "missing"}, from=${fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM}, baseUrl=${plunkBaseUrl || "default (api.useplunk.com)"}`);
+  if (plunkKey && process.env.NODE_ENV !== "production") {
+    console.log(`[email] Config loaded: key=set, from=${fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM}, baseUrl=${plunkBaseUrl || "default (api.useplunk.com)"}`);
   }
 
   return {
-    key: key?.trim() ?? null,
+    key: plunkKey?.trim() ?? null,
     baseUrl: plunkBaseUrl?.trim() || undefined,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,

@@ -1111,7 +1111,7 @@ export default function ApiSettingsPage() {
                 keys: [
                   { settingKey: "PLUNK_API_KEY", testKey: "plunk", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
                   { settingKey: "PLUNK_API_BASE_URL", testKey: "", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
-                  { settingKey: "RESEND_API_KEY", testKey: "resend", icon: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" },
+                  { settingKey: "EMAIL_FROM", testKey: "", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
                   { settingKey: "STRIPE_SECRET_KEY", testKey: "stripe", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
                 ],
               },
@@ -1253,8 +1253,8 @@ export default function ApiSettingsPage() {
                 </div>
                 {section.title === "Platform Services" && (
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    <strong>Plunk</strong> (<a href="https://docs.useplunk.com/api-reference/transactional/send" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">docs</a>) replaced Resend as the transactional email provider. Paste your Plunk <strong>secret</strong> API key (starts with <code className="font-mono text-[10px]">sk_</code>) — find it under <em>Project Settings → API Keys</em>. The "secret" key is required; the "public" pk_ key cannot send mail.
-                    {" "}The legacy <strong>RESEND_API_KEY</strong> row is kept only for back-compat: if Plunk is unset and a Resend key is still present, services will warn and the email will fail (Plunk's API rejects Resend keys). Migrate by saving a Plunk key here and removing the Resend value.
+                    <strong>Plunk</strong> (<a href="https://docs.useplunk.com/api-reference/transactional/send" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">docs</a>) is the transactional email provider for password resets, magic links, invites, and notifications. Paste your Plunk <strong>secret</strong> API key (starts with <code className="font-mono text-[10px]">sk_</code>) — find it under <em>Project Settings → API Keys</em>. The "secret" key is required; the "public" pk_ key cannot send mail.
+                    {" "}<strong>EMAIL_FROM</strong> must match a verified sender domain in your Plunk project (e.g. <code className="font-mono text-[10px]">Sabuji {"<noreply@sabujipro.com>"}</code>).
                     {" "}Plunk runs two API hosts and a key only works on whichever platform issued it. Leave <strong>PLUNK_API_BASE_URL</strong> blank for the legacy <code className="font-mono text-[10px]">https://api.useplunk.com</code> host, or set it to <code className="font-mono text-[10px]">https://next-api.useplunk.com</code> if your account is on Plunk's new platform — the integration test reports which host your key matches.
                   </p>
                 )}

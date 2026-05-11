@@ -1055,7 +1055,7 @@ router.get("/integrations", async (_req, res) => {
   const has = (key: string) => dbKeys.has(key) || !!(process.env[key]?.trim());
 
   const platform = {
-    plunk: { configured: has("PLUNK_API_KEY") || has("RESEND_API_KEY"), label: "Email (Plunk)" },
+    plunk: { configured: has("PLUNK_API_KEY"), label: "Email (Plunk)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
     googleSignIn: {
@@ -1119,25 +1119,19 @@ router.post("/integrations/test", async (req, res) => {
   const { integration } = req.body ?? {};
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
 
-  if (!integration || integration === "plunk" || integration === "resend") {
+  if (!integration || integration === "plunk") {
     const plunkKey = await resolveSetting("PLUNK_API_KEY");
-    const legacyKey = await resolveSetting("RESEND_API_KEY");
     const configuredBaseUrl = (await resolveSetting("PLUNK_API_BASE_URL"))?.trim() || "";
-    const key = plunkKey || legacyKey;
-    if (!key) {
-      results.push({ name: "Email (Plunk)", status: "not_configured" });
+    if (!plunkKey) {
+      results.push({ name: "Email (Plunk)", status: "not_configured", message: "Set PLUNK_API_KEY (sk_…) in Admin → API Settings." });
     } else {
-      // Plunk has two hosts (legacy api.useplunk.com and the new next-api.useplunk.com)
-      // and a key is only valid on whichever platform issued it. Probe the configured
-      // host first, then the other so we can tell the operator which base URL their key
-      // actually belongs to instead of failing opaquely.
       const primary = configuredBaseUrl || DEFAULT_PLUNK_BASE_URL;
       const secondary = primary === NEXT_PLUNK_BASE_URL ? DEFAULT_PLUNK_BASE_URL : NEXT_PLUNK_BASE_URL;
-      const primaryProbe = await probePlunkBaseUrl(key, primary);
+      const primaryProbe = await probePlunkBaseUrl(plunkKey, primary);
       let working: string | null = primaryProbe.ok ? primary : null;
       let secondaryProbe: { ok: boolean; status: number; error?: string } | null = null;
       if (!working) {
-        const probe = await probePlunkBaseUrl(key, secondary);
+        const probe = await probePlunkBaseUrl(plunkKey, secondary);
         secondaryProbe = probe;
         if (probe.ok) working = secondary;
       }
@@ -1153,15 +1147,16 @@ router.post("/integrations/test", async (req, res) => {
         results.push({ name: "Email (Plunk)", status: "error", message });
       } else {
         const messages: string[] = [];
-        if (!plunkKey) {
-          messages.push("Using legacy RESEND_API_KEY value — set PLUNK_API_KEY (sk_…) for clarity.");
-        }
         if (working !== primary) {
           messages.push(
             `Key is for ${working} — set PLUNK_API_BASE_URL to "${working}" in Admin → API Settings (currently ${configuredBaseUrl ? `"${configuredBaseUrl}"` : "default https://api.useplunk.com"}); otherwise transactional emails will fail with 401.`
           );
         } else if (configuredBaseUrl) {
           messages.push(`Verified against ${working}.`);
+        }
+        const emailFrom = await resolveSetting("EMAIL_FROM");
+        if (!emailFrom) {
+          messages.push("Warning: EMAIL_FROM is not set — emails will fail. Set it in Admin → API Settings.");
         }
         results.push({
           name: "Email (Plunk)",
@@ -1232,7 +1227,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   META_AD_LIBRARY_TOKEN: { label: "Meta Marketing API token (Ad Library)", category: "social", envKey: "META_AD_LIBRARY_TOKEN", service: "social", sensitive: true },
   PLUNK_API_KEY:        { label: "Email Service (Plunk) — secret API key (sk_…)", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
   PLUNK_API_BASE_URL:   { label: "Plunk API base URL — leave blank for legacy https://api.useplunk.com; set to https://next-api.useplunk.com if your account lives on Plunk's new platform", category: "platform", envKey: "PLUNK_API_BASE_URL" },
-  RESEND_API_KEY:       { label: "Email Service (Resend) API Key — DEPRECATED, use PLUNK_API_KEY", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
+  NOTIFY_EMAIL_FROM:    { label: "Transactional email sender (e.g. Sabuji <noreply@sabujipro.com>)", category: "platform", envKey: "NOTIFY_EMAIL_FROM" },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
   PLATFORM_NAME:        { label: "Platform Name", category: "branding", envKey: "PLATFORM_NAME" },

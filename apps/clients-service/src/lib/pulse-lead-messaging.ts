@@ -60,18 +60,14 @@ async function emailSendContext(): Promise<{
   brand: string;
   appBase: string;
 }> {
-  const [plunkKey, legacyResendKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
+  const [plunkKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("RESEND_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
-  const key = (plunkKey || legacyResendKey)?.trim() ?? null;
-  if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
-    console.warn("[pulse-lead] RESEND_API_KEY is set but PLUNK_API_KEY is not — set PLUNK_API_KEY (sk_…)");
-  }
+  const key = plunkKey?.trim() ?? null;
   const configured =
     (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
