@@ -15,12 +15,24 @@ async function loadEmailConfig() {
     resolveSetting("PLATFORM_NAME"),
   ]);
   const key = plunkKey || legacyResendKey;
+
+  // Diagnostic logging for email configuration issues
+  if (!key) {
+    console.warn("[email] No PLUNK_API_KEY or RESEND_API_KEY found. Check Admin → API Settings or environment variables.");
+  }
+  if (!fromEmail && !process.env.EMAIL_FROM) {
+    console.warn("[email] No EMAIL_FROM configured. Set it in Admin → API Settings or as an environment variable.");
+  }
   if (legacyResendKey && !plunkKey && process.env.NODE_ENV === "production") {
     console.warn(
       "[email] RESEND_API_KEY is set but PLUNK_API_KEY is not — Plunk transport will reject Resend keys. " +
         "Set PLUNK_API_KEY (sk_…) in admin settings."
     );
   }
+  if (key && process.env.NODE_ENV !== "production") {
+    console.log(`[email] Config loaded: key=${key ? "set" : "missing"}, from=${fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM}, baseUrl=${plunkBaseUrl || "default (api.useplunk.com)"}`);
+  }
+
   return {
     key: key?.trim() ?? null,
     baseUrl: plunkBaseUrl?.trim() || undefined,
@@ -32,11 +44,11 @@ async function loadEmailConfig() {
 export async function sendMagicLinkEmail(to: string, loginLink: string): Promise<boolean> {
   const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
-    if (process.env.NODE_ENV === "production") console.error("PLUNK_API_KEY not set; cannot send email");
+    console.error("[email] Cannot send magic link: PLUNK_API_KEY not set. Configure in Admin → API Settings.");
     return false;
   }
   if (!from?.trim()) {
-    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send email");
+    console.error("[email] Cannot send magic link: EMAIL_FROM not configured. Set it in Admin → API Settings.");
     return false;
   }
   const result = await sendPlunkTransactional({
@@ -55,18 +67,20 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
       </div>
     `,
   });
-  if (!result.ok) console.error("[email] Plunk error:", result.error);
+  if (!result.ok) {
+    console.error(`[email] Magic link email failed: ${result.error} (status: ${result.status}). Check PLUNK_API_KEY and PLUNK_API_BASE_URL match your Plunk account type.`);
+  }
   return result.ok;
 }
 
 export async function sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
   const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
-    if (process.env.NODE_ENV === "production") console.error("PLUNK_API_KEY not set; cannot send password reset email");
+    console.error("[email] Cannot send password reset: PLUNK_API_KEY not set. Configure in Admin → API Settings.");
     return false;
   }
   if (!from?.trim()) {
-    if (process.env.NODE_ENV === "production") console.error("EMAIL_FROM / NEUTRAL_EMAIL_FROM not configured; cannot send email");
+    console.error("[email] Cannot send password reset: EMAIL_FROM not configured. Set it in Admin → API Settings.");
     return false;
   }
   const result = await sendPlunkTransactional({
@@ -85,6 +99,8 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
       </div>
     `,
   });
-  if (!result.ok) console.error("[email] Plunk error:", result.error);
+  if (!result.ok) {
+    console.error(`[email] Password reset email failed: ${result.error} (status: ${result.status}). Check PLUNK_API_KEY and PLUNK_API_BASE_URL match your Plunk account type.`);
+  }
   return result.ok;
 }
