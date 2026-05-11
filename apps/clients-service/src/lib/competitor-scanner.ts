@@ -228,8 +228,9 @@ function parsePageSnapshot(html: string, url?: string): PageSnapshot {
   const h1Matches = html.match(/<h1[^>]*>[\s\S]*?<\/h1>/gi) ?? [];
   const h1Count = h1Matches.length;
   // Strip all HTML tags from the first H1 to get plain text content
-  const h1Text = h1Count > 0 
-    ? (h1Matches[0].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() || null) 
+  const firstH1 = h1Matches[0];
+  const h1Text = h1Count > 0 && firstH1
+    ? (firstH1.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() || null) 
     : null;
 
   // Enhanced: Mobile viewport

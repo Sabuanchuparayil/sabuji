@@ -88,9 +88,10 @@ export async function classifySentimentAI(
 
   const userPrompt = `Classify sentiment for each mention:\n${lines.join("\n\n")}`;
 
-  const action = "trend_analysis" as AiAction;
+  const action: AiAction = "trend_analysis";
 
-  const parsed = await runWithAiFallback(agencyId, action, async ({ client, model }) => {
+  type SentimentRow = { index?: number; sentiment?: string; score?: number };
+  const parsed: SentimentRow[] = await runWithAiFallback(agencyId, action, async ({ client, model }) => {
     const response = await client.messages.create({
       model,
       max_tokens: 2000,
@@ -99,13 +100,13 @@ export async function classifySentimentAI(
     const text = extractAiText(response as { content?: Array<{ type?: string; text?: string }> });
     const m = text.match(/\[[\s\S]*\]/);
     if (!m) throw new Error("No JSON array in AI sentiment response");
-    const arr = JSON.parse(m[0]) as Array<{ index?: number; sentiment?: string; score?: number }>;
+    const arr = JSON.parse(m[0]) as SentimentRow[];
     return arr;
   });
 
   const out: Array<{ sentiment: string; sentimentScore: number }> = [];
   for (let i = 0; i < batch.length; i++) {
-    const row = parsed.find((p) => p.index === i) ?? parsed[i];
+    const row = parsed.find((p: SentimentRow) => p.index === i) ?? parsed[i];
     let sentiment = String(row?.sentiment ?? "neutral").toLowerCase();
     if (sentiment !== "positive" && sentiment !== "negative" && sentiment !== "neutral") {
       sentiment = "neutral";

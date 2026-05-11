@@ -2,7 +2,7 @@ import { getAiConfig as sharedGetAiConfig, getServiceUrl } from "@sabuji/shared"
 import { internalFetch } from "./internal-fetch";
 import { createAiClient, type UnifiedAiClient } from "./ai-client";
 
-export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis" | "pulse_chat";
+export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis" | "pulse_chat" | "intelligence" | "image_generation" | "video_generation";
 
 export type AiConfigProvider = { apiKey: string; model: string; provider: string };
 export type AiResolvedConfig = { apiKey: string; model: string; provider?: string };

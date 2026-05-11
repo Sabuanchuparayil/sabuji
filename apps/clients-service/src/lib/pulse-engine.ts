@@ -753,17 +753,17 @@ Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prio
         impact: ["high", "medium", "low"].includes(String(a.impact ?? "")) ? a.impact as "high" | "medium" | "low" : "medium",
       })) : [];
 
-      // Remove any areas that primarily recommend banned platforms
-      if (bannedLower.length > 0) {
-        areas = areas.filter((a) => {
-          const combined = `${a.area} ${a.description} ${a.example}`;
-          // Filter out if the area title explicitly mentions a banned platform
-          const areaTitleMentionsBanned = bannedLower.some((b) => a.area.toLowerCase().includes(b));
-          if (areaTitleMentionsBanned) return false;
-          // Keep if only a minor mention in description/example (might be comparison context)
-          return true;
-        });
-      }
+    // Remove any areas that primarily recommend banned platforms
+    if (bannedLower.length > 0) {
+      areas = areas.filter((a: { area: string; description: string; example: string }) => {
+        const _combined = `${a.area} ${a.description} ${a.example}`;
+        // Filter out if the area title explicitly mentions a banned platform
+        const areaTitleMentionsBanned = bannedLower.some((b) => a.area.toLowerCase().includes(b));
+        if (areaTitleMentionsBanned) return false;
+        // Keep if only a minor mention in description/example (might be comparison context)
+        return true;
+      });
+    }
 
       // Also filter banned platform mentions from executive summary
       let execSummary = typeof parsed.executiveSummary === "string" ? parsed.executiveSummary : fallback.executiveSummary;
