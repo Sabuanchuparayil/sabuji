@@ -187,7 +187,12 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         code: "LAUNCH_IN_PROGRESS",
       });
     }
-    throw e;
+    svcLog.error(`[ads/launch] Failed to create launch attempt for campaign ${id}:`, e);
+    return res.status(500).json({
+      error: "Failed to initialize launch",
+      detail: e instanceof Error ? e.message : "Database error while creating launch attempt.",
+      code: "LAUNCH_INIT_FAILED",
+    });
   }
 
   try {
