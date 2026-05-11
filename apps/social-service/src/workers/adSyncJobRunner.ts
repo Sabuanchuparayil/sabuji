@@ -30,10 +30,10 @@ function calculateBudgetStatus(
     spendPercent = (totalSpend / effectiveBudget) * 100;
     if (spendPercent >= AUTO_PAUSE_THRESHOLD_PERCENT) {
       alert = "exhausted";
-    } else if (spendPercent >= BUDGET_ALERT_THRESHOLD_PERCENT) {
-      alert = "warning";
     } else if (spendPercent >= 95) {
       alert = "critical";
+    } else if (spendPercent >= BUDGET_ALERT_THRESHOLD_PERCENT) {
+      alert = "warning";
     }
   }
 

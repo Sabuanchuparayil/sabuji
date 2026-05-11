@@ -68,7 +68,15 @@ router.post("/release-publish", async (req, res) => {
 /** POST /internal/ads/campaigns/:id/launch — called by Clients service when campaign_launch approval is granted. Performs actual platform launch. */
 router.post("/ads/campaigns/:id/launch", async (req, res) => {
   const id = req.params.id;
-  const idempotencyKey = req.headers["x-idempotency-key"] as string ?? `launch-${id}-${Date.now()}`;
+  const idempotencyKey = req.headers["x-idempotency-key"] as string | undefined;
+
+  if (!idempotencyKey) {
+    return res.status(400).json({
+      error: "Missing idempotency key",
+      detail: "The x-idempotency-key header is required to prevent duplicate campaign launches.",
+      code: "MISSING_IDEMPOTENCY_KEY",
+    });
+  }
 
   // Check for existing launch attempt with this idempotency key
   const existingAttempt = await prisma.campaignLaunchAttempt.findUnique({
