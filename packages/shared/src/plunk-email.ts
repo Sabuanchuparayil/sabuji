@@ -100,6 +100,13 @@ function extractErrorMessage(parsed: PlunkResponseBody | null, status: number): 
 }
 
 /** Send a single transactional email through Plunk. */
+/** Parse "Display Name <email>" format → { email, name } or plain email → { email }. */
+function parseFromAddress(raw: string): { email: string; name?: string } {
+  const match = raw.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) return { name: match[1].trim().replace(/^["']|["']$/g, ""), email: match[2].trim() };
+  return { email: raw.trim() };
+}
+
 export async function sendPlunkTransactional(input: PlunkSendInput): Promise<PlunkSendResult> {
   if (!input.apiKey?.trim()) {
     return { ok: false, error: "PLUNK_API_KEY missing", status: 0 };
@@ -112,14 +119,16 @@ export async function sendPlunkTransactional(input: PlunkSendInput): Promise<Plu
     return { ok: false, error: "no recipients", status: 0 };
   }
 
+  const sender = parseFromAddress(input.from);
   const body: Record<string, unknown> = {
     to: recipients.length === 1 ? recipients[0] : recipients,
     subject: input.subject,
     body: input.html,
     subscribed: false, // transactional — never adds the recipient to a contact list
-    from: input.from,
+    from: sender.email,
   };
-  if (input.fromName?.trim()) body.name = input.fromName.trim();
+  const resolvedName = input.fromName?.trim() || sender.name;
+  if (resolvedName) body.name = resolvedName;
   if (input.replyTo?.trim()) body.reply = input.replyTo.trim();
   if (input.headers && Object.keys(input.headers).length > 0) body.headers = input.headers;
 
