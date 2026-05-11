@@ -74,10 +74,34 @@ export default function AdManagerHubPage() {
           { label: "Ad Manager" },
         ]}
       />
+
+      {/* Beta Banner */}
+      <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-xl p-4 flex items-start gap-3">
+        <div className="flex-shrink-0 w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center">
+          <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-semibold bg-indigo-600 text-white px-2 py-0.5 rounded-full">BETA</span>
+            <span className="text-sm font-medium text-indigo-900">Meta Ads Only</span>
+          </div>
+          <p className="text-sm text-indigo-700">
+            Paid ad campaigns are currently supported for <strong>Meta (Facebook/Instagram)</strong> only. 
+            Google Ads, LinkedIn Ads, TikTok Ads, and X/Twitter Ads are on the roadmap. 
+            Your connected Meta Ad Account will be used for campaign creation and delivery.
+          </p>
+          <p className="text-xs text-indigo-600 mt-2">
+            Tip: Ensure your Facebook connection has an active Ad Account with valid payment method configured in Meta Business Manager.
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Ad Manager</h1>
-          <p className="text-sm text-slate-500 mt-1">Campaigns across your brands. Live launch is currently supported for Meta (Facebook/Instagram). Other platforms coming soon.</p>
+          <p className="text-sm text-slate-500 mt-1">Manage paid ad campaigns across your brands.</p>
         </div>
         <Link
           href="/dashboard/ads/create"

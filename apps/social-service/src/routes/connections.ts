@@ -606,7 +606,17 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
   const scopes =
     platform === "instagram" || platform === "facebook"
-      ? ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_insights", "pages_manage_posts"]
+      ? [
+          "pages_show_list",
+          "pages_read_engagement",
+          "instagram_basic",
+          "instagram_content_publish",
+          "instagram_manage_insights",
+          "pages_manage_posts",
+          "ads_management",
+          "ads_read",
+          "business_management",
+        ]
       : platform === "twitter"
         ? ["tweet.read", "tweet.write", "users.read", "offline.access"]
         : platform === "linkedin"
@@ -733,6 +743,172 @@ router.post("/:id/refresh", requireWriteAccess, async (req, res) => {
   } catch (e) {
     svcLog.error("Token refresh error:", e);
     res.status(502).json({ error: "Refresh failed" });
+  }
+});
+
+/** GET /connections/:id/ad-accounts — list available Meta ad accounts for this connection */
+router.get("/:id/ad-accounts", async (req, res) => {
+  const id = req.params.id;
+  const conn = await prisma.platformConnection.findUnique({ where: { id } });
+  if (!conn) return res.status(404).json({ error: "Connection not found" });
+  const allowed = await verifyClientAccess(req.user!, conn.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const metaPlatforms = ["meta", "facebook", "instagram"];
+  if (!metaPlatforms.includes(conn.platform.toLowerCase())) {
+    return res.status(400).json({ error: "Ad accounts are only available for Meta platforms" });
+  }
+
+  try {
+    const accessToken = decrypt(conn.accessToken);
+    const adAccountsRes = await fetch(
+      `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_status,currency,funding_source_details,disable_reason&access_token=${encodeURIComponent(accessToken)}`,
+      { signal: AbortSignal.timeout(30_000) }
+    );
+
+    if (!adAccountsRes.ok) {
+      const errText = await adAccountsRes.text();
+      svcLog.warn(`[ad-accounts] Failed to fetch for ${id}:`, errText.slice(0, 200));
+      return res.status(502).json({
+        error: "Failed to fetch ad accounts",
+        detail: "This may indicate the connection lacks ads_management permission. Try reconnecting.",
+      });
+    }
+
+    const data = (await adAccountsRes.json()) as {
+      data?: Array<{
+        id: string;
+        name: string;
+        account_status: number;
+        currency?: string;
+        funding_source_details?: { type?: string; display_string?: string };
+        disable_reason?: number;
+      }>;
+    };
+
+    const accounts = (data.data ?? []).map((acc) => ({
+      id: acc.id.replace(/^act_/, ""),
+      rawId: acc.id,
+      name: acc.name,
+      status: acc.account_status === 1 ? "active" : acc.account_status === 2 ? "disabled" : acc.account_status === 3 ? "unsettled" : "unknown",
+      statusCode: acc.account_status,
+      currency: acc.currency ?? "USD",
+      fundingSource: acc.funding_source_details?.display_string ?? null,
+      disableReason: acc.disable_reason ?? null,
+    }));
+
+    const currentAdAccountId = (conn.metadata as Record<string, unknown> | null)?.adAccountId;
+
+    return res.json({
+      accounts,
+      currentAdAccountId,
+      total: accounts.length,
+    });
+  } catch (e) {
+    svcLog.error("[ad-accounts] Error:", e);
+    return res.status(500).json({ error: "Failed to fetch ad accounts" });
+  }
+});
+
+/** PATCH /connections/:id/ad-account — set or update the ad account for this connection (editors only) */
+router.patch("/:id/ad-account", requireWriteAccess, async (req, res) => {
+  const id = req.params.id;
+  const { adAccountId } = req.body ?? {};
+
+  if (!adAccountId || typeof adAccountId !== "string") {
+    return res.status(400).json({ error: "adAccountId is required" });
+  }
+
+  const conn = await prisma.platformConnection.findUnique({ where: { id } });
+  if (!conn) return res.status(404).json({ error: "Connection not found" });
+  const allowed = await verifyClientAccess(req.user!, conn.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const metaPlatforms = ["meta", "facebook", "instagram"];
+  if (!metaPlatforms.includes(conn.platform.toLowerCase())) {
+    return res.status(400).json({ error: "Ad account can only be set for Meta platforms" });
+  }
+
+  try {
+    const accessToken = decrypt(conn.accessToken);
+    const cleanId = adAccountId.replace(/^act_/, "");
+
+    // Verify the ad account exists and is accessible
+    const verifyRes = await fetch(
+      `https://graph.facebook.com/v21.0/act_${cleanId}?fields=id,name,account_status,currency&access_token=${encodeURIComponent(accessToken)}`,
+      { signal: AbortSignal.timeout(15_000) }
+    );
+
+    if (!verifyRes.ok) {
+      const errText = await verifyRes.text();
+      svcLog.warn(`[ad-account] Verification failed for ${cleanId}:`, errText.slice(0, 200));
+      return res.status(400).json({
+        error: "Invalid ad account",
+        detail: "Could not verify access to this ad account. Ensure you have permission to manage it.",
+      });
+    }
+
+    const verifyData = (await verifyRes.json()) as { id: string; name: string; account_status: number; currency: string };
+
+    if (verifyData.account_status !== 1) {
+      return res.status(400).json({
+        error: "Ad account not active",
+        detail: `This ad account has status ${verifyData.account_status}. Only active accounts (status 1) can be used for campaigns.`,
+      });
+    }
+
+    // Update connection metadata
+    const currentMeta = (conn.metadata && typeof conn.metadata === "object" ? conn.metadata : {}) as Record<string, unknown>;
+    await prisma.platformConnection.update({
+      where: { id },
+      data: {
+        metadata: {
+          ...currentMeta,
+          adAccountId: cleanId,
+          adAccountName: verifyData.name,
+          adAccountCurrency: verifyData.currency,
+          adAccountUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    // Also update any related Facebook/Instagram connections for the same client
+    const relatedConns = await prisma.platformConnection.findMany({
+      where: {
+        clientId: conn.clientId,
+        platform: { in: ["facebook", "instagram", "meta"] },
+        id: { not: id },
+        isActive: true,
+      },
+    });
+
+    for (const related of relatedConns) {
+      const relMeta = (related.metadata && typeof related.metadata === "object" ? related.metadata : {}) as Record<string, unknown>;
+      if (!relMeta.adAccountId) {
+        await prisma.platformConnection.update({
+          where: { id: related.id },
+          data: {
+            metadata: {
+              ...relMeta,
+              adAccountId: cleanId,
+              adAccountName: verifyData.name,
+              adAccountCurrency: verifyData.currency,
+              adAccountUpdatedAt: new Date().toISOString(),
+            },
+          },
+        });
+      }
+    }
+
+    return res.json({
+      ok: true,
+      adAccountId: cleanId,
+      adAccountName: verifyData.name,
+      currency: verifyData.currency,
+    });
+  } catch (e) {
+    svcLog.error("[ad-account] Update error:", e);
+    return res.status(500).json({ error: "Failed to update ad account" });
   }
 });
 

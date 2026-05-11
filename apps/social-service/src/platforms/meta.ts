@@ -13,6 +13,14 @@ import type {
   AdCampaignPayload,
   PlatformCampaign,
   CampaignInsights,
+  AdSetPayload,
+  PlatformAdSet,
+  AdCreativePayload,
+  PlatformAdCreative,
+  AdPayload,
+  PlatformAd,
+  AdImageUploadResult,
+  AdVideoUploadResult,
 } from "./types";
 
 const META_GRAPH = "https://graph.facebook.com";
@@ -431,6 +439,327 @@ export const metaAdapter: PlatformAdapter = {
       return patch;
     } catch {
       return null;
+    }
+  },
+
+  async activateCampaign(connection: ConnectionForAdapter, campaignId: string): Promise<PlatformCampaign> {
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${campaignId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        access_token: connection.accessToken,
+        status: "ACTIVE",
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta campaign activation failed: ${res.status} ${err}`);
+    }
+    return { platformCampaignId: campaignId, status: "ACTIVE" };
+  },
+
+  async pauseCampaign(connection: ConnectionForAdapter, campaignId: string): Promise<PlatformCampaign> {
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${campaignId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        access_token: connection.accessToken,
+        status: "PAUSED",
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta campaign pause failed: ${res.status} ${err}`);
+    }
+    return { platformCampaignId: campaignId, status: "PAUSED" };
+  },
+
+  async createAdSet(connection: ConnectionForAdapter, adSet: AdSetPayload): Promise<PlatformAdSet> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required in connection metadata for ad sets");
+
+    const targeting: Record<string, unknown> = {};
+    if (adSet.targeting.geoLocations) {
+      targeting.geo_locations = {};
+      if (adSet.targeting.geoLocations.countries?.length) {
+        (targeting.geo_locations as Record<string, unknown>).countries = adSet.targeting.geoLocations.countries;
+      }
+      if (adSet.targeting.geoLocations.cities?.length) {
+        (targeting.geo_locations as Record<string, unknown>).cities = adSet.targeting.geoLocations.cities;
+      }
+      if (adSet.targeting.geoLocations.regions?.length) {
+        (targeting.geo_locations as Record<string, unknown>).regions = adSet.targeting.geoLocations.regions;
+      }
+    }
+    if (adSet.targeting.ageMin) targeting.age_min = adSet.targeting.ageMin;
+    if (adSet.targeting.ageMax) targeting.age_max = adSet.targeting.ageMax;
+    if (adSet.targeting.genders?.length) targeting.genders = adSet.targeting.genders;
+    if (adSet.targeting.interests?.length) {
+      targeting.flexible_spec = [{ interests: adSet.targeting.interests }];
+    }
+    if (adSet.targeting.behaviors?.length) {
+      if (targeting.flexible_spec) {
+        (targeting.flexible_spec as Array<Record<string, unknown>>)[0].behaviors = adSet.targeting.behaviors;
+      } else {
+        targeting.flexible_spec = [{ behaviors: adSet.targeting.behaviors }];
+      }
+    }
+    if (adSet.targeting.customAudiences?.length) {
+      targeting.custom_audiences = adSet.targeting.customAudiences;
+    }
+    if (adSet.targeting.excludedCustomAudiences?.length) {
+      targeting.excluded_custom_audiences = adSet.targeting.excludedCustomAudiences;
+    }
+    if (adSet.targeting.locales?.length) targeting.locales = adSet.targeting.locales;
+    if (adSet.targeting.publisherPlatforms?.length) targeting.publisher_platforms = adSet.targeting.publisherPlatforms;
+    if (adSet.targeting.facebookPositions?.length) targeting.facebook_positions = adSet.targeting.facebookPositions;
+    if (adSet.targeting.instagramPositions?.length) targeting.instagram_positions = adSet.targeting.instagramPositions;
+
+    const body: Record<string, unknown> = {
+      access_token: connection.accessToken,
+      name: adSet.name,
+      campaign_id: adSet.campaignId,
+      optimization_goal: adSet.optimizationGoal?.toUpperCase() ?? "REACH",
+      billing_event: adSet.billingEvent?.toUpperCase() ?? "IMPRESSIONS",
+      targeting,
+      status: adSet.status?.toUpperCase() ?? "PAUSED",
+    };
+    if (adSet.bidStrategy) body.bid_strategy = adSet.bidStrategy.toUpperCase();
+    if (adSet.bidAmount) body.bid_amount = Math.round(adSet.bidAmount * 100);
+    if (adSet.dailyBudget) body.daily_budget = Math.round(adSet.dailyBudget * 100);
+    if (adSet.lifetimeBudget) body.lifetime_budget = Math.round(adSet.lifetimeBudget * 100);
+    if (adSet.startTime) body.start_time = adSet.startTime;
+    if (adSet.endTime) body.end_time = adSet.endTime;
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/adsets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta ad set creation failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id: string };
+    return {
+      platformAdSetId: data.id,
+      status: adSet.status?.toUpperCase() ?? "PAUSED",
+      platformData: { name: adSet.name },
+    };
+  },
+
+  async updateAdSet(connection: ConnectionForAdapter, adSetId: string, updates: Partial<AdSetPayload>): Promise<PlatformAdSet> {
+    const body: Record<string, unknown> = { access_token: connection.accessToken };
+    if (updates.name) body.name = updates.name;
+    if (updates.status) body.status = updates.status.toUpperCase();
+    if (updates.dailyBudget) body.daily_budget = Math.round(updates.dailyBudget * 100);
+    if (updates.lifetimeBudget) body.lifetime_budget = Math.round(updates.lifetimeBudget * 100);
+    if (updates.bidAmount) body.bid_amount = Math.round(updates.bidAmount * 100);
+    if (updates.startTime) body.start_time = updates.startTime;
+    if (updates.endTime) body.end_time = updates.endTime;
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${adSetId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta ad set update failed: ${res.status} ${err}`);
+    }
+    return { platformAdSetId: adSetId, status: updates.status?.toUpperCase() ?? "ACTIVE" };
+  },
+
+  async deleteAdSet(connection: ConnectionForAdapter, adSetId: string): Promise<void> {
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${adSetId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token: connection.accessToken }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok && res.status !== 404) {
+      const err = await res.text();
+      throw new Error(`Meta ad set deletion failed: ${res.status} ${err}`);
+    }
+  },
+
+  async uploadAdImage(connection: ConnectionForAdapter, imageData: Buffer | string, filename?: string): Promise<AdImageUploadResult> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required for image upload");
+
+    const isBase64 = typeof imageData === "string";
+    const bytes = isBase64 ? Buffer.from(imageData, "base64") : imageData;
+    const formData = new FormData();
+    formData.append("access_token", connection.accessToken);
+    formData.append("filename", filename ?? "ad_image.jpg");
+    formData.append("bytes", bytes.toString("base64"));
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/adimages`, {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta image upload failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { images?: Record<string, { hash: string; url?: string }> };
+    const imageInfo = Object.values(data.images ?? {})[0];
+    if (!imageInfo?.hash) throw new Error("Meta image upload: no hash returned");
+    return { imageHash: imageInfo.hash, url: imageInfo.url };
+  },
+
+  async uploadAdVideo(connection: ConnectionForAdapter, videoUrl: string, title?: string): Promise<AdVideoUploadResult> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required for video upload");
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/advideos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        access_token: connection.accessToken,
+        file_url: videoUrl,
+        title: title ?? "Ad Video",
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta video upload failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id: string };
+    return { videoId: data.id };
+  },
+
+  async createAdCreative(connection: ConnectionForAdapter, creative: AdCreativePayload): Promise<PlatformAdCreative> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required for ad creative");
+
+    const body: Record<string, unknown> = {
+      access_token: connection.accessToken,
+      name: creative.name,
+    };
+    if (creative.objectStorySpec) {
+      const oss: Record<string, unknown> = { page_id: creative.objectStorySpec.pageId };
+      if (creative.objectStorySpec.instagramActorId) {
+        oss.instagram_actor_id = creative.objectStorySpec.instagramActorId;
+      }
+      if (creative.objectStorySpec.linkData) {
+        const ld = creative.objectStorySpec.linkData;
+        oss.link_data = {
+          link: ld.link,
+          message: ld.message,
+          name: ld.name,
+          description: ld.description,
+          image_hash: ld.imageHash,
+          call_to_action: ld.callToAction ? {
+            type: ld.callToAction.type,
+            value: ld.callToAction.value,
+          } : undefined,
+        };
+      }
+      if (creative.objectStorySpec.videoData) {
+        const vd = creative.objectStorySpec.videoData;
+        oss.video_data = {
+          video_id: vd.videoId,
+          title: vd.title,
+          message: vd.message,
+          image_hash: vd.imageHash,
+          call_to_action: vd.callToAction ? {
+            type: vd.callToAction.type,
+            value: vd.callToAction.value,
+          } : undefined,
+        };
+      }
+      if (creative.objectStorySpec.photoData) {
+        oss.photo_data = {
+          image_hash: creative.objectStorySpec.photoData.imageHash,
+          caption: creative.objectStorySpec.photoData.caption,
+        };
+      }
+      body.object_story_spec = oss;
+    }
+    if (creative.degreesOfFreedomSpec) body.degrees_of_freedom_spec = creative.degreesOfFreedomSpec;
+    if (creative.assetFeedSpec) body.asset_feed_spec = creative.assetFeedSpec;
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/adcreatives`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta ad creative creation failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id: string };
+    return { platformCreativeId: data.id, platformData: { name: creative.name } };
+  },
+
+  async createAd(connection: ConnectionForAdapter, ad: AdPayload): Promise<PlatformAd> {
+    const adAccountId = connection.metadata?.adAccountId as string | undefined;
+    if (!adAccountId) throw new Error("Meta: adAccountId required for ad creation");
+
+    const body: Record<string, unknown> = {
+      access_token: connection.accessToken,
+      name: ad.name,
+      adset_id: ad.adSetId,
+      creative: { creative_id: ad.creativeId },
+      status: ad.status?.toUpperCase() ?? "PAUSED",
+    };
+    if (ad.trackingSpecs) body.tracking_specs = ad.trackingSpecs;
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/act_${adAccountId}/ads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta ad creation failed: ${res.status} ${err}`);
+    }
+    const data = (await res.json()) as { id: string };
+    return {
+      platformAdId: data.id,
+      status: ad.status?.toUpperCase() ?? "PAUSED",
+      platformData: { name: ad.name },
+    };
+  },
+
+  async updateAd(connection: ConnectionForAdapter, adId: string, updates: Partial<AdPayload>): Promise<PlatformAd> {
+    const body: Record<string, unknown> = { access_token: connection.accessToken };
+    if (updates.name) body.name = updates.name;
+    if (updates.status) body.status = updates.status.toUpperCase();
+    if (updates.creativeId) body.creative = { creative_id: updates.creativeId };
+
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${adId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Meta ad update failed: ${res.status} ${err}`);
+    }
+    return { platformAdId: adId, status: updates.status?.toUpperCase() ?? "ACTIVE" };
+  },
+
+  async deleteAd(connection: ConnectionForAdapter, adId: string): Promise<void> {
+    const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${adId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token: connection.accessToken }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok && res.status !== 404) {
+      const err = await res.text();
+      throw new Error(`Meta ad deletion failed: ${res.status} ${err}`);
     }
   },
 

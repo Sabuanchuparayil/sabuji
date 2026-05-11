@@ -68,30 +68,267 @@ router.post("/release-publish", async (req, res) => {
 /** POST /internal/ads/campaigns/:id/launch — called by Clients service when campaign_launch approval is granted. Performs actual platform launch. */
 router.post("/ads/campaigns/:id/launch", async (req, res) => {
   const id = req.params.id;
-  const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
+  const idempotencyKey = req.headers["x-idempotency-key"] as string ?? `launch-${id}-${Date.now()}`;
+
+  // Check for existing launch attempt with this idempotency key
+  const existingAttempt = await prisma.campaignLaunchAttempt.findUnique({
+    where: { idempotencyKey },
+  });
+
+  if (existingAttempt) {
+    if (existingAttempt.status === "completed") {
+      svcLog.info(`[ads/launch] Returning cached result for idempotency key ${idempotencyKey}`);
+      return res.json({
+        ok: true,
+        platformCampaignId: existingAttempt.platformCampaignId,
+        cached: true,
+        adSetsCreated: (existingAttempt.platformAdSetIds as string[])?.length ?? 0,
+        adsCreated: (existingAttempt.platformAdIds as string[])?.length ?? 0,
+      });
+    }
+    if (existingAttempt.status === "failed") {
+      return res.status(400).json({
+        error: "Previous launch attempt failed",
+        detail: existingAttempt.errorMessage,
+        attemptId: existingAttempt.id,
+        code: "PREVIOUS_ATTEMPT_FAILED",
+      });
+    }
+    if (existingAttempt.status === "pending") {
+      return res.status(409).json({
+        error: "Launch already in progress",
+        attemptId: existingAttempt.id,
+        code: "LAUNCH_IN_PROGRESS",
+      });
+    }
+  }
+
+  const campaign = await prisma.adCampaign.findUnique({
+    where: { id },
+    include: {
+      connection: true,
+      adSets: { include: { ads: true } },
+    },
+  });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
   if (campaign.status !== "pending_review") {
     return res.status(400).json({ error: "Campaign must be pending_review to launch via approval" });
   }
-  const adapter = (await import("../platforms")).getAdapter(campaign.platform);
-  if (adapter && "createCampaign" in adapter && typeof (adapter as any).createCampaign === "function") {
-    try {
-      const { decrypt } = await import("../lib/encryption");
-      const result = await (adapter as any).createCampaign(
-        { ...campaign.connection, accessToken: decrypt(campaign.connection.accessToken), refreshToken: campaign.connection.refreshToken ? decrypt(campaign.connection.refreshToken) : null },
-        { name: campaign.name, objective: campaign.objective, budget: campaign.budget as any, targeting: campaign.targeting as any, schedule: campaign.schedule as any }
-      );
-      await prisma.adCampaign.update({
-        where: { id },
-        data: { status: "active", platformCampaignId: result.platformCampaignId, platformData: result.platformData ?? undefined },
+
+  // Check if campaign was already launched (has platformCampaignId)
+  if (campaign.platformCampaignId) {
+    svcLog.info(`[ads/launch] Campaign ${id} already has platformCampaignId ${campaign.platformCampaignId}`);
+    return res.json({
+      ok: true,
+      platformCampaignId: campaign.platformCampaignId,
+      cached: true,
+      message: "Campaign was already launched",
+    });
+  }
+
+  // BLOCKER GUARD: Validate adAccountId exists for Meta platforms
+  const metaPlatforms = ["meta", "facebook", "instagram"];
+  const isMeta = metaPlatforms.includes(campaign.platform.toLowerCase());
+  if (isMeta) {
+    const connMeta = campaign.connection.metadata as Record<string, unknown> | null;
+    const adAccountId = connMeta?.adAccountId;
+    if (!adAccountId) {
+      svcLog.warn(`[ads/launch] Campaign ${id} blocked: no adAccountId on connection ${campaign.connectionId}`);
+      return res.status(400).json({
+        error: "Ad Account not configured",
+        detail: "This connection does not have a Meta Ad Account linked. Please reconnect Facebook with ads_management permission, or select an Ad Account in connection settings.",
+        code: "MISSING_AD_ACCOUNT",
       });
-      await addAdSyncJob(id).catch((e) => svcLog.warn("[ads] ad-sync enqueue:", e));
-      return res.json({ ok: true, platformCampaignId: result.platformCampaignId });
-    } catch (e) {
-      return res.status(502).json({ error: e instanceof Error ? e.message : "Launch failed" });
     }
   }
-  res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
+
+  const adapter = (await import("../platforms")).getAdapter(campaign.platform);
+  if (!adapter || !("createCampaign" in adapter) || typeof (adapter as any).createCampaign !== "function") {
+    return res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
+  }
+
+  // Create launch attempt record for idempotency
+  const launchAttempt = await prisma.campaignLaunchAttempt.create({
+    data: {
+      campaignId: id,
+      idempotencyKey,
+      status: "pending",
+      attemptNumber: (existingAttempt?.attemptNumber ?? 0) + 1,
+    },
+  });
+
+  try {
+    const { decrypt } = await import("../lib/encryption");
+    const connForAdapter = {
+      ...campaign.connection,
+      accessToken: decrypt(campaign.connection.accessToken),
+      refreshToken: campaign.connection.refreshToken ? decrypt(campaign.connection.refreshToken) : null,
+    };
+
+    // Step 1: Create the campaign on the platform (starts PAUSED)
+    const campaignResult = await (adapter as any).createCampaign(connForAdapter, {
+      name: campaign.name,
+      objective: campaign.objective,
+      budget: campaign.budget as any,
+      targeting: campaign.targeting as any,
+      schedule: campaign.schedule as any,
+    });
+    const platformCampaignId = campaignResult.platformCampaignId;
+
+    // Track created platform IDs for the response
+    const createdAdSets: Array<{ localId: string; platformId: string }> = [];
+    const createdAds: Array<{ localId: string; platformId: string; creativeId?: string }> = [];
+
+    // Step 2: Build the pyramid (AdSet → AdCreative → Ad) for Meta
+    if (isMeta && campaign.adSets.length > 0) {
+      const pageId = (campaign.connection.metadata as Record<string, unknown> | null)?.pageId as string | undefined;
+      const instagramActorId = (campaign.connection.metadata as Record<string, unknown> | null)?.instagramBusinessAccountId as string | undefined;
+
+      for (const adSet of campaign.adSets) {
+        // Parse targeting from adSet or fall back to campaign targeting
+        const adSetTargeting = (adSet.targeting as Record<string, unknown>) ?? (campaign.targeting as Record<string, unknown>) ?? {};
+        const adSetBudget = (adSet.budget as Record<string, unknown>) ?? {};
+
+        // Create AdSet on Meta
+        if ((adapter as any).createAdSet) {
+          const adSetPayload = {
+            name: adSet.name,
+            campaignId: platformCampaignId,
+            targeting: {
+              geoLocations: adSetTargeting.geoLocations as any ?? { countries: ["US"] },
+              ageMin: (adSetTargeting.ageMin as number) ?? 18,
+              ageMax: (adSetTargeting.ageMax as number) ?? 65,
+              genders: adSetTargeting.genders as number[] | undefined,
+              interests: adSetTargeting.interests as any[],
+              behaviors: adSetTargeting.behaviors as any[],
+              customAudiences: adSetTargeting.customAudiences as any[],
+              publisherPlatforms: adSetTargeting.publisherPlatforms as string[] ?? (campaign.platform === "instagram" ? ["instagram"] : ["facebook", "instagram"]),
+            },
+            optimizationGoal: (adSetTargeting.optimizationGoal as string) ?? "REACH",
+            billingEvent: (adSetTargeting.billingEvent as string) ?? "IMPRESSIONS",
+            dailyBudget: (adSetBudget.daily as number) ?? (campaign.budget as any)?.daily,
+            lifetimeBudget: (adSetBudget.lifetime as number),
+            status: "PAUSED",
+          };
+
+          const adSetResult = await (adapter as any).createAdSet(connForAdapter, adSetPayload);
+          createdAdSets.push({ localId: adSet.id, platformId: adSetResult.platformAdSetId });
+
+          // Update local adSet with platform ID
+          await prisma.adSet.update({
+            where: { id: adSet.id },
+            data: { platformAdSetId: adSetResult.platformAdSetId, status: "active" },
+          });
+
+          // Create Ads within this AdSet
+          for (const ad of adSet.ads) {
+            if ((adapter as any).createAdCreative && (adapter as any).createAd) {
+              // Build ad creative
+              const creativePayload: any = {
+                name: `${ad.headline ?? adSet.name} Creative`,
+                objectStorySpec: {
+                  pageId: pageId ?? "",
+                  instagramActorId: campaign.platform === "instagram" ? instagramActorId : undefined,
+                  linkData: ad.destinationUrl ? {
+                    link: ad.destinationUrl,
+                    message: ad.body ?? "",
+                    name: ad.headline ?? "",
+                    callToAction: ad.cta ? { type: ad.cta.toUpperCase().replace(/ /g, "_"), value: { link: ad.destinationUrl } } : undefined,
+                  } : undefined,
+                },
+              };
+
+              const creativeResult = await (adapter as any).createAdCreative(connForAdapter, creativePayload);
+
+              // Create the Ad
+              const adPayload = {
+                name: ad.headline ?? `Ad ${ad.id.slice(0, 8)}`,
+                adSetId: adSetResult.platformAdSetId,
+                creativeId: creativeResult.platformCreativeId,
+                status: "PAUSED",
+              };
+
+              const adResult = await (adapter as any).createAd(connForAdapter, adPayload);
+              createdAds.push({
+                localId: ad.id,
+                platformId: adResult.platformAdId,
+                creativeId: creativeResult.platformCreativeId,
+              });
+
+              // Update local ad with platform ID
+              await prisma.ad.update({
+                where: { id: ad.id },
+                data: { platformAdId: adResult.platformAdId, status: "active" },
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Step 3: Activate the campaign (and all its children)
+    if ((adapter as any).activateCampaign) {
+      await (adapter as any).activateCampaign(connForAdapter, platformCampaignId);
+    }
+
+    // Update local campaign status
+    await prisma.adCampaign.update({
+      where: { id },
+      data: {
+        status: "active",
+        platformCampaignId,
+        platformData: {
+          ...(campaignResult.platformData ?? {}),
+          launchedAt: new Date().toISOString(),
+          adSetsCreated: createdAdSets.length,
+          adsCreated: createdAds.length,
+        },
+      },
+    });
+
+    // Enqueue sync job for metrics
+    await addAdSyncJob(id).catch((e) => svcLog.warn("[ads] ad-sync enqueue:", e));
+
+    // Mark launch attempt as completed
+    await prisma.campaignLaunchAttempt.update({
+      where: { id: launchAttempt.id },
+      data: {
+        status: "completed",
+        platformCampaignId,
+        platformAdSetIds: createdAdSets.map((s) => s.platformId),
+        platformAdIds: createdAds.map((a) => a.platformId),
+        completedAt: new Date(),
+      },
+    });
+
+    return res.json({
+      ok: true,
+      platformCampaignId,
+      adSetsCreated: createdAdSets.length,
+      adsCreated: createdAds.length,
+      details: { adSets: createdAdSets, ads: createdAds },
+      attemptId: launchAttempt.id,
+    });
+  } catch (e) {
+    const errorMessage = e instanceof Error ? e.message : "Launch failed";
+    svcLog.error(`[ads/launch] Campaign ${id} failed:`, e);
+
+    // Mark launch attempt as failed
+    await prisma.campaignLaunchAttempt.update({
+      where: { id: launchAttempt.id },
+      data: {
+        status: "failed",
+        errorMessage,
+        completedAt: new Date(),
+      },
+    });
+
+    return res.status(502).json({
+      error: errorMessage,
+      attemptId: launchAttempt.id,
+      code: "LAUNCH_FAILED",
+    });
+  }
 });
 
 /** POST /internal/ads/campaigns/:id/revert-review — called by Clients service when campaign_launch is rejected. Moves campaign back to draft. */

@@ -182,6 +182,24 @@ model Ad {
   @@schema("social")
 }
 
+model CampaignLaunchAttempt {
+  id                  String    @id @default(cuid())
+  campaignId          String
+  idempotencyKey      String    @unique
+  status              String    @default("pending")
+  platformCampaignId  String?
+  platformAdSetIds    Json?
+  platformAdIds       Json?
+  errorMessage        String?   @db.Text
+  attemptNumber       Int       @default(1)
+  createdAt           DateTime  @default(now())
+  completedAt         DateTime?
+
+  @@index([campaignId])
+  @@index([status])
+  @@schema("social")
+}
+
 model FollowerSnapshot {
   id          String   @id @default(cuid())
   clientId    String

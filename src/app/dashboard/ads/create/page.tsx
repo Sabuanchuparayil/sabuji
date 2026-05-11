@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
+import { TargetingBuilder } from "@/components/dashboard/TargetingBuilder";
 
 interface Client {
   id: string;
@@ -18,7 +19,17 @@ interface Connection {
   accountName: string;
 }
 
-const AD_PLATFORMS = ["meta", "facebook", "instagram", "twitter", "linkedin", "tiktok"];
+const META_AD_PLATFORMS = ["meta", "facebook", "instagram"];
+
+function getEnabledAdPlatforms(): string[] {
+  const platforms = [...META_AD_PLATFORMS];
+  if (process.env.NEXT_PUBLIC_ENABLE_ADS_TWITTER === "true") platforms.push("twitter");
+  if (process.env.NEXT_PUBLIC_ENABLE_ADS_LINKEDIN === "true") platforms.push("linkedin");
+  if (process.env.NEXT_PUBLIC_ENABLE_ADS_TIKTOK === "true") platforms.push("tiktok");
+  return platforms;
+}
+
+const AD_PLATFORMS = getEnabledAdPlatforms();
 
 export default function AdCreateWizardPage() {
   const apiFetch = useDashboardFetch();
@@ -32,7 +43,11 @@ export default function AdCreateWizardPage() {
   const [objective, setObjective] = useState("awareness");
   const [dailyBudget, setDailyBudget] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [targetingJson, setTargetingJson] = useState("{}");
+  const [targeting, setTargeting] = useState({
+    geoLocations: { countries: ["US"] as string[] },
+    ageMin: 18,
+    ageMax: 65,
+  } as Record<string, unknown>);
   const [scheduleJson, setScheduleJson] = useState("{}");
   const [busy, setBusy] = useState(false);
 
@@ -68,14 +83,7 @@ export default function AdCreateWizardPage() {
   }, [loadConnections]);
 
   const submit = async () => {
-    let targeting: Record<string, unknown> = {};
     let schedule: Record<string, unknown> | undefined;
-    try {
-      targeting = JSON.parse(targetingJson || "{}");
-    } catch {
-      notify.error("Targeting must be valid JSON");
-      return;
-    }
     try {
       const s = scheduleJson?.trim();
       schedule = s && s !== "{}" ? JSON.parse(s) : undefined;
@@ -205,14 +213,15 @@ export default function AdCreateWizardPage() {
       )}
 
       {step === 3 && (
-        <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-sm text-slate-600">Targeting JSON (locations, age, interests…)</p>
-          <textarea
-            value={targetingJson}
-            onChange={(e) => setTargetingJson(e.target.value)}
-            rows={8}
-            className="w-full font-mono text-xs border border-slate-300 rounded-lg px-3 py-2"
-          />
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-sm font-medium text-slate-700 mb-3">Audience Targeting</h3>
+            <TargetingBuilder
+              value={targeting as any}
+              onChange={(data) => setTargeting(data as Record<string, unknown>)}
+              platform={connections.find((c) => c.id === connectionId)?.platform ?? "facebook"}
+            />
+          </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setStep(2)} className="px-4 py-2 border rounded-lg text-sm">
               Back
@@ -246,16 +255,37 @@ export default function AdCreateWizardPage() {
 
       {step === 5 && (
         <div className="space-y-4 bg-white border border-slate-200 rounded-xl p-5 text-sm text-slate-700">
-          <p>
-            <strong>Name:</strong> {name}
+          <h3 className="font-semibold text-slate-900 mb-3">Campaign Summary</h3>
+          <div className="grid gap-3 bg-slate-50 rounded-lg p-4">
+            <p>
+              <strong>Name:</strong> {name}
+            </p>
+            <p>
+              <strong>Objective:</strong> {objective}
+            </p>
+            <p>
+              <strong>Budget:</strong> {dailyBudget || "—"} {currency}/day
+            </p>
+            <p>
+              <strong>Locations:</strong>{" "}
+              {(targeting.geoLocations as any)?.countries?.length > 0
+                ? (targeting.geoLocations as any).countries.join(", ")
+                : "Worldwide"}
+            </p>
+            <p>
+              <strong>Age:</strong> {(targeting.ageMin as number) ?? 18} - {(targeting.ageMax as number) ?? 65}
+            </p>
+            <p>
+              <strong>Interests:</strong>{" "}
+              {(targeting.interests as any[])?.length > 0
+                ? (targeting.interests as any[]).map((i: any) => i.name).join(", ")
+                : "None selected"}
+            </p>
+          </div>
+          <p className="text-xs text-slate-500">
+            After creating, you'll be able to add ad sets and creatives before launching.
           </p>
-          <p>
-            <strong>Objective:</strong> {objective}
-          </p>
-          <p>
-            <strong>Budget:</strong> {dailyBudget || "—"} {currency}
-          </p>
-          <div className="flex gap-2">
+          <div className="flex gap-2 pt-2">
             <button type="button" onClick={() => setStep(4)} className="px-4 py-2 border rounded-lg text-sm">
               Back
             </button>

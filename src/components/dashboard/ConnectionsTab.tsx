@@ -5,6 +5,7 @@ import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
+import { AdAccountSelector } from './AdAccountSelector';
 
 interface Connection {
   id: string;
@@ -253,44 +254,54 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                   </div>
                 ) : (
                   conns.map((conn) => (
-                    <div key={conn.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="text-sm text-gray-700 dark:text-slate-300 truncate">{conn.accountName}</span>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded shrink-0 ${
-                            conn.tokenStatus === 'active'
-                              ? 'bg-green-100 text-green-800'
-                              : conn.tokenStatus === 'expiring_soon'
-                                ? 'bg-amber-100 text-amber-800'
-                                : conn.tokenStatus === 'expired'
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400'
-                          }`}
-                        >
-                          {conn.tokenStatus.replace('_', ' ')}
-                        </span>
-                      </div>
-                      {canEdit && (
-                        <div className="flex items-center gap-2 shrink-0">
-                          {(conn.tokenStatus === 'expiring_soon' || conn.tokenStatus === 'expired' || conn.tokenStatus === 'unknown') && (
+                    <div key={conn.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-sm text-gray-700 dark:text-slate-300 truncate">{conn.accountName}</span>
+                          <span
+                            className={`text-xs px-2 py-0.5 rounded shrink-0 ${
+                              conn.tokenStatus === 'active'
+                                ? 'bg-green-100 text-green-800'
+                                : conn.tokenStatus === 'expiring_soon'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : conn.tokenStatus === 'expired'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                          >
+                            {conn.tokenStatus.replace('_', ' ')}
+                          </span>
+                        </div>
+                        {canEdit && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            {(conn.tokenStatus === 'expiring_soon' || conn.tokenStatus === 'expired' || conn.tokenStatus === 'unknown') && (
+                              <button
+                                type="button"
+                                onClick={() => handleRefresh(conn.id)}
+                                disabled={refreshing === conn.id}
+                                className="text-sm text-indigo-600 hover:underline disabled:opacity-50"
+                              >
+                                {refreshing === conn.id ? 'Refreshing…' : 'Refresh token'}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handleRefresh(conn.id)}
-                              disabled={refreshing === conn.id}
-                              className="text-sm text-indigo-600 hover:underline disabled:opacity-50"
+                              onClick={() => handleDisconnect(conn.id)}
+                              disabled={disconnecting === conn.id}
+                              className="text-sm text-red-600 hover:underline disabled:opacity-50"
                             >
-                              {refreshing === conn.id ? 'Refreshing…' : 'Refresh token'}
+                              {disconnecting === conn.id ? 'Disconnecting...' : 'Disconnect'}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDisconnect(conn.id)}
-                            disabled={disconnecting === conn.id}
-                            className="text-sm text-red-600 hover:underline disabled:opacity-50"
-                          >
-                            {disconnecting === conn.id ? 'Disconnecting...' : 'Disconnect'}
-                          </button>
-                        </div>
+                          </div>
+                        )}
+                      </div>
+                      {/* Ad Account Selector for Meta platforms */}
+                      {canEdit && ['facebook', 'instagram', 'meta'].includes(conn.platform) && (
+                        <AdAccountSelector
+                          connectionId={conn.id}
+                          connectionPlatform={conn.platform}
+                          onUpdate={reloadConnections}
+                        />
                       )}
                     </div>
                   ))

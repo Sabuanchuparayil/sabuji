@@ -103,6 +103,7 @@ export interface AdCampaignPayload {
   budget: { daily?: number; lifetime?: number; currency: string };
   targeting: Record<string, unknown>;
   schedule?: { startDate: string; endDate?: string };
+  specialAdCategories?: string[];
 }
 
 export interface PlatformCampaign {
@@ -119,6 +120,100 @@ export interface CampaignInsights {
   clicks: number;
   conversions?: number;
   fetchedAt: Date;
+}
+
+export interface AdSetPayload {
+  name: string;
+  campaignId: string;
+  targeting: {
+    geoLocations?: { countries?: string[]; cities?: Array<{ key: string; name?: string }>; regions?: Array<{ key: string }> };
+    ageMin?: number;
+    ageMax?: number;
+    genders?: number[];
+    interests?: Array<{ id: string; name?: string }>;
+    behaviors?: Array<{ id: string; name?: string }>;
+    customAudiences?: Array<{ id: string }>;
+    excludedCustomAudiences?: Array<{ id: string }>;
+    locales?: number[];
+    publisherPlatforms?: string[];
+    facebookPositions?: string[];
+    instagramPositions?: string[];
+  };
+  optimizationGoal: string;
+  billingEvent: string;
+  bidStrategy?: string;
+  bidAmount?: number;
+  dailyBudget?: number;
+  lifetimeBudget?: number;
+  startTime?: string;
+  endTime?: string;
+  status?: string;
+}
+
+export interface PlatformAdSet {
+  platformAdSetId: string;
+  status: string;
+  platformData?: Record<string, unknown>;
+}
+
+export interface AdCreativePayload {
+  name: string;
+  objectStorySpec?: {
+    pageId: string;
+    instagramActorId?: string;
+    linkData?: {
+      link: string;
+      message?: string;
+      name?: string;
+      description?: string;
+      callToAction?: { type: string; value?: { link?: string } };
+      imageHash?: string;
+    };
+    videoData?: {
+      videoId: string;
+      title?: string;
+      message?: string;
+      callToAction?: { type: string; value?: { link?: string } };
+      imageHash?: string;
+    };
+    photoData?: {
+      imageHash: string;
+      caption?: string;
+    };
+  };
+  degreesOfFreedomSpec?: Record<string, unknown>;
+  assetFeedSpec?: Record<string, unknown>;
+}
+
+export interface PlatformAdCreative {
+  platformCreativeId: string;
+  platformData?: Record<string, unknown>;
+}
+
+export interface AdPayload {
+  name: string;
+  adSetId: string;
+  creativeId: string;
+  status?: string;
+  trackingSpecs?: Record<string, unknown>;
+}
+
+export interface PlatformAd {
+  platformAdId: string;
+  status: string;
+  platformData?: Record<string, unknown>;
+}
+
+export interface AdImageUploadResult {
+  imageHash: string;
+  url?: string;
+  platformData?: Record<string, unknown>;
+}
+
+export interface AdVideoUploadResult {
+  videoId: string;
+  thumbnailUrl?: string;
+  platformData?: Record<string, unknown>;
 }
 
 export interface PlatformAdapter {
@@ -141,11 +236,32 @@ export interface PlatformAdapter {
   getAudienceDemographics?(connection: ConnectionForAdapter): Promise<AudienceDemographics>;
 
   getTrends?(connection: ConnectionForAdapter, params: TrendParams): Promise<TrendData>;
+
+  // ============ Ad Campaign Methods ============
   createCampaign?(connection: ConnectionForAdapter, campaign: AdCampaignPayload): Promise<PlatformCampaign>;
   updateCampaign?(connection: ConnectionForAdapter, campaignId: string, updates: Partial<AdCampaignPayload>): Promise<PlatformCampaign>;
   getCampaignInsights?(connection: ConnectionForAdapter, campaignId: string): Promise<CampaignInsights>;
   /** Best-effort remote snapshot (status + metrics) for the ad-sync worker. */
   syncAdCampaignSnapshot?(connection: ConnectionForAdapter, platformCampaignId: string): Promise<Record<string, unknown> | null>;
+  /** Activate a paused campaign on the platform */
+  activateCampaign?(connection: ConnectionForAdapter, campaignId: string): Promise<PlatformCampaign>;
+  /** Pause an active campaign on the platform */
+  pauseCampaign?(connection: ConnectionForAdapter, campaignId: string): Promise<PlatformCampaign>;
+
+  // ============ Ad Set Methods ============
+  createAdSet?(connection: ConnectionForAdapter, adSet: AdSetPayload): Promise<PlatformAdSet>;
+  updateAdSet?(connection: ConnectionForAdapter, adSetId: string, updates: Partial<AdSetPayload>): Promise<PlatformAdSet>;
+  deleteAdSet?(connection: ConnectionForAdapter, adSetId: string): Promise<void>;
+
+  // ============ Ad Creative Methods ============
+  createAdCreative?(connection: ConnectionForAdapter, creative: AdCreativePayload): Promise<PlatformAdCreative>;
+  uploadAdImage?(connection: ConnectionForAdapter, imageData: Buffer | string, filename?: string): Promise<AdImageUploadResult>;
+  uploadAdVideo?(connection: ConnectionForAdapter, videoUrl: string, title?: string): Promise<AdVideoUploadResult>;
+
+  // ============ Ad Methods ============
+  createAd?(connection: ConnectionForAdapter, ad: AdPayload): Promise<PlatformAd>;
+  updateAd?(connection: ConnectionForAdapter, adId: string, updates: Partial<AdPayload>): Promise<PlatformAd>;
+  deleteAd?(connection: ConnectionForAdapter, adId: string): Promise<void>;
 
   /** Best-effort OAuth revocation before disconnect (platform-specific). */
   revokeAccess?(accessToken: string): Promise<void>;
