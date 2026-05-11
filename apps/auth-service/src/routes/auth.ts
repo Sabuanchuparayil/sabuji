@@ -88,7 +88,10 @@ async function getCustomRolePermissions(customRoleId: string | null): Promise<st
 
 function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
   const jti = crypto.randomUUID();
-  return jwt.sign({ ...payload, jti }, getJwtSecret(), { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRY ?? "15m" } as jwt.SignOptions);
+  // Default to 7d to match .env.example. Auto-refresh is not implemented in the frontend,
+  // so shorter TTLs (e.g. 15m) would cause frequent logouts. The jti denylist provides
+  // explicit revocation on logout for security.
+  return jwt.sign({ ...payload, jti }, getJwtSecret(), { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRY ?? "7d" } as jwt.SignOptions);
 }
 
 /** POST /login */
