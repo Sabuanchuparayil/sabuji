@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { inferMarketFromClient, primaryIndustryForBenchmarks } from "@/lib/client-market";
@@ -42,7 +42,7 @@ export default function PulseBenchmarkPage() {
     try {
       const cRes = await apiFetch(`/api/clients/${clientId}`);
       if (!cRes.ok) {
-        toast.error("Could not load brand");
+        notify.error("Could not load brand");
         return;
       }
       const c = (await cRes.json()) as ClientPayload;
@@ -65,7 +65,7 @@ export default function PulseBenchmarkPage() {
         setBadgeEnabled(!!agency?.pulseBadgeEnabled);
       }
     } catch {
-      toast.error("Failed to load benchmark data");
+      notify.error("Failed to load benchmark data");
     } finally {
       setLoading(false);
     }
@@ -106,9 +106,9 @@ export default function PulseBenchmarkPage() {
   const copyEmbed = async () => {
     try {
       await navigator.clipboard.writeText(embedCode);
-      toast.success("Copied to clipboard");
+      notify.success("Copied to clipboard");
     } catch {
-      toast.error("Could not copy");
+      notify.error("Could not copy");
     }
   };
 

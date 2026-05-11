@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useState, useEffect, useCallback } from 'react';
 import { SafeImg } from '@/components/ui/SafeImg';
 
+import type { UpgradeFeatureConfig } from '@/components/ui/upgrade-drawer-context';
+
 export interface NavItem {
   href: string;
   label: string;
@@ -14,6 +16,8 @@ export interface NavItem {
   matchPrefix?: boolean;
   fullPage?: boolean;
   locked?: boolean;
+  /** Shown in the upgrade drawer when the user taps a locked nav item */
+  lockedFeature?: UpgradeFeatureConfig;
   /** Unread / notification count (e.g. Social Inbox) */
   badgeCount?: number;
 }
@@ -40,6 +44,8 @@ interface SidebarProps {
   brandLogo?: string | null;
   user?: UserInfo | null;
   mobileBottomBar?: NavItem[];
+  /** Opens upgrade UI for locked items that include `lockedFeature` */
+  onLockedItemClick?: (config: UpgradeFeatureConfig) => void;
 }
 
 export function Sidebar({
@@ -53,6 +59,7 @@ export function Sidebar({
   brandLogo,
   user,
   mobileBottomBar,
+  onLockedItemClick,
 }: SidebarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -88,12 +95,15 @@ export function Sidebar({
   const renderItem = (item: NavItem) => {
     const active = isActive(item.href, item.matchPrefix);
     const locked = item.locked === true;
-    const baseClass = `font-brand flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
-      locked
-        ? 'text-slate-400 opacity-60 cursor-not-allowed pointer-events-none'
-        : active
-          ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 shadow-sm ring-1 ring-indigo-100 dark:ring-indigo-800'
-          : 'text-indigo-900/70 dark:text-slate-300 hover:bg-indigo-50/50 dark:hover:bg-slate-800/80 hover:text-indigo-700 dark:hover:text-white'
+    const lockedClickable = locked && item.lockedFeature && onLockedItemClick;
+    const baseClass = `font-brand flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all w-full text-left ${
+      locked && !lockedClickable
+        ? 'text-slate-500 dark:text-slate-500 opacity-80 cursor-not-allowed'
+        : locked && lockedClickable
+          ? 'text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-slate-800/80'
+          : active
+            ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 shadow-sm ring-1 ring-indigo-100 dark:ring-indigo-800'
+            : 'text-indigo-900/70 dark:text-slate-300 hover:bg-indigo-50/50 dark:hover:bg-slate-800/80 hover:text-indigo-700 dark:hover:text-white'
     }`;
     const iconEl = (
       <span className="text-base w-5 text-center shrink-0">
@@ -110,7 +120,7 @@ export function Sidebar({
       <span className="flex items-center gap-1.5 min-w-0 flex-1">
         <span className="truncate">{item.label}</span>
         {locked && (
-          <svg className="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+          <svg className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
         )}
@@ -121,6 +131,22 @@ export function Sidebar({
         ) : null}
       </span>
     );
+    if (locked && lockedClickable && item.lockedFeature) {
+      return (
+        <button
+          key={item.href}
+          type="button"
+          data-tour={item.dataTour}
+          className={baseClass}
+          title="Upgrade to unlock"
+          aria-label={`${item.label}: upgrade to unlock`}
+          onClick={() => onLockedItemClick(item.lockedFeature!)}
+        >
+          {iconEl}
+          {labelEl}
+        </button>
+      );
+    }
     if (locked) {
       return (
         <span
@@ -177,7 +203,7 @@ export function Sidebar({
             />
             <div className="leading-tight min-w-0">
               <span className="text-base font-extrabold bg-gradient-to-r from-indigo-700 to-violet-600 bg-clip-text text-transparent block font-brand truncate">{brandLabel}</span>
-              {brandSub && <span className="text-[10px] text-slate-400">{brandSub}</span>}
+              {brandSub && <span className="text-[10px] text-slate-400 dark:text-slate-500">{brandSub}</span>}
             </div>
           </Link>
           {headerRight}
@@ -307,7 +333,7 @@ export function Sidebar({
                 href={item.href}
                 prefetch={false}
                 className={`font-brand flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
-                  active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                  active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}
               >
                 {item.iconPath && (

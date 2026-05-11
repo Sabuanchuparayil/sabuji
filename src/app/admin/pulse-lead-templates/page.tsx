@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useAdminToken } from "@/app/admin/AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 
@@ -41,7 +41,7 @@ export default function PulseLeadTemplatesPage() {
       const res = await apiFetch("/api/admin/pulse-lead-templates");
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       const data = await res.json();
@@ -53,7 +53,7 @@ export default function PulseLeadTemplatesPage() {
         whatsappText: String(data.whatsappText ?? ""),
       });
     } catch {
-      toast.error("Failed to load templates.");
+      notify.error("Failed to load templates.");
     } finally {
       setLoading(false);
     }
@@ -73,10 +73,10 @@ export default function PulseLeadTemplatesPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
-      toast.success("Templates saved.");
+      notify.success("Templates saved.");
       const data = await res.json();
       setTpl({
         emailVerifySubject: String(data.emailVerifySubject ?? ""),
@@ -86,7 +86,7 @@ export default function PulseLeadTemplatesPage() {
         whatsappText: String(data.whatsappText ?? ""),
       });
     } catch {
-      toast.error("Save failed.");
+      notify.error("Save failed.");
     } finally {
       setSaving(false);
     }

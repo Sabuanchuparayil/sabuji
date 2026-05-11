@@ -1,6 +1,13 @@
 /** Types for the agency brand hub ([clientId]) page and extracted Pulse tab. */
 
-export type Section = 'pulse' | 'strategy' | 'studio' | 'channels' | 'competitors' | 'team';
+export type Section =
+  | 'pulse'
+  | 'strategy'
+  | 'studio'
+  | 'channels'
+  | 'competitors'
+  | 'team'
+  | 'reports';
 export type SubTab = string;
 
 export interface Client {
@@ -61,9 +68,12 @@ export interface Client {
     caption: string;
     scheduledFor: string | null;
     posted: boolean;
+    status?: string;
+    publishError?: string | null;
     hashtags?: string[];
     imageUrl?: string | null;
     videoUrl?: string | null;
+    recurrenceRule?: string | null;
   }>;
   performanceMetrics?: Array<{ date: string; platform: string; impressions: number; engagements: number; conversions: number; spend: number }>;
   _count?: { contentCalendar?: number; campaigns?: number; creatives?: number; stakeholders?: number; brandAssets?: number };

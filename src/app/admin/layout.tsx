@@ -7,6 +7,7 @@ import { AdminTokenProvider } from "./AdminTokenProvider";
 import { AdminShell } from "./AdminShell";
 import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
 import { getServerBranding } from "@/lib/server-branding";
+import { MountToaster } from "@/components/layout/MountToaster";
 
 export default async function AdminLayout({
   children,
@@ -27,6 +28,7 @@ export default async function AdminLayout({
   return (
     <div className="h-screen flex flex-col bg-gray-50 dark:bg-slate-950 overflow-hidden">
       <div className="flex flex-1 min-h-0 overflow-hidden">
+        <MountToaster />
         <AdminSidebar
           brandLabel={branding.name}
           brandLogo={branding.logoUrl}

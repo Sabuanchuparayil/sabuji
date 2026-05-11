@@ -238,12 +238,14 @@ router.post("/approvals/create", async (req, res) => {
   return res.status(201).json(created);
 });
 
-/** GET /internal/approvals/check?contentId= - used by Social service before auto-publish */
+/** GET /internal/approvals/check?contentId=&clientId= - used by Social service before auto-publish */
 router.get("/approvals/check", async (req, res) => {
   const contentId = req.query.contentId as string;
+  const clientId = req.query.clientId as string;
   if (!contentId) return res.status(400).json({ error: "contentId required" });
+  if (!clientId) return res.status(400).json({ error: "clientId required for tenant isolation" });
   const request = await prisma.approvalRequest.findFirst({
-    where: { contentId, type: "content_publish" },
+    where: { contentId, clientId, type: "content_publish" },
     orderBy: { createdAt: "desc" },
   });
   if (!request) return res.json({ approved: true });
@@ -307,11 +309,14 @@ router.get("/content/due", async (req, res) => {
   return res.json(dueItems);
 });
 
-/** GET /internal/content/:contentId - used by Social service publish worker */
+/** GET /internal/content/:contentId?clientId= - used by Social service publish worker */
 router.get("/content/:contentId", async (req, res) => {
   const { contentId } = req.params;
-  const item = await prisma.contentItem.findUnique({
-    where: { id: contentId },
+  const clientId = req.query.clientId as string | undefined;
+  const where: { id: string; clientId?: string; deletedAt: null } = { id: contentId, deletedAt: null };
+  if (clientId) where.clientId = clientId;
+  const item = await prisma.contentItem.findFirst({
+    where,
     select: { id: true, clientId: true, caption: true, title: true, imageUrl: true, videoUrl: true, hashtags: true, platform: true },
   });
   if (!item) return res.status(404).json({ error: "Content not found" });
@@ -322,6 +327,10 @@ router.get("/content/:contentId", async (req, res) => {
 router.patch("/content/:contentId", async (req, res) => {
   const { contentId } = req.params;
   const body = req.body ?? {};
+  const clientId = typeof body.clientId === "string" ? body.clientId : undefined;
+  if (!clientId) {
+    return res.status(400).json({ error: "clientId required in body for tenant isolation" });
+  }
   const data: Record<string, unknown> = {};
   if (body.posted === true) {
     data.posted = true;
@@ -331,11 +340,11 @@ router.patch("/content/:contentId", async (req, res) => {
   if (body.status && !data.status) data.status = body.status;
   if (body.publishError !== undefined) data.publishError = body.publishError;
   const updated = await prisma.contentItem.updateMany({
-    where: { id: contentId },
+    where: { id: contentId, clientId },
     data: data as any,
   });
   if (updated.count === 0) return res.status(404).json({ error: "Content not found" });
-  const item = await prisma.contentItem.findUnique({ where: { id: contentId } });
+  const item = await prisma.contentItem.findFirst({ where: { id: contentId, clientId } });
 
   if (data.status === "published" && item?.clientId) {
     dispatchWebhook(item.clientId, "content.published", { contentId, postedAt: data.postedAt }).catch(() => {});

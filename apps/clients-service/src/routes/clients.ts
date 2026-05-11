@@ -40,6 +40,7 @@ import { listeningRoutes } from "./listening";
 import { pulseHistoryRoutes } from "./pulse-history";
 import { checkClientLimit } from "../lib/plan-limits-check";
 import { fetchSocialHandlesFromWebsiteUrl } from "../lib/website-social-from-url";
+import { getServiceUrl } from "../lib/env";
 
 const router = Router();
 router.use(requireAuth);
@@ -430,6 +431,59 @@ router.patch("/:clientId", async (req: any, res) => {
   }
   const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
   return res.json(updated);
+});
+
+/** POST /clients/:clientId/import-prospect-scan — apply completed free Pulse check (ProspectScan) to this brand */
+router.post("/:clientId/import-prospect-scan", async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can import prospect scans" });
+  const { clientId } = req.params;
+  const allowed = await checkAccess(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+  if (!isValidClientOrHandleId(clientId)) return res.status(400).json({ error: "Invalid client ID" });
+  const prospectScanId = typeof req.body?.prospectScanId === "string" ? req.body.prospectScanId.trim() : "";
+  if (!prospectScanId) return res.status(400).json({ error: "prospectScanId required" });
+
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002").replace(/\/$/, "");
+  type ScanResp = {
+    score?: number | null;
+    breakdown?: unknown;
+    status?: string;
+    websiteUrl?: string;
+  };
+  let scan: ScanResp;
+  try {
+    const r = await fetch(`${platformUrl}/public/prospect-scan/${encodeURIComponent(prospectScanId)}`, {
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!r.ok) return res.status(400).json({ error: "Prospect scan not found" });
+    scan = (await r.json()) as ScanResp;
+  } catch {
+    return res.status(502).json({ error: "Could not reach platform service for prospect scan" });
+  }
+
+  if (scan.status !== "complete") return res.status(400).json({ error: "Prospect scan is not complete yet" });
+
+  const score = typeof scan.score === "number" ? Math.round(Math.max(0, Math.min(100, scan.score))) : null;
+  const breakdown = scan.breakdown && typeof scan.breakdown === "object" ? scan.breakdown : null;
+
+  const clientRow = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { websiteUrl: true },
+  });
+  const data: Record<string, unknown> = {
+    pulseGeneratedAt: new Date(),
+    onboardingStatus: "pulse_ready",
+  };
+  if (score != null) data.presenceScore = score;
+  if (breakdown != null) data.presenceBreakdown = breakdown;
+
+  const site = typeof scan.websiteUrl === "string" ? scan.websiteUrl.trim() : "";
+  if (site && !(clientRow?.websiteUrl ?? "").trim()) {
+    data.websiteUrl = truncateOrValidate(site, MAX_LENGTHS.websiteUrl, "websiteUrl") || undefined;
+  }
+
+  const updated = await prisma.client.update({ where: { id: clientId }, data: data as any });
+  return res.json({ ok: true, client: updated });
 });
 
 /** DELETE /clients/:clientId — agency editors only */

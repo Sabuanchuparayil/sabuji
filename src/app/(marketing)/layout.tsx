@@ -4,6 +4,7 @@ import { SiteNav } from "@/components/marketing/SiteNav";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { PulseChatbot } from "@/components/marketing/PulseChatbot";
 import { MarketingThemeProvider } from "@/components/ui/MarketingThemeProvider";
+import { AppToaster } from "@/components/ui/AppToaster";
 import "./marketing.css";
 
 const SITE_NAME = "Sabuji";
@@ -139,8 +140,9 @@ export default function MarketingLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSONLD) }}
         />
-        <SiteNav />
-        <main>{children}</main>
+      <SiteNav />
+      <AppToaster />
+      <main>{children}</main>
         <SiteFooter />
         <PulseChatbot />
       </div>

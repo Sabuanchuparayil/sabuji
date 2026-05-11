@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 interface Brief {
   executiveSummary: string;
@@ -48,7 +49,7 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
       if (res.ok) {
         const d = await res.json();
         setBrief(d.brief);
-        toast.success('Intelligence brief generated');
+        notify.success('Intelligence brief generated');
       } else {
         const data = await res.json().catch(() => ({} as Record<string, unknown>));
         let msg = (typeof data?.error === 'string' && data.error) || 'Failed to generate intelligence brief';
@@ -59,26 +60,29 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
           msg = `${msg} (${data.hint.trim()})`;
         }
         setError(msg);
-        toast.error(msg);
+        notify.error(msg);
       }
     } catch (err) {
       const msg = 'Network error generating intelligence brief';
       setError(msg);
-      toast.error(msg);
+      notify.error(msg);
       console.error('[IntelligenceBrief] generate error:', err);
     } finally { setGenerating(false); }
   };
 
   if (!brief) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-8 text-center">
-        <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-blue-500">
-          <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
-        </div>
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">Brand Intelligence Brief</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">AI-generated competitive analysis with market positioning, audience insights, and quick wins.</p>
+      <div>
+        <EmptyState
+          icon={
+            <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
+          }
+          title="Brand Intelligence Brief"
+          description="AI-generated competitive analysis with market positioning, audience insights, and quick wins."
+          action={canEdit ? { label: generating ? 'Generating...' : 'Generate Intelligence Brief', onClick: generate } : undefined}
+        />
         {error && (
-          <div className="text-sm text-rose-600 mb-4 space-y-2">
+          <div className="text-sm text-rose-600 mt-3 text-center space-y-2">
             <p>{error}</p>
             {canEdit && (
               <a href="/dashboard/api-settings" className="inline-block text-indigo-600 font-medium hover:underline">
@@ -86,11 +90,6 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
               </a>
             )}
           </div>
-        )}
-        {canEdit && (
-          <button onClick={generate} disabled={generating} className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-sm">
-            {generating ? 'Generating...' : 'Generate Intelligence Brief'}
-          </button>
         )}
       </div>
     );

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 import { useConfirm } from "@/hooks/use-confirm";
 
@@ -134,13 +134,13 @@ export default function AdminPanel({ token }: { token: string }) {
           typeof data.error === "string" && data.error.trim()
             ? data.error
             : `Could not load partners (HTTP ${res.status}).`;
-        toast.error(msg);
+        notify.error(msg);
         return;
       }
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch (e) {
       console.error(e);
-      toast.error("Could not load partners. Check your connection and try again.");
+      notify.error("Could not load partners. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -171,7 +171,7 @@ export default function AdminPanel({ token }: { token: string }) {
     e.preventDefault();
     if (!name.trim() || !slug.trim()) return;
     if (adminEmail.trim() && (!adminPassword || adminPassword.length < 8)) {
-      toast.error("If you provide admin email, a password (min 8 characters) is required.");
+      notify.error("If you provide admin email, a password (min 8 characters) is required.");
       return;
     }
     setCreating(true);
@@ -190,12 +190,12 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       const created = await res.json().catch(() => ({}));
       if (created && typeof created === "object" && "adminWarning" in created && created.adminWarning) {
-        toast.warning(String(created.adminWarning));
+        notify.warning(String(created.adminWarning));
       }
       setName("");
       setSlug("");
@@ -208,7 +208,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setActiveTab("overview");
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setCreating(false);
     }
@@ -230,7 +230,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setCreateUserEmail("");
@@ -240,7 +240,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setAgencyUsers(Array.isArray(data) ? data : []);
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setCreatingUser(false);
     }
@@ -257,13 +257,13 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setResetPasswordUserId(null);
       setResetPasswordNew("");
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setResettingPassword(false);
     }
@@ -285,7 +285,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -293,7 +293,7 @@ export default function AdminPanel({ token }: { token: string }) {
       setInviteEmail("");
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setInviting(false);
     }
@@ -392,13 +392,13 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
-      toast.success("Partner settings updated");
+      notify.success("Partner settings updated");
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setSavingPartner(false);
     }
@@ -418,10 +418,10 @@ export default function AdminPanel({ token }: { token: string }) {
         setEditFeatures((prev) => ({ ...prev, [feature]: enabled }));
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
       }
     } catch {
-      toast.error("Failed to update feature");
+      notify.error("Failed to update feature");
     }
   };
 
@@ -439,11 +439,11 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setPlanOverrideSaving(false);
     }
@@ -466,7 +466,7 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (res.ok) setEditPlanOverride({ maxClients: "", maxContentPerMonth: "" });
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setPlanOverrideSaving(false);
     }
@@ -491,13 +491,13 @@ export default function AdminPanel({ token }: { token: string }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setExpandedAgencyId(null);
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setSaving(false);
     }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface Creative {
@@ -71,7 +72,7 @@ export function CreativesTab({
         else if (data && Array.isArray(data.items)) setList(data.items);
         else setList([]);
       })
-      .catch(() => { toast.error('Network error loading creatives'); setList([]); })
+      .catch(() => { notify.error('Network error loading creatives'); setList([]); })
       .finally(() => setLoading(false));
   };
 
@@ -108,14 +109,14 @@ export function CreativesTab({
         body: JSON.stringify({ resourceType: "creative", resourceId: creativeId, title: creativeName || "Creative" }),
       });
       if (res.ok) {
-        toast.success("Creative shared with brand");
+        notify.success("Creative shared with brand");
         fetchShares();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || "Failed to share creative");
+        notify.error(data?.error || "Failed to share creative");
       }
     } catch (err) {
-      toast.error("Network error while sharing creative");
+      notify.error("Network error while sharing creative");
       console.error("[CreativesTab] share error:", err);
     } finally {
       setShareLoadingId(null);
@@ -127,14 +128,14 @@ export function CreativesTab({
     try {
       const res = await apiFetch(`/api/clients/${clientId}/shares/${shareId}`, { method: "DELETE" });
       if (res.ok) {
-        toast.success("Creative unshared");
+        notify.success("Creative unshared");
         fetchShares();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error || "Failed to unshare creative");
+        notify.error(data?.error || "Failed to unshare creative");
       }
     } catch (err) {
-      toast.error("Network error while unsharing creative");
+      notify.error("Network error while unsharing creative");
       console.error("[CreativesTab] unshare error:", err);
     } finally {
       setShareLoadingId(null);
@@ -233,7 +234,7 @@ export function CreativesTab({
         return;
       }
       if (data?.source && data.source !== "dall-e") {
-        toast(`Image sourced from ${data.source}`, { duration: 5000 });
+        notify.message(`Image sourced from ${data.source}`, { duration: 5000 });
       }
       setGenPrompt("");
       setGenName("");
@@ -260,12 +261,12 @@ export function CreativesTab({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setList((prev) => prev.filter((c) => c.id !== creativeId));
       setShares((prev) => prev.filter((s) => !(s.resourceType === "creative" && s.resourceId === creativeId)));
-      toast.success("Creative deleted");
+      notify.success("Creative deleted");
     } finally {
       setDeletingId(null);
     }
@@ -484,7 +485,11 @@ export function CreativesTab({
         })}
       </ul>
       {list.length === 0 && (
-        <p className="text-gray-500 dark:text-slate-400">No creatives yet. Generate one above or upload a file.</p>
+        <EmptyState
+          embedded
+          title="No creatives yet"
+          description="Generate one above or upload a file."
+        />
       )}
       </div>
       {dialog}

@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi } from '@/lib/errors';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 interface VoiceCheckResult {
   score: number;
@@ -71,7 +72,7 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
       .then((d) => { if (d?.voiceDna) setVoiceDna(d.voiceDna); })
       .catch((err) => {
         console.error('[BrandVoiceCard] fetch error:', err);
-        toast.error('Failed to load brand voice data');
+        notify.error('Failed to load brand voice data');
       })
       .finally(() => setLoading(false));
   }, [apiFetch, clientId]);
@@ -84,13 +85,13 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
       if (res.ok) {
         const d = await res.json();
         setVoiceDna(d.voiceDna);
-        toast.success('Brand Voice DNA extracted');
+        notify.success('Brand Voice DNA extracted');
       } else {
         const data = await res.json().catch(() => ({} as { error?: string; code?: string }));
         const msg = messageFromApi(res.status, data?.error, { code: data?.code });
         setError(msg);
         if (data?.code === 'AI_NOT_CONFIGURED' || /API|key|configure/i.test(msg)) {
-          toast.error(msg, { description: 'Configure AI keys in API Interface settings.' });
+          notify.error(msg, { description: 'Configure AI keys in API Interface settings.' });
         }
       }
     } catch {
@@ -102,18 +103,23 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
 
   if (!voiceDna) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-8 text-center">
-        <div className="w-14 h-14 bg-violet-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-violet-500">
-          <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" /></svg>
-        </div>
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">Brand Voice DNA</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">AI-analyze your content to extract a unique voice profile for consistent messaging.</p>
-        {error && <p className="text-sm text-rose-600 mb-4">{error}</p>}
-        {canEdit && (
-          <button onClick={generate} disabled={generating} className="px-5 py-2.5 bg-violet-600 text-white rounded-xl text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-colors shadow-sm">
-            {generating ? 'Analyzing...' : 'Extract Voice DNA'}
-          </button>
-        )}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-8 text-center space-y-2">
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+        <EmptyState
+          embedded
+          icon={
+            <svg className="w-7 h-7 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+            </svg>
+          }
+          title="Brand Voice DNA"
+          description="AI-analyze your content to extract a unique voice profile for consistent messaging."
+          action={
+            canEdit
+              ? { label: generating ? 'Analyzing...' : 'Extract Voice DNA', onClick: () => void generate() }
+              : undefined
+          }
+        />
       </div>
     );
   }

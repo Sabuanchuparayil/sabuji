@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { runAgencyTour } from "@/lib/tours/runAgencyTour";
 
 const HELP_LINKS: { label: string; href: string }[] = [
@@ -66,7 +66,7 @@ export function HelpButton() {
             <button
               type="button"
               onClick={() => {
-                toast.message("Keyboard shortcuts", {
+                notify.message("Keyboard shortcuts", {
                   description: "⌘/ or Ctrl+/ — Open help\nFocus sidebar — Tab navigation",
                 });
                 setOpen(false);

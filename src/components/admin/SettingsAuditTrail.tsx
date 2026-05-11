@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { Spinner } from '@/components/ui/Spinner';
 
 interface AuditLog {
@@ -45,7 +45,7 @@ export function SettingsAuditTrail({ agencyId }: SettingsAuditTrailProps) {
       const data = await res.json();
       setLogs(data.logs || []);
     } catch (error) {
-      toast.error('Failed to load audit logs');
+      notify.error('Failed to load audit logs');
       console.error(error);
     } finally {
       setLoading(false);

@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { canManageAgencyUsers, hasUiPermission } from "@/lib/agency-rbac";
 import { useDashboardFetch, useDashboardToken } from "../DashboardTokenProvider";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { messageFromApi } from "@/lib/errors";
 
 const USER_TYPES = [
@@ -136,7 +137,7 @@ export default function TeamPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);
@@ -162,8 +163,9 @@ export default function TeamPage() {
 
   return (
     <div className="p-6 max-w-3xl">
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">Team Hub</h1>
-      <p className="text-gray-600 mb-6">
+      <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Team" }]} />
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-2 mt-3">Team Hub</h1>
+      <p className="text-gray-600 dark:text-slate-400 mb-6">
         Manage partner workspace users. Admins and Super Admins can invite teammates. Role changes for existing users are handled by an admin via the platform team — contact support if you need a role updated.
       </p>
       <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-px rounded-xl border border-gray-200 bg-gray-200 overflow-hidden">

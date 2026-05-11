@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface WebhookRow {
@@ -36,7 +36,7 @@ export default function AdminWebhooksPage() {
         const data = await wRes.json();
         setItems(Array.isArray(data.items) ? data.items : []);
       } else {
-        toast.error(messageFromApi(wRes.status, null));
+        notify.error(messageFromApi(wRes.status, null));
       }
       if (aRes.ok) {
         const data = await aRes.json();
@@ -68,11 +68,11 @@ export default function AdminWebhooksPage() {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.ok) {
-      toast.success("Webhook disabled");
+      notify.success("Webhook disabled");
       load();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 

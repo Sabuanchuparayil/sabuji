@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 
 const ZONES = [
   { key: "LOGIN_RATE_LIMIT_MAX", label: "Auth: max login attempts / IP", hint: "Used by auth-service (also set LOGIN_RATE_LIMIT_WINDOW_MIN)." },
@@ -60,16 +60,16 @@ export default function AdminRateLimitsPage() {
         body: JSON.stringify({ key, value: val.trim() }),
       });
       if (res.ok) {
-        toast.success("Saved — restart microservices or set matching env vars for live effect");
+        notify.success("Saved — restart microservices or set matching env vars for live effect");
         setEditing(null);
         setVal("");
         load();
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } catch {
-      toast.error("Network error");
+      notify.error("Network error");
     } finally {
       setSaving(false);
     }

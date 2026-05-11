@@ -87,10 +87,12 @@ export default function PulseScanPage() {
   const score = result?.score ?? 0;
   const scoreColor = score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-400" : "text-rose-400";
 
-  const signupAfterScanHref =
-    email.trim().length > 0
-      ? `/auth/signup?ref=pulse-scan&email=${encodeURIComponent(email.trim())}`
-      : "/auth/signup?ref=pulse-scan";
+  const signupAfterScanHref = (() => {
+    const params = new URLSearchParams({ ref: "pulse-scan" });
+    if (email.trim().length > 0) params.set("email", email.trim());
+    if (result?.id) params.set("scanId", result.id);
+    return `/auth/signup?${params.toString()}`;
+  })();
 
   const suggestions: string[] = [];
   if (seo < 50) suggestions.push("Improve page titles, meta descriptions, and social preview tags.");

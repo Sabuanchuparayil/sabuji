@@ -20,6 +20,7 @@ export default function WelcomePage() {
   const routerRef = useRef(router);
   routerRef.current = router;
   const apiFetch = useDashboardFetch();
+  const scanImportStarted = useRef(false);
   const { brandLabel } = useWhiteLabel();
   const [userName, setUserName] = useState("");
   const [clients, setClients] = useState<ClientRow[]>([]);
@@ -40,6 +41,52 @@ export default function WelcomePage() {
       .finally(() => setLoading(false));
     return () => c.abort();
   }, [apiFetch]);
+
+  useEffect(() => {
+    if (loading || clients.length === 0 || typeof window === "undefined" || scanImportStarted.current) return;
+    let sid: string | null = null;
+    try {
+      sid = sessionStorage.getItem("sabuji_pending_prospect_scan");
+    } catch {
+      sid = null;
+    }
+    if (!sid?.trim()) return;
+    scanImportStarted.current = true;
+    const target = clients[0]?.id;
+    if (!target) {
+      scanImportStarted.current = false;
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch(`/api/clients/${target}/import-prospect-scan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prospectScanId: sid!.trim() }),
+        });
+        if (!cancelled && res.ok) {
+          try {
+            sessionStorage.removeItem("sabuji_pending_prospect_scan");
+          } catch {
+            /* ignore */
+          }
+          const data = await apiFetch("/api/clients", { signal: AbortSignal.timeout(15_000) }).then((r) =>
+            r.ok ? r.json() : []
+          );
+          if (!cancelled)
+            setClients(Array.isArray(data) ? data : data?.items ?? []);
+        } else if (!cancelled) {
+          scanImportStarted.current = false;
+        }
+      } catch {
+        if (!cancelled) scanImportStarted.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, clients, apiFetch]);
 
   const hasBrand = clients.length > 0;
   const first = clients[0];

@@ -23,7 +23,8 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { inferMarketFromClient } from '@/lib/client-market';
 
 type CompRowRaw = {
@@ -416,9 +417,9 @@ export function CompetitiveLandscapeSection({
       });
       const errorMsg = typeof data.error === 'string' ? data.error : (!res.ok ? 'Failed to suggest competitors' : null);
       if (errorMsg && data.code === 'AI_NOT_CONFIGURED') {
-        toast.error(errorMsg, { description: 'Configure AI keys in API Interface settings.' });
+        notify.error(errorMsg, { description: 'Configure AI keys in API Interface settings.' });
       } else if (errorMsg && !res.ok) {
-        toast.error(errorMsg);
+        notify.error(errorMsg);
       }
       setSuggestState({
         loading: false,
@@ -427,7 +428,7 @@ export function CompetitiveLandscapeSection({
         error: errorMsg,
       });
     } catch {
-      toast.error('Network error fetching competitor suggestions');
+      notify.error('Network error fetching competitor suggestions');
       setSuggestState({ loading: false, items: [], selected: new Set(), error: 'Request failed' });
     }
   };
@@ -436,7 +437,7 @@ export function CompetitiveLandscapeSection({
     if (!suggestState) return;
     const urls = [...suggestState.selected];
     if (urls.length === 0) {
-      toast.error('Select at least one competitor');
+      notify.error('Select at least one competitor');
       return;
     }
     try {
@@ -461,17 +462,17 @@ export function CompetitiveLandscapeSection({
       setSuggestState(null);
       onRefresh();
       if (added > 0) {
-        toast.success(
+        notify.success(
           skipped > 0
             ? `Added ${added} competitor${added === 1 ? '' : 's'} (${skipped} already tracked). Running Pulse…`
             : 'Competitors saved. Running Pulse…',
         );
         onRunPulse();
       } else if (skipped > 0) {
-        toast.info('Those competitors are already tracked.');
+        notify.info('Those competitors are already tracked.');
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not save');
+      notify.error(e instanceof Error ? e.message : 'Could not save');
     }
   };
 
@@ -628,7 +629,11 @@ export function CompetitiveLandscapeSection({
       )}
 
       {comp.length === 0 ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">Add competitor URLs in discovery or use Discover competitors above.</p>
+        <EmptyState
+          embedded
+          title="No competitors yet"
+          description="Add competitor URLs in discovery or use Discover competitors above."
+        />
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
@@ -911,7 +916,9 @@ export function CompetitiveLandscapeSection({
                         name === 'seo' ? `${value}/100` : name === 'social' ? `${value}%` : value,
                         name === 'seo' ? 'SEO Score' : name === 'social' ? 'Social Reach' : 'Content',
                       ]}
-                      labelFormatter={(_, payload) => payload?.[0]?.payload?.name || ''}
+                      labelFormatter={(_, payload) =>
+                        ((payload ?? []) as Array<{ payload?: { name?: string } }>)[0]?.payload?.name ?? ''
+                      }
                     />
                     <Legend />
                     <Scatter name="Competitors" data={bubbleData} fill="#8884d8">

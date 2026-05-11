@@ -4,6 +4,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, refundCredits } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -35,6 +37,13 @@ router.post("/generate", ensureWrite, aiRateLimit("content"), async (req: any, r
     select: { businessName: true, businessDescription: true, industry: true, targetAudience: true, brandTone: true },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId: string | null = req.user?.agencyId ?? null;
+  const creditCost = getCreditWeight("content");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const prompt = `You are an expert paid advertising copywriter who specializes in high-CTR ad copy.
 
@@ -91,6 +100,7 @@ Return ONLY valid JSON:
 
     return res.json(result);
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     }
@@ -106,6 +116,13 @@ router.post("/improve", ensureWrite, aiRateLimit("content"), async (req: any, re
   const feedback = typeof b.feedback === "string" ? b.feedback.trim() : "";
 
   if (!existingCopy) return res.status(400).json({ error: "existingCopy is required" });
+
+  const agencyId: string | null = req.user?.agencyId ?? null;
+  const creditCost = getCreditWeight("content");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const prompt = `You are a paid advertising optimization expert. Improve this ad copy for higher CTR.
 
@@ -146,6 +163,7 @@ Return ONLY valid JSON:
     });
     return res.json(result);
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
     if (e instanceof AiConfigError) {
       return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     }

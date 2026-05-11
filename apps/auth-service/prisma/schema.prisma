@@ -143,3 +143,14 @@ model RefreshToken {
   @@index([expiresAt])
   @@schema("auth")
 }
+
+model TokenDenylist {
+  jti       String   @id
+  userId    String?
+  expiresAt DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@schema("auth")
+}

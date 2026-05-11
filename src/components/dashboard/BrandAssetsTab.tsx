@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
 
@@ -53,7 +53,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         return r.json();
       })
       .then((data) => setList(Array.isArray(data) ? data : []))
-      .catch(() => { toast.error("Network error loading brand assets"); setList([]); })
+      .catch(() => { notify.error("Network error loading brand assets"); setList([]); })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
 
@@ -113,12 +113,12 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
           body: formData,
         });
         if (res.ok) {
-          toast.success("Asset uploaded");
+          notify.success("Asset uploaded");
           resetForm();
           fetchList();
         } else {
           const data = await res.json().catch(() => ({}));
-          toast.error(messageFromApi(res.status, data?.error));
+          notify.error(messageFromApi(res.status, data?.error));
         }
       } finally {
         setAdding(false);
@@ -144,7 +144,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         fetchList();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
       }
     } finally {
       setAdding(false);
@@ -161,7 +161,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error("Network error while deleting asset");
+      notify.error("Network error while deleting asset");
     }
   };
 

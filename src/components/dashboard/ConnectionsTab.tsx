@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -59,9 +59,9 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
             setLoadError(msg);
           } else if (r.status >= 500 || r.status === 502) {
             setLoadError(msg);
-            toast.error(base);
+            notify.error(base);
           } else {
-            toast.error(base);
+            notify.error(base);
           }
           return [];
         }
@@ -69,7 +69,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       })
       .then((data) => setConnections(Array.isArray(data) ? data : []))
       .catch((err) => {
-        toast.error('Network error loading connections');
+        notify.error('Network error loading connections');
         console.error('[ConnectionsTab] fetch error:', err);
         setLoadError('Could not reach the app. Check your network, then use Try again below.');
         setConnections([]);
@@ -102,7 +102,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       const { url } = await res.json();
       window.location.href = url;
     } catch {
-      toast.error('Network error starting connection');
+      notify.error('Network error starting connection');
     }
   };
 
@@ -110,7 +110,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     const identifier = bskyIdentifier.trim();
     const appPassword = bskyAppPassword.trim();
     if (!identifier || !appPassword) {
-      toast.error('Enter your Bluesky handle and app password');
+      notify.error('Enter your Bluesky handle and app password');
       return;
     }
     setBskyBusy(true);
@@ -122,14 +122,14 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        toast.success('Bluesky connected');
+        notify.success('Bluesky connected');
         setBlueskyOpen(false);
         await reloadConnections();
       } else {
         toastApiError(res.status, typeof data?.error === 'string' ? data.error : null);
       }
     } catch {
-      toast.error('Network error connecting Bluesky');
+      notify.error('Network error connecting Bluesky');
     } finally {
       setBskyBusy(false);
     }
@@ -140,14 +140,14 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     try {
       const res = await apiFetch(`/api/social/connections/${id}/refresh`, { method: 'POST' });
       if (res.ok) {
-        toast.success('Connection refreshed');
+        notify.success('Connection refreshed');
         await reloadConnections();
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error('Could not refresh connection');
+      notify.error('Could not refresh connection');
     } finally {
       setRefreshing(null);
     }
@@ -166,13 +166,13 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       const res = await apiFetch(`/api/social/connections/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setConnections((prev) => prev.filter((c) => c.id !== id));
-        toast.success('Account disconnected');
+        notify.success('Account disconnected');
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error('Network error disconnecting account');
+      notify.error('Network error disconnecting account');
     } finally {
       setDisconnecting(null);
     }

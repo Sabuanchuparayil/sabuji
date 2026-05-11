@@ -3,8 +3,10 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { queryKeys } from "@/lib/query-client";
 import { isSafeInternalPath } from "@/lib/safe-callback-url";
 
@@ -65,7 +67,7 @@ export default function NotificationsPage() {
         await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
         await queryClient.invalidateQueries({ queryKey: ["notifications"] });
       } catch {
-        toast.error("Failed to mark notification as read");
+        notify.error("Failed to mark notification as read");
       }
     },
     [apiFetch, queryClient],
@@ -76,7 +78,7 @@ export default function NotificationsPage() {
       await apiFetch("/api/notifications/read-all", { method: "PATCH" });
       await queryClient.invalidateQueries({ queryKey: ["notifications"] });
     } catch {
-      toast.error("Failed to mark all as read");
+      notify.error("Failed to mark all as read");
     }
   }, [apiFetch, queryClient]);
 
@@ -88,12 +90,10 @@ export default function NotificationsPage() {
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6">
       <div className="max-w-2xl mx-auto">
-        <div className="flex items-center justify-between gap-4 mb-6">
+        <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Notifications" }]} />
+        <div className="flex items-center justify-between gap-4 mb-6 mt-3">
           <div>
-            <Link href="/dashboard" className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">
-              ← Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">Notifications</h1>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Notifications</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Alerts across billing, content, and team activity.</p>
           </div>
           <button
@@ -128,7 +128,7 @@ export default function NotificationsPage() {
           {isFetching && fetchLimit === PAGE_SIZE && rows.length === 0 ? (
             <p className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">Loading…</p>
           ) : filtered.length === 0 ? (
-            <p className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">No notifications in this view.</p>
+            <EmptyState embedded title="No notifications" description="You're all caught up — nothing to show in this view." />
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {filtered.map((n) => (

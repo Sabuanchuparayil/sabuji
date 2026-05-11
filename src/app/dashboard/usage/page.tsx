@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useDashboardFetch } from "../DashboardTokenProvider";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { messageFromApi } from "@/lib/errors";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import {
@@ -298,7 +299,8 @@ export default function UsagePage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-8">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Subscription &amp; Billing</h1>
+        <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Billing" }]} />
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2 mt-3">Subscription &amp; Billing</h1>
         <p className="text-slate-600 dark:text-slate-300 mb-8">Manage your subscription, AI credits, add-ons, and per-brand usage.</p>
 
         {/* Quick nav */}

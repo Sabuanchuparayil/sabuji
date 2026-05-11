@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
@@ -112,7 +113,7 @@ export function ContentSwipeTab({
       const vars = data.variations ?? [];
       setSessions(groupSwipeSessions(vars));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to load swipe sessions');
+      notify.error(e instanceof Error ? e.message : 'Failed to load swipe sessions');
     } finally {
       setLoadingList(false);
     }
@@ -137,7 +138,7 @@ export function ContentSwipeTab({
         const data = (await res.json()) as { variations?: SwipeVariation[] };
         setDetail(data.variations ?? []);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Failed to load session');
+        notify.error(e instanceof Error ? e.message : 'Failed to load session');
       } finally {
         setDetailLoading(false);
       }
@@ -178,19 +179,19 @@ export function ContentSwipeTab({
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = (j as { error?: string }).error || res.statusText;
-        if (res.status === 402) toast.error(msg || 'Insufficient credits');
-        else if (res.status === 403) toast.error(msg || 'Not allowed');
+        if (res.status === 402) notify.error(msg || 'Insufficient credits');
+        else if (res.status === 403) notify.error(msg || 'Not allowed');
         else throw new Error(msg);
       }
       const sid = (j as { sessionId?: string }).sessionId;
-      toast.success(
+      notify.success(
         `Generated ${(j as { count?: number }).count ?? count} AI variants. Each has a draft in the calendar (~${creditHint} credit(s) used if your plan charges per batch).`
       );
       await loadList();
       onRefresh();
       if (sid) setSelectedSessionId(sid);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Generation failed');
+      notify.error(e instanceof Error ? e.message : 'Generation failed');
     } finally {
       setGenerating(false);
     }
@@ -212,9 +213,9 @@ export function ContentSwipeTab({
       if (selectedSessionId) await loadDetail(selectedSessionId);
       await loadList();
       onRefresh();
-      toast.success('Updated');
+      notify.success('Updated');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Update failed');
+      notify.error(e instanceof Error ? e.message : 'Update failed');
     } finally {
       setActionBusy(null);
     }
@@ -230,12 +231,12 @@ export function ContentSwipeTab({
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((j as { error?: string }).error || res.statusText);
-      toast.success('Calendar item updated — schedule or submit for approval from the calendar.');
+      notify.success('Calendar item updated — schedule or submit for approval from the calendar.');
       if (selectedSessionId) await loadDetail(selectedSessionId);
       await loadList();
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Promote failed');
+      notify.error(e instanceof Error ? e.message : 'Promote failed');
     } finally {
       setActionBusy(null);
     }
@@ -348,7 +349,7 @@ export function ContentSwipeTab({
           {loadingList ? (
             <p className="text-sm text-slate-500">Loading…</p>
           ) : sessions.length === 0 ? (
-            <p className="text-sm text-slate-500">No swipe sessions yet. Generate above.</p>
+            <EmptyState embedded title="No swipe sessions yet" description="Generate swipe options above to compare captions side by side." />
           ) : (
             <ul className="space-y-2 max-h-[480px] overflow-y-auto">
               {sessions.map((s) => (

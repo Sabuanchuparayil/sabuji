@@ -65,10 +65,16 @@ export async function runPublishJob(jobId: string): Promise<void> {
   if (publishJob.status === "cancelled") {
     return;
   }
-  await prisma.publishJob.update({
-    where: { id: jobId },
+  if (publishJob.status === "published") {
+    return;
+  }
+  const lockResult = await prisma.publishJob.updateMany({
+    where: { id: jobId, status: { notIn: ["published", "cancelled"] } },
     data: { status: "publishing" },
   });
+  if (lockResult.count === 0) {
+    return;
+  }
   const conn = publishJob.connection;
   if (!conn || !conn.isActive) {
     await prisma.publishJob.update({
@@ -108,7 +114,7 @@ export async function runPublishJob(jobId: string): Promise<void> {
     return;
   }
   const approvalRes = await internalFetch(
-    `${getClientsServiceUrl()}/internal/approvals/check?contentId=${encodeURIComponent(publishJob.contentItemId)}`
+    `${getClientsServiceUrl()}/internal/approvals/check?contentId=${encodeURIComponent(publishJob.contentItemId)}&clientId=${encodeURIComponent(conn.clientId)}`
   );
   if (approvalRes.ok) {
     const approvalData = await approvalRes.json().catch(() => ({}));
@@ -158,7 +164,7 @@ export async function runPublishJob(jobId: string): Promise<void> {
     await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posted: true, postedAt: new Date().toISOString() }),
+      body: JSON.stringify({ clientId: conn.clientId, posted: true, postedAt: new Date().toISOString() }),
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -169,7 +175,7 @@ export async function runPublishJob(jobId: string): Promise<void> {
     await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "failed", publishError: msg }),
+      body: JSON.stringify({ clientId: conn.clientId, status: "failed", publishError: msg }),
     }).catch(() => {});
     throw e;
   }

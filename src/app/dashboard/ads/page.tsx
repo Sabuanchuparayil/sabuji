@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 
 interface Campaign {
@@ -66,6 +67,13 @@ export default function AdManagerHubPage() {
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
+      <Breadcrumb
+        items={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Brands", href: "/dashboard/clients" },
+          { label: "Ad Manager" },
+        ]}
+      />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Ad Manager</h1>

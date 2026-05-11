@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 
 type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -30,7 +30,7 @@ export function AdCreativeEditor({
         body: JSON.stringify({ adSetId, headline, body, cta, destinationUrl }),
       });
       if (res.ok) {
-        toast.success("Ad created");
+        notify.success("Ad created");
         setHeadline("");
         setBody("");
         setCta("");
@@ -38,7 +38,7 @@ export function AdCreativeEditor({
         onSaved();
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } finally {
       setBusy(false);

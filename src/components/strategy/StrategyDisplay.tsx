@@ -6,6 +6,7 @@ import { CANONICAL_SITE_ORIGIN } from '@sabuji/shared';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError, toastApiError } from '@/lib/errors';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { buildStrategyPrintHtml } from '@/lib/strategy-report-print';
 import { escapeHtml } from '@/lib/pulse-report-print';
@@ -188,33 +189,33 @@ export function StrategyDisplay({
             <p className="text-sm text-slate-500 dark:text-slate-400">This typically takes 1–2 minutes. AI is analyzing your brand data and building a custom plan.</p>
           </div>
         ) : (
-          <p className="text-gray-500 dark:text-slate-400 mb-4">
-            No strategy generated yet. Generate one from existing brand data, or run discovery to answer questions again.
-          </p>
+          <>
+            <EmptyState
+              embedded
+              title="No strategy yet"
+              description="Generate one from existing brand data, or run discovery to answer questions again."
+              action={
+                canEdit ? { label: 'Generate strategy', onClick: () => void handleRegenerate() } : undefined
+              }
+            />
+            {canEdit && (
+              <div className="mt-4 text-center">
+                <Link
+                  href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`}
+                  prefetch={false}
+                  className="text-sm font-medium text-blue-600 hover:underline"
+                >
+                  Run discovery →
+                </Link>
+              </div>
+            )}
+          </>
         )}
         {error && (
           <div className="mb-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm flex items-center justify-between flex-wrap gap-2">
             <span>{error}</span>
             <Link href="/dashboard/usage" className="text-indigo-600 hover:underline font-medium">Subscription &amp; Billing</Link>
           </div>
-        )}
-        {canEdit && !regenerating && (
-        <div className="flex flex-wrap gap-3">
-          <button
-            onClick={handleRegenerate}
-            disabled={regenerating}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium text-sm"
-          >
-            Generate strategy
-          </button>
-          <Link
-            href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`}
-            prefetch={false}
-            className="px-4 py-2 text-blue-600 hover:underline font-medium text-sm"
-          >
-            Run discovery →
-          </Link>
-        </div>
         )}
       </div>
     );

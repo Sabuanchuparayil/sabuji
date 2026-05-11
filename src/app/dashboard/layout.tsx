@@ -12,6 +12,8 @@ import { DashboardFloatingWidgets } from "@/components/dashboard/DashboardFloati
 import { DashboardShortcuts } from "@/components/dashboard/DashboardShortcuts";
 import { DashboardProviders } from "./DashboardProviders";
 import { CommandPaletteProvider } from "@/hooks/use-command-palette";
+import { AiHealthBanner } from "@/components/dashboard/AiHealthBanner";
+import { AppToaster } from "@/components/ui/AppToaster";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +44,9 @@ export default async function DashboardLayout({
         <CommandPaletteProvider>
         <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
         <WhiteLabelProvider platformDefaults={platformBranding}>
+        <AppToaster />
         <LowCreditBanner />
+        <AiHealthBanner />
         <div className="flex flex-1 overflow-hidden">
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}

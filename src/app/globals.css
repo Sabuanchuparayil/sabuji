@@ -37,6 +37,8 @@
   --border: #e2e8f0;
   --ring: #2563eb;
   --radius: 0.5rem;
+  --brand-primary: #4f46e5;
+  --text-secondary: #64748b;
   --font-sans: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-heading: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
@@ -66,6 +68,8 @@
   --card-foreground: #f1f5f9;
   --border: #334155;
   --ring: #3b82f6;
+  --brand-primary: #818cf8;
+  --text-secondary: #94a3b8;
   --font-sans: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-heading: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   /* Enterprise typography scale */

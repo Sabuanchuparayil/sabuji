@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { MARKET_OPTIONS } from "@/lib/client-market";
@@ -68,7 +68,7 @@ export default function LeaderboardPage() {
     q.set("limit", "100");
     const r = await apiFetch(`/api/admin/leaderboard?${q.toString()}`);
     if (!r.ok) {
-      toast.error("Could not load leaderboard");
+      notify.error("Could not load leaderboard");
       return;
     }
     const d = await r.json();
@@ -113,11 +113,11 @@ export default function LeaderboardPage() {
       if (optedIn) {
         const r = await apiFetch("/api/admin/leaderboard/opt-out", { method: "DELETE" });
         if (!r.ok) {
-          toast.error("Could not opt out");
+          notify.error("Could not opt out");
           return;
         }
         setOptedIn(false);
-        toast.success("Opted out of leaderboard");
+        notify.success("Opted out of leaderboard");
       } else {
         const r = await apiFetch("/api/admin/leaderboard/opt-in", {
           method: "POST",
@@ -126,11 +126,11 @@ export default function LeaderboardPage() {
         });
         if (!r.ok) {
           const e = await r.json().catch(() => ({}));
-          toast.error(typeof e.error === "string" ? e.error : "Could not opt in");
+          notify.error(typeof e.error === "string" ? e.error : "Could not opt in");
           return;
         }
         setOptedIn(true);
-        toast.success("Opted in to leaderboard");
+        notify.success("Opted in to leaderboard");
       }
       loadBoard();
     } finally {

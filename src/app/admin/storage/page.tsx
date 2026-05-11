@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useConfirm } from "@/hooks/use-confirm";
 
 const KEYS: { key: string; label: string; secret: boolean; placeholder?: string }[] = [
@@ -42,7 +42,7 @@ export default function AdminStoragePage() {
     try {
       const res = await apiFetch("/api/admin/settings");
       if (!res.ok) {
-        toast.error(messageFromApi(res.status, null));
+        notify.error(messageFromApi(res.status, null));
         return;
       }
       const data = await res.json();
@@ -67,16 +67,16 @@ export default function AdminStoragePage() {
         body: JSON.stringify({ key, value: val.trim() }),
       });
       if (res.ok) {
-        toast.success("Saved");
+        notify.success("Saved");
         setEditing(null);
         setVal("");
         load();
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } catch {
-      toast.error("Network error");
+      notify.error("Network error");
     } finally {
       setSaving(false);
     }
@@ -92,11 +92,11 @@ export default function AdminStoragePage() {
     if (!ok) return;
     const res = await apiFetch(`/api/admin/settings/${encodeURIComponent(key)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Removed");
+      notify.success("Removed");
       load();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
+import { notify } from '@/lib/notify';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -257,6 +258,11 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [competitorSelected, setCompetitorSelected] = useState<Set<string>>(new Set());
   const [competitorManual, setCompetitorManual] = useState('');
 
+  const industrySampleGateRef = useRef(false);
+  const [showSamplePanel, setShowSamplePanel] = useState(false);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleCaption, setSampleCaption] = useState<string | null>(null);
+
   const inAdaptivePhase = adaptiveQuestions.length > 0;
   const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
   const currentQuestion = discoveryQuestions[currentQuestionIndex];
@@ -457,6 +463,12 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   }, []);
 
   const advanceToNextMain = (nextIndex: number) => {
+    const offerSample = industrySampleGateRef.current && !!clientId;
+    industrySampleGateRef.current = false;
+    if (offerSample) {
+      setShowSamplePanel(true);
+      setSampleCaption(null);
+    }
     if (nextIndex >= discoveryQuestions.length) {
       setCurrentQuestionIndex(nextIndex);
       goToSummary();
@@ -466,6 +478,47 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     setMessages((prev) => [...prev, { role: 'assistant', content: next.question }]);
     setCurrentQuestionIndex(nextIndex);
   };
+
+  const generateSamplePost = useCallback(async () => {
+    if (!clientId) return;
+    setSampleBusy(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: 'instagram', language: 'en', contentType: 'post' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify.error(typeof data.error === 'string' ? data.error : 'Could not generate sample');
+        return;
+      }
+      const cap = typeof data.caption === 'string' ? data.caption : '';
+      if (cap) {
+        setSampleCaption(cap);
+        notify.success('Sample caption below — keep going with discovery when you’re ready.');
+        return;
+      }
+      if (data?.id && typeof data.id === 'string') {
+        setSampleCaption(
+          `Draft created (open Content calendar to edit). ID: ${data.id.slice(0, 8)}…`
+        );
+        notify.success('Sample draft added to your calendar');
+        return;
+      }
+      notify.message('Generated — check your content calendar for new draft');
+    } catch {
+      notify.error('Sample generation failed');
+    } finally {
+      setSampleBusy(false);
+    }
+  }, [apiFetch, clientId]);
+
+  useEffect(() => {
+    const audienceIdx = discoveryQuestions.findIndex((q) => q.id === 'audience');
+    if (audienceIdx < 0 || !showSamplePanel) return;
+    if (currentQuestionIndex > audienceIdx) setShowSamplePanel(false);
+  }, [currentQuestionIndex, discoveryQuestions, showSamplePanel]);
 
   const applyAnswerToProfile = (
     prev: Partial<BusinessProfile>,
@@ -517,6 +570,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     const key = currentQuestion.key as keyof BusinessProfile;
     const nextProfile = applyAnswerToProfile(businessProfile, key, inputVal);
     setBusinessProfile(nextProfile);
+
+    if (key === 'industry' && clientId) industrySampleGateRef.current = true;
 
     if (ADAPTIVE_TRIGGER_KEYS.includes(key as (typeof ADAPTIVE_TRIGGER_KEYS)[number]) && clientId) {
       setIsLoading(true);
@@ -843,6 +898,29 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
             </div>
           </div>
         ))}
+
+        {showSamplePanel && clientId && !showSummary && (
+          <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/90 dark:bg-indigo-950/40 p-4 max-w-[min(100%,28rem)] mx-auto shadow-sm">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-1">Generate sample post now</p>
+            <p className="text-xs text-[var(--text-secondary)] mb-3">
+              Uses your brand name and industry from this chat. You can keep answering questions either way.
+            </p>
+            <button
+              type="button"
+              disabled={sampleBusy}
+              onClick={() => void generateSamplePost()}
+              className="w-full py-2 rounded-xl text-sm font-medium text-white mb-3 disabled:opacity-60"
+              style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
+            >
+              {sampleBusy ? 'Generating…' : 'Generate sample post'}
+            </button>
+            {sampleCaption && (
+              <div className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 p-3 max-h-48 overflow-y-auto">
+                {sampleCaption}
+              </div>
+            )}
+          </div>
+        )}
 
         {isLoading && (
           <div className="flex justify-start gap-2">

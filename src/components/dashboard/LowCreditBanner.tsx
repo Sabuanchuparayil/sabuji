@@ -17,6 +17,8 @@ export function LowCreditBanner() {
   if (agency.creditExempt === true) return null;
 
   const credits: number = agency.credits ?? 0;
+  /** Zero credits handled by AiHealthBanner (severe state). */
+  if (credits <= 0) return null;
   if (credits >= LOW_CREDIT_THRESHOLD) return null;
 
   return (

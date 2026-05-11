@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { Button } from "@/components/ui/Button";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { BrandVoiceCard } from "@/components/dashboard/BrandVoiceCard";
 import { BrandPreviewCard } from "@/components/dashboard/BrandPreviewCard";
 import { parseApiError } from "@/lib/api-error";
@@ -221,9 +221,7 @@ export default function BrandBlueprintPage() {
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8 max-w-3xl mx-auto">
       <div className="mb-6">
-        <Link href={`/dashboard/${clientId}/edit`} className="text-sm text-indigo-600 hover:underline">
-          ← Back to brand profile
-        </Link>
+        <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Brand", href: `/dashboard/${clientId}` }, { label: "Blueprint" }]} />
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-2">Brand blueprint</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">Colors, typography, image/video style, and voice for AI content.</p>
       </div>

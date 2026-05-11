@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 
 type ThreadTypeFilter = "all" | "comment" | "dm" | "mention";
 type StatusFilter = "all" | "open" | "replied" | "archived";
@@ -45,7 +45,7 @@ export default function ClientInboxPage() {
     if (statusFilter !== "all") qs.set("status", statusFilter);
     const res = await apiFetch(`/api/social/inbox?${qs.toString()}`);
     if (!res.ok) {
-      toast.error(messageFromApi(res.status, await res.json().catch(() => ({}))));
+      notify.error(messageFromApi(res.status, await res.json().catch(() => ({}))));
       return;
     }
     const data = (await res.json()) as { threads: typeof threads };
@@ -66,7 +66,7 @@ export default function ClientInboxPage() {
     setSelectedId(threadId);
     const res = await apiFetch(`/api/social/inbox/${threadId}/messages`);
     if (!res.ok) {
-      toast.error("Could not load messages");
+      notify.error("Could not load messages");
       return;
     }
     const data = (await res.json()) as {
@@ -87,12 +87,12 @@ export default function ClientInboxPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(messageFromApi(res.status, json));
+        notify.error(messageFromApi(res.status, json));
         return;
       }
       setReply("");
       await openThread(selectedId);
-      toast.success("Sent");
+      notify.success("Sent");
     } finally {
       setSending(false);
     }
@@ -105,7 +105,7 @@ export default function ClientInboxPage() {
       body: JSON.stringify({ status }),
     });
     if (!res.ok) {
-      toast.error("Could not update");
+      notify.error("Could not update");
       return;
     }
     void loadThreads();

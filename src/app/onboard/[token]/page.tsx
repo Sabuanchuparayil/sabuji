@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from '@/lib/passwordValidation';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { OnboardingProgress } from '@/components/onboarding/OnboardingWizard';
 
 interface OnboardInfo {
   agencyName: string;
@@ -236,16 +237,7 @@ export default function OnboardPage() {
         {info?.label && <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">{info.label}</p>}
         <p className="text-slate-600 dark:text-slate-300 text-sm mb-4">Create your account and set up your brand profile.</p>
 
-        <div className="flex gap-2 mb-2" aria-label="Onboarding progress">
-          {STEP_LABELS.map((label, i) => (
-            <span
-              key={label}
-              title={label}
-              className={`h-2 flex-1 rounded-full transition-colors ${i === step ? 'bg-indigo-600 dark:bg-indigo-500' : i < step ? 'bg-emerald-400 dark:bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`}
-            />
-          ))}
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">{STEP_LABELS[step]}</p>
+        <OnboardingProgress labels={STEP_LABELS} activeIndex={step} mode="invite" />
 
         {error && <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-sm rounded-lg border border-red-200 dark:border-red-900/60">{error}</div>}
 

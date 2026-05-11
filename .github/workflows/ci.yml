@@ -144,10 +144,49 @@ jobs:
           SOCIAL_SERVICE_URL: https://example.com
           INTELLIGENCE_SERVICE_URL: https://example.com
 
+  security-scan:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Dependency vulnerability scan (pnpm audit)
+        run: pnpm audit --audit-level=high || echo "::warning::pnpm audit found high/critical vulnerabilities"
+        continue-on-error: true
+
+      - name: Secrets scanning (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Generate SBOM (CycloneDX)
+        run: |
+          npx @cyclonedx/cyclonedx-npm --output-file sbom.json --output-format json
+        continue-on-error: true
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.json
+          retention-days: 90
+        if: always()
+
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, test, e2e-smoke]
+    needs: [lint-and-typecheck, test, e2e-smoke, security-scan]
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
       AUTH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_auth

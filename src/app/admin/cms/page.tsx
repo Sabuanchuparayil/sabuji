@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useAdminToken } from "../AdminTokenProvider";
 import type {
   MarketingCmsContent,
@@ -71,7 +71,7 @@ export default function WebsiteCmsPage() {
     apiFetch("/api/cms/marketing")
       .then((r) => r.json())
       .then((d) => setCms(d.content as MarketingCmsContent))
-      .catch(() => toast.error("Failed to load CMS content"))
+      .catch(() => notify.error("Failed to load CMS content"))
       .finally(() => setLoading(false));
   }, [apiFetch]);
 
@@ -83,9 +83,9 @@ export default function WebsiteCmsPage() {
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error ?? "Save failed"); }
       const d = await res.json();
       setCms(d.content);
-      toast.success("Content saved");
+      notify.success("Content saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Save failed");
+      notify.error(e instanceof Error ? e.message : "Save failed");
     } finally {
       setSaving(false);
     }

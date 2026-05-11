@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useAdminToken } from "@/app/admin/AdminTokenProvider";
 import {
   canManagePulseLeads,
@@ -10,6 +10,8 @@ import {
   decodeJwtPayload,
 } from "@/lib/jwt-payload-client";
 import { messageFromApi } from "@/lib/errors";
+import type { ResponsiveTableColumn } from "@/components/ui/ResponsiveTable";
+import { ResponsiveTable } from "@/components/ui/ResponsiveTable";
 
 type Lead = {
   id: string;
@@ -54,7 +56,7 @@ export default function PulseLeadsAdminPage() {
       if (opts?.body) headers["Content-Type"] = "application/json";
       return fetch(path, { ...opts, headers, credentials: "include" });
     },
-    [token]
+    [token],
   );
 
   const load = useCallback(async () => {
@@ -68,13 +70,13 @@ export default function PulseLeadsAdminPage() {
       if (statusFilter) q.set("status", statusFilter);
       const res = await apiFetch(`/api/pulse-leads?${q}`);
       if (res.status === 403) {
-        toast.error("You don't have access to Pulse leads.");
+        notify.error("You don't have access to Pulse leads.");
         setItems([]);
         return;
       }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       const data = await res.json();
@@ -82,7 +84,7 @@ export default function PulseLeadsAdminPage() {
       setItems(list);
       setTotal(typeof data.total === "number" ? data.total : list.length);
     } catch {
-      toast.error("Failed to load leads.");
+      notify.error("Failed to load leads.");
     } finally {
       setLoading(false);
     }
@@ -95,25 +97,172 @@ export default function PulseLeadsAdminPage() {
   const copySignupLink = (magicToken: string) => {
     const url = `${CANONICAL_SITE_ORIGIN}/auth/signup?pulseLead=${encodeURIComponent(magicToken)}`;
     void navigator.clipboard.writeText(url).then(
-      () => toast.success("Signup link copied — share it with the prospect."),
-      () => toast.error("Could not copy. Copy the URL manually.")
+      () => notify.success("Signup link copied — share it with the prospect."),
+      () => notify.error("Could not copy. Copy the URL manually."),
     );
   };
 
-  const patchLead = async (id: string, body: Record<string, unknown>) => {
-    if (!canManage) return;
-    const res = await apiFetch(`/api/pulse-leads/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, data?.error));
-      return;
+  const patchLead = useCallback(
+    async (id: string, body: Record<string, unknown>) => {
+      if (!canManage) return;
+      const res = await apiFetch(`/api/pulse-leads/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        notify.error(messageFromApi(res.status, data?.error));
+        return;
+      }
+      notify.success("Updated");
+      void load();
+    },
+    [apiFetch, canManage, load],
+  );
+
+  const leadColumns = useMemo<ResponsiveTableColumn<Lead>[]>(() => {
+    const base: ResponsiveTableColumn<Lead>[] = [
+      {
+        key: "business",
+        header: "Business",
+        render: (row) => (
+          <div>
+            <div className="font-medium text-slate-900">{row.businessName}</div>
+            <div className="text-xs text-slate-500">{row.name}</div>
+          </div>
+        ),
+      },
+      {
+        key: "contact",
+        header: "Contact",
+        render: (row) => (
+          <div>
+            <div>{row.email}</div>
+            <div className="text-xs text-slate-500">{row.phone}</div>
+          </div>
+        ),
+      },
+      {
+        key: "emailVerified",
+        header: "Email ✓",
+        render: (row) => (row.emailVerifiedAt ? "Yes" : "No"),
+      },
+      {
+        key: "wa",
+        header: "WA",
+        render: (row) => (row.phoneConfirmed ? "Yes" : "No"),
+      },
+      {
+        key: "status",
+        header: "Status",
+        render: (row) => <span className="font-mono text-xs">{row.status}</span>,
+      },
+      { key: "industry", header: "Industry", render: (row) => row.industry },
+      {
+        key: "type",
+        header: "Type",
+        render: (row) => (
+          <span className="text-xs">
+            {row.businessType === "agency"
+              ? "Agency"
+              : row.businessType === "business_owner"
+                ? "Business Owner"
+                : "—"}
+          </span>
+        ),
+      },
+      {
+        key: "created",
+        header: "Created",
+        render: (row) => <span className="text-xs text-slate-600">{new Date(row.createdAt).toLocaleString()}</span>,
+      },
+    ];
+
+    if (canManage) {
+      base.push(
+        {
+          key: "actions",
+          header: "Actions",
+          render: (row) => (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1">
+                {row.status !== "approved" && row.status !== "registered" && (
+                  <button
+                    type="button"
+                    className="text-xs px-2 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                    onClick={() => void patchLead(row.id, { status: "approved", generateToken: true })}
+                  >
+                    Approve + token
+                  </button>
+                )}
+                {row.status !== "rejected" && row.status !== "registered" && (
+                  <button
+                    type="button"
+                    className="text-xs px-2 py-1 rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
+                    onClick={() => void patchLead(row.id, { status: "rejected" })}
+                  >
+                    Reject
+                  </button>
+                )}
+                {row.status === "approved" && (
+                  <>
+                    <button
+                      type="button"
+                      className="text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+                      onClick={() => void patchLead(row.id, { resendEmail: true })}
+                    >
+                      Resend email
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs px-2 py-1 rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
+                      onClick={() => void patchLead(row.id, { status: "link_sent" })}
+                    >
+                      Mark link sent
+                    </button>
+                  </>
+                )}
+              </div>
+              <textarea
+                className="w-full min-w-[180px] text-xs border rounded px-2 py-1"
+                placeholder="Internal notes"
+                rows={2}
+                value={notesDraft[row.id] ?? row.adminNotes ?? ""}
+                onChange={(e) => setNotesDraft((d) => ({ ...d, [row.id]: e.target.value }))}
+              />
+              <button
+                type="button"
+                className="text-xs text-indigo-600 hover:underline"
+                onClick={() => void patchLead(row.id, { adminNotes: notesDraft[row.id] ?? "" })}
+              >
+                Save notes
+              </button>
+            </div>
+          ),
+        },
+        {
+          key: "share",
+          header: "Share link",
+          render: (row) =>
+            row.magicToken && row.status === "approved" ? (
+              <button
+                type="button"
+                className="text-xs px-2 py-1.5 rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                onClick={() => copySignupLink(row.magicToken!)}
+              >
+                Copy signup link
+              </button>
+            ) : row.status === "registered" ? (
+              <span className="text-xs text-slate-500">Account created</span>
+            ) : (
+              <span className="text-xs text-slate-400">Approve first</span>
+            ),
+        },
+      );
     }
-    toast.success("Updated");
-    void load();
-  };
+
+    return base;
+  }, [canManage, notesDraft, patchLead]);
 
   if (!canView) {
     return (
@@ -157,117 +306,13 @@ export default function PulseLeadsAdminPage() {
       {loading ? (
         <p className="text-slate-500">Loading…</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <th className="px-3 py-2">Business</th>
-                <th className="px-3 py-2">Contact</th>
-                <th className="px-3 py-2">Email ✓</th>
-                <th className="px-3 py-2">WA</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Industry</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2">Created</th>
-                {canManage && <th className="px-3 py-2">Actions</th>}
-                {canManage && <th className="px-3 py-2">Share link</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr key={row.id} className="border-b border-slate-100 align-top">
-                  <td className="px-3 py-2">
-                    <div className="font-medium text-slate-900">{row.businessName}</div>
-                    <div className="text-xs text-slate-500">{row.name}</div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <div>{row.email}</div>
-                    <div className="text-xs text-slate-500">{row.phone}</div>
-                  </td>
-                  <td className="px-3 py-2">{row.emailVerifiedAt ? "Yes" : "No"}</td>
-                  <td className="px-3 py-2">{row.phoneConfirmed ? "Yes" : "No"}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{row.status}</td>
-                  <td className="px-3 py-2">{row.industry}</td>
-                  <td className="px-3 py-2 text-xs">{row.businessType === "agency" ? "Agency" : row.businessType === "business_owner" ? "Business Owner" : "—"}</td>
-                  <td className="px-3 py-2 text-xs text-slate-600">{new Date(row.createdAt).toLocaleString()}</td>
-                  {canManage && (
-                    <td className="px-3 py-2 space-y-2">
-                      <div className="flex flex-wrap gap-1">
-                        {row.status !== "approved" && row.status !== "registered" && (
-                          <button
-                            type="button"
-                            className="text-xs px-2 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
-                            onClick={() => void patchLead(row.id, { status: "approved", generateToken: true })}
-                          >
-                            Approve + token
-                          </button>
-                        )}
-                        {row.status !== "rejected" && row.status !== "registered" && (
-                          <button
-                            type="button"
-                            className="text-xs px-2 py-1 rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
-                            onClick={() => void patchLead(row.id, { status: "rejected" })}
-                          >
-                            Reject
-                          </button>
-                        )}
-                        {row.status === "approved" && (
-                          <>
-                            <button
-                              type="button"
-                              className="text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
-                              onClick={() => void patchLead(row.id, { resendEmail: true })}
-                            >
-                              Resend email
-                            </button>
-                            <button
-                              type="button"
-                              className="text-xs px-2 py-1 rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
-                              onClick={() => void patchLead(row.id, { status: "link_sent" })}
-                            >
-                              Mark link sent
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      <textarea
-                        className="w-full min-w-[180px] text-xs border rounded px-2 py-1"
-                        placeholder="Internal notes"
-                        rows={2}
-                        value={notesDraft[row.id] ?? row.adminNotes ?? ""}
-                        onChange={(e) => setNotesDraft((d) => ({ ...d, [row.id]: e.target.value }))}
-                      />
-                      <button
-                        type="button"
-                        className="text-xs text-indigo-600 hover:underline"
-                        onClick={() => void patchLead(row.id, { adminNotes: notesDraft[row.id] ?? "" })}
-                      >
-                        Save notes
-                      </button>
-                    </td>
-                  )}
-                  {canManage && (
-                    <td className="px-3 py-2 align-top">
-                      {row.magicToken && row.status === "approved" ? (
-                        <button
-                          type="button"
-                          className="text-xs px-2 py-1.5 rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 whitespace-nowrap"
-                          onClick={() => copySignupLink(row.magicToken!)}
-                        >
-                          Copy signup link
-                        </button>
-                      ) : row.status === "registered" ? (
-                        <span className="text-xs text-slate-500">Account created</span>
-                      ) : (
-                        <span className="text-xs text-slate-400">Approve first</span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {items.length === 0 && <p className="p-6 text-center text-slate-500">No leads match.</p>}
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-2 md:p-1">
+          <ResponsiveTable<Lead>
+            rows={items}
+            rowKey={(r) => r.id}
+            empty={<span className="text-slate-500">No leads match.</span>}
+            columns={leadColumns}
+          />
         </div>
       )}
     </div>

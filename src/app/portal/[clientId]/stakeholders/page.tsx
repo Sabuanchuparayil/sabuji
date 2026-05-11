@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -57,7 +57,7 @@ export default function StakeholdersPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);
@@ -80,12 +80,12 @@ export default function StakeholdersPage() {
       const res = await apiFetch(`/api/portal/clients/${clientId}/stakeholders/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        toast.error(typeof d?.error === "string" ? d.error : "Failed to remove stakeholder");
+        notify.error(typeof d?.error === "string" ? d.error : "Failed to remove stakeholder");
         return;
       }
       fetchList();
     } catch {
-      toast.error("Network error removing stakeholder");
+      notify.error("Network error removing stakeholder");
     }
   };
 

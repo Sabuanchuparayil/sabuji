@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 interface TrendData {
@@ -74,7 +74,7 @@ export default function TrendsPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
       .catch((err) => {
-        toast.error('Failed to load trend data');
+        notify.error('Failed to load trend data');
         console.error('[Trends] fetch error:', err);
         setData(null);
       })
@@ -86,14 +86,14 @@ export default function TrendsPage() {
     apiFetch(`/api/social/trends/${clientId}?platform=${platform}&trigger=true`)
       .then((r) => {
         if (!r.ok) {
-          toast.error(`Failed to refresh trends (${r.status})`);
+          notify.error(`Failed to refresh trends (${r.status})`);
           return null;
         }
         return r.json();
       })
       .then(setData)
       .catch((err) => {
-        toast.error('Network error refreshing trends');
+        notify.error('Network error refreshing trends');
         console.error('[Trends] refresh error:', err);
       })
       .finally(() => setRefreshing(false));
@@ -109,7 +109,7 @@ export default function TrendsPage() {
 
   const analyzeHashtags = async () => {
     const tags = hashtagInput.split(',').map((h) => h.trim()).filter(Boolean);
-    if (tags.length === 0) { toast.error('Enter at least one hashtag'); return; }
+    if (tags.length === 0) { notify.error('Enter at least one hashtag'); return; }
     setAnalyzingHashtags(true);
     try {
       const res = await apiFetch(`/api/social/trends/${clientId}/hashtag-analysis`, {
@@ -118,8 +118,8 @@ export default function TrendsPage() {
         body: JSON.stringify({ hashtags: tags, platform }),
       });
       if (res.ok) setHashtagResult(await res.json());
-      else toast.error('Analysis failed');
-    } catch { toast.error('Network error'); }
+      else notify.error('Analysis failed');
+    } catch { notify.error('Network error'); }
     finally { setAnalyzingHashtags(false); }
   };
 
@@ -138,19 +138,19 @@ export default function TrendsPage() {
         }),
       });
       if (res.ok) {
-        toast.success('Hashtag set saved');
+        notify.success('Hashtag set saved');
         setSetName('');
         const refreshed = await apiFetch(`/api/clients/${clientId}/hashtag-sets`);
         if (refreshed.ok) setSavedSets(await refreshed.json());
-      } else toast.error('Save failed');
-    } catch { toast.error('Network error'); }
+      } else notify.error('Save failed');
+    } catch { notify.error('Network error'); }
     finally { setSavingSet(false); }
   };
 
   const deleteHashtagSet = async (id: string) => {
     const res = await apiFetch(`/api/clients/${clientId}/hashtag-sets/${id}`, { method: 'DELETE' });
-    if (res.ok) { toast.success('Deleted'); setSavedSets((s) => s.filter((x) => x.id !== id)); }
-    else toast.error('Delete failed');
+    if (res.ok) { notify.success('Deleted'); setSavedSets((s) => s.filter((x) => x.id !== id)); }
+    else notify.error('Delete failed');
   };
 
   const REACH_COLORS: Record<string, string> = {

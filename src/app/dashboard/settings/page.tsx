@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY } from "@/lib/passwordValidation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { TrashSettingsSection } from "@/components/dashboard/TrashSettingsSection";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -40,7 +44,7 @@ interface ApiUsageRow {
 }
 
 const PROVIDERS: Record<string, { displayName: string; defaultModel: string; models: string[] }> = {
-  anthropic: { displayName: "Anthropic (Claude)", defaultModel: "claude-sonnet-4-20250514", models: ["claude-sonnet-4-20250514", "claude-3-5-sonnet-20241022", "claude-3-haiku-20240307"] },
+  anthropic: { displayName: "Anthropic (Claude)", defaultModel: "claude-sonnet-4-6", models: ["claude-sonnet-4-6", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"] },
   openai: { displayName: "OpenAI (GPT)", defaultModel: "gpt-4o-mini", models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"] },
   google: {
     displayName: "Google (Gemini)",
@@ -48,9 +52,11 @@ const PROVIDERS: Record<string, { displayName: string; defaultModel: string; mod
     models: ["gemini-2.5-flash", "gemini-2.5-pro"],
   },
   groq: { displayName: "Groq", defaultModel: "llama-3.3-70b-versatile", models: ["llama-3.3-70b-versatile", "mixtral-8x7b-32768"] },
+  deepseek: { displayName: "DeepSeek", defaultModel: "deepseek-chat", models: ["deepseek-chat", "deepseek-reasoner"] },
 };
 
 export default function SettingsPage() {
+  const searchParams = useSearchParams();
   const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const { brandLabel } = useWhiteLabel();
@@ -70,7 +76,7 @@ export default function SettingsPage() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState(false);
-  const [apiForm, setApiForm] = useState({ provider: "anthropic", displayName: "Anthropic (Claude)", apiKey: "", model: "claude-sonnet-4-20250514", isActive: true, maxTokens: 4000 });
+  const [apiForm, setApiForm] = useState({ provider: "anthropic", displayName: "Anthropic (Claude)", apiKey: "", model: "claude-sonnet-4-6", isActive: true, maxTokens: 4000 });
   const [apiSaving, setApiSaving] = useState(false);
   const [apiError, setApiError] = useState("");
   const [apiSuccess, setApiSuccess] = useState("");
@@ -133,6 +139,22 @@ export default function SettingsPage() {
       })
       .catch(() => {});
   }, [features?.own_api, apiFetch]);
+
+  useEffect(() => {
+    if (searchParams.get("tab") !== "api-keys") return;
+    const scroll = () =>
+      document.getElementById("settings-api-config")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scroll();
+    requestAnimationFrame(scroll);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get("tab") !== "trash") return;
+    const scroll = () =>
+      document.getElementById("settings-trash")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scroll();
+    requestAnimationFrame(scroll);
+  }, [searchParams]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -295,6 +317,7 @@ export default function SettingsPage() {
     ...(me?.agency ? [{ id: 'workspace', label: 'Workspace' }] : []),
     ...(features?.own_api ? [{ id: 'api-config', label: 'API Keys' }] : []),
     { id: 'integrations', label: 'Integrations' },
+    ...(hasPermission("clients.edit") ? [{ id: 'trash', label: 'Trash' }] : []),
     { id: 'data-privacy', label: 'Data & Privacy' },
   ];
 
@@ -306,7 +329,8 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-dashboard-gradient p-6 md:p-8">
       <div className="max-w-4xl mx-auto">
-      <div className="mb-6 rounded-3xl border border-indigo-100 dark:border-indigo-900/40 bg-white/85 dark:bg-slate-900/80 p-6 shadow-sm">
+      <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Settings" }]} />
+      <div className="mb-6 mt-3 rounded-3xl border border-indigo-100 dark:border-indigo-900/40 bg-white/85 dark:bg-slate-900/80 p-6 shadow-sm">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Settings</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Manage profile, security, API access, and workspace controls.</p>
         <div className="flex flex-wrap gap-1.5 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -494,10 +518,13 @@ export default function SettingsPage() {
                 ? ` You have ${apiConfigs.length} provider${apiConfigs.length > 1 ? "s" : ""} configured.`
                 : " No custom API keys configured — using platform defaults."}
             </p>
-            <a href="/dashboard/api-settings" className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 text-sm font-medium">
+            <Link
+              href="/dashboard/settings?tab=api-keys"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 text-sm font-medium"
+            >
               Manage API keys
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-            </a>
+            </Link>
           </section>
         )}
 
@@ -510,6 +537,8 @@ export default function SettingsPage() {
             Go to brands →
           </a>
         </section>
+
+        {hasPermission("clients.edit") && <TrashSettingsSection canEditClients />}
 
         <section id="settings-data-privacy" className="bg-white/95 dark:bg-slate-900/95 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 transition hover:shadow-md scroll-mt-6">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-3">Data & privacy</h2>

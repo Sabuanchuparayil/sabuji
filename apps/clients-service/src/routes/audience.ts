@@ -4,6 +4,8 @@ import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
+import { checkCreditsAndDeduct, refundCredits } from "../lib/plan-limits-check";
+import { getCreditWeight } from "../lib/credit-weights";
 
 const router = Router({ mergeParams: true });
 
@@ -30,6 +32,13 @@ router.post("/build-personas", ensureWrite, aiRateLimit("strategy"), async (req:
 
   const product = typeof b.product === "string" ? b.product.trim() : "";
   const count = Math.min(5, Math.max(1, parseInt(b.count) || 3));
+
+  const agencyId: string | null = req.user?.agencyId ?? null;
+  const creditCost = getCreditWeight("strategy");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const prompt = `You are an audience strategist for paid social advertising.
 
@@ -78,6 +87,7 @@ Return ONLY valid JSON:
     });
     return res.json(result);
   } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     svcLog.error("[audience] persona error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to build personas" });
@@ -93,6 +103,13 @@ router.post("/funnel-structure", ensureWrite, aiRateLimit("strategy"), async (re
     select: { businessName: true, businessDescription: true, industry: true, targetAudience: true, marketingGoals: true, budget: true },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const agencyId2: string | null = req.user?.agencyId ?? null;
+  const creditCost2 = getCreditWeight("strategy");
+  if (agencyId2) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId2, creditCost2);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
 
   const totalBudget = typeof b.totalBudget === "number" ? b.totalBudget : 1000;
   const duration = typeof b.durationDays === "number" ? b.durationDays : 30;
@@ -170,6 +187,7 @@ Return ONLY valid JSON:
     });
     return res.json(result);
   } catch (e) {
+    if (agencyId2) await refundCredits(agencyId2, creditCost2).catch(() => {});
     if (e instanceof AiConfigError) return res.status(503).json({ error: "AI not configured", code: "AI_NOT_CONFIGURED" });
     svcLog.error("[audience] funnel error:", e instanceof Error ? e.message : e);
     return res.status(500).json({ error: "Failed to generate funnel structure" });

@@ -7,6 +7,7 @@ import { DashboardTokenProvider } from "@/app/dashboard/DashboardTokenProvider";
 import { getServerBranding } from "@/lib/server-branding";
 import { PortalShell } from "@/components/portal/PortalShell";
 import { portalFetchWithStatus } from "@/lib/portal-api";
+import { MountToaster } from "@/components/layout/MountToaster";
 
 export default async function PortalLayout({
   children,
@@ -18,7 +19,12 @@ export default async function PortalLayout({
 
   // Skip auth check for the login page to avoid infinite redirect loop
   if (pathname === "/portal/login") {
-    return <>{children}</>;
+    return (
+      <>
+        <MountToaster />
+        {children}
+      </>
+    );
   }
 
   const session = await getSession();
@@ -80,6 +86,7 @@ export default async function PortalLayout({
 
   return (
     <DashboardTokenProvider token={token}>
+      <MountToaster />
       <PortalShell
         platformBranding={branding}
         signOutHref={useAuthService ? "/api/auth/signout" : undefined}

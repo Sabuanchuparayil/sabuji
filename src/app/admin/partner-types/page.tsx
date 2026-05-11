@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
 import { PARTNER_TYPES } from "@/lib/permissions";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 
 interface Agency {
   id: string;
@@ -71,14 +71,14 @@ export default function PartnerTypesPage() {
             ? "Platform service unreachable from the app (check Railway: bff PLATFORM_SERVICE_URL, platform-service deploy, and shared JWT / INTERNAL_SERVICE_TOKEN)."
             : `Request failed (${res.status}).`);
         setLoadError(hint);
-        toast.error(serverMsg || "Could not load partners.");
+        notify.error(serverMsg || "Could not load partners.");
         setAgencies([]);
         return;
       }
       setAgencies(Array.isArray(data) ? data : data.items ?? []);
     } catch {
       setLoadError("Network error while loading partners.");
-      toast.error("Could not load partners.");
+      notify.error("Could not load partners.");
       setAgencies([]);
     } finally {
       setLoading(false);
@@ -111,14 +111,14 @@ export default function PartnerTypesPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(data?.error ?? "Failed to save");
+        notify.error(data?.error ?? "Failed to save");
         return;
       }
-      toast.success("Partner type updated");
+      notify.success("Partner type updated");
       setEditingId(null);
       fetchAgencies();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setSaving(null);
     }

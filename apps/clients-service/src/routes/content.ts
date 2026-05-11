@@ -410,29 +410,35 @@ router.get("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, req.params.clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const clientId = req.params.clientId;
+  const trash = req.query.trash === "1" || req.query.trash === "true";
   if (!isAgencyUser(req.user)) {
     const shared = await prisma.clientShare.findMany({
       where: { clientId, resourceType: "content" },
       select: { resourceId: true },
     });
     const ids = shared.map((s) => s.resourceId);
-    const items = ids.length === 0 ? [] : await prisma.contentItem.findMany({
-      where: { clientId, id: { in: ids } },
-      orderBy: { createdAt: "desc" },
-    });
+    const deletedAtFilter = trash ? { not: null as unknown as null } : null;
+    const items =
+      ids.length === 0
+        ? []
+        : await prisma.contentItem.findMany({
+            where: { clientId, id: { in: ids }, deletedAt: deletedAtFilter },
+            orderBy: { createdAt: "desc" },
+          });
     return res.json(items);
   }
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
   const skip = (page - 1) * limit;
+  const baseWhere = trash ? { clientId, deletedAt: { not: null as any } } : { clientId, deletedAt: null };
   const [items, total] = await Promise.all([
     prisma.contentItem.findMany({
-      where: { clientId },
-      orderBy: { createdAt: "desc" },
+      where: baseWhere,
+      orderBy: { updatedAt: "desc" },
       take: limit,
       skip,
     }),
-    prisma.contentItem.count({ where: { clientId } }),
+    prisma.contentItem.count({ where: baseWhere }),
   ]);
   return res.json({ items, total, page, limit });
 });
@@ -1150,6 +1156,13 @@ router.patch("/:contentId", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
   const data: Record<string, unknown> = {};
+  if (body.restore === true || body.deletedAt === null) {
+    data.deletedAt = null;
+  }
+  if (typeof body.recurrenceRule === "string") {
+    const rr = body.recurrenceRule.trim().slice(0, 64).toLowerCase();
+    data.recurrenceRule = ["weekly", "biweekly", "monthly"].includes(rr) ? rr : null;
+  }
   if (body.scheduledFor !== undefined) {
     data.scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
     if (body.scheduledFor && !body.status) data.status = "scheduled";
@@ -1164,9 +1177,16 @@ router.patch("/:contentId", async (req: any, res) => {
   if (body.title !== undefined) data.title = body.title;
   if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ?? null;
   if (body.videoUrl !== undefined) data.videoUrl = body.videoUrl ?? null;
+  if (body.publishError !== undefined) {
+    data.publishError = body.publishError ? String(body.publishError).slice(0, 20000) : null;
+  }
+
+  const isRestore = !!(body.restore === true || body.deletedAt === null);
+  const where: Record<string, unknown> = { id: contentId, clientId };
+  if (!isRestore) where.deletedAt = null;
 
   const updated = await prisma.contentItem.updateMany({
-    where: { id: contentId, clientId },
+    where: where as any,
     data: data as any,
   });
   if (updated.count === 0) return res.status(404).json({ error: "Content not found" });
@@ -1207,7 +1227,7 @@ router.get("/:contentId/suggest-image-prompt", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
   const item = await prisma.contentItem.findFirst({
-    where: { id: contentId, clientId },
+    where: { id: contentId, clientId, deletedAt: null },
     select: { title: true, caption: true, contentTheme: true, platform: true, contentType: true },
   });
   if (!item) return res.status(404).json({ error: "Content not found" });
@@ -1231,6 +1251,131 @@ router.get("/:contentId/suggest-image-prompt", async (req: any, res) => {
   return res.json({ suggestedPrompt });
 });
 
+/** GET /clients/:clientId/content/:contentId/versions — caption history */
+router.get("/:contentId/versions", async (req: any, res) => {
+  const { clientId, contentId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const item = await prisma.contentItem.findFirst({
+    where: { id: contentId, clientId, deletedAt: null },
+    select: { caption: true, title: true },
+  });
+  if (!item) return res.status(404).json({ error: "Content not found" });
+
+  const versions = await prisma.contentVersion.findMany({
+    where: { contentItemId: contentId },
+    orderBy: { version: "desc" },
+    take: 20,
+    select: { version: true, caption: true, title: true, editedBy: true, changeNote: true, createdAt: true },
+  });
+
+  return res.json({ current: item, versions });
+});
+
+/** POST /clients/:clientId/content/:contentId/rewrite — AI caption rewrite */
+router.post("/:contentId/rewrite", aiRateLimit("content"), async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can rewrite content" });
+  const { clientId, contentId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const item = await prisma.contentItem.findFirst({
+    where: { id: contentId, clientId, deletedAt: null },
+  });
+  if (!item) return res.status(404).json({ error: "Content not found" });
+
+  const brandRow = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { brandKit: true, brandTone: true, businessName: true, industry: true },
+  });
+  const kit =
+    typeof brandRow?.brandKit === "object" && brandRow?.brandKit
+      ? (brandRow.brandKit as Record<string, unknown>)
+      : {};
+  const voiceDna = kit.voiceDna as Record<string, unknown> | undefined;
+
+  const styleRaw = String(req.body?.style ?? "shorter")
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  const styleMap: Record<string, string> = {
+    shorter: "Rewrite to be noticeably shorter and tighter. Remove fluff; keep core message.",
+    punchier: "Rewrite with bolder hooks, tighter sentences, more energy — still fits the platform tone.",
+    add_cta: "Rewrite so it ends with a clear, actionable call-to-action.",
+    localize:
+      "Rewrite to feel warmer and more locally rooted (avoid naming specific cities unless in original).",
+    cta: "Rewrite so it ends with a clear, actionable call-to-action.",
+  };
+  const directive = styleMap[styleRaw] ?? styleMap.shorter;
+
+  const agencyId: string | null = req.user.agencyId ?? null;
+  const creditCost = getCreditWeight("content");
+  if (agencyId) {
+    const creditCheck = await checkCreditsAndDeduct(agencyId, creditCost);
+    if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
+  }
+
+  const voiceBlock =
+    voiceDna &&
+    `\nHonor this brand voice where possible:\n${JSON.stringify(voiceDna).slice(0, 3500)}\nOtherwise match brand tone hints: ${brandRow?.brandTone ?? "professional"}`;
+
+  const prompt = `You are a senior social copywriter for "${brandRow?.businessName ?? "this brand"}" (${brandRow?.industry ?? ""}).
+${directive}
+Platform: ${item.platform}. Content theme: ${item.contentTheme}.
+Original caption:
+"""
+${item.caption.slice(0, 8000)}
+"""
+${voiceBlock ?? ""}
+
+Return ONLY valid JSON: { "caption": "<publish-ready rewritten caption>", "hashtags": string[], "cta": string }`;
+
+  try {
+    const response = await runWithAiFallback(req.user.agencyId ?? null, "content", async ({ client: ai, model }) =>
+      ai.messages.create({
+        model,
+        max_tokens: 3500,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    );
+
+    const responseText = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
+    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "Could not parse AI rewrite response" });
+    }
+    const parsed = JSON.parse(jsonMatch[0]) as { caption?: string; hashtags?: string[]; cta?: string };
+    const caption = typeof parsed.caption === "string" ? parsed.caption.trim() : "";
+    if (!caption) {
+      if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "Empty rewrite from AI" });
+    }
+
+    if (agencyId) {
+      recordUsage(agencyId, "content_items");
+      incrementClientSpent(clientId, creditCost);
+    }
+
+    return res.json({
+      caption,
+      hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags : [],
+      cta: typeof parsed.cta === "string" ? parsed.cta : item.cta,
+    });
+  } catch (e) {
+    if (agencyId) await refundCredits(agencyId, creditCost).catch(() => {});
+    svcLog.error("Content rewrite error:", e);
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({
+        error: "AI not configured. Set keys or configure AI in API Settings.",
+        code: "AI_NOT_CONFIGURED",
+      });
+    }
+    const { status, body } = contentAiErrorPayload(e);
+    return res.status(status).json(body);
+  }
+});
+
 /** DELETE /clients/:clientId/content/:contentId — agency editors only */
 router.delete("/:contentId", async (req: any, res) => {
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can delete content" });
@@ -1239,12 +1384,15 @@ router.delete("/:contentId", async (req: any, res) => {
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
   const existing = await prisma.contentItem.findFirst({
-    where: { id: contentId, clientId },
+    where: { id: contentId, clientId, deletedAt: null },
     select: { id: true },
   });
   if (!existing) return res.status(404).json({ error: "Content not found" });
-  await prisma.contentItem.delete({ where: { id: contentId } });
-  return res.json({ success: true });
+  await prisma.contentItem.updateMany({
+    where: { id: contentId, clientId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  return res.json({ success: true, soft: true });
 });
 
 export { router as contentRoutes };

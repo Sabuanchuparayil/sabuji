@@ -2,8 +2,36 @@ import pino from "pino";
 
 const isProd = process.env.NODE_ENV === "production";
 
+const REDACT_PATHS = [
+  "password",
+  "req.headers.authorization",
+  "req.headers.cookie",
+  "req.body.password",
+  "req.body.newPassword",
+  "req.body.currentPassword",
+  "req.body.refreshToken",
+  "accessToken",
+  "refreshToken",
+  "secret",
+  "apiKey",
+  "api_key",
+  "token",
+  "jwt",
+  "creditCard",
+  "ssn",
+  "*.password",
+  "*.accessToken",
+  "*.refreshToken",
+  "*.secret",
+  "*.apiKey",
+];
+
 export const baseLogger = pino({
   level: process.env.LOG_LEVEL || (isProd ? "info" : "debug"),
+  redact: {
+    paths: REDACT_PATHS,
+    censor: "[REDACTED]",
+  },
 });
 
 export type Logger = pino.Logger;

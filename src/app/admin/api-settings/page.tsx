@@ -6,7 +6,7 @@ import Link from "next/link";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface ApiConfig {
@@ -24,15 +24,18 @@ interface ApiConfig {
 }
 
 const AI_ACTIONS = [
-  { id: "strategy", label: "Strategy generation", desc: "Marketing strategy and plans" },
-  { id: "content", label: "Content generation", desc: "Captions, hashtags, posts" },
-  { id: "discovery", label: "Discovery / follow-ups", desc: "Brand onboarding questions" },
-  { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends insights" },
+  { id: "strategy", label: "Strategy generation", desc: "Marketing strategy, audience personas, ad plans, SEO roadmaps" },
+  { id: "content", label: "Content generation", desc: "Captions, hashtags, posts, brand voice, ad copy, reports" },
+  { id: "discovery", label: "Discovery / follow-ups", desc: "Brand onboarding questions & competitor suggestions" },
+  { id: "trend_analysis", label: "Trend analysis", desc: "Social media trends, sentiment classification, hashtag analysis" },
   {
     id: "pulse_chat",
     label: "Pulse (marketing chatbot)",
-    desc: `Post-confirm Q&A on ${CANONICAL_SITE_ORIGIN} — same fallback idea as Content (e.g. Gemini 1, Groq 2)`,
+    desc: `Post-confirm Q&A on ${CANONICAL_SITE_ORIGIN} — same fallback idea as Content`,
   },
+  { id: "intelligence", label: "Intelligence / market analysis", desc: "AI-powered market analysis, SWOT, industry insights" },
+  { id: "image_generation", label: "Image generation", desc: "AI image creation (DALL·E, Imagen, Gemini multimodal)" },
+  { id: "video_generation", label: "Video generation", desc: "AI video creation (Google Veo, Kling AI)" },
 ] as const;
 
 type AiAssignments = Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
@@ -103,10 +106,10 @@ function AiActionAssignments({
       if (res.ok) {
         setEditing(null);
         onSave();
-        toast.success("AI provider chain saved");
+        notify.success("AI provider chain saved");
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } finally {
       setSaving(false);
@@ -117,7 +120,7 @@ function AiActionAssignments({
     const content = assignments.content ?? [];
     const configIds = content.map((c) => c.configId);
     if (configIds.length === 0) {
-      toast.error("Configure the Content chain first, or add providers manually for Pulse.");
+      notify.error("Configure the Content chain first, or add providers manually for Pulse.");
       return;
     }
     try {
@@ -127,14 +130,14 @@ function AiActionAssignments({
         body: JSON.stringify({ action: "pulse_chat", configIds }),
       });
       if (res.ok) {
-        toast.success("Pulse chat now uses the same provider order as Content");
+        notify.success("Pulse chat now uses the same provider order as Content");
         onSave();
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     }
   };
 
@@ -301,8 +304,8 @@ function AiActionAssignments({
 const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; defaultModel: string }> = {
   anthropic: {
     displayName: "Anthropic (Claude)",
-    models: ["claude-sonnet-4-20250514", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"],
-    defaultModel: "claude-sonnet-4-20250514",
+    models: ["claude-sonnet-4-6", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"],
+    defaultModel: "claude-sonnet-4-6",
   },
   openai: {
     displayName: "OpenAI (GPT)",
@@ -332,6 +335,9 @@ const EMPTY_AI_ASSIGNMENTS: AiAssignments = {
   discovery: [],
   trend_analysis: [],
   pulse_chat: [],
+  intelligence: [],
+  image_generation: [],
+  video_generation: [],
 };
 
 function PulseChatbotAgentsPanel({
@@ -372,7 +378,7 @@ function PulseChatbotAgentsPanel({
 
   const save = async () => {
     if (names.length === 0) {
-      toast.error("Add at least one name.");
+      notify.error("Add at least one name.");
       return;
     }
     setSaving(true);
@@ -383,10 +389,10 @@ function PulseChatbotAgentsPanel({
         body: JSON.stringify({ agentNames: names }),
       });
       if (res.ok) {
-        toast.success("Agent names saved");
+        notify.success("Agent names saved");
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } finally {
       setSaving(false);
@@ -474,7 +480,7 @@ export default function ApiSettingsPage() {
     provider: "anthropic",
     displayName: "Anthropic (Claude)",
     apiKey: "",
-    model: "claude-sonnet-4-20250514",
+    model: "claude-sonnet-4-6",
     maxTokens: 4000,
     costPer1kIn: 0.003,
     costPer1kOut: 0.015,
@@ -520,13 +526,13 @@ export default function ApiSettingsPage() {
         setEditValue("");
         fetchSettings();
         fetchIntegrations();
-        toast.success("Setting saved");
+        notify.success("Setting saved");
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } catch {
-      toast.error("Network error while saving");
+      notify.error("Network error while saving");
     }
     setSettingSaving(false);
   };
@@ -545,13 +551,13 @@ export default function ApiSettingsPage() {
       if (res.ok) {
         fetchSettings();
         fetchIntegrations();
-        toast.success("Setting removed");
+        notify.success("Setting removed");
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } catch {
-      toast.error("Network error while removing");
+      notify.error("Network error while removing");
     }
   };
 
@@ -636,7 +642,7 @@ export default function ApiSettingsPage() {
       provider: "anthropic",
       displayName: "Anthropic (Claude)",
       apiKey: "",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-4-6",
       maxTokens: 4000,
       costPer1kIn: 0.003,
       costPer1kOut: 0.015,
@@ -700,12 +706,12 @@ export default function ApiSettingsPage() {
       const res = await apiFetch(`/api/admin/api-settings?id=${id}`, { method: "DELETE" });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        toast.error(typeof d?.error === "string" ? d.error : "Failed to delete configuration");
+        notify.error(typeof d?.error === "string" ? d.error : "Failed to delete configuration");
         return;
       }
       fetchConfigs();
     } catch {
-      toast.error("Network error deleting configuration");
+      notify.error("Network error deleting configuration");
     }
   };
 
@@ -1155,6 +1161,24 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
+                title: "AI Provider Keys (fallback / env-level)",
+                keys: [
+                  { settingKey: "CLAUDE_API_KEY", testKey: "", icon: "M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" },
+                  { settingKey: "OPENAI_API_KEY", testKey: "", icon: "M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" },
+                  { settingKey: "GOOGLE_AI_KEY", testKey: "", icon: "M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456z" },
+                  { settingKey: "AI_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                ],
+              },
+              {
+                title: "AI Video Generation",
+                keys: [
+                  { settingKey: "KLING_API_KEY", testKey: "", icon: "M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" },
+                  { settingKey: "KLING_API_BASE", testKey: "", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
+                  { settingKey: "KLING_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                  { settingKey: "VEO_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                ],
+              },
+              {
                 title: "SEO & competitor intelligence",
                 keys: [
                   { settingKey: "GOOGLE_PSI_API_KEY", testKey: "", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
@@ -1277,6 +1301,21 @@ export default function ApiSettingsPage() {
                     <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">dash.cloudflare.com/turnstile</a>
                     . <strong>Site Key</strong> (public) goes into <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> — because Next.js bakes <code className="font-mono text-[10px]">NEXT_PUBLIC_*</code> vars into the client bundle at build time, <strong>a redeploy is required</strong> after setting or changing it. Save it here for reference, but you must <em>also</em> set the Railway env var <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> and trigger a rebuild.
                     The <strong>Secret Key</strong> is used server-side by auth-service, platform-service, and clients-service; saving it here takes effect within 5 minutes (no redeploy needed).
+                  </p>
+                )}
+                {section.title === "AI Provider Keys (fallback / env-level)" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    These keys are <strong>env-level fallbacks</strong> used by intelligence-service, social-service, and clients-service when no LLM provider is configured in the <em>Task Routing</em> section above.
+                    The <strong>LLM Providers</strong> section (above) is the primary way to configure AI — keys saved there take priority.
+                    Set <strong>GOOGLE_AI_KEY</strong> here to enable image generation (Imagen), video generation (Veo), and vision-based brand compliance checks.
+                    <strong>AI_MODEL</strong> overrides the default model used by the intelligence and social trend workers.
+                  </p>
+                )}
+                {section.title === "AI Video Generation" && (
+                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Video generation uses <strong>Google Veo</strong> as the primary provider (requires a <strong>GOOGLE_AI_KEY</strong> above) and falls back to <strong>Kling AI</strong> if Veo is unavailable.
+                    Leave model fields blank to use defaults (<code className="font-mono text-[10px]">veo-2.0-generate-001</code> and <code className="font-mono text-[10px]">kling-v2-master</code>).
+                    Get a Kling API key from <a href="https://platform.klingai.com" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">platform.klingai.com</a>.
                   </p>
                 )}
                 {section.title === "Meta / Facebook / Instagram / WhatsApp / Threads" && (

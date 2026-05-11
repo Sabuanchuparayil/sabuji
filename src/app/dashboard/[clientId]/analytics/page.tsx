@@ -35,6 +35,7 @@ export default function AnalyticsPage() {
     htmlReportLoading,
     openHtmlReport,
     downloadJsonReport,
+    buildReportQueryString,
   } = useAnalyticsPageData(clientId);
 
   if (loading) {
@@ -85,6 +86,7 @@ export default function AnalyticsPage() {
           roiSummaryError={roiSummaryError}
           onOpenHtml={() => void openHtmlReport()}
           onDownloadJson={() => void downloadJsonReport()}
+          brandedReportHref={`/api/clients/${encodeURIComponent(clientId)}/reports/white-label?${buildReportQueryString()}`}
         />
 
         <ReportScheduleSection

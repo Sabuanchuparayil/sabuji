@@ -2,12 +2,13 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
 import { SocialPostPreview } from '@/components/content/SocialPostPreview';
 import { LeanPromptPanel } from '@/components/content/LeanPromptPanel';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
 
@@ -165,7 +166,16 @@ function GenerateContentButton({
       });
       if (res.ok) {
         onCreated();
-        toast.success('Content batch generated');
+        notify.success('Content batch generated');
+        try {
+          if (!localStorage.getItem('sabuji_referral_prompt_v1')) {
+            localStorage.setItem('sabuji_referral_prompt_v1', '1');
+            notify.message('Share Sabuji with a colleague', {
+              description: 'Earn rewards when teammates join your workspace.',
+              action: { label: 'Referrals', onClick: () => { window.location.href = '/dashboard/referrals'; } },
+            });
+          }
+        } catch { /* ignore */ }
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -416,9 +426,167 @@ export interface ContentItem {
   caption: string;
   scheduledFor: string | null;
   posted: boolean;
+  status?: string;
+  publishError?: string | null;
   hashtags?: string[];
   imageUrl?: string | null;
   videoUrl?: string | null;
+  recurrenceRule?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Calendar export utilities
+// ---------------------------------------------------------------------------
+
+function escapeCsvField(value: string): string {
+  if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
+function formatScheduledDate(iso: string | null): string {
+  if (!iso) return 'Unscheduled';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+  } catch {
+    return iso;
+  }
+}
+
+function formatScheduledTime(iso: string | null): string {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function exportAsCSV(items: ContentItem[], businessName?: string) {
+  const sorted = [...items].sort((a, b) => {
+    const da = a.scheduledFor ? new Date(a.scheduledFor).getTime() : Infinity;
+    const db = b.scheduledFor ? new Date(b.scheduledFor).getTime() : Infinity;
+    return da - db;
+  });
+
+  const headers = ['Date', 'Time', 'Platform', 'Type', 'Title', 'Caption', 'Hashtags', 'Status', 'Image URL', 'Video URL'];
+  const rows = sorted.map((item) => [
+    escapeCsvField(formatScheduledDate(item.scheduledFor)),
+    escapeCsvField(formatScheduledTime(item.scheduledFor)),
+    escapeCsvField(item.platform),
+    escapeCsvField(item.contentType),
+    escapeCsvField(item.title),
+    escapeCsvField(item.caption),
+    escapeCsvField((item.hashtags ?? []).join(' ')),
+    item.posted ? 'Published' : 'Draft',
+    escapeCsvField(item.imageUrl ?? ''),
+    escapeCsvField(item.videoUrl ?? ''),
+  ]);
+
+  const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const bom = '\uFEFF';
+  const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+  const prefix = businessName ? businessName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() : 'calendar';
+  triggerDownload(blob, `${prefix}_content_calendar_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+function exportAsJSON(items: ContentItem[], businessName?: string) {
+  const sorted = [...items].sort((a, b) => {
+    const da = a.scheduledFor ? new Date(a.scheduledFor).getTime() : Infinity;
+    const db = b.scheduledFor ? new Date(b.scheduledFor).getTime() : Infinity;
+    return da - db;
+  });
+
+  const data = sorted.map((item) => ({
+    date: formatScheduledDate(item.scheduledFor),
+    time: formatScheduledTime(item.scheduledFor),
+    scheduledFor: item.scheduledFor,
+    platform: item.platform,
+    contentType: item.contentType,
+    title: item.title,
+    caption: item.caption,
+    hashtags: item.hashtags ?? [],
+    status: item.posted ? 'published' : 'draft',
+    imageUrl: item.imageUrl ?? null,
+    videoUrl: item.videoUrl ?? null,
+  }));
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const prefix = businessName ? businessName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() : 'calendar';
+  triggerDownload(blob, `${prefix}_content_calendar_${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+function CalendarDownloadMenu({ items, businessName }: { items: ContentItem[]; businessName?: string }) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded text-sm hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100 flex items-center gap-1.5"
+        title="Download calendar"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        Download
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-1 w-52 rounded-xl bg-white dark:bg-slate-800 shadow-xl ring-1 ring-black/10 dark:ring-white/10 z-50 py-1 text-sm">
+          <button
+            type="button"
+            className="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 flex items-center gap-2.5"
+            onClick={() => { exportAsCSV(items, businessName); setOpen(false); notify.success('CSV downloaded'); }}
+          >
+            <svg className="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>
+              <span className="font-medium">CSV spreadsheet</span>
+              <span className="block text-xs text-gray-500 dark:text-slate-400">Excel, Google Sheets</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 flex items-center gap-2.5"
+            onClick={() => { exportAsJSON(items, businessName); setOpen(false); notify.success('JSON downloaded'); }}
+          >
+            <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+            <span>
+              <span className="font-medium">JSON data</span>
+              <span className="block text-xs text-gray-500 dark:text-slate-400">Developers, automation</span>
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface ContentCalendarProps {
@@ -501,7 +669,20 @@ interface SocialConnection {
   tokenStatus: string;
 }
 
-type ViewMode = 'week' | 'month';
+type ViewMode = 'week' | 'month' | 'agenda';
+
+function useDefaultAgendaOnMobile(): ViewMode {
+  const [mode, setMode] = useState<ViewMode>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? 'agenda' : 'week'
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setMode(mq.matches ? 'agenda' : 'week');
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return mode;
+}
 function firstLinePreview(item: ContentItem): string {
   const fromCaption = (item.caption || '').split('\n').map((l) => l.trim()).find(Boolean);
   const raw = fromCaption || item.title || item.contentType || '';
@@ -522,7 +703,10 @@ export function ContentCalendar({
   const searchParams = useSearchParams();
   const highlightParam = searchParams.get('highlight');
   const openedHighlightRef = useRef<string | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>('week');
+  const narrowDefault = useDefaultAgendaOnMobile();
+  const [viewModeUser, setViewModeUser] = useState<ViewMode | null>(null);
+  const viewMode = viewModeUser ?? narrowDefault;
+  const setViewMode = (v: ViewMode) => setViewModeUser(v);
   const [weekStart, setWeekStart] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - d.getDay());
@@ -549,6 +733,12 @@ export function ContentCalendar({
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
   const [suggestedImagePrompt, setSuggestedImagePrompt] = useState<string>('');
+  const [rewriteBusy, setRewriteBusy] = useState(false);
+  const [repurposeOpen, setRepurposeOpen] = useState(false);
+  const [repurposeBusy, setRepurposeBusy] = useState(false);
+  const [repurposeTargets, setRepurposeTargets] = useState<string[]>(['linkedin', 'twitter']);
+  const [versionSummaries, setVersionSummaries] = useState<{ version: number; caption: string }[]>([]);
+  const [scheduleRecurrence, setScheduleRecurrence] = useState<string>('none');
 
   const filteredItems = useMemo(() => {
     if (!platformFilter) return contentItems;
@@ -592,6 +782,8 @@ export function ContentCalendar({
     setEditImageUrl(item.imageUrl || '');
     setEditVideoUrl(item.videoUrl || '');
     setScheduleDate(item.scheduledFor ? item.scheduledFor.slice(0, 10) : '');
+    const rr = item.recurrenceRule?.trim();
+    setScheduleRecurrence(rr === 'weekly' || rr === 'biweekly' || rr === 'monthly' ? rr : 'none');
   };
 
   useEffect(() => {
@@ -606,8 +798,38 @@ export function ContentCalendar({
       setEditImageUrl(found.imageUrl || '');
       setEditVideoUrl(found.videoUrl || '');
       setScheduleDate(found.scheduledFor ? found.scheduledFor.slice(0, 10) : '');
+      const rr = found.recurrenceRule?.trim();
+      setScheduleRecurrence(rr === 'weekly' || rr === 'biweekly' || rr === 'monthly' ? rr : 'none');
     }
   }, [highlightParam, contentItems]);
+
+  useEffect(() => {
+    if (!previewItem?.id) {
+      setVersionSummaries([]);
+      return;
+    }
+    let cancelled = false;
+    void apiFetch(`/api/clients/${clientId}/content/${previewItem.id}/versions`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { versions?: Array<{ version: number; caption: string }> } | null) => {
+        if (cancelled || !d?.versions?.length) {
+          if (!cancelled) setVersionSummaries([]);
+          return;
+        }
+        setVersionSummaries(
+          [...d.versions]
+            .sort((a, b) => b.version - a.version)
+            .slice(0, 4)
+            .map((v) => ({ version: v.version, caption: v.caption }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setVersionSummaries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewItem?.id, clientId, apiFetch]);
 
   const handleMoveToDate = async (itemId: string, dateKey: string) => {
     if (!dateKey || !itemId) return;
@@ -620,13 +842,13 @@ export function ContentCalendar({
       if (res.ok) {
         setScheduleDate(dateKey);
         onContentUpdated?.();
-        toast.success('Moved to new date');
+        notify.success('Moved to new date');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(parseApiError(res, data));
+        notify.error(parseApiError(res, data));
       }
     } catch {
-      toast.error('Failed to move item');
+      notify.error('Failed to move item');
     }
   };
 
@@ -645,19 +867,20 @@ export function ContentCalendar({
             imageUrl: editImageUrl.trim() || null,
             videoUrl: editVideoUrl.trim() || null,
             scheduledFor: scheduleDate || null,
+            recurrenceRule: scheduleRecurrence === 'none' ? null : scheduleRecurrence,
           }),
         }
       );
       if (res.ok) {
         setPreviewItem(null);
         onContentUpdated?.();
-        toast.success('Content saved');
+        notify.success('Content saved');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(parseApiError(res, data));
+        notify.error(parseApiError(res, data));
       }
     } catch {
-      toast.error('Network error saving content');
+      notify.error('Network error saving content');
     } finally {
       setSaving(false);
     }
@@ -678,13 +901,116 @@ export function ContentCalendar({
       if (res.ok) {
         setPreviewItem(null);
         onContentUpdated?.();
-        toast.success('Marked as posted');
+        notify.success('Marked as posted');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(parseApiError(res, data));
+        notify.error(parseApiError(res, data));
       }
     } catch {
-      toast.error('Network error updating content');
+      notify.error('Network error updating content');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const rewriteCaption = async (style: 'shorter' | 'punchier' | 'add_cta' | 'localize') => {
+    if (!previewItem) return;
+    const prev = editCaption;
+    setRewriteBusy(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${previewItem.id}/rewrite`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ style }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify.error(parseApiError(res, data));
+        return;
+      }
+      const nextCaption = typeof data.caption === 'string' ? data.caption : '';
+      if (nextCaption) {
+        setEditCaption(nextCaption);
+        notify.success('Caption updated', {
+          action: { label: 'Undo', onClick: () => setEditCaption(prev) },
+        });
+      } else notify.error('Empty rewrite response');
+    } catch {
+      notify.error('Rewrite failed');
+    } finally {
+      setRewriteBusy(false);
+    }
+  };
+
+  const runRepurpose = async () => {
+    if (!previewItem || repurposeTargets.length === 0) return;
+    setRepurposeBusy(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${previewItem.id}/repurpose`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetPlatforms: repurposeTargets,
+          autoCreate: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify.error(parseApiError(res, data));
+        return;
+      }
+      const n =
+        typeof data.createdCount === 'number'
+          ? data.createdCount
+          : typeof data.created === 'number'
+            ? data.created
+            : Array.isArray(data.items)
+              ? data.items.length
+              : repurposeTargets.length;
+      notify.success(`Created ${n} repurposed variant(s)`);
+      setRepurposeOpen(false);
+      onContentUpdated?.();
+    } catch {
+      notify.error('Repurpose failed');
+    } finally {
+      setRepurposeBusy(false);
+    }
+  };
+
+  const softDeleteItem = async () => {
+    if (!previewItem) return;
+    const pid = previewItem.id;
+    setSaving(true);
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${pid}`, { method: 'DELETE' });
+      if (res.ok) {
+        setPreviewItem(null);
+        onContentUpdated?.();
+        notify.success('Moved post to Trash (Settings → Trash to restore)', {
+          duration: 8000,
+          action: {
+            label: 'Undo',
+            onClick: async () => {
+              const undo = await apiFetch(`/api/clients/${clientId}/content/${pid}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ restore: true }),
+              });
+              if (undo.ok) {
+                onContentUpdated?.();
+                notify.success('Restored draft');
+              } else {
+                notify.error('Could not undo — restore from Settings → Trash');
+              }
+            },
+          },
+        });
+      } else {
+        const data = await res.json().catch(() => ({}));
+        notify.error(parseApiError(res, data));
+      }
+    } catch {
+      notify.error('Delete failed');
     } finally {
       setSaving(false);
     }
@@ -733,6 +1059,20 @@ export function ContentCalendar({
     return map;
   }, [filteredItems]);
 
+  const agendaDays = useMemo(() => {
+    const keys = new Set<string>();
+    filteredItems.forEach((i) =>
+      keys.add(i.scheduledFor ? formatDayKey(new Date(i.scheduledFor)) : 'unscheduled')
+    );
+    return [...keys]
+      .sort((a, b) => {
+        if (a === 'unscheduled') return 1;
+        if (b === 'unscheduled') return -1;
+        return a.localeCompare(b);
+      })
+      .map((key) => ({ key, items: itemsByDay[key] || [] }));
+  }, [filteredItems, itemsByDay]);
+
   const createBlankPost = async (dateKey: string) => {
     try {
       const res = await apiFetch(`/api/clients/${clientId}/content`, {
@@ -748,17 +1088,18 @@ export function ContentCalendar({
       });
       if (res.ok) {
         onContentUpdated?.();
-        toast.success('Draft created');
+        notify.success('Draft created');
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(parseApiError(res, data));
+        notify.error(parseApiError(res, data));
       }
     } catch {
-      toast.error('Failed to create draft');
+      notify.error('Failed to create draft');
     }
   };
 
   const goPrev = () => {
+    if (viewMode === 'agenda') return;
     if (viewMode === 'week') {
       const next = new Date(weekStart);
       next.setDate(next.getDate() - 7);
@@ -770,6 +1111,7 @@ export function ContentCalendar({
   };
 
   const goNext = () => {
+    if (viewMode === 'agenda') return;
     if (viewMode === 'week') {
       const next = new Date(weekStart);
       next.setDate(next.getDate() + 7);
@@ -802,10 +1144,10 @@ export function ContentCalendar({
         onContentUpdated?.();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(parseApiError(res, data));
+        notify.error(parseApiError(res, data));
       }
     } catch {
-      toast.error('Failed to reschedule content');
+      notify.error('Failed to reschedule content');
     }
   };
 
@@ -889,14 +1231,80 @@ export function ContentCalendar({
           >
             Month
           </button>
-          <button onClick={goPrev} className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
+          <button
+            onClick={() => setViewMode('agenda')}
+            className={`px-3 py-1 rounded text-sm ${viewMode === 'agenda' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200' : 'border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100'}`}
+          >
+            Agenda
+          </button>
+          <button
+            onClick={goPrev}
+            disabled={viewMode === 'agenda'}
+            className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100 disabled:opacity-40"
+          >
             ← Prev
           </button>
-          <button onClick={goNext} className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
+          <button
+            onClick={goNext}
+            disabled={viewMode === 'agenda'}
+            className="px-3 py-1 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100 disabled:opacity-40"
+          >
             Next →
           </button>
+          <div className="w-px h-5 bg-gray-200 dark:bg-slate-700 mx-0.5" />
+          <CalendarDownloadMenu items={filteredItems} />
         </div>
       </div>
+      {viewMode === 'agenda' ? (
+        <div className="mt-4 space-y-8">
+          {agendaDays.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-slate-400">Nothing scheduled.</p>
+          ) : (
+            agendaDays.map(({ key, items }) => (
+              <div key={key}>
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-slate-100 mb-3 sticky top-16 bg-white/95 dark:bg-slate-900/95 py-1 z-10">
+                  {key === 'unscheduled'
+                    ? 'Unscheduled drafts'
+                    : new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
+                        weekday: 'long',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                </h3>
+                <ul className="space-y-3">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        draggable={viewMode !== 'agenda'}
+                        onDragStart={(e) => handleDragStart(e, item.id)}
+                        onDragEnd={handleDragEnd}
+                        onClick={() => openPreview(item)}
+                        className={`w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm ${
+                          PLATFORM_COLORS[item.platform.toLowerCase()] ||
+                          'bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="font-medium capitalize">{item.platform}</span>
+                        {item.posted && <span className="text-emerald-700 dark:text-emerald-400 text-xs ml-2">posted</span>}
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                          {firstLinePreview(item)}
+                        </span>
+                        {(item.publishError ?? item.status) && (
+                          <span className="block text-[10px] mt-2 text-red-700 dark:text-red-400 truncate">
+                            {item.publishError || item.status}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
       <div className="grid grid-cols-7 gap-2">
         {DAYS.map((day) => (
           <div key={day} className="text-center text-sm font-medium text-gray-500 dark:text-slate-400 py-2">
@@ -907,6 +1315,7 @@ export function ContentCalendar({
           ? weekDates.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], false))
           : monthDays.map((d) => renderDayCell(d, itemsByDay[formatDayKey(d)] || [], true))}
       </div>
+      )}
 
       {uniquePlatforms.length > 1 && (
         <div className="flex flex-wrap gap-1.5 items-center mt-3">
@@ -964,18 +1373,26 @@ export function ContentCalendar({
       )}
 
       {contentItems.length === 0 ? (
-        <div className="mt-6 p-6 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-700 text-center">
-          <p className="text-slate-600 dark:text-slate-400 mb-2">
-            {canEdit ? 'No content yet. Generate your first post or a week of content to get started.' : 'No content yet.'}
-          </p>
+        <div className="mt-6 p-6 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-700">
+          <EmptyState
+            embedded
+            title="No content yet"
+            description={
+              canEdit
+                ? 'Generate your first post or a week of content to get started.'
+                : 'No scheduled content yet for this brand.'
+            }
+          />
           {canEdit && (
-            <GenerateContentButton
-              clientId={clientId}
-              onCreated={() => onContentUpdated?.()}
-              languages={languages}
-              defaultLanguage={defaultLanguage}
-              platformStrategies={platformStrategies}
-            />
+            <div className="flex flex-wrap justify-center gap-3 mt-4">
+              <GenerateContentButton
+                clientId={clientId}
+                onCreated={() => onContentUpdated?.()}
+                languages={languages}
+                defaultLanguage={defaultLanguage}
+                platformStrategies={platformStrategies}
+              />
+            </div>
           )}
         </div>
       ) : (
@@ -1064,7 +1481,63 @@ export function ContentCalendar({
                 placeholder="Write your post caption..."
                 className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
-              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">{editCaption.length} characters</p>
+              {canEdit && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {(
+                    [
+                      ['shorter', 'Shorter'],
+                      ['punchier', 'Punchier'],
+                      ['add_cta', 'Add CTA'],
+                      ['localize', 'Localize'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={rewriteBusy}
+                      onClick={() => void rewriteCaption(key)}
+                      className="text-xs px-3 py-1.5 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+                    >
+                      {rewriteBusy ? '…' : label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={rewriteBusy}
+                    onClick={() => setRepurposeOpen(true)}
+                    className="text-xs px-3 py-1.5 rounded-full border border-violet-200 dark:border-violet-900 bg-violet-50 dark:bg-violet-950/60 text-violet-900 dark:text-violet-100 hover:bg-violet-100 disabled:opacity-50"
+                  >
+                    Repurpose
+                  </button>
+                </div>
+              )}
+              {canEdit && versionSummaries.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Versions</span>
+                  <select
+                    className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-950"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      const row = versionSummaries.find((x) => x.version === v);
+                      if (row) setEditCaption(row.caption);
+                      e.target.value = '';
+                    }}
+                  >
+                    <option value="" disabled>
+                      Restore previous…
+                    </option>
+                    {versionSummaries.map((v) => (
+                      <option key={v.version} value={v.version}>
+                        v{v.version}{' '}
+                        {v.caption.slice(0, 52)}
+                        {v.caption.length > 52 ? '…' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <p className="text-xs text-[var(--text-secondary)] mt-2">{editCaption.length} characters</p>
             </div>
             {canEdit && (
             <>
@@ -1115,9 +1588,20 @@ export function ContentCalendar({
                 type="date"
                 value={scheduleDate}
                 onChange={(e) => setScheduleDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-4 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
               />
             </div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mt-1">Repeat (optional)</label>
+            <select
+              value={scheduleRecurrence}
+              onChange={(e) => setScheduleRecurrence(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-4 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 text-sm"
+            >
+              <option value="none">Does not repeat</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Biweekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
             </>
             )}
             {canEdit && !previewItem.posted && connections.length > 0 && (
@@ -1169,7 +1653,20 @@ export function ContentCalendar({
                 {publishStatus && <p className="text-sm text-gray-600 dark:text-slate-400">{publishStatus}</p>}
               </div>
             )}
-            <div className="flex gap-2 justify-end mt-4">
+            <div className="flex gap-2 justify-between flex-wrap mt-4">
+              {canEdit && !previewItem.posted ? (
+                <button
+                  type="button"
+                  onClick={() => void softDeleteItem()}
+                  disabled={saving}
+                  className="px-4 py-2 text-sm rounded border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40 disabled:opacity-50"
+                >
+                  Trash
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex gap-2 flex-wrap justify-end">
               <button type="button" onClick={() => setPreviewItem(null)} className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-900 dark:text-slate-100">
                 Cancel
               </button>
@@ -1185,7 +1682,70 @@ export function ContentCalendar({
               )}
               </>
               )}
+              </div>
             </div>
+            {repurposeOpen && (
+              <div
+                className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+                onClick={() => {
+                  if (!repurposeBusy) setRepurposeOpen(false);
+                }}
+              >
+                <div
+                  className="bg-white dark:bg-slate-900 rounded-xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 shadow-xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <h4 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">Repurpose caption</h4>
+                  <p className="text-sm text-[var(--text-secondary)] mb-4">
+                    AI will create fresh drafts per platform (~1 credit each).
+                  </p>
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'].map((p) => {
+                      const checked = repurposeTargets.includes(p);
+                      return (
+                        <label
+                          key={p}
+                          className={`flex items-center gap-1.5 text-xs capitalize rounded-lg border px-2 py-1 cursor-pointer border-slate-200 dark:border-slate-700 ${
+                            checked ? 'bg-indigo-50 dark:bg-indigo-950/50' : 'bg-transparent'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={repurposeBusy}
+                            onChange={(ev) => {
+                              setRepurposeTargets((prev) => {
+                                if (ev.target.checked) return [...new Set([...prev, p])];
+                                return prev.filter((x) => x !== p);
+                              });
+                            }}
+                          />
+                          {p}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      className="px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-lg"
+                      disabled={repurposeBusy}
+                      onClick={() => setRepurposeOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="px-3 py-2 text-sm bg-violet-600 text-white rounded-lg disabled:opacity-50"
+                      disabled={repurposeBusy || repurposeTargets.length === 0}
+                      onClick={() => void runRepurpose()}
+                    >
+                      {repurposeBusy ? 'Working…' : 'Generate drafts'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
               </div>
             </div>
           </div>

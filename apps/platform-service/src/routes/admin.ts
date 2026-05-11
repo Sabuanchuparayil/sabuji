@@ -18,7 +18,7 @@ const router = Router();
 router.use(requireAuth);
 router.use(requirePlatformAdmin);
 
-const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis", "pulse_chat"] as const;
+const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis", "pulse_chat", "intelligence", "image_generation", "video_generation"] as const;
 
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 
@@ -1250,7 +1250,14 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   AWS_REGION:           { label: "AWS Region", category: "storage", envKey: "AWS_REGION" },
   AWS_S3_PUBLIC_URL:    { label: "S3/CDN Public Base URL", category: "storage", envKey: "AWS_S3_PUBLIC_URL" },
   UPLOAD_DIR:           { label: "Local upload directory (relative)", category: "storage", envKey: "UPLOAD_DIR" },
-  KLING_API_KEY:        { label: "Kling AI API key (video fallback — Phase 2)", category: "ai", envKey: "KLING_API_KEY", sensitive: true, service: "clients" },
+  CLAUDE_API_KEY:       { label: "Anthropic (Claude) API Key — fallback for intelligence-service & social-service", category: "ai", envKey: "CLAUDE_API_KEY", service: "clients", sensitive: true },
+  OPENAI_API_KEY:       { label: "OpenAI API Key — image generation (DALL·E) & fallback LLM", category: "ai", envKey: "OPENAI_API_KEY", service: "clients", sensitive: true },
+  GOOGLE_AI_KEY:        { label: "Google AI / Gemini API Key — image gen (Imagen), video gen (Veo), vision compliance", category: "ai", envKey: "GOOGLE_AI_KEY", service: "clients", sensitive: true },
+  AI_MODEL:             { label: "Default AI model override (e.g. claude-sonnet-4-6) — used when no admin LLM config exists", category: "ai", envKey: "AI_MODEL", service: "clients" },
+  KLING_API_KEY:        { label: "Kling AI API Key — video generation fallback", category: "ai", envKey: "KLING_API_KEY", sensitive: true, service: "clients" },
+  KLING_API_BASE:       { label: "Kling AI API Base URL (default: https://api.klingai.com/v1)", category: "ai", envKey: "KLING_API_BASE", service: "clients" },
+  KLING_VIDEO_MODEL:    { label: "Kling video model (default: kling-v2-master)", category: "ai", envKey: "KLING_VIDEO_MODEL", service: "clients" },
+  VEO_VIDEO_MODEL:      { label: "Google Veo video model (default: veo-2.0-generate-001)", category: "ai", envKey: "VEO_VIDEO_MODEL", service: "clients" },
   LOGIN_RATE_LIMIT_MAX: { label: "Login: max attempts per IP (auth service)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_MAX" },
   LOGIN_RATE_LIMIT_WINDOW_MIN: { label: "Login: window (minutes)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_WINDOW_MIN" },
   API_RATE_LIMIT_MAX:   { label: "Social API: max requests per IP per window", category: "rate_limit", envKey: "API_RATE_LIMIT_MAX" },

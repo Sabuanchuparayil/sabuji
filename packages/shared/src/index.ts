@@ -28,3 +28,5 @@ export { enableGracefulShutdown } from "./graceful-shutdown";
 export { CircuitBreaker, getCircuitBreaker } from "./circuit-breaker";
 export { requestTimeout } from "./request-timeout";
 export { verifyTurnstile } from "./turnstile";
+export { checkSsrf, assertSafeUrl, type SsrfCheckResult } from "./ssrf-guard";
+export { initTracing, isTracingInitialized, type TracingConfig } from "./tracing";

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface SeoNotes {
   hasTitle?: boolean;
@@ -183,7 +184,7 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
         return r.json();
       })
       .then((data) => setList(Array.isArray(data) ? data : []))
-      .catch(() => { toast.error('Network error loading analyses'); setList([]); })
+      .catch(() => { notify.error('Network error loading analyses'); setList([]); })
       .finally(() => setLoading(false));
   };
 
@@ -469,11 +470,15 @@ export function AnalysisTab({ clientId, clientWebsiteUrl, competitorWebsites = [
           })}
         </ul>
         {list.length === 0 && (
-          <p className="text-gray-500 dark:text-slate-400">
-            {canEdit
-              ? "No analyses yet. Add a URL above and click Analyze."
-              : "No saved analyses yet. Editors can run website analysis from this tab."}
-          </p>
+          <EmptyState
+            embedded
+            title="No analyses yet"
+            description={
+              canEdit
+                ? "Add a URL above and click Analyze."
+                : "Editors can run website analysis from this tab."
+            }
+          />
         )}
       </div>
     </div>

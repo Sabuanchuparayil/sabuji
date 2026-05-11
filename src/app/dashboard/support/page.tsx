@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface TicketMessage {
   id: string;
@@ -149,13 +151,13 @@ export default function SupportPage() {
         setShowCreate(false);
         setForm({ subject: "", description: "", priority: "normal", category: "other" });
         fetchTickets();
-        toast.success("Ticket created");
+        notify.success("Ticket created");
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(typeof data?.error === "string" ? data.error : "Failed to create ticket");
+        notify.error(typeof data?.error === "string" ? data.error : "Failed to create ticket");
       }
     } catch {
-      toast.error("Network error creating ticket. Please try again.");
+      notify.error("Network error creating ticket. Please try again.");
     }
     setCreating(false);
   };
@@ -173,10 +175,10 @@ export default function SupportPage() {
         setReplyText("");
         openTicket(selectedTicket.id);
       } else {
-        toast.error("Failed to send reply");
+        notify.error("Failed to send reply");
       }
     } catch {
-      toast.error("Network error sending reply");
+      notify.error("Network error sending reply");
     }
     setReplying(false);
   };
@@ -301,10 +303,11 @@ export default function SupportPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Support" }]} />
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 mt-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Support</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Submit tickets and communicate with your admin team</p>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Support</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Submit tickets and communicate with your admin team</p>
         </div>
         <button
           onClick={() => setShowCreate(true)}
@@ -355,15 +358,18 @@ export default function SupportPage() {
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-sm text-slate-400">Loading tickets...</div>
+        <div className="text-center py-12 text-sm text-slate-400 dark:text-slate-500">Loading tickets...</div>
       ) : tickets.length === 0 ? (
-        <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
-          <svg className="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <p className="text-sm text-slate-500">No tickets yet</p>
-          <p className="text-xs text-slate-400 mt-1">Create your first support ticket to get help</p>
-        </div>
+        <EmptyState
+          icon={
+            <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          }
+          title="No tickets yet"
+          description="Create your first support ticket to get help."
+          action={{ label: "New Ticket", onClick: () => setShowCreate(true) }}
+        />
       ) : (
         <div className="space-y-2">
           {tickets.map((t) => (

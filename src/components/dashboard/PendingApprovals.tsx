@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
 
@@ -38,7 +38,7 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
         const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
         setList(rows.filter((a: ApprovalRequest) => a.status === 'pending'));
       })
-      .catch(() => { toast.error('Network error loading approvals'); setList([]); })
+      .catch(() => { notify.error('Network error loading approvals'); setList([]); })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
 
@@ -52,14 +52,14 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
       });
       if (res.ok) {
         setList((prev) => prev.filter((a) => a.id !== id));
-        toast.success(`Approval ${status}`);
+        notify.success(`Approval ${status}`);
         onUpdated?.();
       } else {
         const data = await res.json().catch(() => ({}));
         toastApiError(res.status, data?.error);
       }
     } catch {
-      toast.error('Network error processing approval');
+      notify.error('Network error processing approval');
     } finally {
       setActionId(null);
     }

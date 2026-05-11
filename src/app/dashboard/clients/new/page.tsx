@@ -6,6 +6,7 @@ import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
 import { looksLikeWebsiteInput, hasSocialInputFromHandles } from '@/lib/pulse-gate';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { OnboardingProgress } from '@/components/onboarding/OnboardingWizard';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
 type WizardStep = 'profile' | 'presence' | 'scanning' | 'complete';
@@ -506,39 +507,11 @@ function OnboardingWizardContent() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
       <div className="max-w-2xl mx-auto">
-        {/* Step indicator */}
-        <div className="flex items-center justify-center gap-2 mb-8">
-          {[
-            { key: 'profile', label: 'Business Profile', num: 1 },
-            { key: 'presence', label: 'Confirm & Scan', num: 2 },
-          ].map((s, idx) => {
-            const isCurrent = step === s.key;
-            const isDone = step === 'presence' && s.key === 'profile';
-            return (
-              <div key={s.key} className="flex items-center gap-2">
-                {idx > 0 && (
-                  <div className={`w-10 h-0.5 rounded-full transition-colors ${isDone || isCurrent ? 'bg-indigo-400' : 'bg-slate-200'}`} />
-                )}
-                <div className={`flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
-                  isCurrent ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25' :
-                  isDone ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' :
-                  'bg-slate-50 text-slate-400 ring-1 ring-slate-200'
-                }`}>
-                  {isDone ? (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white">
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                    </span>
-                  ) : (
-                    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${isCurrent ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-500'}`}>
-                      {s.num}
-                    </span>
-                  )}
-                  {s.label}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <OnboardingProgress
+          labels={['Business Profile', 'Confirm & Scan']}
+          activeIndex={step === 'profile' ? 0 : 1}
+          mode="full"
+        />
 
         <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
           {error && (

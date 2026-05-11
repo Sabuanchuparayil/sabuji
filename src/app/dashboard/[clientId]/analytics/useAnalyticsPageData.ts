@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import type { Client, MetricRow, ReportSchedule, RoiNarrative, RoiSummary } from './types';
 
@@ -84,7 +84,7 @@ export function useAnalyticsPageData(clientId: string) {
           return;
         }
         if (!res.ok) {
-          toast.error(`Failed to load analytics data (${res.status})`);
+          notify.error(`Failed to load analytics data (${res.status})`);
           return;
         }
         const data = (await res.json()) as Client;
@@ -100,7 +100,7 @@ export function useAnalyticsPageData(clientId: string) {
         })) as MetricRow[];
         setClient((prev) => (prev ? { ...prev, performanceMetrics: metrics } : null));
       } catch (err) {
-        toast.error('Network error loading analytics');
+        notify.error('Network error loading analytics');
         console.error('[Analytics] client fetch error:', err);
       } finally {
         if (!cancelled) setLoading(false);
@@ -147,18 +147,18 @@ export function useAnalyticsPageData(clientId: string) {
         return;
       }
       if (res.status === 403) {
-        toast.error('AI ROI narrative requires agency access.');
+        notify.error('AI ROI narrative requires agency access.');
         return;
       }
       if (!res.ok) {
-        toast.error(typeof d?.error === 'string' ? d.error : 'Could not generate narrative.');
+        notify.error(typeof d?.error === 'string' ? d.error : 'Could not generate narrative.');
         return;
       }
       setNarrative(d.narrative as RoiNarrative);
       setNarrativeGeneratedAt(typeof d.generatedAt === 'string' ? d.generatedAt : new Date().toISOString());
-      toast.success('ROI narrative generated');
+      notify.success('ROI narrative generated');
     } catch {
-      toast.error('Network error');
+      notify.error('Network error');
     } finally {
       setNarrativeLoading(false);
     }
@@ -175,7 +175,7 @@ export function useAnalyticsPageData(clientId: string) {
         return;
       }
       if (res.status === 403) {
-        toast.error('HTML reports require agency access.');
+        notify.error('HTML reports require agency access.');
         return;
       }
       if (!res.ok) {
@@ -186,7 +186,7 @@ export function useAnalyticsPageData(clientId: string) {
         } catch {
           /* not JSON */
         }
-        toast.error(msg);
+        notify.error(msg);
         return;
       }
       const blob = new Blob([body], { type: 'text/html;charset=utf-8' });
@@ -194,12 +194,12 @@ export function useAnalyticsPageData(clientId: string) {
       const win = window.open(url, '_blank', 'noopener,noreferrer');
       if (!win) {
         URL.revokeObjectURL(url);
-        toast.error('Popup blocked. Allow popups for this site to view the report.');
+        notify.error('Popup blocked. Allow popups for this site to view the report.');
         return;
       }
       setTimeout(() => URL.revokeObjectURL(url), 120_000);
     } catch {
-      toast.error('Network error');
+      notify.error('Network error');
     } finally {
       setHtmlReportLoading(false);
     }
@@ -210,7 +210,7 @@ export function useAnalyticsPageData(clientId: string) {
     try {
       const res = await apiFetch(`/api/clients/${clientId}/reports/data?${reportQueryParams()}`);
       if (!res.ok) {
-        toast.error('Could not export report data');
+        notify.error('Could not export report data');
         return;
       }
       const json = await res.json();
@@ -221,9 +221,9 @@ export function useAnalyticsPageData(clientId: string) {
       a.download = `report-${client?.businessName?.replace(/\s+/g, '-') ?? clientId}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success('Report downloaded');
+      notify.success('Report downloaded');
     } catch {
-      toast.error('Export failed');
+      notify.error('Export failed');
     }
   }, [apiFetch, clientId, client?.businessName, reportQueryParams]);
 
@@ -234,7 +234,7 @@ export function useAnalyticsPageData(clientId: string) {
       .map((s) => s.trim())
       .filter(Boolean);
     if (emails.length === 0) {
-      toast.error('Add at least one email address');
+      notify.error('Add at least one email address');
       return;
     }
     setScheduleLoading(true);
@@ -250,17 +250,17 @@ export function useAnalyticsPageData(clientId: string) {
       });
       const d = await res.json().catch(() => ({}));
       if (res.status === 403) {
-        toast.error('Only agency editors can schedule reports.');
+        notify.error('Only agency editors can schedule reports.');
         return;
       }
       if (!res.ok) {
-        toast.error(typeof d?.error === 'string' ? d.error : 'Could not save schedule');
+        notify.error(typeof d?.error === 'string' ? d.error : 'Could not save schedule');
         return;
       }
       setReportSchedule(d.schedule ?? null);
-      toast.success('Report schedule saved');
+      notify.success('Report schedule saved');
     } catch {
-      toast.error('Network error');
+      notify.error('Network error');
     } finally {
       setScheduleLoading(false);
     }
@@ -273,12 +273,12 @@ export function useAnalyticsPageData(clientId: string) {
       const res = await apiFetch(`/api/clients/${clientId}/reports/schedule`, { method: 'DELETE' });
       if (res.ok) {
         setReportSchedule(null);
-        toast.success('Schedule removed');
+        notify.success('Schedule removed');
       } else {
-        toast.error('Could not remove schedule');
+        notify.error('Could not remove schedule');
       }
     } catch {
-      toast.error('Network error');
+      notify.error('Network error');
     } finally {
       setScheduleLoading(false);
     }
@@ -305,5 +305,6 @@ export function useAnalyticsPageData(clientId: string) {
     htmlReportLoading,
     openHtmlReport,
     downloadJsonReport,
+    buildReportQueryString: reportQueryParams,
   };
 }

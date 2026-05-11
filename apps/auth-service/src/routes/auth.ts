@@ -21,6 +21,7 @@ import {
   rotateRefreshToken,
   revokeAllUserTokens,
 } from "../lib/refresh-tokens";
+import { denyToken } from "../lib/token-denylist";
 import { validatePassword } from "../lib/password-policy";
 import { isDisposableSignupEmail } from "../lib/disposable-email";
 import { generateSignupOtp, issueSignupOtp, verifySignupOtp } from "../lib/otp";
@@ -86,7 +87,8 @@ async function getCustomRolePermissions(customRoleId: string | null): Promise<st
 }
 
 function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
-  return jwt.sign(payload, getJwtSecret(), { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRY ?? "7d" } as jwt.SignOptions);
+  const jti = crypto.randomUUID();
+  return jwt.sign({ ...payload, jti }, getJwtSecret(), { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRY ?? "15m" } as jwt.SignOptions);
 }
 
 /** POST /login */
@@ -368,6 +370,35 @@ router.post("/refresh", loginRateLimit, async (req, res) => {
   } catch (e) {
     baseLogger.error({ err: e instanceof Error ? e.message : e }, "refresh_error");
     return res.status(401).json({ error: "Invalid or expired refresh token" });
+  }
+});
+
+/** POST /logout - Invalidate current access token (via jti denylist) and optionally revoke refresh token */
+router.post("/logout", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      return res.json({ success: true });
+    }
+    const accessToken = authHeader.slice(7);
+    let decoded: { sub?: string; jti?: string; exp?: number } | undefined;
+    try {
+      decoded = jwt.verify(accessToken, getJwtSecret(), { algorithms: ["HS256"] }) as typeof decoded;
+    } catch {
+      return res.json({ success: true });
+    }
+    if (decoded?.jti && decoded?.exp) {
+      await denyToken(decoded.jti, decoded.sub ?? null, new Date(decoded.exp * 1000), "logout");
+    }
+    if (decoded?.sub) {
+      await revokeAllUserTokens(decoded.sub).catch(() => {});
+    }
+    const clientIp = req.headers["x-forwarded-for"]?.toString().split(",")[0]?.trim() || req.ip || "unknown";
+    baseLogger.info({ event: "logout", userId: decoded?.sub, ip: clientIp }, "security");
+    return res.json({ success: true });
+  } catch (e) {
+    baseLogger.error({ err: e instanceof Error ? e.message : e }, "logout_error");
+    return res.json({ success: true });
   }
 });
 

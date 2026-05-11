@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
 import { hintForIntelligenceProxyFailure } from "@/lib/service-proxy-hints";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { INTELLIGENCE_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
 const MARKETS = ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"] as const;
@@ -134,7 +135,7 @@ export default function IntelligenceDashboardPage() {
       if (failed.length > 0) {
         const hint = hintForIntelligenceProxyFailure(failed.map((r) => r.status));
         setProxyHint(hint);
-        toast.error(hint, { id: "intelligence-proxy", duration: 10_000 });
+        notify.error(hint, { id: "intelligence-proxy", duration: 10_000 });
       } else {
         setProxyHint(null);
       }
@@ -148,7 +149,7 @@ export default function IntelligenceDashboardPage() {
       else setTrends(null);
     } catch {
       setProxyHint(null);
-      toast.error("Could not load intelligence data");
+      notify.error("Could not load intelligence data");
     } finally {
       setLoading(false);
     }
@@ -180,12 +181,12 @@ export default function IntelligenceDashboardPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(typeof data.error === "string" ? data.error : "Analysis failed");
+        notify.error(typeof data.error === "string" ? data.error : "Analysis failed");
         return;
       }
       setAnalysis(data);
     } catch {
-      toast.error("Network error");
+      notify.error("Network error");
     } finally {
       setAnalyzing(false);
     }
@@ -235,6 +236,12 @@ export default function IntelligenceDashboardPage() {
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-8">
+      <Breadcrumb
+        items={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Market intelligence" },
+        ]}
+      />
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Market intelligence</h1>
         <p className="text-sm text-slate-500 mt-1">

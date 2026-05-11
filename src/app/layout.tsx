@@ -4,7 +4,6 @@ import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { LocaleProvider } from "@/components/providers/LocaleProvider";
-import { Toaster } from "sonner";
 import { WebVitalsReporter } from "@/components/analytics/WebVitalsReporter";
 import { PwaRegister } from "@/components/PwaRegister";
 import { getServerBranding } from "@/lib/server-branding";
@@ -88,16 +87,6 @@ export default async function RootLayout({
           </LocaleProvider>
           <WebVitalsReporter />
           <PwaRegister />
-          <Toaster
-            position="top-right"
-            closeButton
-            richColors
-            duration={4000}
-            toastOptions={{
-              className: "text-sm",
-              style: { maxWidth: "420px" },
-            }}
-          />
         </SessionProvider>
       </body>
     </html>

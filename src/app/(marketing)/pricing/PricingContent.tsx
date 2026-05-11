@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
+import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import {
   PUBLIC_PLANS_FALLBACK,
   CREDIT_PACKS,
@@ -54,7 +55,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   const cancelledParam = searchParams.get("cancelled");
   useEffect(() => {
     if (cancelledParam === "1") {
-      toast.message("Checkout was cancelled. You can subscribe anytime from this page.");
+      notify.message("Checkout was cancelled. You can subscribe anytime from this page.");
     }
   }, [cancelledParam]);
 
@@ -76,10 +77,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       if (res.ok && json.url) {
         window.location.href = json.url;
       } else {
-        toast.error(messageFromApi(res.status, json?.error));
+        notify.error(messageFromApi(res.status, json?.error));
       }
     } catch {
-      toast.error("Network error. Please try again.");
+      notify.error("Network error. Please try again.");
     } finally {
       setSubscribing(null);
     }
@@ -103,10 +104,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       if (res.ok && json.url) {
         window.location.href = json.url;
       } else {
-        toast.error(messageFromApi(res.status, json?.error));
+        notify.error(messageFromApi(res.status, json?.error));
       }
     } catch {
-      toast.error("Network error. Please try again.");
+      notify.error("Network error. Please try again.");
     } finally {
       setPurchasingAddon(null);
     }
@@ -130,10 +131,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       if (res.ok && json.url) {
         window.location.href = json.url;
       } else {
-        toast.error(messageFromApi(res.status, json?.error));
+        notify.error(messageFromApi(res.status, json?.error));
       }
     } catch {
-      toast.error("Network error. Please try again.");
+      notify.error("Network error. Please try again.");
     } finally {
       setPurchasingPack(null);
     }
@@ -400,6 +401,74 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           );
         })}
       </div>
+
+      {/* Enterprise sales — contracts, white-label, custom models */}
+      <section
+        className="max-w-[1400px] mx-auto rounded-2xl border p-8 sm:p-10"
+        style={
+          embedded
+            ? {
+                borderColor: "var(--border)",
+                background:
+                  "linear-gradient(135deg, var(--background-card), rgba(108,71,255,0.06))",
+              }
+            : {
+                borderColor: "#c7d2fe",
+                background: "linear-gradient(135deg, #faf5ff 0%, #eef2ff 55%, #f8fafc 100%)",
+              }
+        }
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+          <div>
+            <h3
+              className="text-xl sm:text-2xl font-bold mb-2"
+              style={{ color: embedded ? "var(--foreground)" : "#1e1b4b" }}
+            >
+              Enterprise &amp; custom pricing
+            </h3>
+            <p className="text-sm sm:text-base mb-4 max-w-xl" style={{ color: embedded ? "var(--muted-foreground)" : "#475569" }}>
+              Tailored deployments for agencies that need SLAs, white-label delivery, dedicated support, and bespoke AI pipelines.
+            </p>
+            <ul
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px] font-medium max-w-xl"
+              style={{ color: embedded ? "var(--foreground)" : "#334155" }}
+            >
+              {["Fully white-label experience", "Dedicated success & escalation", "Custom AI model routing / BYOK", "Uptime SLA & security review"].map(
+                (feat) => (
+                  <li key={feat} className="flex items-start gap-2">
+                    <span className="text-emerald-500 mt-0.5">✓</span>
+                    <span>{feat}</span>
+                  </li>
+                ),
+              )}
+            </ul>
+          </div>
+          <div className="shrink-0 flex flex-col sm:flex-row gap-3 lg:flex-col lg:items-stretch">
+            <a
+              href={enterprisePlanMailto()}
+              className="inline-flex justify-center items-center px-6 py-3 rounded-xl font-semibold text-[15px] no-underline transition hover:opacity-95"
+              style={
+                embedded
+                  ? {
+                      background: "var(--primary)",
+                      color: "#fff",
+                      boxShadow: "0 14px 30px rgba(108,71,255,0.25)",
+                    }
+                  : {
+                      background: "#4f46e5",
+                      color: "#fff",
+                      boxShadow: "0 14px 30px rgba(79,70,229,0.25)",
+                    }
+              }
+            >
+              Talk to Sales
+            </a>
+            <p className="text-xs text-center sm:text-left" style={{ color: embedded ? "var(--subtle-foreground)" : "#64748b" }}>
+              Typical response within one business day.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Comparison Table */}
       <section className="max-w-[1100px] mx-auto">

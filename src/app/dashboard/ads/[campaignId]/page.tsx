@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { AdSetManager } from "@/components/dashboard/AdSetManager";
 import { CampaignInsightsChart } from "@/components/dashboard/CampaignInsightsChart";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 
 export default function AdCampaignDetailPage() {
@@ -64,11 +64,11 @@ export default function AdCampaignDetailPage() {
       body: JSON.stringify({ name: editName.trim() }),
     });
     if (res.ok) {
-      toast.success("Saved");
+      notify.success("Saved");
       load();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 
@@ -77,11 +77,11 @@ export default function AdCampaignDetailPage() {
       method: "POST",
     });
     if (res.ok) {
-      toast.success("Submitted for review");
+      notify.success("Submitted for review");
       load();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 
@@ -90,7 +90,7 @@ export default function AdCampaignDetailPage() {
       method: "POST",
     });
     if (res.ok) {
-      toast.success("Paused");
+      notify.success("Paused");
       load();
     }
   };

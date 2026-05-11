@@ -4,7 +4,7 @@
  * Single source of truth for mapping HTTP responses → user-facing messages.
  * Supersedes the previous split between messageFromApi() and parseApiError().
  */
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: 'Invalid request. Please check your input.',
@@ -99,13 +99,13 @@ export function toastApiError(
   const msg = messageFromApi(status, bodyError, opts);
 
   if (status === 401) {
-    toast.warning(msg, { description: opts?.description, duration: 6000 });
+    notify.warning(msg, { description: opts?.description, duration: 6000 });
   } else if (status === 429) {
-    toast.warning(msg, { description: opts?.description, duration: 8000 });
+    notify.warning(msg, { description: opts?.description, duration: 8000 });
   } else if (status >= 500) {
-    toast.error(msg, { description: opts?.description, duration: 5000 });
+    notify.error(msg, { description: opts?.description, duration: 5000 });
   } else {
-    toast.error(msg, { description: opts?.description });
+    notify.error(msg, { description: opts?.description });
   }
 }
 

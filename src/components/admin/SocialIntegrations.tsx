@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -49,7 +49,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
       const data = await res.json();
       setIntegrations(data);
     } catch (error) {
-      toast.error('Failed to load social integrations');
+      notify.error('Failed to load social integrations');
       console.error(error);
     } finally {
       setLoading(false);
@@ -58,7 +58,7 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
 
   const handleAddIntegration = async () => {
     if (!selectedPlatform || !formData.apiKey) {
-      toast.error('Platform and API Key are required');
+      notify.error('Platform and API Key are required');
       return;
     }
 
@@ -77,12 +77,12 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
       });
 
       if (!res.ok) throw new Error('Failed to save');
-      toast.success('Integration added successfully');
+      notify.success('Integration added successfully');
       setShowModal(false);
       setFormData({ apiKey: '', apiSecret: '', accountHandle: '' });
       await fetchIntegrations();
     } catch (error) {
-      toast.error('Failed to add integration');
+      notify.error('Failed to add integration');
       console.error(error);
     } finally {
       setSubmitting(false);
@@ -100,10 +100,10 @@ export function SocialIntegrations({ agencyId }: SocialIntegrationsProps) {
       });
 
       if (!res.ok) throw new Error('Failed to delete');
-      toast.success('Integration removed');
+      notify.success('Integration removed');
       await fetchIntegrations();
     } catch (error) {
-      toast.error('Failed to delete integration');
+      notify.error('Failed to delete integration');
       console.error(error);
     }
   };

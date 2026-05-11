@@ -27,7 +27,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500
             ${error ? "border-rose-400" : "border-slate-200"} ${className}`}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${selectId}-err` : hint ? `${selectId}-hint` : undefined}
+          aria-describedby={
+            [
+              hint && !error ? `${selectId}-hint` : "",
+              error ? `${selectId}-err` : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           {...props}
         >
           {children}

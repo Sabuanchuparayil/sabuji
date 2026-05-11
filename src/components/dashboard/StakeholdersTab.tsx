@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi, toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -52,7 +52,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
         setStakeholders(data.stakeholders || []);
         setInvites(data.invites || []);
       })
-      .catch(() => { toast.error('Network error loading team data'); })
+      .catch(() => { notify.error('Network error loading team data'); })
       .finally(() => setLoading(false));
   };
 
@@ -85,7 +85,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setInviteLink(data.inviteLink);
@@ -113,7 +113,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       }
       fetchData();
     } catch {
-      toast.error('Network error removing stakeholder');
+      notify.error('Network error removing stakeholder');
     }
   };
 

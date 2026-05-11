@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
+import { EmptyState } from "@/components/ui/EmptyState";
 import {
   Area,
   AreaChart,
@@ -15,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { parseApiError } from "@/lib/errors";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useFeatures } from "@/app/dashboard/FeaturesProvider";
@@ -129,7 +130,7 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/mentions/stats`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, d));
+      notify.error(parseApiError(r, d));
       return;
     }
     setStats(d);
@@ -147,7 +148,7 @@ export default function ClientListeningPage() {
         const r = await apiFetch(`${base}/mentions?${q}`);
         const d = (await r.json().catch(() => ({}))) as { items?: unknown[]; total?: number; page?: number; error?: string; code?: string };
         if (!r.ok) {
-          toast.error(parseApiError(r, d));
+          notify.error(parseApiError(r, d));
           return;
         }
         setFeed((prev) => ({
@@ -166,7 +167,7 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/competitive`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, d));
+      notify.error(parseApiError(r, d));
       return;
     }
     setCompetitive(Array.isArray(d) ? d : []);
@@ -176,7 +177,7 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/crisis-alerts`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, d));
+      notify.error(parseApiError(r, d));
       return;
     }
     setCrisis(Array.isArray(d) ? d : []);
@@ -186,7 +187,7 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/keywords`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, d));
+      notify.error(parseApiError(r, d));
       return;
     }
     setKeywords(Array.isArray(d) ? d : []);
@@ -264,10 +265,10 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/crisis-alerts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" });
     const errBody = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, errBody));
+      notify.error(parseApiError(r, errBody));
       return;
     }
-    toast.success("Alert resolved");
+    notify.success("Alert resolved");
     loadCrisis();
   };
 
@@ -281,11 +282,11 @@ export default function ClientListeningPage() {
     });
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
-      toast.error(parseApiError(r, e));
+      notify.error(parseApiError(r, e));
       return;
     }
     setNewKw("");
-    toast.success("Keyword added");
+    notify.success("Keyword added");
     loadKeywords();
   };
 
@@ -293,10 +294,10 @@ export default function ClientListeningPage() {
     const r = await apiFetch(`${base}/keywords/${id}`, { method: "DELETE" });
     const errBody = await r.json().catch(() => ({}));
     if (!r.ok) {
-      toast.error(parseApiError(r, errBody));
+      notify.error(parseApiError(r, errBody));
       return;
     }
-    toast.success("Keyword removed");
+    notify.success("Keyword removed");
     loadKeywords();
   };
 
@@ -500,7 +501,14 @@ export default function ClientListeningPage() {
             </button>
           </div>
           <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
-            {(feed.items as Array<Record<string, unknown>>).map((m) => {
+            {!feedLoading && feed.items.length === 0 ? (
+              <EmptyState
+                embedded
+                title="Nothing in your feed yet"
+                description="Broaden filters or check back as new mentions arrive."
+              />
+            ) : (
+              (feed.items as Array<Record<string, unknown>>).map((m) => {
               const id = String(m.id ?? "");
               const source = String(m.source ?? "web");
               const title = String(m.title ?? "").slice(0, 200) || "(No title)";
@@ -532,7 +540,8 @@ export default function ClientListeningPage() {
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
           {feedLoading && <p className="text-sm text-slate-500">Loading…</p>}
           {feed.items.length < feed.total && (

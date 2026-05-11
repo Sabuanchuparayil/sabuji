@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useAdminToken } from "../AdminTokenProvider";
 import { messageFromApi } from "@/lib/errors";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -205,13 +205,13 @@ export default function AdminPlansPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       setNewPlan(emptyNewPlan());
       fetchPlans();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setCreating(false);
     }
@@ -226,13 +226,13 @@ export default function AdminPlansPage() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(err.status ?? 500, err?.error));
+        notify.error(messageFromApi(err.status ?? 500, err?.error));
         return;
       }
       setEditing(null);
       fetchPlans();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     } finally {
       setSaving(null);
     }
@@ -250,12 +250,12 @@ export default function AdminPlansPage() {
       const res = await apiFetch(`/api/admin/plans/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(err.status ?? 500, err?.error));
+        notify.error(messageFromApi(err.status ?? 500, err?.error));
         return;
       }
       fetchPlans();
     } catch {
-      toast.error("Request failed");
+      notify.error("Request failed");
     }
   };
 

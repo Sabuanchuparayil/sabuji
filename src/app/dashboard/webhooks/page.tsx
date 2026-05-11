@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { messageFromApi } from "@/lib/errors";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useConfirm } from "@/hooks/use-confirm";
 
 const EVENT_OPTIONS = [
@@ -69,12 +69,12 @@ export default function DashboardWebhooksPage() {
       if (res.ok) {
         const ep = await res.json();
         if (ep.secret) setSecrets((s) => ({ ...s, [ep.id]: ep.secret }));
-        toast.success("Webhook created — copy the secret now if shown");
+        notify.success("Webhook created — copy the secret now if shown");
         setUrl("");
         load();
       } else {
         const err = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+        notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
       }
     } finally {
       setCreating(false);
@@ -88,12 +88,12 @@ export default function DashboardWebhooksPage() {
       body: JSON.stringify({ url: editUrl.trim(), events: editEvents }),
     });
     if (res.ok) {
-      toast.success("Updated");
+      notify.success("Updated");
       setEditingId(null);
       load();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 
@@ -116,7 +116,7 @@ export default function DashboardWebhooksPage() {
     if (!ok) return;
     const res = await apiFetch(`/api/webhooks/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Deleted");
+      notify.success("Deleted");
       load();
     }
   };
@@ -124,8 +124,8 @@ export default function DashboardWebhooksPage() {
   const test = async (id: string) => {
     const res = await apiFetch(`/api/webhooks/${encodeURIComponent(id)}/test`, { method: "POST" });
     const data = await res.json().catch(() => ({}));
-    if (res.ok && data.success) toast.success(`Test OK (${data.statusCode})`);
-    else toast.error(data.error || messageFromApi(res.status, null));
+    if (res.ok && data.success) notify.success(`Test OK (${data.statusCode})`);
+    else notify.error(data.error || messageFromApi(res.status, null));
   };
 
   if (loading) {

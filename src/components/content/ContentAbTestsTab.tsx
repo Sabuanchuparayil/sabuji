@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
 const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
@@ -89,7 +90,7 @@ export function ContentAbTestsTab({
       setActiveTests(data.tests ?? []);
       setCompletedTests(data.completedTests ?? []);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to load A/B tests');
+      notify.error(e instanceof Error ? e.message : 'Failed to load A/B tests');
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export function ContentAbTestsTab({
         }
         setResults((await res.json()) as ResultsPayload);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Failed to load results');
+        notify.error(e instanceof Error ? e.message : 'Failed to load results');
       } finally {
         setResultsLoading(false);
       }
@@ -140,7 +141,7 @@ export function ContentAbTestsTab({
   const createTest = async () => {
     const variantCaptions = captions.map((c) => c.trim()).filter(Boolean);
     if (variantCaptions.length < 2) {
-      toast.error('Enter at least two non-empty captions.');
+      notify.error('Enter at least two non-empty captions.');
       return;
     }
     setCreating(true);
@@ -154,7 +155,7 @@ export function ContentAbTestsTab({
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((j as { error?: string }).error || res.statusText);
-      toast.success('A/B test created. Each variant has a draft post in the calendar — publish each to collect metrics.');
+      notify.success('A/B test created. Each variant has a draft post in the calendar — publish each to collect metrics.');
       setCaptions(['', '']);
       setSeedContentId('');
       await load();
@@ -162,7 +163,7 @@ export function ContentAbTestsTab({
       const tid = (j as { testId?: string }).testId;
       if (tid) setSelectedId(tid);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Create failed');
+      notify.error(e instanceof Error ? e.message : 'Create failed');
     } finally {
       setCreating(false);
     }
@@ -178,12 +179,12 @@ export function ContentAbTestsTab({
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((j as { error?: string }).error || res.statusText);
-      toast.success(autoPublish ? 'Winner chosen and moved to approved for publishing.' : 'Winner recorded.');
+      notify.success(autoPublish ? 'Winner chosen and moved to approved for publishing.' : 'Winner recorded.');
       await load();
       onRefresh();
       if (selectedId === testId) void loadResults(testId);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not set winner');
+      notify.error(e instanceof Error ? e.message : 'Could not set winner');
     } finally {
       setPickingWinner(null);
     }
@@ -291,7 +292,7 @@ export function ContentAbTestsTab({
           {loading ? (
             <p className="text-sm text-slate-500">Loading…</p>
           ) : activeTests.length === 0 && completedTests.length === 0 ? (
-            <p className="text-sm text-slate-500">No A/B tests yet.</p>
+            <EmptyState embedded title="No A/B tests yet" description="Create a test from the Studio tab when you have content variations." />
           ) : (
             <ul className="space-y-2 max-h-[420px] overflow-y-auto">
               {activeTests.map((t) => (

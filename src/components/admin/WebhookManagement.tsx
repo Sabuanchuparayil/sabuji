@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -43,7 +43,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
       const data = await res.json();
       setWebhooks(data);
     } catch (error) {
-      toast.error('Failed to load webhooks');
+      notify.error('Failed to load webhooks');
       console.error(error);
     } finally {
       setLoading(false);
@@ -58,12 +58,12 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
       });
       const data = await res.json();
       if (res.ok) {
-        toast.success(`Webhook test sent (HTTP ${data.statusCode})`);
+        notify.success(`Webhook test sent (HTTP ${data.statusCode})`);
       } else {
-        toast.error(`Webhook test failed: ${data.details}`);
+        notify.error(`Webhook test failed: ${data.details}`);
       }
     } catch (error) {
-      toast.error('Failed to test webhook');
+      notify.error('Failed to test webhook');
       console.error(error);
     } finally {
       setTestingId(null);
@@ -79,10 +79,10 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
       });
 
       if (!res.ok) throw new Error('Failed to delete');
-      toast.success('Webhook deleted');
+      notify.success('Webhook deleted');
       await fetchWebhooks();
     } catch (error) {
-      toast.error('Failed to delete webhook');
+      notify.error('Failed to delete webhook');
       console.error(error);
     }
   };
@@ -90,7 +90,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
 
   const handleSaveWebhook = async () => {
     if (!formData.name || !formData.url || !formData.platform) {
-      toast.error('Name, URL, and platform are required');
+      notify.error('Name, URL, and platform are required');
       return;
     }
 
@@ -109,7 +109,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
         });
 
         if (!res.ok) throw new Error('Failed to update');
-        toast.success('Webhook updated successfully');
+        notify.success('Webhook updated successfully');
       } else {
         // Create new webhook
         const res = await fetch(`/api/admin/agencies/${agencyId}/webhooks`, {
@@ -123,7 +123,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
         });
 
         if (!res.ok) throw new Error('Failed to create');
-        toast.success('Webhook created successfully');
+        notify.success('Webhook created successfully');
       }
 
       setShowModal(false);
@@ -131,7 +131,7 @@ export function WebhookManagement({ agencyId }: WebhookManagementProps) {
       setSelectedWebhook(null);
       await fetchWebhooks();
     } catch (error) {
-      toast.error(selectedWebhook ? 'Failed to update webhook' : 'Failed to create webhook');
+      notify.error(selectedWebhook ? 'Failed to update webhook' : 'Failed to create webhook');
       console.error(error);
     } finally {
       setSubmitting(false);

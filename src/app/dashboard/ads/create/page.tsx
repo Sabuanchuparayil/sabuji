@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 
 interface Client {
@@ -73,14 +73,14 @@ export default function AdCreateWizardPage() {
     try {
       targeting = JSON.parse(targetingJson || "{}");
     } catch {
-      toast.error("Targeting must be valid JSON");
+      notify.error("Targeting must be valid JSON");
       return;
     }
     try {
       const s = scheduleJson?.trim();
       schedule = s && s !== "{}" ? JSON.parse(s) : undefined;
     } catch {
-      toast.error("Schedule must be valid JSON");
+      notify.error("Schedule must be valid JSON");
       return;
     }
     const budgetNum = dailyBudget.trim() ? Number(dailyBudget) : undefined;
@@ -101,12 +101,12 @@ export default function AdCreateWizardPage() {
       });
       if (res.ok) {
         const camp = await res.json();
-        toast.success("Campaign created");
+        notify.success("Campaign created");
         router.push(`/dashboard/ads/${camp.id}`);
         return;
       }
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     } finally {
       setBusy(false);
     }

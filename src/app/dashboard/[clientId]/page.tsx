@@ -13,6 +13,7 @@ import { queryKeys } from '@/lib/query-client';
 import { PresenceIndicator } from '@/components/dashboard/PresenceIndicator';
 import { StrategyDisplay } from '@/components/strategy/StrategyDisplay';
 import { ContentCalendar } from '@/components/content/ContentCalendar';
+import { PublishOutbox, type OutboxItem } from '@/components/content/PublishOutbox';
 import { ContentAbTestsTab } from '@/components/content/ContentAbTestsTab';
 import { ContentSwipeTab } from '@/components/content/ContentSwipeTab';
 import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
@@ -22,7 +23,9 @@ import { BrandAssetsTab } from '@/components/dashboard/BrandAssetsTab';
 import { ConnectionsTab } from '@/components/dashboard/ConnectionsTab';
 import { PendingApprovals } from '@/components/dashboard/PendingApprovals';
 import { CampaignsTab } from '@/components/dashboard/CampaignsTab';
-import { CampaignRequirementsTab } from '@/components/dashboard/CampaignRequirementsTab';
+import { ActivationChecklist } from '@/components/dashboard/ActivationChecklist';
+import { BrandReportsTab } from '@/components/dashboard/BrandReportsTab';
+import { useUpgradeDrawer } from '@/components/ui/upgrade-drawer-context';
 import { BrandVoiceCard } from '@/components/dashboard/BrandVoiceCard';
 import { IntelligenceBrief } from '@/components/dashboard/IntelligenceBrief';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
@@ -39,16 +42,18 @@ import { PulseProgressModal } from '@/components/dashboard/PulseProgressModal';
 import { CompetitorSectionTab } from '@/components/dashboard/CompetitorSectionTab';
 import { buildAiImageBrandHint } from '@/lib/build-ai-image-brand-hint';
 import { useConfirm } from '@/hooks/use-confirm';
+import { CampaignRequirementsTab } from '@/components/dashboard/CampaignRequirementsTab';
 
 export default function ClientDetailPage() {
   const { requestConfirm, dialog: confirmDialog } = useConfirm();
+  const apiFetch = useDashboardFetch();
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { brandLabel } = useWhiteLabel();
   const { data: agencyMeData } = useAgencyMe();
   const isEnterprise = agencyMeData?.agency?.partnerType === 'ENTERPRISE';
-  const apiFetch = useDashboardFetch();
+  const upgrade = useUpgradeDrawer();
   const queryClient = useQueryClient();
   const clientId = params.clientId as string;
   const {
@@ -84,11 +89,15 @@ export default function ClientDetailPage() {
               ? 'connections'
               : s === 'competitors'
                 ? 'competitor-landscape'
-                : 'stakeholders';
+                : s === 'team'
+                  ? 'stakeholders'
+                  : s === 'reports'
+                    ? 'overview'
+                    : 'overview';
     setSubTabRaw(defaultSub);
     const url = new URL(window.location.href);
     const tabParam =
-      s === 'pulse' ? 'pulse' : s === 'competitors' ? 'competitors' : defaultSub;
+      s === 'pulse' ? 'pulse' : s === 'competitors' ? 'competitors' : s === 'reports' ? 'reports' : defaultSub;
     url.searchParams.set('tab', tabParam);
     window.history.replaceState(null, '', url.toString());
   };
@@ -106,7 +115,6 @@ export default function ClientDetailPage() {
   const [staleBannerDismissed, setStaleBannerDismissed] = useState(false);
   const [showFullReport, setShowFullReport] = useState(false);
   const [discoveryBannerDismissed, setDiscoveryBannerDismissed] = useState(false);
-  const [studioShowAdvanced, setStudioShowAdvanced] = useState(false);
   const [competitorCardExpanded, setCompetitorCardExpanded] = useState<Set<number>>(new Set());
   const [suggestState, setSuggestState] = useState<{
     loading: boolean;
@@ -151,16 +159,6 @@ export default function ClientDetailPage() {
 
   const hasContentItems =
     (client?._count?.contentCalendar ?? 0) > 0 || (client?.contentCalendar?.length ?? 0) > 0;
-  const showStudioAdvancedTabs = hasContentItems || studioShowAdvanced;
-
-  useEffect(() => {
-    if (!client) return;
-    if (activeSection !== 'studio') return;
-    if (showStudioAdvancedTabs) return;
-    if (['creatives', 'swipe', 'ab-tests'].includes(subTab)) {
-      setSubTabRaw('content');
-    }
-  }, [activeSection, subTab, client, showStudioAdvancedTabs]);
 
   const refetchClient = () => {
     if (!clientId) return;
@@ -468,6 +466,7 @@ export default function ClientDetailPage() {
       </div>
 
       <div className="max-w-7xl mx-auto p-6 pb-10">
+        {client && <ActivationChecklist clientId={clientId} client={client} />}
         {['discovery_skipped', 'pulse_ready'].includes(client.onboardingStatus ?? '') && !discoveryBannerDismissed && !client.marketingStrategy && (
           <div className="mb-6 p-4 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-2xl flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -494,6 +493,8 @@ export default function ClientDetailPage() {
             </div>
           </div>
         )}
+        {/* ─── REPORTS ─── */}
+        {activeSection === 'reports' && <BrandReportsTab clientId={clientId} />}
         {/* ─── PULSE ─── */}
         {activeSection === 'pulse' && (
           <PulseReportSection
@@ -583,23 +584,57 @@ export default function ClientDetailPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2 mb-4 items-center">
-              {(['content', 'brand-vault', ...(showStudioAdvancedTabs ? (['creatives', 'swipe', 'ab-tests'] as const) : [])] as SubTab[]).map((t) => (
-                <button key={t} type="button" onClick={() => setSubTab(t)}
-                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                    (subTab === t || (subTab === 'overview' && t === 'content')) ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                  }`}>
-                  {t === 'content' ? 'Content Calendar' : t === 'creatives' ? 'Creatives' : t === 'brand-vault' ? 'Brand Vault' : t === 'swipe' ? 'AI swipe' : 'A/B tests'}
-                </button>
-              ))}
-              {!showStudioAdvancedTabs && (
-                <button
-                  type="button"
-                  onClick={() => setStudioShowAdvanced(true)}
-                  className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-2 py-1"
-                >
-                  More tools (Creatives, AI swipe, A/B tests)…
-                </button>
-              )}
+              {(['content', 'outbox', 'brand-vault', 'creatives', 'swipe', 'ab-tests'] as const).map((t) => {
+                const advanced = t === 'creatives' || t === 'swipe' || t === 'ab-tests';
+                const locked = advanced && !hasContentItems;
+                const label =
+                  t === 'content'
+                    ? 'Content Calendar'
+                    : t === 'outbox'
+                      ? 'Publish outbox'
+                    : t === 'creatives'
+                      ? 'Creatives'
+                      : t === 'brand-vault'
+                        ? 'Brand Vault'
+                        : t === 'swipe'
+                          ? 'AI swipe'
+                          : 'A/B tests';
+                const active = subTab === t || (subTab === 'overview' && t === 'content');
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      if (locked) {
+                        upgrade.open({
+                          title: 'Unlock advanced Studio tools',
+                          description:
+                            'Generate your first content for this brand or upgrade to unlock Creatives, AI swipe, and A/B tests immediately.',
+                          plansHint: 'Growth and Enterprise plans include accelerated creative workflows.',
+                        });
+                        return;
+                      }
+                      setSubTab(t);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
+                      active
+                        ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    } ${locked ? 'opacity-80 border border-dashed border-slate-300 dark:border-slate-600' : ''}`}
+                  >
+                    {label}
+                    {locked ? (
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                        />
+                      </svg>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
             {(subTab === 'overview' || subTab === 'content') && (
               <>
@@ -620,6 +655,9 @@ export default function ClientDetailPage() {
                   })}
                 />
               </>
+            )}
+            {subTab === 'outbox' && (
+              <PublishOutbox clientId={clientId} items={(client.contentCalendar || []) as OutboxItem[]} onRefresh={refetchClient} />
             )}
             {subTab === 'creatives' && (
               <CreativesTab

@@ -75,7 +75,7 @@ router.post("/:contentId/repurpose", aiRateLimit("content"), async (req: any, re
     if (!allowed) return res.status(404).json({ error: "Client not found" });
 
     const contentItem = await prisma.contentItem.findFirst({
-      where: { id: contentId, clientId },
+      where: { id: contentId, clientId, deletedAt: null },
     });
     if (!contentItem) return res.status(404).json({ error: "Content item not found" });
 

@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useDashboardFetch } from "../DashboardTokenProvider";
-import Link from "next/link";
 import { SafeImg } from "@/components/ui/SafeImg";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface Client {
@@ -155,10 +156,12 @@ export default function LibraryPage() {
         {dialog}
       <div className="p-6 max-w-lg">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-4">Media Library</h1>
-        <p className="text-gray-600 dark:text-slate-400 mb-4">No brands found. Create a brand first to start uploading media.</p>
-        <Link href="/dashboard/clients/new" className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium">
-          Create brand
-        </Link>
+        <EmptyState
+          embedded
+          title="No brands yet"
+          description="Create a brand first to start uploading media."
+          action={{ label: "Create brand", href: "/dashboard/clients/new" }}
+        />
       </div>
       </>
     );
@@ -168,7 +171,8 @@ export default function LibraryPage() {
     <>
       {dialog}
     <div className="p-6 max-w-7xl">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Media Library" }]} />
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 mt-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Media Library</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">Upload and manage images & videos for your brands</p>
@@ -239,13 +243,15 @@ export default function LibraryPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16 text-gray-500 dark:text-slate-400">
-          <svg className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <p className="text-lg font-medium dark:text-slate-200">No media yet</p>
-          <p className="text-sm mt-1 dark:text-slate-500">Upload images or videos using the button above</p>
-        </div>
+        <EmptyState
+          icon={
+            <svg className="w-16 h-16 text-gray-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          }
+          title="No media yet"
+          description="Upload images or videos using the button above."
+        />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
           {filtered.map((c) => (

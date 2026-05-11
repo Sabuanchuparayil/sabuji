@@ -6,6 +6,7 @@ import { connectionForAdapter } from "../lib/adapter-connection";
 import { getAdapter } from "../platforms";
 import { appendInboxMessage } from "../lib/inbox-persist";
 import { svcLog } from "@sabuji/shared";
+import { inboxUnreadCountForUser } from "../lib/inbox-unread-query";
 
 const router = Router();
 router.use(requireAuth);
@@ -20,57 +21,13 @@ function parseCommentIdFromThread(thread: { threadType: string; externalThreadId
 
 /** GET /inbox/unread-count — sum unread for agency (optional clientId filter) */
 router.get("/unread-count", async (req: any, res) => {
-  const agencyId = req.user?.agencyId ?? null;
-  const isPlatformAdmin = !!req.user?.isPlatformAdmin;
   const clientId = typeof req.query.clientId === "string" ? req.query.clientId : undefined;
 
-  // Stakeholder portal: no agencyId — scope by clientId only (same as platform admin).
-  if (!agencyId && !isPlatformAdmin) {
-    const stakeholders = req.user?.stakeholderClients;
-    if (stakeholders?.length) {
-      if (!clientId) {
-        return res.json({ count: 0 });
-      }
-      const allowed = await verifyClientAccess(req.user!, clientId);
-      if (!allowed) return res.status(403).json({ error: "Forbidden" });
-      const stakeAgg = await prisma.inboxThread.aggregate({
-        where: { clientId },
-        _sum: { unreadCount: true },
-      });
-      return res.json({ count: stakeAgg._sum.unreadCount ?? 0 });
-    }
-    return res.status(403).json({ error: "Forbidden" });
+  const r = await inboxUnreadCountForUser(req.user, clientId);
+  if (!r.ok) {
+    return res.status(r.status).json({ error: r.error });
   }
-
-  if (clientId) {
-    const allowed = await verifyClientAccess(req.user!, clientId);
-    if (!allowed) return res.status(403).json({ error: "Forbidden" });
-  }
-
-  // Platform admins without an agency cannot scope by connection.agencyId; without clientId we must not
-  // run an unfiltered aggregate (Prisma may ignore undefined and match all rows).
-  if (!agencyId && isPlatformAdmin) {
-    if (!clientId) {
-      return res.json({ count: 0 });
-    }
-    const agg = await prisma.inboxThread.aggregate({
-      where: { clientId },
-      _sum: { unreadCount: true },
-    });
-    return res.json({ count: agg._sum.unreadCount ?? 0 });
-  }
-
-  const where: { clientId?: string; connection: { agencyId: string } } = {
-    connection: { agencyId: agencyId as string },
-  };
-  if (clientId) where.clientId = clientId;
-
-  const agg = await prisma.inboxThread.aggregate({
-    where,
-    _sum: { unreadCount: true },
-  });
-
-  return res.json({ count: agg._sum.unreadCount ?? 0 });
+  return res.json({ count: r.count });
 });
 
 /** GET /inbox — list threads */

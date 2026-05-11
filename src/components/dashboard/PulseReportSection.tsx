@@ -16,6 +16,7 @@ import {
 import { CANONICAL_SITE_ORIGIN } from '@sabuji/shared';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { CompetitiveLandscapeSection } from '@/components/dashboard/CompetitiveLandscapeSection';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { FootprintChannelCards } from '@/components/dashboard/FootprintChannelCards';
 import { ScoreRing } from '@/components/dashboard/ScoreRing';
 import {
@@ -332,13 +333,26 @@ export function PulseReportSection({
             </div>
           </div>
         ) : (
-          <div className="text-center py-12">
-            <div className="w-20 h-20 bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/50 dark:to-violet-950/50 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-indigo-100/80 dark:border-indigo-900/40">
-              <svg className="w-10 h-10 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
-            </div>
-            <p className="text-slate-700 dark:text-slate-300 font-semibold text-base">No pulse data yet</p>
-            <p className="text-sm text-slate-400 dark:text-slate-500 mt-1.5 max-w-sm mx-auto">Run a Pulse Check to analyze this brand&apos;s digital presence across website, social media, and brand assets.</p>
-          </div>
+          <EmptyState
+            embedded
+            icon={
+              <svg className="w-10 h-10 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+            }
+            title="No Pulse data yet"
+            description="Run a Pulse Check to analyze this brand's digital presence across website, social media, and brand assets."
+            action={
+              canEdit && pulseAllowed
+                ? {
+                    label: 'Run Pulse Check',
+                    onClick: () => {
+                      if (!runningPulse) void handleRunPulse();
+                    },
+                  }
+                : undefined
+            }
+          />
         )}
         </div>
       </div>

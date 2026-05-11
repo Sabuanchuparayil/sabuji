@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 import { AdCreativeEditor } from "./AdCreativeEditor";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -61,12 +61,12 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
       body: JSON.stringify({ campaignId, name: newName.trim() }),
     });
     if (res.ok) {
-      toast.success("Ad set created");
+      notify.success("Ad set created");
       setNewName("");
       loadSets();
     } else {
       const err = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
+      notify.error(messageFromApi(res.status, typeof err.error === "string" ? err.error : null));
     }
   };
 
@@ -79,7 +79,7 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
     if (!ok) return;
     const res = await apiFetch(`/api/social/ads/ad-sets/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Deleted");
+      notify.success("Deleted");
       loadSets();
     }
   };
@@ -93,7 +93,7 @@ export function AdSetManager({ campaignId, apiFetch }: { campaignId: string; api
     if (!ok) return;
     const res = await apiFetch(`/api/social/ads/creatives/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Deleted");
+      notify.success("Deleted");
       for (const sid of Object.keys(adsBySet)) {
         loadAds(sid);
       }

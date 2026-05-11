@@ -39,6 +39,7 @@ function SignupForm() {
   const ref = searchParams.get('ref') ?? '';
   const emailFromQuery = searchParams.get('email') ?? '';
   const pulseLeadParam = searchParams.get('pulseLead') ?? '';
+  const scanIdFromQuery = searchParams.get('scanId') ?? '';
   const callbackUrlParam = searchParams.get('callbackUrl');
   const callbackPath = useMemo(() => {
     return callbackUrlParam ? getSafeCallbackUrl(callbackUrlParam) : '/dashboard/welcome';
@@ -50,6 +51,17 @@ function SignupForm() {
     password: true,
     minLength: 8,
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const scan = scanIdFromQuery.trim();
+    if (!scan) return;
+    try {
+      sessionStorage.setItem('sabuji_pending_prospect_scan', scan);
+    } catch {
+      /* ignore */
+    }
+  }, [scanIdFromQuery]);
 
   useEffect(() => {
     if (!couponCode.trim()) {

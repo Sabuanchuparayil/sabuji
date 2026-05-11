@@ -40,6 +40,7 @@ export interface UnifiedAiClient {
 }
 
 const OPENAI_MODEL_MAP: Record<string, string> = {
+  "claude-sonnet-4-6": "gpt-4o",
   "claude-sonnet-4-20250514": "gpt-4o",
   "claude-3-5-sonnet-20241022": "gpt-4o",
   "claude-3-haiku-20240307": "gpt-4o-mini",
@@ -70,6 +71,7 @@ function openAiMessageContentToString(content: unknown): string {
 }
 
 const GEMINI_MODEL_MAP: Record<string, string> = {
+  "claude-sonnet-4-6": "gemini-2.5-flash",
   "claude-sonnet-4-20250514": "gemini-2.5-flash",
   "claude-3-5-sonnet-20241022": "gemini-2.5-flash",
   "claude-3-haiku-20240307": "gemini-2.5-flash",

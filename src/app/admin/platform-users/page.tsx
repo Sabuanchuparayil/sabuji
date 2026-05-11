@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
+import { ResponsiveTable } from "@/components/ui/ResponsiveTable";
 import { useAdminToken } from "@/app/admin/AdminTokenProvider";
 import { decodeJwtPayload, isPlatformSuperAdmin } from "@/lib/jwt-payload-client";
 import { messageFromApi } from "@/lib/errors";
@@ -50,20 +51,20 @@ export default function PlatformUsersAdminPage() {
     try {
       const res = await apiFetch("/api/admin/platform-staff");
       if (res.status === 403) {
-        toast.error("Platform administrator only.");
+        notify.error("Platform administrator only.");
         setItems([]);
         return;
       }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
       const data = await res.json();
       const list = Array.isArray(data.items) ? data.items : [];
       setItems(list);
     } catch {
-      toast.error("Failed to load users.");
+      notify.error("Failed to load users.");
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ export default function PlatformUsersAdminPage() {
   const createUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || password.length < 8) {
-      toast.error("Name, email, and password (min 8 characters) are required.");
+      notify.error("Name, email, and password (min 8 characters) are required.");
       return;
     }
     setCreating(true);
@@ -87,10 +88,10 @@ export default function PlatformUsersAdminPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        toast.error(messageFromApi(res.status, data?.error));
+        notify.error(messageFromApi(res.status, data?.error));
         return;
       }
-      toast.success("User created");
+      notify.success("User created");
       setName("");
       setEmail("");
       setPassword("");
@@ -107,10 +108,10 @@ export default function PlatformUsersAdminPage() {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      toast.error(messageFromApi(res.status, data?.error));
+      notify.error(messageFromApi(res.status, data?.error));
       return;
     }
-    toast.success("Updated");
+    notify.success("Updated");
     void load();
   };
 
@@ -166,22 +167,27 @@ export default function PlatformUsersAdminPage() {
         {loading ? (
           <p className="p-6 text-slate-500">Loading…</p>
         ) : (
-          <table className="min-w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <th className="px-4 py-2">Name</th>
-                <th className="px-4 py-2">Email</th>
-                <th className="px-4 py-2">Role</th>
-                <th className="px-4 py-2">Change role</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((u) => (
-                <tr key={u.id} className="border-b border-slate-100">
-                  <td className="px-4 py-2 font-medium text-slate-900">{u.name}</td>
-                  <td className="px-4 py-2">{u.email}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{u.agencyRole}</td>
-                  <td className="px-4 py-2">
+          <div className="p-4">
+            <ResponsiveTable<PlatformUser>
+              rows={items}
+              rowKey={(u) => u.id}
+              empty={<span className="text-slate-500">No platform users yet.</span>}
+              columns={[
+                {
+                  key: "name",
+                  header: "Name",
+                  render: (u) => <span className="font-medium text-slate-900">{u.name}</span>,
+                },
+                { key: "email", header: "Email", render: (u) => u.email },
+                {
+                  key: "role",
+                  header: "Role",
+                  render: (u) => <span className="font-mono text-xs">{u.agencyRole}</span>,
+                },
+                {
+                  key: "change",
+                  header: "Change role",
+                  render: (u) => (
                     <select
                       className="border rounded px-2 py-1 text-xs"
                       value={u.agencyRole}
@@ -193,13 +199,12 @@ export default function PlatformUsersAdminPage() {
                         </option>
                       ))}
                     </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  ),
+                },
+              ]}
+            />
+          </div>
         )}
-        {!loading && items.length === 0 && <p className="p-6 text-center text-slate-500">No platform users yet.</p>}
       </section>
     </div>
   );

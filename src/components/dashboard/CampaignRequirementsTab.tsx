@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
-import { toast } from "sonner";
+import { notify } from "@/lib/notify";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface CampaignRequirement {
@@ -139,9 +139,9 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
       const res = editing
         ? await apiFetch(`${base}/${editing.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
         : await apiFetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if (res.ok) { toast.success(editing ? "Updated" : "Created"); setShowForm(false); resetForm(); fetchAll(); }
-      else { const d = await res.json().catch(() => ({})); toast.error(d.error || "Failed"); }
-    } catch { toast.error("Request failed"); } finally { setSaving(false); }
+      if (res.ok) { notify.success(editing ? "Updated" : "Created"); setShowForm(false); resetForm(); fetchAll(); }
+      else { const d = await res.json().catch(() => ({})); notify.error(d.error || "Failed"); }
+    } catch { notify.error("Request failed"); } finally { setSaving(false); }
   };
 
   const handleDelete = async (id: string) => {
@@ -153,21 +153,21 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
     });
     if (!ok) return;
     const res = await apiFetch(`${base}/${id}`, { method: "DELETE" });
-    if (res.ok) { toast.success("Deleted"); fetchAll(); } else { toast.error("Delete failed"); }
+    if (res.ok) { notify.success("Deleted"); fetchAll(); } else { notify.error("Delete failed"); }
   };
 
   const handleGenerate = async (id: string) => {
     setGenerating(id);
     try {
       const res = await apiFetch(`${base}/${id}/generate`, { method: "POST" });
-      if (res.ok) { toast.success("Campaign plan generated"); fetchAll(); }
-      else { const d = await res.json().catch(() => ({})); toast.error(d.error || "Generation failed"); }
-    } catch { toast.error("Request failed"); } finally { setGenerating(null); }
+      if (res.ok) { notify.success("Campaign plan generated"); fetchAll(); }
+      else { const d = await res.json().catch(() => ({})); notify.error(d.error || "Generation failed"); }
+    } catch { notify.error("Request failed"); } finally { setGenerating(null); }
   };
 
   const handleActivate = async (id: string) => {
     const res = await apiFetch(`${base}/${id}/activate`, { method: "POST" });
-    if (res.ok) { toast.success("Campaign activated"); fetchAll(); } else { toast.error("Activation failed"); }
+    if (res.ok) { notify.success("Campaign activated"); fetchAll(); } else { notify.error("Activation failed"); }
   };
 
   const togglePlatform = (p: string) => setForm((f) => ({

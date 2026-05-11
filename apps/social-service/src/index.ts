@@ -18,6 +18,7 @@ import { googleIntegrationsRoutes } from "./routes/google-integrations";
 import { googleOAuthCallbackRouter } from "./routes/google-oauth-callback";
 import { growthRoutes } from "./routes/growth";
 import { inboxRoutes } from "./routes/inbox";
+import { eventsRoutes } from "./routes/events";
 import { competitorAdsRoutes } from "./routes/competitor-ads";
 import { requireInternalToken } from "./middleware/internal";
 import { prisma } from "./lib/db";
@@ -121,6 +122,8 @@ app.use("/growth", rateLimit({ keyPrefix: "growth" }));
 app.use("/growth", growthRoutes);
 app.use("/inbox", rateLimit({ keyPrefix: "inbox", max: 60 }));
 app.use("/inbox", inboxRoutes);
+app.use("/events", rateLimit({ keyPrefix: "events", max: 40 }));
+app.use("/events", eventsRoutes);
 app.use("/competitor-ads", rateLimit({ keyPrefix: "comp-ads" }));
 app.use("/competitor-ads", competitorAdsRoutes);
 app.use("/internal", requireInternalToken, internalRoutes);
@@ -138,6 +141,12 @@ if (redisEnabled) {
   startTokenRefreshWorker();
   startAdSyncWorker();
   baseLogger.info({ service: "social-service" }, "BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
+} else if (process.env.NODE_ENV === "production") {
+  baseLogger.error(
+    { service: "social-service" },
+    "REDIS_URL is required in production for durable queues and horizontal scaling. Refusing to start without Redis."
+  );
+  process.exit(1);
 } else {
   baseLogger.warn(
     { service: "social-service" },

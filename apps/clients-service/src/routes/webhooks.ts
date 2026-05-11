@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { requireAuth } from "../middleware/tenant";
-import { validateExternalUrl } from "../lib/url-validator";
+import { validateExternalUrl, validateExternalUrlWithDns } from "../lib/url-validator";
 import { canEditAsAgency } from "../lib/access";
 
 const router = Router();
@@ -104,6 +104,9 @@ router.post("/:endpointId/test", async (req: any, res) => {
     where: { id: req.params.endpointId, agencyId },
   });
   if (!endpoint) return res.status(404).json({ error: "Webhook endpoint not found" });
+
+  const urlCheck = await validateExternalUrlWithDns(endpoint.url);
+  if (!urlCheck.valid) return res.status(400).json({ error: urlCheck.error ?? "Invalid webhook URL" });
 
   const payload = JSON.stringify({
     event: "test",
