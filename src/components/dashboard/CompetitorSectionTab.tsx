@@ -115,6 +115,7 @@ export function CompetitorSectionTab({
               onRefresh={refetchClient}
               onRunPulse={handleRunPulse}
               apiFetch={apiFetch}
+              savedCompetitorUrls={client.competitorWebsites}
             />
           )}
         </div>

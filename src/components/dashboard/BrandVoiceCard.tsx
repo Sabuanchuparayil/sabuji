@@ -86,8 +86,12 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
         setVoiceDna(d.voiceDna);
         toast.success('Brand Voice DNA extracted');
       } else {
-        const data = await res.json().catch(() => ({}));
-        setError(messageFromApi(res.status, data?.error));
+        const data = await res.json().catch(() => ({} as { error?: string; code?: string }));
+        const msg = messageFromApi(res.status, data?.error, { code: data?.code });
+        setError(msg);
+        if (data?.code === 'AI_NOT_CONFIGURED' || /API|key|configure/i.test(msg)) {
+          toast.error(msg, { description: 'Configure AI keys in API Interface settings.' });
+        }
       }
     } catch {
       setError('Network error generating Brand Voice DNA');

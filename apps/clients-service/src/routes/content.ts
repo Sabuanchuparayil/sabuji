@@ -33,6 +33,7 @@ import {
 } from "../lib/style-lock-compiler";
 import { asBrandKit } from "../types/brand-kit";
 import { fetchTrendTagsForClient, resolveTrendContext } from "../lib/trend-tags-service";
+import { stripInternalMediaPromptsFromCaption, buildOptimizedImagePromptFromPost } from "../lib/sanitize-calendar-caption";
 
 const router = Router({ mergeParams: true });
 
@@ -69,7 +70,7 @@ function formatInstructionsForPrompt(contentFormat: string, platform: string): s
     case "text_post":
       return `Content format: text-first post for ${pl} (minimal reliance on media). Prioritize clarity and a strong hook in the first line.`;
     case "image_post":
-      return `Content format: single image post for ${pl}. Caption should complement one strong hero image (describe mood/subject briefly in caption).`;
+      return `Content format: single image post for ${pl}. Write the caption as final, publish-ready social copy only (hook, value, CTA, hashtags). Do not include image-generation instructions, shot lists, or "**[...]**" production notes in the caption—the app generates visuals separately.`;
     default:
       return `Content format: social post for ${pl}.`;
   }
@@ -80,6 +81,20 @@ function mergeCaptionWithSlides(caption: string, slides?: string[]): string {
   const slideBlock = slides.map((s, i) => `Slide ${i + 1}: ${s}`).join("\n");
   return `${caption.trim()}\n\n---\n${slideBlock}`.trim();
 }
+
+/** Extract opening hook phrase from caption (first few words) for variation tracking */
+function extractHookPhrase(caption: string): string | null {
+  const firstLine = caption.split(/[.!?\n]/)[0]?.trim() || "";
+  const words = firstLine.split(/\s+/).slice(0, 4).join(" ").toLowerCase();
+  return words.length > 5 ? words : null;
+}
+
+/** Common overused hook phrases to discourage */
+const OVERUSED_HOOKS = [
+  "step into", "dive into", "discover the", "unlock the", "experience the",
+  "transform your", "elevate your", "unleash your", "embrace the", "explore the",
+  "introducing", "welcome to", "get ready to", "it's time to", "are you ready",
+];
 
 async function generateContent(params: {
   agencyId: string | null;
@@ -95,6 +110,10 @@ async function generateContent(params: {
   brandVoiceDna?: { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } } | null;
   stylePreset?: string;
   trendContext?: string;
+  /** Previously used hooks in this batch — avoid repeating */
+  avoidHooks?: string[];
+  /** Position in batch (0-indexed) — helps AI vary approach */
+  batchPosition?: number;
 }): Promise<{
   caption: string;
   hashtags: string[];
@@ -124,14 +143,30 @@ async function generateContent(params: {
 
   const jsonShape = `{ "title": "...", "caption": "...", "hashtags": ["a","b"], "cta": "...", "language": "${langCode}", "slides": ["optional — only for carousel"], "mediaType": "image" | "video" | "none" }`;
 
+  const captionPurityRule =
+    fmt === "image_post" || fmt === "carousel" || fmt === "story"
+      ? ` CRITICAL: "caption" must be ONLY text you would actually post on ${params.platform}. Never put image/AI/video production prompts, "**[Hero Image…]**" blocks, "Picture a…" scene directions, or storyboard notes inside "caption"—those belong nowhere in the JSON for this task.`
+      : "";
+
   const trendLine = params.trendContext?.trim()
     ? ` Current market trends to incorporate: ${params.trendContext.trim()}.`
     : "";
   const presetBlock = params.stylePreset?.trim() ? `${params.stylePreset.trim()}\n\n` : "";
 
+  // Build variation instructions for batch content
+  let variationRule = "";
+  const hooksToAvoid = [...OVERUSED_HOOKS];
+  if (params.avoidHooks?.length) {
+    hooksToAvoid.push(...params.avoidHooks);
+  }
+  if (params.batchPosition !== undefined || params.avoidHooks?.length) {
+    const avoidList = hooksToAvoid.slice(0, 20).map((h) => `"${h}"`).join(", ");
+    variationRule = ` VARIATION REQUIRED: This is part of a content series. Do NOT start with these overused/already-used phrases: ${avoidList}. Use a fresh, unique opening hook — try questions, bold statements, specific facts, or direct value propositions instead of generic invitations.`;
+  }
+
   const prompt = `${presetBlock}${langPrefix}Create ${fmtLabel} content for ${params.platform}. ${formatBlock}
 Theme: ${params.contentTheme}.${trendLine} Business: ${params.businessDescription}. Audience: ${params.targetAudience}. Tone: ${params.tone}. Goal: ${params.goal}.${params.keyMessages?.length ? ` Key messages: ${params.keyMessages.join("; ")}.` : ""}
-The "title" must be a short headline (max ~80 chars). "caption" is the main post text (or script outline for video/reel). Both MUST be in language "${langCode}". ${mediaHint}
+The "title" must be a short headline (max ~80 chars). "caption" is the main post text (or script outline for video/reel). Both MUST be in language "${langCode}". ${mediaHint}${captionPurityRule}${variationRule}
 Return ONLY JSON: ${jsonShape}`;
 
   return runWithAiFallback(params.agencyId, "content", async ({ client, model }) => {
@@ -153,6 +188,7 @@ Return ONLY JSON: ${jsonShape}`;
       ? (parsed.slides as unknown[]).filter((x): x is string => typeof x === "string" && x.trim().length > 0)
       : undefined;
     let caption = typeof parsed.caption === "string" ? parsed.caption : "";
+    caption = stripInternalMediaPromptsFromCaption(caption);
     if (fmt === "carousel" && slides?.length) {
       caption = mergeCaptionWithSlides(caption, slides);
     }
@@ -780,6 +816,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
 
     const batchStylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
 
+    // Track used hooks to avoid repetition across batch
+    const usedHooks: string[] = [];
+
     for (let i = 0; i < totalCount; i++) {
       const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
       const storedFormat = formatForStorage(contentFormat);
@@ -799,7 +838,15 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
           language: batchLanguage,
           brandVoiceDna: batchVoiceDna,
           stylePreset: batchStylePreset || undefined,
+          avoidHooks: usedHooks.length > 0 ? usedHooks : undefined,
+          batchPosition: i,
         });
+
+        // Track the hook phrase from this post to avoid in future posts
+        const hookPhrase = extractHookPhrase(generated.caption);
+        if (hookPhrase && !usedHooks.includes(hookPhrase)) {
+          usedHooks.push(hookPhrase);
+        }
         const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
         let item = await prisma.contentItem.create({
           data: {
@@ -1151,6 +1198,37 @@ router.patch("/:contentId", async (req: any, res) => {
   }
 
   return res.json(item);
+});
+
+/** GET /clients/:clientId/content/:contentId/suggest-image-prompt — returns optimized AI image prompt */
+router.get("/:contentId/suggest-image-prompt", async (req: any, res) => {
+  const { clientId, contentId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const item = await prisma.contentItem.findFirst({
+    where: { id: contentId, clientId },
+    select: { title: true, caption: true, contentTheme: true, platform: true, contentType: true },
+  });
+  if (!item) return res.status(404).json({ error: "Content not found" });
+
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { businessName: true, industry: true, brandTone: true },
+  });
+
+  const suggestedPrompt = buildOptimizedImagePromptFromPost({
+    title: item.title,
+    caption: item.caption,
+    theme: item.contentTheme ?? undefined,
+    platform: item.platform,
+    contentFormat: item.contentType,
+    businessName: client?.businessName ?? undefined,
+    industry: client?.industry ?? undefined,
+    brandTone: client?.brandTone ?? undefined,
+  });
+
+  return res.json({ suggestedPrompt });
 });
 
 /** DELETE /clients/:clientId/content/:contentId — agency editors only */

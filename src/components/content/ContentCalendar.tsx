@@ -548,6 +548,7 @@ export function ContentCalendar({
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
+  const [suggestedImagePrompt, setSuggestedImagePrompt] = useState<string>('');
 
   const filteredItems = useMemo(() => {
     if (!platformFilter) return contentItems;
@@ -574,6 +575,14 @@ export function ContentCalendar({
         setSelectedConnectionId(pick?.id ?? '');
       })
       .catch(() => setConnections([]));
+    // Fetch optimized AI image prompt
+    apiFetch(`/api/clients/${clientId}/content/${previewItem.id}/suggest-image-prompt`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { suggestedPrompt?: string } | null) => {
+        if (data?.suggestedPrompt) setSuggestedImagePrompt(data.suggestedPrompt);
+        else setSuggestedImagePrompt('');
+      })
+      .catch(() => setSuggestedImagePrompt(''));
   }, [clientId, previewItem, apiFetch]);
 
   const openPreview = (item: ContentItem) => {
@@ -1068,7 +1077,7 @@ export function ContentCalendar({
                 label="Image (optional)"
                 placeholder="Select from library or paste URL"
                 enableAiGenerate={canEdit}
-                aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
+                aiContextHint={suggestedImagePrompt || [editTitle, editCaption].filter(Boolean).join("\n")}
                 aiBrandHint={aiImageBrandHint}
               />
             </div>
@@ -1081,7 +1090,7 @@ export function ContentCalendar({
                 label="Video URL (optional)"
                 placeholder="Select from library or paste URL"
                 enableAiVideoGenerate={canEdit}
-                aiContextHint={[editTitle, editCaption].filter(Boolean).join("\n")}
+                aiContextHint={suggestedImagePrompt || [editTitle, editCaption].filter(Boolean).join("\n")}
                 aiBrandHint={aiImageBrandHint}
                 postPlatform={previewItem.platform}
               />

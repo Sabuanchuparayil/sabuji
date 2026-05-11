@@ -255,10 +255,20 @@ export function MediaPicker({
               setShowAiPanel((s) => {
                 const next = !s;
                 if (next && !aiPrompt.trim()) {
-                  const marketLine =
-                    "Visual style should fit the brand's geography and target markets (authentic, culturally aware, not generic stock).";
-                  const chunks = [aiContextHint.trim(), aiBrandHint.trim(), marketLine].filter(Boolean);
-                  if (chunks.length) setAiPrompt(chunks.join("\n\n").slice(0, 2000));
+                  // Check if aiContextHint is already an optimized prompt (contains style guidelines)
+                  const isOptimizedPrompt = aiContextHint.includes("Style guidelines:") || aiContextHint.includes("Aspect ratio:");
+                  if (isOptimizedPrompt) {
+                    // Use the optimized prompt directly, only add brand hint if not already included
+                    const basePrompt = aiContextHint.trim();
+                    const brandPart = aiBrandHint.trim() && !basePrompt.includes(aiBrandHint.trim()) ? `\n\n${aiBrandHint.trim()}` : "";
+                    setAiPrompt((basePrompt + brandPart).slice(0, 2500));
+                  } else {
+                    // Fallback: build prompt from raw context
+                    const marketLine =
+                      "Visual style should fit the brand's geography and target markets (authentic, culturally aware, not generic stock).";
+                    const chunks = [aiContextHint.trim(), aiBrandHint.trim(), marketLine].filter(Boolean);
+                    if (chunks.length) setAiPrompt(chunks.join("\n\n").slice(0, 2000));
+                  }
                 }
                 return next;
               });
@@ -268,14 +278,14 @@ export function MediaPicker({
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
             </svg>
-            {showAiPanel ? "Hide" : accept === "video" ? "Generate video with AI" : "Generate with AI"}
+            {showAiPanel ? "Hide" : accept === "video" ? "Generate video with AI" : "Create image with AI"}
           </button>
           {showAiPanel && (
             <div className="mt-3 space-y-2">
               <p className="text-xs text-violet-900/80 dark:text-violet-200/90">
                 {accept === "video"
                   ? "Creates a short video from your prompt using AI (Veo/Kling), saves it to your library, and attaches it here. Uses video generation credits."
-                  : "Creates an image from your prompt, saves it to your library, and attaches it here (uses the same credits as Creatives). When enabled, your brand logo and market/geography from the client profile are applied on the server."}
+                  : "Creates an image from your prompt, saves it to your library, and attaches it here. The prompt below is optimized for AI image generation based on your post content, platform, and brand. Feel free to edit it."}
               </p>
               {accept === "video" && (
                 <div className="flex flex-wrap gap-2">

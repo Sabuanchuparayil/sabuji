@@ -158,6 +158,231 @@ router.patch("/alerts/read-all", ensureAgencyRead, async (req: any, res) => {
   return res.json({ markedRead: count });
 });
 
+/** GET /clients/:clientId/competitors/history — get historical snapshots for trend charts */
+router.get("/history", ensureAgencyRead, async (req: any, res) => {
+  const { clientId } = req.params;
+  const { url, days } = req.query;
+
+  const daysBack = Math.min(Math.max(Number(days) || 90, 7), 365);
+  const since = new Date();
+  since.setDate(since.getDate() - daysBack);
+
+  const where: Record<string, unknown> = {
+    clientId,
+    scannedAt: { gte: since },
+  };
+  if (typeof url === "string" && url.trim()) {
+    where.competitorUrl = url.trim().toLowerCase();
+  }
+
+  const snapshots = await prisma.competitorSnapshot.findMany({
+    where: where as any,
+    orderBy: { scannedAt: "asc" },
+    select: {
+      id: true,
+      competitorUrl: true,
+      host: true,
+      seoScore: true,
+      totalFollowers: true,
+      estimatedContentCount: true,
+      responseTimeMs: true,
+      pageSizeKb: true,
+      conversionSignalCount: true,
+      techStackCount: true,
+      scannedAt: true,
+    },
+  });
+
+  // Group by competitor URL for easier charting
+  const byCompetitor: Record<string, typeof snapshots> = {};
+  for (const s of snapshots) {
+    const key = s.competitorUrl;
+    if (!byCompetitor[key]) byCompetitor[key] = [];
+    byCompetitor[key].push(s);
+  }
+
+  return res.json({ snapshots, byCompetitor, totalSnapshots: snapshots.length });
+});
+
+/** GET /clients/:clientId/competitors/trends — aggregated trend data for quick visualization */
+router.get("/trends", ensureAgencyRead, async (req: any, res) => {
+  const { clientId } = req.params;
+
+  // Get last 6 snapshots per competitor
+  const recentSnapshots = await prisma.competitorSnapshot.findMany({
+    where: { clientId },
+    orderBy: { scannedAt: "desc" },
+    take: 100,
+    select: {
+      host: true,
+      seoScore: true,
+      totalFollowers: true,
+      scannedAt: true,
+    },
+  });
+
+  // Calculate trends
+  const byHost: Record<string, Array<{ seoScore: number | null; totalFollowers: number | null; scannedAt: Date }>> = {};
+  for (const s of recentSnapshots) {
+    if (!byHost[s.host]) byHost[s.host] = [];
+    if (byHost[s.host].length < 6) {
+      byHost[s.host].push({ seoScore: s.seoScore, totalFollowers: s.totalFollowers, scannedAt: s.scannedAt });
+    }
+  }
+
+  const trends: Array<{
+    host: string;
+    latestSeo: number | null;
+    seoChange: number | null;
+    latestFollowers: number | null;
+    followerChange: number | null;
+    dataPoints: number;
+  }> = [];
+
+  for (const [host, data] of Object.entries(byHost)) {
+    if (data.length === 0) continue;
+    const sorted = data.sort((a, b) => b.scannedAt.getTime() - a.scannedAt.getTime());
+    const latest = sorted[0];
+    const oldest = sorted[sorted.length - 1];
+
+    let seoChange: number | null = null;
+    if (latest.seoScore != null && oldest.seoScore != null && sorted.length > 1) {
+      seoChange = latest.seoScore - oldest.seoScore;
+    }
+
+    let followerChange: number | null = null;
+    if (latest.totalFollowers != null && oldest.totalFollowers != null && sorted.length > 1) {
+      followerChange = latest.totalFollowers - oldest.totalFollowers;
+    }
+
+    trends.push({
+      host,
+      latestSeo: latest.seoScore,
+      seoChange,
+      latestFollowers: latest.totalFollowers,
+      followerChange,
+      dataPoints: sorted.length,
+    });
+  }
+
+  return res.json({ trends });
+});
+
+/** POST /clients/:clientId/competitors/swot — AI-powered SWOT analysis for a competitor */
+router.post("/swot", ensureAgencyRead, aiRateLimit("strategy"), async (req: any, res) => {
+  const { clientId } = req.params;
+  const { competitorUrl } = req.body ?? {};
+
+  if (!competitorUrl || typeof competitorUrl !== "string") {
+    return res.status(400).json({ error: "competitorUrl is required" });
+  }
+
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: {
+      businessName: true,
+      industry: true,
+      businessDescription: true,
+      targetAudience: true,
+      competitorWebsites: true,
+    },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const analysis = await prisma.clientSiteAnalysis.findFirst({
+    where: { clientId, url: { contains: competitorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") }, type: "competitor" },
+    orderBy: { crawledAt: "desc" },
+  });
+
+  const snapshot = await prisma.competitorSnapshot.findFirst({
+    where: { clientId, competitorUrl: { contains: competitorUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") } },
+    orderBy: { scannedAt: "desc" },
+  });
+
+  const competitorData = {
+    url: competitorUrl,
+    host: snapshot?.host ?? competitorUrl.replace(/^https?:\/\//, "").split("/")[0],
+    seoScore: analysis?.seoScore ?? snapshot?.seoScore ?? null,
+    title: analysis?.title ?? null,
+    totalFollowers: snapshot?.totalFollowers ?? null,
+    estimatedContentCount: snapshot?.estimatedContentCount ?? null,
+    techStackCount: snapshot?.techStackCount ?? null,
+    conversionSignalCount: snapshot?.conversionSignalCount ?? null,
+    responseTimeMs: snapshot?.responseTimeMs ?? null,
+    snapshotData: snapshot?.snapshotData as Record<string, unknown> | null,
+  };
+
+  const prompt = `Analyze this competitor and generate a SWOT analysis comparing them to our brand.
+
+OUR BRAND:
+- Name: ${client.businessName}
+- Industry: ${client.industry}
+- Description: ${client.businessDescription}
+- Target Audience: ${client.targetAudience}
+
+COMPETITOR DATA:
+- URL: ${competitorData.url}
+- SEO Score: ${competitorData.seoScore ?? "Unknown"}/100
+- Page Title: ${competitorData.title ?? "Unknown"}
+- Total Social Followers: ${competitorData.totalFollowers ?? "Unknown"}
+- Estimated Content Articles: ${competitorData.estimatedContentCount ?? "Unknown"}
+- Tech Stack Items: ${competitorData.techStackCount ?? "Unknown"}
+- Conversion Signals: ${competitorData.conversionSignalCount ?? "Unknown"}
+- Page Response Time: ${competitorData.responseTimeMs ? `${competitorData.responseTimeMs}ms` : "Unknown"}
+${competitorData.snapshotData ? `- Tech Stack: ${JSON.stringify((competitorData.snapshotData as any).techStack ?? [])}` : ""}
+${competitorData.snapshotData ? `- Conversion Signals: ${JSON.stringify((competitorData.snapshotData as any).conversionSignals ?? [])}` : ""}
+
+Generate a comprehensive SWOT analysis focusing on how this competitor compares to our brand. Be specific and actionable.
+
+Return ONLY valid JSON with this structure:
+{
+  "strengths": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
+  "weaknesses": ["Specific weakness 1", "Specific weakness 2"],
+  "opportunities": ["Opportunity 1 for our brand", "Opportunity 2"],
+  "threats": ["Threat 1 they pose", "Threat 2"],
+  "summary": "One paragraph executive summary of competitive positioning",
+  "recommendations": ["Actionable recommendation 1", "Actionable recommendation 2", "Actionable recommendation 3"]
+}`;
+
+  try {
+    const swot = await runWithAiFallback(null, "strategy", async ({ client: aiClient, model }) => {
+      const response = await aiClient.messages.create({
+        model,
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      });
+      const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
+      let jsonStr = text.trim();
+      if (jsonStr.startsWith("```")) {
+        jsonStr = jsonStr.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+      }
+      const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error("No JSON in AI response");
+      return JSON.parse(jsonMatch[0]) as {
+        strengths: string[];
+        weaknesses: string[];
+        opportunities: string[];
+        threats: string[];
+        summary: string;
+        recommendations: string[];
+      };
+    });
+
+    return res.json({
+      competitorUrl,
+      host: competitorData.host,
+      swot,
+      generatedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    if (e instanceof AiConfigError) {
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+    }
+    svcLog.error("[competitors/swot]", e);
+    return res.status(500).json({ error: "SWOT analysis generation failed" });
+  }
+});
+
 /** POST /clients/:clientId/competitors/scan — trigger on-demand rescan */
 router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
   const { clientId } = req.params;
@@ -368,10 +593,24 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
     );
     const text =
       aiResponse.content?.[0]?.type === "text" ? (aiResponse.content[0] as { text: string }).text : "";
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    const parsed = jsonMatch
-      ? (JSON.parse(jsonMatch[0]) as { competitors?: Array<{ name?: string; websiteUrl?: string; reasoning?: string; market?: string }> })
-      : { competitors: [] };
+    
+    let jsonStr = text.trim();
+    if (jsonStr.startsWith("```")) {
+      jsonStr = jsonStr.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+    }
+    const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      svcLog.warn("[competitors/suggest] AI returned no JSON object in response");
+      return res.json({ suggestions: [], error: "AI returned no valid competitor data. Try again." });
+    }
+
+    let parsed: { competitors?: Array<{ name?: string; websiteUrl?: string; reasoning?: string; market?: string }> };
+    try {
+      parsed = JSON.parse(jsonMatch[0]) as typeof parsed;
+    } catch (parseErr) {
+      svcLog.warn("[competitors/suggest] JSON parse failed:", parseErr instanceof Error ? parseErr.message : parseErr);
+      return res.json({ suggestions: [], error: "AI returned invalid data format. Try again or switch model in API Interface." });
+    }
     const rawList = Array.isArray(parsed.competitors) ? parsed.competitors : [];
 
     type SuggestionOut = { name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean };
@@ -403,10 +642,21 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
     return res.json({ suggestions: out });
   } catch (e) {
     if (e instanceof AiConfigError) {
-      return res.status(503).json({ suggestions: [], error: "AI not configured. Set CLAUDE_API_KEY or configure AI providers in API Settings." });
+      return res.status(503).json({ suggestions: [], error: "AI not configured. Set CLAUDE_API_KEY or configure AI providers in API Settings.", code: "AI_NOT_CONFIGURED" });
     }
+    const errMsg = e instanceof Error ? e.message : String(e);
     svcLog.error("[competitors/suggest]", e);
-    return res.status(500).json({ error: "Suggest failed", suggestions: [] });
+    
+    if (errMsg.includes("rate") || errMsg.includes("429")) {
+      return res.status(503).json({ suggestions: [], error: "AI rate limit reached. Please try again in a moment.", code: "RATE_LIMIT" });
+    }
+    if (errMsg.includes("invalid") && errMsg.includes("key")) {
+      return res.status(503).json({ suggestions: [], error: "AI API key is invalid. Check your API configuration.", code: "INVALID_KEY" });
+    }
+    if (errMsg.includes("timeout") || errMsg.includes("ETIMEDOUT") || errMsg.includes("ECONNREFUSED")) {
+      return res.status(503).json({ suggestions: [], error: "AI service temporarily unavailable. Please try again.", code: "AI_UNAVAILABLE" });
+    }
+    return res.status(500).json({ error: "Competitor suggestion failed. Please try again.", suggestions: [], code: "SUGGEST_FAILED" });
   }
 });
 

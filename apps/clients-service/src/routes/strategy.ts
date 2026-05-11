@@ -7,6 +7,8 @@ import { getAiConfig, getAiConfigProviders } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 import { generateStrategyChain } from "../lib/strategy-chain";
+import { getClientMarket } from "../lib/pulse-engine";
+import { excludedSocialPlatformsForMarket, getPulseCoveragePlatformIds } from "@sabuji/regional-data";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { getCreditWeight } from "../lib/credit-weights";
@@ -32,6 +34,7 @@ interface StrategyRequest {
   currency?: string;
   clientNotes?: string;
   discoveryFollowUpQa?: { q: string; a: string }[];
+  primaryMarket?: string;
 }
 
 function buildStrategyPrompt(data: StrategyRequest, trends?: Record<string, unknown>): string {
@@ -122,6 +125,19 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     const clientGeo = client as { businessLocation?: string; serviceArea?: string; targetGeographies?: string[]; languages?: string[]; currency?: string };
     const clientExtras = client.discoveryExtras && typeof client.discoveryExtras === "object" && !Array.isArray(client.discoveryExtras) ? client.discoveryExtras as Record<string, unknown> : {};
     const followUpQa = Array.isArray(clientExtras.followUpQa) ? clientExtras.followUpQa as { q: string; a: string }[] : [];
+    const primaryMarket = getClientMarket({
+      businessLocation: body.businessLocation ?? clientGeo.businessLocation,
+      targetGeographies: body.targetGeographies?.length ? body.targetGeographies : clientGeo.targetGeographies,
+    });
+    const banned = new Set(excludedSocialPlatformsForMarket(primaryMarket));
+    let resolvedPlatforms: string[] =
+      Array.isArray(body.platforms) && body.platforms.length > 0
+        ? body.platforms.map((x: unknown) => String(x))
+        : [...clientPlatforms];
+    resolvedPlatforms = resolvedPlatforms.filter((p) => !banned.has(p.toLowerCase()));
+    if (resolvedPlatforms.length === 0) {
+      resolvedPlatforms = getPulseCoveragePlatformIds(primaryMarket).filter((p) => !banned.has(p));
+    }
     const strategyData: StrategyRequest = {
       businessName: body.businessName ?? client.businessName,
       businessDescription: body.businessDescription ?? client.businessDescription,
@@ -130,7 +146,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       competitors: body.competitors ?? client.competitorWebsites ?? [],
       goals: body.goals ?? client.marketingGoals ?? [],
       budget: body.budget ?? budgetObj.monthly ?? 0,
-      platforms: body.platforms?.length ? body.platforms : clientPlatforms,
+      platforms: resolvedPlatforms,
       tone: body.tone ?? client.brandTone ?? "professional",
       painPoints: body.painPoints?.length ? body.painPoints : clientPainPoints,
       businessLocation: body.businessLocation ?? clientGeo.businessLocation,
@@ -140,6 +156,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       currency: body.currency ?? clientGeo.currency ?? "USD",
       clientNotes: (client as { clientNotes?: string | null }).clientNotes ?? undefined,
       discoveryFollowUpQa: followUpQa.length > 0 ? followUpQa : undefined,
+      primaryMarket,
     };
 
     const agencyIdOrNull = agencyId;

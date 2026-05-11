@@ -183,6 +183,23 @@ router.get("/clients/:clientId/trend-context", async (req, res) => {
   });
 });
 
+/** GET /internal/clients/:clientId/summary - used by Social service for hashtag analysis context */
+router.get("/clients/:clientId/summary", async (req, res) => {
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { businessName: true, industry: true, targetAudience: true, businessDescription: true, brandTone: true },
+  });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+  return res.json({
+    businessName: client.businessName,
+    industry: client.industry,
+    targetAudience: client.targetAudience,
+    businessDescription: client.businessDescription,
+    brandTone: client.brandTone,
+  });
+});
+
 /** POST /internal/approvals/create - used by Social service when scheduling with needsApproval or campaign launch */
 router.post("/approvals/create", async (req, res) => {
   const body = req.body ?? {};

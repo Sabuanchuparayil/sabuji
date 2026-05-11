@@ -6,6 +6,8 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
+import { getRegionalStrategyComplianceAppendix } from "@sabuji/regional-data";
+import { getClientMarket } from "../lib/pulse-engine";
 
 const router = Router({ mergeParams: true });
 
@@ -111,6 +113,12 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
   const socialPresence = client.socialHandles.map((h) => `${h.platform}: @${h.handle ?? "connected"}`).join(", ");
   const currentInsights = client.insights.map((i) => `[${i.insightType}] ${i.title}: ${i.description}`).join("\n").slice(0, 2000);
 
+  const primaryMarket = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+  const regionalCompliance = getRegionalStrategyComplianceAppendix(primaryMarket);
+
   const prompt = `Generate a Brand Intelligence Brief for this business. Return ONLY valid JSON.
 
 BUSINESS: ${client.businessName}
@@ -119,6 +127,9 @@ DESCRIPTION: ${client.businessDescription}
 WEBSITE: ${client.websiteUrl ?? "N/A"}
 SOCIAL PRESENCE: ${socialPresence || "None detected"}
 COMPETITORS: ${client.competitorWebsites?.join(", ") ?? "None listed"}
+
+REGIONAL COMPLIANCE (must follow for channel recommendations and competitive analysis):
+${regionalCompliance}
 
 CLIENT SITE DATA:
 ${clientData || "No data"}
@@ -196,6 +207,19 @@ Return JSON with:
       await prisma.clientInsight.createMany({ data: insightsToCreate });
     }
 
+    const existingKit =
+      typeof client.brandKit === "object" && client.brandKit ? (client.brandKit as Record<string, unknown>) : {};
+    await prisma.client.update({
+      where: { id: clientId },
+      data: {
+        brandKit: {
+          ...existingKit,
+          intelligenceBrief: brief,
+          intelligenceBriefGeneratedAt: new Date().toISOString(),
+        } as any,
+      },
+    });
+
     if (agencyId) recordUsage(agencyId, "intelligence");
     incrementClientSpent(clientId, creditCost);
     return res.json({ brief });
@@ -213,13 +237,21 @@ router.get("/", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
+  const row = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: { brandKit: true },
+  });
+  const kit = row?.brandKit && typeof row.brandKit === "object" && !Array.isArray(row.brandKit) ? (row.brandKit as Record<string, unknown>) : {};
+  const storedBrief = kit.intelligenceBrief ?? null;
+  const briefGeneratedAt = typeof kit.intelligenceBriefGeneratedAt === "string" ? kit.intelligenceBriefGeneratedAt : null;
+
   const insights = await prisma.clientInsight.findMany({
     where: { clientId, insightType: { in: ["quick_win", "channel_opportunity", "presence_score", "seo_gap", "social_gap", "brand_gap"] } },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
 
-  return res.json({ insights });
+  return res.json({ insights, brief: storedBrief, briefGeneratedAt });
 });
 
 export { router as intelligenceRoutes };

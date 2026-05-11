@@ -71,6 +71,9 @@ export interface BrandKit {
   stylePresetVersion?: number;
   /** e.g. pulse auto-extract */
   source?: string;
+  /** Cached Brand Intelligence Brief from POST /clients/:id/intelligence */
+  intelligenceBrief?: unknown;
+  intelligenceBriefGeneratedAt?: string;
   [key: string]: unknown;
 }
 

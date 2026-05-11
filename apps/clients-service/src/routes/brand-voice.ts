@@ -10,6 +10,39 @@ import { invalidateStyleLockPreset } from "../lib/style-lock-compiler";
 
 const router = Router({ mergeParams: true });
 
+/** Strip markdown fences and take the outermost JSON object from model output. */
+function extractJsonObjectFromAiText(text: string): string | null {
+  let t = text.trim();
+  if (t.startsWith("```")) {
+    t = t.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+  }
+  const jsonMatch = t.match(/\{[\s\S]*\}/);
+  return jsonMatch ? jsonMatch[0] : null;
+}
+
+function normalizeVoiceDnaShape(raw: Record<string, unknown>): Record<string, unknown> {
+  const ws = raw.writingStyle;
+  if (ws && typeof ws === "object" && !Array.isArray(ws)) {
+    const w = { ...(ws as Record<string, unknown>) };
+    for (const k of ["formality", "emotion", "technicality"]) {
+      const v = w[k];
+      if (typeof v === "string") {
+        const digits = v.replace(/[^\d]/g, "");
+        const n = digits ? parseInt(digits, 10) : NaN;
+        if (!Number.isNaN(n)) w[k] = Math.min(10, Math.max(1, n));
+      } else if (typeof v === "number") {
+        if (!Number.isFinite(v)) {
+          delete w[k];
+        } else {
+          w[k] = Math.min(10, Math.max(1, v));
+        }
+      }
+    }
+    raw = { ...raw, writingStyle: w };
+  }
+  return raw;
+}
+
 function voiceDnaPrompt(
   client: { businessName: string; industry: string; businessDescription: string; brandTone: string | null },
   siteInfo: string,
@@ -45,7 +78,7 @@ Return JSON:
   "voiceArchetype": "The Sage" | "The Explorer" | "The Creator" | "The Ruler" | "The Caregiver" | "The Magician" | "The Hero" | "The Outlaw" | "The Lover" | "The Jester" | "The Everyman" | "The Innocent",
   "toneAttributes": ["confident", "warm", "approachable"],
   "vocabulary": { "preferred": ["innovate", "transform"], "avoid": ["cheap", "basic"] },
-  "writingStyle": { "sentenceLength": "short" | "medium" | "long", "formality": 1-10, "emotion": 1-10, "technicality": 1-10 },
+  "writingStyle": { "sentenceLength": "short" | "medium" | "long", "formality": <integer 1-10>, "emotion": <integer 1-10>, "technicality": <integer 1-10> },
   "contentDos": ["Use active voice", "Lead with benefits"],
   "contentDonts": ["Don't use jargon", "Avoid passive constructions"],
   "sampleHeadlines": ["headline 1", "headline 2", "headline 3"],
@@ -88,13 +121,26 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       aiClient.messages.create({ model, max_tokens: 2000, messages: [{ role: "user", content: prompt }] })
     );
     const text = response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
+    const jsonStr = extractJsonObjectFromAiText(text);
+    if (!jsonStr) {
       if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
       return res.status(500).json({ error: "Could not parse AI response" });
     }
 
-    const voiceDna = JSON.parse(jsonMatch[0]);
+    let voiceDna: Record<string, unknown>;
+    try {
+      voiceDna = normalizeVoiceDnaShape(JSON.parse(jsonStr) as Record<string, unknown>);
+    } catch {
+      if (agencyId) refundCredits(agencyId, creditCost).catch(() => {});
+      return res.status(500).json({ error: "AI returned invalid JSON for brand voice. Try again or switch model in API Interface." });
+    }
+
+    const pitch =
+      typeof voiceDna.elevatorPitch === "string"
+        ? voiceDna.elevatorPitch.slice(0, 255)
+        : typeof voiceDna.elevatorPitch === "number"
+          ? String(voiceDna.elevatorPitch).slice(0, 255)
+          : client.brandTone;
 
     const existingKit = (typeof client.brandKit === "object" && client.brandKit) ? (client.brandKit as Record<string, unknown>) : {};
     const voiceProfiles = (existingKit.voiceProfiles as Record<string, unknown>) ?? {};
@@ -108,7 +154,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
           voiceDna,
           voiceProfiles,
         } as any,
-        brandTone: voiceDna.elevatorPitch?.slice(0, 255) ?? client.brandTone,
+        brandTone: pitch ?? client.brandTone,
       },
     });
     await invalidateStyleLockPreset(clientId).catch(() => {});
@@ -120,9 +166,19 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     if (agencyId) await refundCredits(agencyId, creditCost);
     svcLog.error("Brand voice generation error:", e);
     if (e instanceof AiConfigError) {
-      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings." });
+      return res.status(503).json({ error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings.", code: "AI_NOT_CONFIGURED" });
     }
-    return res.status(503).json({ error: "Brand voice generation failed." });
+    const errMsg = e instanceof Error ? e.message : String(e);
+    if (errMsg.includes("rate") || errMsg.includes("429")) {
+      return res.status(503).json({ error: "AI rate limit reached. Please try again in a moment.", code: "RATE_LIMIT" });
+    }
+    if (errMsg.includes("invalid") && errMsg.includes("key")) {
+      return res.status(503).json({ error: "AI API key is invalid. Check your API configuration.", code: "INVALID_KEY" });
+    }
+    if (errMsg.includes("timeout") || errMsg.includes("ETIMEDOUT") || errMsg.includes("ECONNREFUSED")) {
+      return res.status(503).json({ error: "AI service temporarily unavailable. Please try again.", code: "AI_UNAVAILABLE" });
+    }
+    return res.status(503).json({ error: "Brand voice generation failed. Please try again or check API configuration.", code: "GENERATION_FAILED" });
   }
 });
 
@@ -143,8 +199,12 @@ router.get("/", async (req: any, res) => {
     return res.json({ voiceDna: voiceProfiles[requestedLang], language: requestedLang, brandTone: client.brandTone });
   }
 
+  const defaultLang = Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : undefined;
+  const fromProfile = defaultLang && voiceProfiles[defaultLang] ? voiceProfiles[defaultLang] : null;
+  const effectiveVoice = (kit.voiceDna as Record<string, unknown> | undefined) ?? fromProfile ?? null;
+
   return res.json({
-    voiceDna: kit.voiceDna ?? null,
+    voiceDna: effectiveVoice,
     brandTone: client.brandTone,
     availableLanguages: Object.keys(voiceProfiles),
     clientLanguages: client.languages,

@@ -818,6 +818,7 @@ export function PulseReportSection({
               onRefresh={refetchClient}
               onRunPulse={handleRunPulse}
               apiFetch={apiFetch}
+              savedCompetitorUrls={client.competitorWebsites}
             />
           )}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 
@@ -14,11 +14,31 @@ interface Brief {
   strategicRecommendations: string[];
 }
 
+function isBriefShape(x: unknown): x is Brief {
+  if (!x || typeof x !== "object") return false;
+  const o = x as Record<string, unknown>;
+  return typeof o.executiveSummary === "string" && o.marketPosition != null && typeof o.marketPosition === "object";
+}
+
 export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const apiFetch = useDashboardFetch();
   const [brief, setBrief] = useState<Brief | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch(`/api/clients/${clientId}/intelligence`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.brief || !isBriefShape(d.brief)) return;
+        setBrief(d.brief);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [apiFetch, clientId]);
 
   const generate = async () => {
     setGenerating(true);

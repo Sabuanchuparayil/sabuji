@@ -12,7 +12,9 @@
     "db:migrate:status": "prisma migrate status",
     "db:push": "prisma db push",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "strip-caption-leaks": "tsx scripts/strip-caption-image-leaks.ts",
+    "strip-caption-leaks:apply": "tsx scripts/strip-caption-image-leaks.ts --apply"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",

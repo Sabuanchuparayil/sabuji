@@ -1,3 +1,5 @@
+import { getRegionalStrategyComplianceAppendix } from "@sabuji/regional-data";
+
 interface AnthropicClient {
   messages: { create: (opts: { model: string; max_tokens: number; messages: { role: string; content: string }[] }) => Promise<{ content: Array<{ type: string; text?: string }> }> };
 }
@@ -20,6 +22,8 @@ export interface StrategyRequest {
   currency?: string;
   clientNotes?: string;
   discoveryFollowUpQa?: { q: string; a: string }[];
+  /** From client geo; drives regional platform rules (e.g. no TikTok in India) */
+  primaryMarket?: string;
 }
 
 export interface ContentPillar {
@@ -63,8 +67,13 @@ const EXTRA_CTX = (d: StrategyRequest) => {
   return parts.length ? `. Additional context from client: ${parts.join(". ")}` : "";
 };
 
+const REGIONAL_CTX = (d: StrategyRequest) => {
+  if (!d.primaryMarket) return "";
+  return ` REGIONAL RULES (mandatory): ${getRegionalStrategyComplianceAppendix(d.primaryMarket)}`;
+};
+
 const BASE_CTX = (d: StrategyRequest) =>
-  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}`;
+  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}${REGIONAL_CTX(d)}`;
 
 async function aiJson<T>(
   anthropic: AnthropicClient,
@@ -114,7 +123,7 @@ async function step2Audience(
     `Based on this market analysis, define the target audience in detail.
 Market: ${step1.marketOverview}. Opportunities: ${step1.opportunities.join(", ")}.
 Business: ${data.businessName}. Industry: ${data.industry}. Target audience (brief): ${data.targetAudience}.
-Consider geography and service area when describing demographics and location. Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
+Consider geography and service area when describing demographics and location.${REGIONAL_CTX(data)} Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
   );
 }
 
@@ -129,7 +138,7 @@ async function step3ContentPillars(
     anthropic,
     model,
     `Define content strategy. Audience: ${step2.audiencePersonas}. Motivations: ${step2.motivations.join(", ")}.
-Business: ${data.businessName}. Goals: ${data.goals.join(", ")}. Tone: ${data.tone}.
+Business: ${data.businessName}. Goals: ${data.goals.join(", ")}. Tone: ${data.tone}.${REGIONAL_CTX(data)}
 Return ONLY valid JSON: {
   "contentPillars": [ { "name": "Pillar name", "allocationPercent": 25, "description": "1 sentence" } ],
   "contentThemes": ["theme1", "theme2", "theme3"],
@@ -173,6 +182,7 @@ async function step4Platforms(
     `Create platform-specific tactics. Platforms: ${data.platforms.join(", ")}.
 Content pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}. Themes: ${step3.contentThemes.join(", ")}.
 Business: ${data.businessName}. Tone: ${data.tone}.
+${data.primaryMarket ? `Regional constraints: ${getRegionalStrategyComplianceAppendix(data.primaryMarket)} Only output platformStrategies keys for platforms you actually recommend; omit banned or unavailable channels entirely.` : ""}
 Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "3 times per week", "bestTimes": "9am, 12pm", "postsPerWeek": 3 }, ... for each platform } }
 IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform.`
   );
@@ -180,6 +190,8 @@ IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per
   for (const [, strat] of Object.entries(raw.platformStrategies ?? {})) {
     if (typeof strat.postsPerWeek !== "number" || strat.postsPerWeek < 1) {
       strat.postsPerWeek = parsePostsPerWeek(strat.frequency);
+    } else if (strat.postsPerWeek > 7) {
+      strat.postsPerWeek = 7;
     }
   }
   return raw;

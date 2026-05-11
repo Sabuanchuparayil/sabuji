@@ -1,22 +1,27 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
   Legend,
+  Line,
+  LineChart,
   PolarAngleAxis,
   PolarGrid,
   PolarRadiusAxis,
   Radar,
   RadarChart,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
+  ZAxis,
 } from 'recharts';
 import { toast } from 'sonner';
 import { inferMarketFromClient } from '@/lib/client-market';
@@ -131,6 +136,7 @@ export function CompetitiveLandscapeSection({
   onRefresh,
   onRunPulse,
   apiFetch,
+  savedCompetitorUrls,
 }: {
   clientId: string;
   competitorAnalysis: CompRowRaw[];
@@ -159,6 +165,8 @@ export function CompetitiveLandscapeSection({
   onRefresh: () => void;
   onRunPulse: () => void;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Competitor URLs saved in discovery (client.competitorWebsites) — used to show unanalyzed competitors */
+  savedCompetitorUrls?: string[];
 }) {
   const comp = (competitorAnalysis ?? []).map(normalizeCompRow);
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
@@ -170,6 +178,31 @@ export function CompetitiveLandscapeSection({
       return next;
     });
   }, []);
+
+  // Historical trend data for timeline chart
+  const [trendData, setTrendData] = useState<Array<{
+    host: string;
+    latestSeo: number | null;
+    seoChange: number | null;
+    latestFollowers: number | null;
+    followerChange: number | null;
+    dataPoints: number;
+  }>>([]);
+
+  // Fetch competitor trends on mount
+  const fetchedRef = useRef(false);
+  useEffect(() => {
+    if (fetchedRef.current || comp.length === 0) return;
+    fetchedRef.current = true;
+    apiFetch(`/v1/clients/${clientId}/competitors/trends`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data.trends)) {
+          setTrendData(data.trends);
+        }
+      })
+      .catch(() => {});
+  }, [apiFetch, clientId, comp.length]);
 
   const crawled = comp.filter((c) => c.crawlOk && c.seoScore != null);
   const yourSeo = breakdown.seoHealth ?? 0;
@@ -202,9 +235,16 @@ export function CompetitiveLandscapeSection({
   const maxContent = Math.max(1, ...comp.map((c) => c.estimatedContentCount ?? 0), 1);
   const maxTech = Math.max(1, yourTech.length, ...comp.map((c) => c.techStack.length));
 
+  // Calculate max conversion signals for normalization
+  const maxConversionSignals = useMemo(() => {
+    const yourConvCount = 3; // Assume baseline
+    const compCounts = crawled.map((c) => (c.conversionSignals?.length ?? 0));
+    return Math.max(yourConvCount, ...compCounts, 1);
+  }, [crawled]);
+
   const radarRows = useMemo(() => {
     if (crawled.length < 2) return [];
-    const dims = ['SEO', 'Social', 'Content', 'Tech', 'Brand'];
+    const dims = ['SEO', 'Social', 'Content', 'Tech', 'Conversion'];
     const maxF = Math.max(
       yourFollowers,
       ...crawled.map((c) => c.socialProfiles.reduce((s, p) => s + (p.followers ?? 0), 0)),
@@ -217,21 +257,91 @@ export function CompetitiveLandscapeSection({
       else if (dim === 'Social') youVal = maxF > 0 ? Math.round((yourFollowers / maxF) * 100) : 0;
       else if (dim === 'Content') youVal = Math.min(100, yourContent);
       else if (dim === 'Tech') youVal = Math.min(100, Math.round((yourTech.length / maxTech) * 100));
+      else if (dim === 'Conversion') youVal = Math.min(100, Math.round((3 / maxConversionSignals) * 100)); // Your assumed baseline
       else youVal = yourBrand;
       row.you = youVal;
       crawled.forEach((c, idx) => {
         const socialSum = c.socialProfiles.reduce((s, p) => s + (p.followers ?? 0), 0);
         const contentScore = Math.min(100, Math.round(((c.estimatedContentCount ?? 0) / maxContent) * 100));
         const techScore = Math.min(100, Math.round((c.techStack.length / maxTech) * 100));
+        const convScore = Math.min(100, Math.round(((c.conversionSignals?.length ?? 0) / maxConversionSignals) * 100));
         if (dim === 'SEO') row[`c${idx}`] = c.seoScore ?? 0;
         else if (dim === 'Social') row[`c${idx}`] = maxF > 0 ? Math.round((socialSum / maxF) * 100) : 0;
         else if (dim === 'Content') row[`c${idx}`] = contentScore;
         else if (dim === 'Tech') row[`c${idx}`] = techScore;
+        else if (dim === 'Conversion') row[`c${idx}`] = convScore;
         else row[`c${idx}`] = 50;
       });
       return row;
     });
-  }, [crawled, maxContent, maxTech, yourBrand, yourContent, yourFollowers, yourSeo, yourTech.length]);
+  }, [crawled, maxContent, maxTech, maxConversionSignals, yourBrand, yourContent, yourFollowers, yourSeo, yourTech.length]);
+
+  // Performance comparison data (response time + page size)
+  const perfBarData = useMemo(() => {
+    const rows: Array<{ name: string; responseTime: number; pageSize: number }> = [];
+    for (const c of crawled) {
+      if (c.responseTimeMs != null || c.pageSizeKb != null) {
+        rows.push({
+          name: c.host.slice(0, 20),
+          responseTime: Math.round((c.responseTimeMs ?? 0) / 100) / 10, // seconds
+          pageSize: Math.round(c.pageSizeKb ?? 0),
+        });
+      }
+    }
+    return rows;
+  }, [crawled]);
+
+  // Conversion signals comparison
+  const conversionData = useMemo(() => {
+    const allSignals = new Set<string>();
+    crawled.forEach((c) => c.conversionSignals?.forEach((s) => allSignals.add(s)));
+    return [...allSignals].sort();
+  }, [crawled]);
+
+  // Keyword gap aggregation
+  const allKeywordGaps = useMemo(() => {
+    const gapMap = new Map<string, { keyword: string; competitors: string[] }>();
+    for (const c of comp) {
+      for (const kw of c.keywordGaps ?? []) {
+        const existing = gapMap.get(kw.toLowerCase());
+        if (existing) {
+          existing.competitors.push(c.host);
+        } else {
+          gapMap.set(kw.toLowerCase(), { keyword: kw, competitors: [c.host] });
+        }
+      }
+    }
+    return [...gapMap.values()].sort((a, b) => b.competitors.length - a.competitors.length).slice(0, 20);
+  }, [comp]);
+
+  // Market position bubble chart data (SEO vs Social vs Content)
+  const bubbleData = useMemo(() => {
+    const maxF = Math.max(
+      yourFollowers,
+      ...crawled.map((c) => c.socialProfiles.reduce((s, p) => s + (p.followers ?? 0), 0)),
+      1
+    );
+    const data: Array<{ name: string; seo: number; social: number; content: number; fill: string }> = [
+      {
+        name: 'You',
+        seo: yourSeo,
+        social: Math.round((yourFollowers / maxF) * 100),
+        content: Math.max(5, yourContent / 2),
+        fill: '#4f46e5',
+      },
+    ];
+    crawled.forEach((c, idx) => {
+      const socialSum = c.socialProfiles.reduce((s, p) => s + (p.followers ?? 0), 0);
+      data.push({
+        name: c.host.slice(0, 15),
+        seo: c.seoScore ?? 0,
+        social: maxF > 0 ? Math.round((socialSum / maxF) * 100) : 0,
+        content: Math.max(5, (c.estimatedContentCount ?? 0) / 2),
+        fill: idx % 2 === 0 ? '#64748b' : '#94a3b8',
+      });
+    });
+    return data;
+  }, [crawled, yourContent, yourFollowers, yourSeo]);
 
   const seoBarData = useMemo(() => {
     const rows: Array<{ name: string; score: number; fill: string }> = [{ name: 'You', score: yourSeo, fill: '#4f46e5' }];
@@ -268,23 +378,56 @@ export function CompetitiveLandscapeSection({
 
   const showSuggestCta = canEdit && comp.length < 3;
 
+  // Identify competitors from discovery that haven't been analyzed in Pulse yet
+  const analyzedUrls = useMemo(() => {
+    const set = new Set<string>();
+    comp.forEach((c) => {
+      try {
+        const host = new URL(c.url).hostname.toLowerCase().replace(/^www\./, '');
+        set.add(host);
+      } catch {
+        set.add(c.url.toLowerCase());
+      }
+    });
+    return set;
+  }, [comp]);
+
+  const unanalyzedFromDiscovery = useMemo(() => {
+    if (!savedCompetitorUrls || savedCompetitorUrls.length === 0) return [];
+    return savedCompetitorUrls.filter((url) => {
+      try {
+        const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+        return !analyzedUrls.has(host);
+      } catch {
+        return !analyzedUrls.has(url.toLowerCase());
+      }
+    });
+  }, [savedCompetitorUrls, analyzedUrls]);
+
   const runSuggest = async () => {
     setSuggestState({ loading: true, items: [], selected: new Set(), error: null });
     try {
       const res = await apiFetch(`/api/clients/${clientId}/competitors/suggest`, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({} as { suggestions?: unknown[]; error?: string; code?: string }));
       const items = Array.isArray(data.suggestions) ? data.suggestions : [];
       const selected = new Set<string>();
       items.slice(0, 5).forEach((it: { websiteUrl?: string }) => {
         if (it.websiteUrl) selected.add(it.websiteUrl);
       });
+      const errorMsg = typeof data.error === 'string' ? data.error : (!res.ok ? 'Failed to suggest competitors' : null);
+      if (errorMsg && data.code === 'AI_NOT_CONFIGURED') {
+        toast.error(errorMsg, { description: 'Configure AI keys in API Interface settings.' });
+      } else if (errorMsg && !res.ok) {
+        toast.error(errorMsg);
+      }
       setSuggestState({
         loading: false,
         items,
         selected,
-        error: typeof data.error === 'string' ? data.error : null,
+        error: errorMsg,
       });
     } catch {
+      toast.error('Network error fetching competitor suggestions');
       setSuggestState({ loading: false, items: [], selected: new Set(), error: 'Request failed' });
     }
   };
@@ -349,6 +492,48 @@ export function CompetitiveLandscapeSection({
         audience estimates where possible.
       </p>
 
+      {/* Show unanalyzed competitors from discovery */}
+      {unanalyzedFromDiscovery.length > 0 && (
+        <div className="mb-6 p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-gradient-to-r from-amber-50/90 to-orange-50/60 dark:from-amber-950/50 dark:to-orange-950/40 shadow-sm">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-400 text-white shadow-md">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+              </svg>
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                {unanalyzedFromDiscovery.length} competitor{unanalyzedFromDiscovery.length === 1 ? '' : 's'} from discovery not yet analyzed
+              </p>
+              <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                These competitors were added during discovery but haven&apos;t been crawled in the latest Pulse scan.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {unanalyzedFromDiscovery.slice(0, 5).map((url) => {
+                  let host = url;
+                  try { host = new URL(url).hostname; } catch { /* use full url */ }
+                  return (
+                    <span key={url} className="text-xs px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 truncate max-w-[200px]">
+                      {host}
+                    </span>
+                  );
+                })}
+                {unanalyzedFromDiscovery.length > 5 && (
+                  <span className="text-xs text-amber-600 dark:text-amber-400">+{unanalyzedFromDiscovery.length - 5} more</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void onRunPulse()}
+                className="mt-3 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-md transition-all"
+              >
+                Run Pulse to analyze
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showSuggestCta && (
         <div className="mb-6 p-4 rounded-2xl border border-indigo-200/80 dark:border-indigo-900/40 bg-gradient-to-r from-indigo-50/90 to-violet-50/60 dark:from-indigo-950/50 dark:to-violet-950/40 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -363,9 +548,9 @@ export function CompetitiveLandscapeSection({
                 </svg>
               </span>
               <div>
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Find competitors in your market</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Discover additional competitors</p>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Let Sabuji suggest competitors operating in your industry and geography.
+                  Let AI suggest <strong>new</strong> competitors in your industry and geography that you haven&apos;t tracked yet.
                 </p>
               </div>
             </div>
@@ -374,7 +559,7 @@ export function CompetitiveLandscapeSection({
               onClick={() => void runSuggest()}
               className="shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-md transition-all"
             >
-              Discover competitors
+              Suggest new competitors
             </button>
           </div>
           {suggestState?.loading && (
@@ -644,6 +829,164 @@ export function CompetitiveLandscapeSection({
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* Performance comparison chart */}
+          {perfBarData.length > 0 && (
+            <div className="mb-6 rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Page performance comparison</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">Lower is better — response time (seconds) and page size (KB)</p>
+              <div style={{ height: Math.min(300, 100 + perfBarData.length * 40) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={perfBarData} layout="vertical" margin={{ left: 8, right: 16 }}>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10 }} />
+                    <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 10 }} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [
+                        name === 'responseTime' ? `${value}s` : `${value} KB`,
+                        name === 'responseTime' ? 'Response Time' : 'Page Size',
+                      ]}
+                    />
+                    <Legend />
+                    <Bar dataKey="responseTime" name="Response (s)" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="pageSize" name="Size (KB)" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Conversion signals comparison */}
+          {conversionData.length > 0 && (
+            <div className="mb-6 rounded-2xl border border-emerald-100 dark:border-emerald-900/40 bg-white/80 dark:bg-slate-900/80 p-4 overflow-x-auto">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-3">Conversion signals comparison</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">Tools and CTAs detected on competitor sites</p>
+              <table className="w-full text-xs border-collapse min-w-[400px]">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700">
+                    <th className="text-left py-2 pr-2 text-slate-500 dark:text-slate-400 font-medium">Signal</th>
+                    {crawled.map((c, i) => (
+                      <th key={i} className="text-center py-2 px-1 text-slate-700 dark:text-slate-300 max-w-[100px] truncate">
+                        {c.host}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {conversionData.map((signal) => (
+                    <tr key={signal} className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="py-1.5 pr-2 text-slate-700 dark:text-slate-300 capitalize">{signal.replace(/-/g, ' ')}</td>
+                      {crawled.map((c, ci) => (
+                        <td key={ci} className="text-center py-1.5">
+                          {c.conversionSignals?.includes(signal) ? (
+                            <span className="text-emerald-600 font-bold">✓</span>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Market position bubble chart */}
+          {bubbleData.length >= 2 && (
+            <div className="mb-6 rounded-2xl border border-violet-100 dark:border-violet-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Market position map</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">X = SEO Score, Y = Social Reach (%), Bubble size = Content volume</p>
+              <div style={{ height: 320 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" dataKey="seo" name="SEO" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'SEO Score', position: 'bottom', fontSize: 10 }} />
+                    <YAxis type="number" dataKey="social" name="Social" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'Social Reach %', angle: -90, position: 'insideLeft', fontSize: 10 }} />
+                    <ZAxis type="number" dataKey="content" range={[100, 800]} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [
+                        name === 'seo' ? `${value}/100` : name === 'social' ? `${value}%` : value,
+                        name === 'seo' ? 'SEO Score' : name === 'social' ? 'Social Reach' : 'Content',
+                      ]}
+                      labelFormatter={(_, payload) => payload?.[0]?.payload?.name || ''}
+                    />
+                    <Legend />
+                    <Scatter name="Competitors" data={bubbleData} fill="#8884d8">
+                      {bubbleData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                    </Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Keyword gaps visualization */}
+          {allKeywordGaps.length > 0 && (
+            <div className="mb-6 rounded-2xl border border-rose-100 dark:border-rose-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Keyword gaps</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">Keywords competitors emphasize that you don&apos;t — consider adding to your content strategy</p>
+              <div className="flex flex-wrap gap-2">
+                {allKeywordGaps.map((gap) => (
+                  <div
+                    key={gap.keyword}
+                    className="group relative px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-help"
+                  >
+                    <span className="text-xs font-medium text-rose-800 dark:text-rose-200">{gap.keyword}</span>
+                    <span className="ml-1.5 text-[10px] text-rose-500 dark:text-rose-400">({gap.competitors.length})</span>
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-900 text-white text-[10px] rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">
+                      Used by: {gap.competitors.join(', ')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Competitor trend changes */}
+          {trendData.length > 0 && (
+            <div className="mb-6 rounded-2xl border border-cyan-100 dark:border-cyan-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Competitor movement trends</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">SEO score and follower changes detected over recent scans</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {trendData.map((t) => {
+                  const seoUp = (t.seoChange ?? 0) > 0;
+                  const seoDown = (t.seoChange ?? 0) < 0;
+                  const followersUp = (t.followerChange ?? 0) > 0;
+                  const followersDown = (t.followerChange ?? 0) < 0;
+                  return (
+                    <div key={t.host} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate mb-2">{t.host}</p>
+                      <div className="flex items-center gap-4">
+                        <div className="flex-1 text-center">
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">SEO</p>
+                          <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{t.latestSeo ?? '—'}</p>
+                          {t.seoChange != null && t.seoChange !== 0 && (
+                            <p className={`text-[10px] font-semibold ${seoUp ? 'text-emerald-600' : seoDown ? 'text-rose-600' : 'text-slate-500'}`}>
+                              {seoUp ? '↑' : '↓'} {Math.abs(t.seoChange)} pts
+                            </p>
+                          )}
+                        </div>
+                        <div className="w-px h-10 bg-slate-200 dark:bg-slate-700" />
+                        <div className="flex-1 text-center">
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">Followers</p>
+                          <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{t.latestFollowers != null ? fmtFollowers(t.latestFollowers) : '—'}</p>
+                          {t.followerChange != null && t.followerChange !== 0 && (
+                            <p className={`text-[10px] font-semibold ${followersUp ? 'text-emerald-600' : followersDown ? 'text-rose-600' : 'text-slate-500'}`}>
+                              {followersUp ? '↑' : '↓'} {fmtFollowers(Math.abs(t.followerChange))}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 text-center">{t.dataPoints} data point{t.dataPoints !== 1 ? 's' : ''}</p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

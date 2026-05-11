@@ -34,6 +34,25 @@ export interface PageSnapshot {
   techIndicators: string[];
   estimatedContentCount: number;
   conversionSignals: string[];
+  /** Enhanced SEO signals for richer scoring */
+  h1Count: number;
+  h1Text: string | null;
+  hasViewport: boolean;
+  isHttps: boolean;
+  hasStructuredData: boolean;
+  internalLinkCount: number;
+  externalLinkCount: number;
+  imageCount: number;
+  imagesWithAlt: number;
+  wordCount: number;
+  /** Content freshness — ISO date string if found in ld+json */
+  publishedDate: string | null;
+  modifiedDate: string | null;
+  /** Navigation/content hub links detected */
+  hasAboutPage: boolean;
+  hasPricingPage: boolean;
+  hasBlogSection: boolean;
+  hasContactPage: boolean;
 }
 
 const FETCH_TIMEOUT_MS = 20_000;
@@ -50,6 +69,22 @@ export function coercePageSnapshot(raw: unknown): PageSnapshot | null {
     techIndicators: Array.isArray(r.techIndicators) ? r.techIndicators : e.techIndicators,
     conversionSignals: Array.isArray(r.conversionSignals) ? r.conversionSignals : e.conversionSignals,
     estimatedContentCount: typeof r.estimatedContentCount === "number" ? r.estimatedContentCount : e.estimatedContentCount,
+    h1Count: typeof r.h1Count === "number" ? r.h1Count : e.h1Count,
+    h1Text: typeof r.h1Text === "string" ? r.h1Text : e.h1Text,
+    hasViewport: typeof r.hasViewport === "boolean" ? r.hasViewport : e.hasViewport,
+    isHttps: typeof r.isHttps === "boolean" ? r.isHttps : e.isHttps,
+    hasStructuredData: typeof r.hasStructuredData === "boolean" ? r.hasStructuredData : e.hasStructuredData,
+    internalLinkCount: typeof r.internalLinkCount === "number" ? r.internalLinkCount : e.internalLinkCount,
+    externalLinkCount: typeof r.externalLinkCount === "number" ? r.externalLinkCount : e.externalLinkCount,
+    imageCount: typeof r.imageCount === "number" ? r.imageCount : e.imageCount,
+    imagesWithAlt: typeof r.imagesWithAlt === "number" ? r.imagesWithAlt : e.imagesWithAlt,
+    wordCount: typeof r.wordCount === "number" ? r.wordCount : e.wordCount,
+    publishedDate: typeof r.publishedDate === "string" ? r.publishedDate : e.publishedDate,
+    modifiedDate: typeof r.modifiedDate === "string" ? r.modifiedDate : e.modifiedDate,
+    hasAboutPage: typeof r.hasAboutPage === "boolean" ? r.hasAboutPage : e.hasAboutPage,
+    hasPricingPage: typeof r.hasPricingPage === "boolean" ? r.hasPricingPage : e.hasPricingPage,
+    hasBlogSection: typeof r.hasBlogSection === "boolean" ? r.hasBlogSection : e.hasBlogSection,
+    hasContactPage: typeof r.hasContactPage === "boolean" ? r.hasContactPage : e.hasContactPage,
   };
 }
 
@@ -63,6 +98,22 @@ export function emptyPageSnapshot(): PageSnapshot {
     techIndicators: [],
     estimatedContentCount: 0,
     conversionSignals: [],
+    h1Count: 0,
+    h1Text: null,
+    hasViewport: false,
+    isHttps: false,
+    hasStructuredData: false,
+    internalLinkCount: 0,
+    externalLinkCount: 0,
+    imageCount: 0,
+    imagesWithAlt: 0,
+    wordCount: 0,
+    publishedDate: null,
+    modifiedDate: null,
+    hasAboutPage: false,
+    hasPricingPage: false,
+    hasBlogSection: false,
+    hasContactPage: false,
   };
 }
 
@@ -157,7 +208,7 @@ function detectConversionSignals(html: string): string[] {
   return out;
 }
 
-function parsePageSnapshot(html: string): PageSnapshot {
+function parsePageSnapshot(html: string, url?: string): PageSnapshot {
   const title = extractTag(html, /<title[^>]*>([^<]+)<\/title>/i);
   const metaDescription =
     extractTag(html, /<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i) ??
@@ -173,8 +224,87 @@ function parsePageSnapshot(html: string): PageSnapshot {
     .map((h) => h.replace(/\s+/g, " "))
     .slice(0, 30);
 
+  // Enhanced: H1 analysis - use regex that captures content including nested tags
+  const h1Matches = html.match(/<h1[^>]*>[\s\S]*?<\/h1>/gi) ?? [];
+  const h1Count = h1Matches.length;
+  // Strip all HTML tags from the first H1 to get plain text content
+  const h1Text = h1Count > 0 
+    ? (h1Matches[0].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() || null) 
+    : null;
+
+  // Enhanced: Mobile viewport
+  const hasViewport = /<meta[^>]*name=["']viewport["']/i.test(html);
+
+  // Enhanced: HTTPS check
+  const isHttps = url ? url.toLowerCase().startsWith("https://") : false;
+
+  // Enhanced: Structured data detection
+  const hasStructuredData = html.includes("application/ld+json");
+
+  // Enhanced: Link analysis
+  const lower = html.toLowerCase();
+  let hostname = "";
+  if (url) {
+    try { hostname = new URL(url).hostname.toLowerCase(); } catch { /* ignore */ }
+  }
+  const allHrefs = html.match(/href=["']([^"']+)["']/gi) ?? [];
+  let internalLinkCount = 0;
+  let externalLinkCount = 0;
+  for (const href of allHrefs) {
+    const match = href.match(/href=["']([^"']+)["']/i);
+    if (!match) continue;
+    const link = match[1];
+    if (link.startsWith("#") || link.startsWith("javascript:") || link.startsWith("mailto:") || link.startsWith("tel:")) continue;
+    if (link.startsWith("/") || link.startsWith(".")) {
+      internalLinkCount++;
+    } else if (link.startsWith("http")) {
+      try {
+        const linkHost = new URL(link).hostname.toLowerCase();
+        if (hostname && linkHost === hostname) internalLinkCount++;
+        else externalLinkCount++;
+      } catch {
+        externalLinkCount++;
+      }
+    }
+  }
+
+  // Enhanced: Image analysis
+  const imgTags = html.match(/<img[^>]*>/gi) ?? [];
+  const imageCount = imgTags.length;
+  const imagesWithAlt = imgTags.filter((img) => /alt=["'][^"']+["']/i.test(img)).length;
+
+  // Enhanced: Word count (approximate from body text)
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  const bodyText = bodyMatch ? bodyMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
+  const wordCount = bodyText.split(/\s+/).filter((w) => w.length > 0).length;
+
+  // Enhanced: Content freshness from ld+json
+  let publishedDate: string | null = null;
+  let modifiedDate: string | null = null;
+  const scriptBlocks = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
+  for (const block of scriptBlocks) {
+    const inner = block.replace(/^[\s\S]*?>/, "").replace(/<\/script>\s*$/i, "");
+    try {
+      const data = JSON.parse(inner) as Record<string, unknown>;
+      const arr = Array.isArray(data) ? data : [data];
+      for (const item of arr) {
+        if (!item || typeof item !== "object") continue;
+        const dp = (item as Record<string, unknown>).datePublished;
+        const dm = (item as Record<string, unknown>).dateModified;
+        if (typeof dp === "string" && !publishedDate) publishedDate = dp;
+        if (typeof dm === "string" && !modifiedDate) modifiedDate = dm;
+      }
+    } catch { /* ignore bad JSON */ }
+  }
+
+  // Enhanced: Navigation/content hub detection
+  const hasAboutPage = /href=["'][^"']*\/(about|about-us|who-we-are)[^"']*["']/i.test(html);
+  const hasPricingPage = /href=["'][^"']*\/(pricing|plans|packages)[^"']*["']/i.test(html);
+  const hasBlogSection = /href=["'][^"']*\/(blog|articles|news|resources|insights)[^"']*["']/i.test(html);
+  const hasContactPage = /href=["'][^"']*\/(contact|contact-us|get-in-touch)[^"']*["']/i.test(html);
+
   const techIndicators: string[] = [];
-  if (html.includes("application/ld+json")) techIndicators.push("schema.org");
+  if (hasStructuredData) techIndicators.push("schema.org");
   if (/<meta[^>]*name=["']generator["']/i.test(html)) {
     const gen = extractTag(html, /<meta[^>]*name=["']generator["'][^>]*content=["']([^"']+)["']/i);
     if (gen) techIndicators.push(`generator:${gen}`);
@@ -183,6 +313,11 @@ function parsePageSnapshot(html: string): PageSnapshot {
   if (html.includes("fbq(") || html.includes("facebook-pixel")) techIndicators.push("facebook-pixel");
   if (html.includes("hotjar")) techIndicators.push("hotjar");
   if (html.includes("clarity.ms")) techIndicators.push("microsoft-clarity");
+  if (lower.includes("segment.com") || lower.includes("analytics.js")) techIndicators.push("segment");
+  if (lower.includes("mixpanel")) techIndicators.push("mixpanel");
+  if (lower.includes("amplitude")) techIndicators.push("amplitude");
+  if (lower.includes("plausible")) techIndicators.push("plausible");
+  if (lower.includes("matomo") || lower.includes("piwik")) techIndicators.push("matomo");
 
   const estimatedContentCount = countContentSignals(html);
   const conversionSignals = detectConversionSignals(html);
@@ -196,6 +331,22 @@ function parsePageSnapshot(html: string): PageSnapshot {
     techIndicators,
     estimatedContentCount,
     conversionSignals,
+    h1Count,
+    h1Text,
+    hasViewport,
+    isHttps,
+    hasStructuredData,
+    internalLinkCount,
+    externalLinkCount,
+    imageCount,
+    imagesWithAlt,
+    wordCount,
+    publishedDate,
+    modifiedDate,
+    hasAboutPage,
+    hasPricingPage,
+    hasBlogSection,
+    hasContactPage,
   };
 }
 
@@ -355,7 +506,7 @@ export async function scanCompetitorWebsite(
     };
   }
 
-  const snapshot = parsePageSnapshot(result.html);
+  const snapshot = parsePageSnapshot(result.html, url);
   const changes = previousSnapshot ? diffSnapshots(snapshot, previousSnapshot) : [];
   const socialLinks = extractSocialLinksFromHtml(result.html);
 
@@ -404,4 +555,138 @@ export async function scanCompetitorSocial(
   }
 
   return changes;
+}
+
+/** Multi-page scan result with aggregated data from multiple subpages */
+export interface MultiPageScanResult extends CompetitorScanResult {
+  /** Individual page results for about, pricing, blog */
+  subpages: Array<{
+    path: string;
+    title: string | null;
+    headings: string[];
+    wordCount: number;
+    fetchOk: boolean;
+  }>;
+  /** Aggregated metrics across all pages */
+  aggregated: {
+    totalWordCount: number;
+    totalHeadings: number;
+    uniqueConversionSignals: string[];
+    uniqueTechIndicators: string[];
+    hasAbout: boolean;
+    hasPricing: boolean;
+    hasBlog: boolean;
+  };
+}
+
+const SUBPAGE_PATHS = ["/about", "/about-us", "/pricing", "/plans", "/blog", "/articles", "/news"];
+
+/** Scan multiple pages of a competitor website for deeper analysis */
+export async function scanCompetitorWebsiteMultiPage(
+  url: string,
+  previousSnapshot?: PageSnapshot | null
+): Promise<MultiPageScanResult> {
+  const mainResult = await scanCompetitorWebsite(url, previousSnapshot);
+
+  if (!mainResult.fetchOk) {
+    return {
+      ...mainResult,
+      subpages: [],
+      aggregated: {
+        totalWordCount: 0,
+        totalHeadings: 0,
+        uniqueConversionSignals: [],
+        uniqueTechIndicators: [],
+        hasAbout: false,
+        hasPricing: false,
+        hasBlog: false,
+      },
+    };
+  }
+
+  let baseUrl: URL;
+  try {
+    baseUrl = new URL(url);
+  } catch {
+    return {
+      ...mainResult,
+      subpages: [],
+      aggregated: {
+        totalWordCount: mainResult.snapshot.wordCount,
+        totalHeadings: mainResult.snapshot.headings.length,
+        uniqueConversionSignals: mainResult.snapshot.conversionSignals,
+        uniqueTechIndicators: mainResult.snapshot.techIndicators,
+        hasAbout: mainResult.snapshot.hasAboutPage,
+        hasPricing: mainResult.snapshot.hasPricingPage,
+        hasBlog: mainResult.snapshot.hasBlogSection,
+      },
+    };
+  }
+
+  const subpages: MultiPageScanResult["subpages"] = [];
+  const allConversionSignals = new Set(mainResult.snapshot.conversionSignals);
+  const allTechIndicators = new Set(mainResult.snapshot.techIndicators);
+  let totalWordCount = mainResult.snapshot.wordCount;
+  let totalHeadings = mainResult.snapshot.headings.length;
+  let hasAbout = mainResult.snapshot.hasAboutPage;
+  let hasPricing = mainResult.snapshot.hasPricingPage;
+  let hasBlog = mainResult.snapshot.hasBlogSection;
+
+  // Prioritize scanning pages we've detected links to on the main page
+  const pathsToCheck = SUBPAGE_PATHS.filter((path) => {
+    if (path.includes("about")) return hasAbout;  // Scan about pages only if detected
+    if (path.includes("pric") || path.includes("plan")) return hasPricing;  // Scan pricing only if detected
+    if (path.includes("blog") || path.includes("article") || path.includes("news")) return hasBlog;  // Scan blog only if detected
+    return false;
+  });
+  // If no sections were detected, try common paths anyway as fallback
+  const finalPaths = pathsToCheck.length > 0 ? pathsToCheck : SUBPAGE_PATHS.slice(0, 3);
+  const limitedPaths = finalPaths.slice(0, 4);
+
+  const subpagePromises = limitedPaths.map(async (path) => {
+    const subpageUrl = `${baseUrl.origin}${path}`;
+    try {
+      const result = await fetchWithRetry(subpageUrl, 1);
+      if (!result) {
+        return { path, title: null, headings: [], wordCount: 0, fetchOk: false };
+      }
+      const snapshot = parsePageSnapshot(result.html, subpageUrl);
+
+      snapshot.conversionSignals.forEach((s) => allConversionSignals.add(s));
+      snapshot.techIndicators.forEach((t) => allTechIndicators.add(t));
+      totalWordCount += snapshot.wordCount;
+      totalHeadings += snapshot.headings.length;
+
+      if (path.includes("about")) hasAbout = true;
+      if (path.includes("pric") || path.includes("plan")) hasPricing = true;
+      if (path.includes("blog") || path.includes("article") || path.includes("news")) hasBlog = true;
+
+      return {
+        path,
+        title: snapshot.title,
+        headings: snapshot.headings.slice(0, 10),
+        wordCount: snapshot.wordCount,
+        fetchOk: true,
+      };
+    } catch {
+      return { path, title: null, headings: [], wordCount: 0, fetchOk: false };
+    }
+  });
+
+  const subpageResults = await Promise.all(subpagePromises);
+  subpages.push(...subpageResults.filter((r) => r.fetchOk));
+
+  return {
+    ...mainResult,
+    subpages,
+    aggregated: {
+      totalWordCount,
+      totalHeadings,
+      uniqueConversionSignals: [...allConversionSignals],
+      uniqueTechIndicators: [...allTechIndicators],
+      hasAbout,
+      hasPricing,
+      hasBlog,
+    },
+  };
 }

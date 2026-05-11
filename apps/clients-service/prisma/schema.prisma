@@ -99,6 +99,7 @@ model Client {
   listeningKeywords   ListeningKeyword[]
   crisisAlerts        CrisisAlert[]
   pulseSnapshots      PulseSnapshot[]
+  competitorSnapshots CompetitorSnapshot[]
 
   @@index([agencyId])
   @@index([lifecycleStatus])
@@ -851,5 +852,27 @@ model PulseSnapshot {
   createdAt     DateTime @default(now())
 
   @@unique([clientId, snapshotMonth])
+  @@schema("clients")
+}
+
+/// Historical snapshots for competitor analysis — enables trend charts.
+model CompetitorSnapshot {
+  id                    String   @id @default(cuid())
+  clientId              String
+  client                Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  competitorUrl         String   @db.Text
+  host                  String
+  seoScore              Int?
+  totalFollowers        Int?     // Sum of all discovered social followers
+  estimatedContentCount Int?
+  responseTimeMs        Int?
+  pageSizeKb            Int?
+  conversionSignalCount Int?
+  techStackCount        Int?
+  snapshotData          Json?    // Full snapshot for detailed analysis
+  scannedAt             DateTime @default(now())
+
+  @@index([clientId, competitorUrl])
+  @@index([clientId, scannedAt])
   @@schema("clients")
 }

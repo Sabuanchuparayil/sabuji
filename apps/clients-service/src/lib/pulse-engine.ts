@@ -17,6 +17,7 @@ import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
 import { CRAWL_UA } from "./crawl-ua";
+import { getPulseCoveragePlatformIds, getRegionalStrategyComplianceAppendix, excludedSocialPlatformsForMarket } from "@sabuji/regional-data";
 
 const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
   {
@@ -267,27 +268,209 @@ function extractMeta(html: string): ExtractedMeta {
   return result;
 }
 
-function computeSeoScore(meta: { title?: string; metaDescription?: string; ogImage?: string }): number {
+/**
+ * Comprehensive SEO score computation using 15+ factors.
+ * Score breakdown:
+ * - Title tag: 15 pts (presence + optimal length)
+ * - Meta description: 12 pts (presence + optimal length)
+ * - H1 heading: 10 pts (exactly one, with content)
+ * - Heading structure: 8 pts (proper hierarchy)
+ * - OG image: 5 pts
+ * - Canonical URL: 5 pts
+ * - HTTPS: 8 pts (critical for SEO)
+ * - Mobile viewport: 7 pts
+ * - Structured data: 7 pts
+ * - Internal linking: 6 pts (good crawlability)
+ * - Image alt text: 5 pts (accessibility/SEO)
+ * - Content depth: 6 pts (word count / content signals)
+ * - Page performance: 6 pts (response time / page size)
+ */
+interface EnhancedSeoInput {
+  title?: string;
+  metaDescription?: string;
+  ogImage?: string;
+  canonicalUrl?: string;
+  h1Count?: number;
+  h1Text?: string;
+  headings?: string[];
+  hasViewport?: boolean;
+  isHttps?: boolean;
+  hasStructuredData?: boolean;
+  internalLinkCount?: number;
+  imageCount?: number;
+  imagesWithAlt?: number;
+  wordCount?: number;
+  estimatedContentCount?: number;
+  responseTimeMs?: number;
+  pageSizeKb?: number;
+}
+
+function computeSeoScore(meta: EnhancedSeoInput): number {
   let score = 0;
+  const breakdown: Record<string, number> = {};
+
+  // Title tag (15 pts max)
   if (meta.title) {
-    score += 25;
-    if (meta.title.length >= 30 && meta.title.length <= 60) score += 15;
-    else score += 5;
+    const len = meta.title.length;
+    if (len >= 30 && len <= 60) {
+      score += 15;
+      breakdown.title = 15;
+    } else if (len >= 20 && len <= 70) {
+      score += 10;
+      breakdown.title = 10;
+    } else {
+      score += 5;
+      breakdown.title = 5;
+    }
   }
+
+  // Meta description (12 pts max)
   if (meta.metaDescription) {
-    score += 25;
-    if (meta.metaDescription.length >= 120 && meta.metaDescription.length <= 160) score += 20;
-    else score += 5;
+    const len = meta.metaDescription.length;
+    if (len >= 120 && len <= 160) {
+      score += 12;
+      breakdown.metaDesc = 12;
+    } else if (len >= 80 && len <= 200) {
+      score += 8;
+      breakdown.metaDesc = 8;
+    } else {
+      score += 4;
+      breakdown.metaDesc = 4;
+    }
   }
-  if (meta.ogImage) score += 15;
+
+  // H1 heading (10 pts max)
+  const h1Count = meta.h1Count ?? 0;
+  if (h1Count === 1 && meta.h1Text && meta.h1Text.length >= 10) {
+    score += 10;
+    breakdown.h1 = 10;
+  } else if (h1Count === 1) {
+    score += 7;
+    breakdown.h1 = 7;
+  } else if (h1Count > 1) {
+    score += 3; // Multiple H1s is suboptimal
+    breakdown.h1 = 3;
+  }
+
+  // Heading structure (8 pts max)
+  const headings = meta.headings ?? [];
+  if (headings.length >= 3 && headings.length <= 15) {
+    score += 8;
+    breakdown.headings = 8;
+  } else if (headings.length >= 1) {
+    score += 4;
+    breakdown.headings = 4;
+  }
+
+  // OG image (5 pts)
+  if (meta.ogImage) {
+    score += 5;
+    breakdown.ogImage = 5;
+  }
+
+  // Canonical URL (5 pts)
+  if (meta.canonicalUrl) {
+    score += 5;
+    breakdown.canonical = 5;
+  }
+
+  // HTTPS (8 pts - critical for SEO)
+  if (meta.isHttps) {
+    score += 8;
+    breakdown.https = 8;
+  }
+
+  // Mobile viewport (7 pts)
+  if (meta.hasViewport) {
+    score += 7;
+    breakdown.viewport = 7;
+  }
+
+  // Structured data (7 pts)
+  if (meta.hasStructuredData) {
+    score += 7;
+    breakdown.structuredData = 7;
+  }
+
+  // Internal linking (6 pts max)
+  const internalLinks = meta.internalLinkCount ?? 0;
+  if (internalLinks >= 10) {
+    score += 6;
+    breakdown.internalLinks = 6;
+  } else if (internalLinks >= 5) {
+    score += 4;
+    breakdown.internalLinks = 4;
+  } else if (internalLinks >= 2) {
+    score += 2;
+    breakdown.internalLinks = 2;
+  }
+
+  // Image alt text (5 pts max)
+  const imageCount = meta.imageCount ?? 0;
+  const imagesWithAlt = meta.imagesWithAlt ?? 0;
+  if (imageCount > 0) {
+    const altRatio = imagesWithAlt / imageCount;
+    if (altRatio >= 0.8) {
+      score += 5;
+      breakdown.imageAlt = 5;
+    } else if (altRatio >= 0.5) {
+      score += 3;
+      breakdown.imageAlt = 3;
+    } else {
+      score += 1;
+      breakdown.imageAlt = 1;
+    }
+  } else {
+    // No images is neutral, not penalized
+    score += 2;
+    breakdown.imageAlt = 2;
+  }
+
+  // Content depth (6 pts max)
+  const wordCount = meta.wordCount ?? 0;
+  const contentCount = meta.estimatedContentCount ?? 0;
+  if (wordCount >= 500 || contentCount >= 3) {
+    score += 6;
+    breakdown.contentDepth = 6;
+  } else if (wordCount >= 200 || contentCount >= 1) {
+    score += 3;
+    breakdown.contentDepth = 3;
+  }
+
+  // Page performance (6 pts max) — penalize slow/heavy pages
+  const responseTime = meta.responseTimeMs ?? 0;
+  const pageSize = meta.pageSizeKb ?? 0;
+  let perfScore = 6;
+  if (responseTime > 5000) perfScore -= 3;
+  else if (responseTime > 3000) perfScore -= 2;
+  else if (responseTime > 2000) perfScore -= 1;
+  if (pageSize > 3000) perfScore -= 2;
+  else if (pageSize > 1500) perfScore -= 1;
+  score += Math.max(0, perfScore);
+  breakdown.performance = Math.max(0, perfScore);
+
   return Math.min(100, score);
 }
 
-function computeSeoScoreFromSnapshot(s: PageSnapshot): number {
+function computeSeoScoreFromSnapshot(s: PageSnapshot, responseTimeMs?: number, pageSizeKb?: number): number {
   return computeSeoScore({
     title: s.title ?? undefined,
     metaDescription: s.metaDescription ?? undefined,
     ogImage: s.ogImage ?? undefined,
+    canonicalUrl: s.canonicalUrl ?? undefined,
+    h1Count: s.h1Count,
+    h1Text: s.h1Text ?? undefined,
+    headings: s.headings,
+    hasViewport: s.hasViewport,
+    isHttps: s.isHttps,
+    hasStructuredData: s.hasStructuredData,
+    internalLinkCount: s.internalLinkCount,
+    imageCount: s.imageCount,
+    imagesWithAlt: s.imagesWithAlt,
+    wordCount: s.wordCount,
+    estimatedContentCount: s.estimatedContentCount,
+    responseTimeMs,
+    pageSizeKb,
   });
 }
 
@@ -414,6 +597,17 @@ function handleFromUrl(url: string): string | null {
   return match ? match[1] : null;
 }
 
+/** Linked handles may use "x" while Pulse canonical list uses "twitter". */
+function aliasesForPulseCoveragePlatform(canonical: string): string[] {
+  const c = canonical.toLowerCase();
+  if (c === "twitter") return ["twitter", "x"];
+  return [c];
+}
+
+function handleCoversPulsePlatform(handlePlatformsLower: Set<string>, canonical: string): boolean {
+  return aliasesForPulseCoveragePlatform(canonical).some((a) => handlePlatformsLower.has(a));
+}
+
 interface ContentFlaw {
   area: string;
   issue: string;
@@ -456,6 +650,11 @@ async function generatePulseNarrative(
     discoverySummary?: string | null;
     competitorDigest?: string;
     onlineFootprintDigest?: string;
+    /** Inferred market (e.g. INDIA) — keeps narrative from recommending banned channels */
+    primaryMarket?: string;
+    pulseCoveragePlatforms?: string[];
+    /** Explicitly banned platforms for this market (e.g. ["tiktok"] for India) */
+    bannedPlatforms?: string[];
   }
 ): Promise<PulseNarrative> {
   const fallback: PulseNarrative = {
@@ -505,6 +704,8 @@ Competitive scan summary (crawled competitor sites from discovery — SEO signal
 
 Broader online footprint (Wikipedia free lookup; optional Serper web search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
 
+Regional / channel expectations: inferred market ${context.primaryMarket ?? "GLOBAL"}. Pulse evaluates presence on: ${(context.pulseCoveragePlatforms ?? []).join(", ") || "standard platforms"}. ${context.primaryMarket ? getRegionalStrategyComplianceAppendix(context.primaryMarket) : "Respect local laws: do not recommend platforms banned in the brand's operating countries."}${context.bannedPlatforms?.length ? ` STRICTLY BANNED PLATFORMS (DO NOT RECOMMEND UNDER ANY CIRCUMSTANCES): ${context.bannedPlatforms.join(", ")}. These are illegal or unavailable in this market.` : ""}
+
 Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
 Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
 Improvement themes: ${[...context.improvements.website, ...context.improvements.social, ...context.improvements.brand].join("; ") || "None listed"}
@@ -535,16 +736,48 @@ Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prio
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error("No JSON found in AI response");
       const parsed = JSON.parse(jsonMatch[0]);
+
+      // Filter out any recommendations for banned platforms
+      const bannedLower = (context.bannedPlatforms ?? []).map((p) => p.toLowerCase());
+      const mentionsBannedPlatform = (text: string): boolean => {
+        const lower = text.toLowerCase();
+        return bannedLower.some((banned) => lower.includes(banned));
+      };
+
+      let areas = Array.isArray(parsed.areasToStrengthen) ? parsed.areasToStrengthen.map((a: Record<string, unknown>) => ({
+        area: String(a.area ?? ""),
+        description: String(a.description ?? ""),
+        example: String(a.example ?? ""),
+        before: a.before ? String(a.before) : undefined,
+        after: a.after ? String(a.after) : undefined,
+        impact: ["high", "medium", "low"].includes(String(a.impact ?? "")) ? a.impact as "high" | "medium" | "low" : "medium",
+      })) : [];
+
+      // Remove any areas that primarily recommend banned platforms
+      if (bannedLower.length > 0) {
+        areas = areas.filter((a) => {
+          const combined = `${a.area} ${a.description} ${a.example}`;
+          // Filter out if the area title explicitly mentions a banned platform
+          const areaTitleMentionsBanned = bannedLower.some((b) => a.area.toLowerCase().includes(b));
+          if (areaTitleMentionsBanned) return false;
+          // Keep if only a minor mention in description/example (might be comparison context)
+          return true;
+        });
+      }
+
+      // Also filter banned platform mentions from executive summary
+      let execSummary = typeof parsed.executiveSummary === "string" ? parsed.executiveSummary : fallback.executiveSummary;
+      if (bannedLower.length > 0 && mentionsBannedPlatform(execSummary)) {
+        // Replace mentions of banned platforms with a note about regional relevance
+        for (const banned of bannedLower) {
+          const regex = new RegExp(`\\b${banned}\\b`, "gi");
+          execSummary = execSummary.replace(regex, "[unavailable in this market]");
+        }
+      }
+
       return {
-        executiveSummary: typeof parsed.executiveSummary === "string" ? parsed.executiveSummary : fallback.executiveSummary,
-        areasToStrengthen: Array.isArray(parsed.areasToStrengthen) ? parsed.areasToStrengthen.map((a: Record<string, unknown>) => ({
-          area: String(a.area ?? ""),
-          description: String(a.description ?? ""),
-          example: String(a.example ?? ""),
-          before: a.before ? String(a.before) : undefined,
-          after: a.after ? String(a.after) : undefined,
-          impact: ["high", "medium", "low"].includes(String(a.impact ?? "")) ? a.impact as "high" | "medium" | "low" : "medium",
-        })) : [],
+        executiveSummary: execSummary,
+        areasToStrengthen: areas,
       };
     });
 
@@ -868,15 +1101,21 @@ export async function executePulseScan(
     insights.push({ insightType: "social_gap", title: "No website URL", description: "Add your website URL to get a full presence analysis.", platform: "website", confidence: 1.0 });
   }
 
-  // --- Social presence score ---
+  const market = getClientMarket({
+    businessLocation: client.businessLocation,
+    targetGeographies: client.targetGeographies,
+  });
+
+  // --- Social presence score (region-aware: e.g. India does not expect TikTok) ---
   const allHandles = await prisma.clientSocialHandle.findMany({ where: { clientId } });
-  const majorPlatforms = ["instagram", "facebook", "linkedin", "twitter", "tiktok", "youtube"];
+  const majorPlatforms = getPulseCoveragePlatformIds(market);
   const coveredPlatforms = new Set(allHandles.map((h) => h.platform.toLowerCase()));
-  const coverage = coveredPlatforms.size / majorPlatforms.length;
+  const coveredCount = majorPlatforms.filter((p) => handleCoversPulsePlatform(coveredPlatforms, p)).length;
+  const coverage = majorPlatforms.length > 0 ? coveredCount / majorPlatforms.length : 0;
   socialScore = Math.round(coverage * 100);
 
   for (const p of majorPlatforms) {
-    if (!coveredPlatforms.has(p)) {
+    if (!handleCoversPulsePlatform(coveredPlatforms, p)) {
       insights.push({ insightType: "social_gap", title: `No ${p} presence`, description: `Consider creating a ${p} presence to reach more of your audience.`, platform: p, confidence: 0.6 });
     }
   }
@@ -935,11 +1174,6 @@ export async function executePulseScan(
   const MAX_COMPETITORS_IN_PULSE = 5;
   const MAX_COMPETITOR_SOCIAL_FETCHES = 8;
   const discoverySummary = summarizeDiscoveryExtras(client.discoveryExtras);
-
-  const market = getClientMarket({
-    businessLocation: client.businessLocation,
-    targetGeographies: client.targetGeographies,
-  });
 
   const ownSiteNorm = client.websiteUrl
     ? normalizeUrl(client.websiteUrl).toLowerCase().replace(/\/+$/, "")
@@ -1015,7 +1249,7 @@ export async function executePulseScan(
         );
 
       if (crawlOk) {
-        const compScore = computeSeoScoreFromSnapshot(result.snapshot);
+        const compScore = computeSeoScoreFromSnapshot(result.snapshot, result.responseTimeMs, result.pageSizeKb);
         const seoNotesWithLinks = { ...result.snapshot, _socialLinks: result.socialLinks } as unknown as Prisma.InputJsonValue;
         await prisma.clientSiteAnalysis.upsert({
           where: { clientId_url: { clientId, url: rawUrl } },
@@ -1215,6 +1449,39 @@ export async function executePulseScan(
       .slice(0, 6);
     return { ...out.base, socialProfiles };
   });
+
+  // Store historical competitor snapshots for trend analysis
+  const snapshotPromises = competitorAnalysis.map(async (c) => {
+    if (!c.crawlOk) return;
+    const totalFollowers = c.socialProfiles.reduce((sum, p) => sum + (p.followers ?? 0), 0);
+    try {
+      await prisma.competitorSnapshot.create({
+        data: {
+          clientId,
+          competitorUrl: c.url,
+          host: c.host,
+          seoScore: c.seoScore,
+          totalFollowers: totalFollowers > 0 ? totalFollowers : null,
+          estimatedContentCount: c.estimatedContentCount,
+          responseTimeMs: c.responseTimeMs ? Math.round(c.responseTimeMs) : null,
+          pageSizeKb: c.pageSizeKb ? Math.round(c.pageSizeKb) : null,
+          conversionSignalCount: c.conversionSignals?.length ?? null,
+          techStackCount: c.techStack.length,
+          snapshotData: {
+            title: c.title,
+            market: c.market,
+            techStack: c.techStack,
+            conversionSignals: c.conversionSignals,
+            socialProfiles: c.socialProfiles,
+            keywordGaps: c.keywordGaps,
+          } as Prisma.InputJsonValue,
+        },
+      });
+    } catch (e) {
+      console.warn(`[pulse] Failed to store competitor snapshot for ${c.host}:`, e);
+    }
+  });
+  await Promise.all(snapshotPromises);
 
   const clientKeywordSet = new Set(topKeywordsFromHeadings(clientSiteHeadings));
   for (const c of competitorAnalysis) {
@@ -1506,6 +1773,7 @@ export async function executePulseScan(
     "No LinkedIn presence": { detail: "No LinkedIn company page linked.", recommendation: "Create a LinkedIn company page for B2B credibility and professional networking.", priority: "medium" },
     "No Twitter presence": { detail: "No X (Twitter) account linked.", recommendation: "Consider a Twitter/X presence for real-time updates and industry conversations.", priority: "low" },
     "No TikTok presence": { detail: "No TikTok account linked.", recommendation: "TikTok can reach younger demographics — consider if it fits your target audience.", priority: "low" },
+    "No whatsapp presence": { detail: "No WhatsApp Business channel linked.", recommendation: "In many markets WhatsApp is a primary discovery and support channel — add a business profile if it fits your audience.", priority: "low" },
     "No YouTube presence": { detail: "No YouTube channel linked.", recommendation: "YouTube is ideal for video content and tutorials — add if relevant to your content strategy.", priority: "medium" },
     "No brand assets": { detail: "No logos or brand assets in the Brand Vault.", recommendation: "Upload your logo (PNG with transparency), brand guidelines, and key visual assets. This enables consistent branding across all content.", priority: "high" },
   };
@@ -1557,6 +1825,9 @@ export async function executePulseScan(
       discoverySummary,
       competitorDigest,
       onlineFootprintDigest,
+      primaryMarket: market,
+      pulseCoveragePlatforms: majorPlatforms,
+      bannedPlatforms: excludedSocialPlatformsForMarket(market),
     });
   } catch (err) {
     console.warn("[pulse] Narrative generation failed:", err);

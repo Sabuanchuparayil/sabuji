@@ -589,3 +589,45 @@ export function buildContentPromptPrefix(
 
   return prefix;
 }
+
+/** Default platforms when market is unknown or GLOBAL (baseline list). */
+const PULSE_DEFAULT_COVERAGE_PLATFORMS = ["instagram", "facebook", "linkedin", "twitter", "tiktok", "youtube"] as const;
+
+/**
+ * Social platforms Pulse treats as the coverage set for scoring and “missing channel” gaps.
+ * Uses `MARKETS[code].platforms` when the market exists (e.g. India omits TikTok); otherwise defaults.
+ */
+export function getPulseCoveragePlatformIds(marketCode: string): string[] {
+  const key = marketCode.toUpperCase() as MarketCode;
+  const m = MARKETS[key];
+  if (m?.platforms && Object.keys(m.platforms).length > 0) {
+    return Object.entries(m.platforms)
+      .sort((a, b) => (a[1].priority ?? 99) - (b[1].priority ?? 99))
+      .map(([id]) => id.toLowerCase());
+  }
+  return [...PULSE_DEFAULT_COVERAGE_PLATFORMS];
+}
+
+/**
+ * Short compliance block for strategy / narrative prompts so models respect regional platform reality.
+ */
+export function getRegionalStrategyComplianceAppendix(marketCode: string): string {
+  const key = marketCode.toUpperCase() as MarketCode;
+  const m = MARKETS[key];
+  if (!m) {
+    return `Inferred market: ${marketCode}. Align channels with where the business operates; do not recommend platforms that are banned or unavailable in those jurisdictions.`;
+  }
+  const platformSummary = Object.entries(m.platforms)
+    .sort((a, b) => (a[1].priority ?? 99) - (b[1].priority ?? 99))
+    .map(([id, meta]) => `${id}${meta.notes ? ` (${meta.notes})` : ""}`)
+    .join("; ");
+  const notes = m.notes.join("; ");
+  return `PRIMARY MARKET: ${m.name} (${m.code}). Regionally relevant channels (by priority): ${platformSummary}. Notes: ${notes}. Do not recommend channels that are illegal or effectively unavailable to the audience in this market (e.g. TikTok is not a viable channel for India).`;
+}
+
+/** Lowercase platform ids the product must not treat as in-market options (strategy, briefs, etc.). */
+export function excludedSocialPlatformsForMarket(marketCode: string): string[] {
+  const key = marketCode.toUpperCase() as MarketCode;
+  if (key === "INDIA") return ["tiktok"];
+  return [];
+}
