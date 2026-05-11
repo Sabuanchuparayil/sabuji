@@ -98,7 +98,7 @@ router.post("/creatives", requireWriteAccess, async (req, res) => {
       metrics: uploadedImageHash || imageData ? {
         imageHash: uploadedImageHash,
         imageFilename: imageFilename ?? null,
-        ...(imageData && !uploadedImageHash ? { pendingImageData: true } : {}),
+        ...(imageData && !uploadedImageHash ? { pendingImageData: true, pendingImageBase64: imageData } : {}),
       } : undefined,
     },
   });
