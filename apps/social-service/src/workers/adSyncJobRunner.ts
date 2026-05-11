@@ -177,7 +177,7 @@ export async function runAdSyncJob(campaignId: string): Promise<void> {
         campaignName: campaign.name,
         spendPercent: budgetStatus.spendPercent,
         totalSpend: budgetStatus.totalSpend,
-        effectiveBudget: budgetStatus.lifetimeBudget ?? (budgetStatus.dailyBudget ? budgetStatus.dailyBudget * 30 : null),
+        effectiveBudget: budgetStatus.effectiveBudget ?? null,
       });
     } catch {
       // Webhook dispatch is best-effort

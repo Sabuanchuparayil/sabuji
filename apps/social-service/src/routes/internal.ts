@@ -109,6 +109,12 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         code: "LAUNCH_IN_PROGRESS",
       });
     }
+    return res.status(500).json({
+      error: "Unexpected launch attempt state",
+      detail: `Launch attempt has unrecognized status: ${existingAttempt.status}`,
+      attemptId: existingAttempt.id,
+      code: "UNEXPECTED_ATTEMPT_STATUS",
+    });
   }
 
   const campaign = await prisma.adCampaign.findUnique({
@@ -161,7 +167,7 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
       campaignId: id,
       idempotencyKey,
       status: "pending",
-      attemptNumber: (existingAttempt?.attemptNumber ?? 0) + 1,
+      attemptNumber: 1,
     },
   });
 
@@ -191,6 +197,18 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
     if (isMeta && campaign.adSets.length > 0) {
       const pageId = (campaign.connection.metadata as Record<string, unknown> | null)?.pageId as string | undefined;
       const instagramActorId = (campaign.connection.metadata as Record<string, unknown> | null)?.instagramBusinessAccountId as string | undefined;
+
+      if (!pageId) {
+        await prisma.campaignLaunchAttempt.update({
+          where: { id: launchAttempt.id },
+          data: { status: "failed", errorMessage: "Facebook Page ID not found in connection metadata. Reconnect your Facebook page.", completedAt: new Date() },
+        });
+        return res.status(400).json({
+          error: "Facebook Page ID not configured",
+          detail: "Ad creatives require a Facebook Page ID. Ensure your connection has a linked Facebook Page.",
+          code: "MISSING_PAGE_ID",
+        });
+      }
 
       for (const adSet of campaign.adSets) {
         // Parse targeting from adSet or fall back to campaign targeting with validation
@@ -283,7 +301,7 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
               const creativePayload: any = {
                 name: `${ad.headline ?? adSet.name} Creative`,
                 objectStorySpec: {
-                  pageId: pageId ?? "",
+                  pageId,
                   instagramActorId: campaign.platform === "instagram" ? instagramActorId : undefined,
                   linkData: ad.destinationUrl ? {
                     link: ad.destinationUrl,
