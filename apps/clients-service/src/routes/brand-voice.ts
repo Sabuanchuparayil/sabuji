@@ -29,7 +29,11 @@ function normalizeVoiceDnaShape(raw: Record<string, unknown>): Record<string, un
       if (typeof v === "string") {
         const digits = v.replace(/[^\d]/g, "");
         const n = digits ? parseInt(digits, 10) : NaN;
-        if (!Number.isNaN(n)) w[k] = Math.min(10, Math.max(1, n));
+        if (!Number.isNaN(n)) {
+          w[k] = Math.min(10, Math.max(1, n));
+        } else {
+          w[k] = 5; // Default midpoint when string contains no digits
+        }
       } else if (typeof v === "number") {
         if (!Number.isFinite(v)) {
           delete w[k];

@@ -51,7 +51,7 @@ export async function testProviderConnection(
       return { status: "ok" };
     }
     if (p === "anthropic") {
-      const modelId = model && model.length > 0 ? model : "claude-sonnet-4-20250514";
+      const modelId = model && model.length > 0 ? model : "claude-sonnet-4-6";
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {

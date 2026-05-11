@@ -194,7 +194,7 @@ export function CompetitiveLandscapeSection({
   useEffect(() => {
     if (fetchedRef.current || comp.length === 0) return;
     fetchedRef.current = true;
-    apiFetch(`/v1/clients/${clientId}/competitors/trends`)
+    apiFetch(`/api/clients/${clientId}/competitors/trends`)
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data.trends)) {
