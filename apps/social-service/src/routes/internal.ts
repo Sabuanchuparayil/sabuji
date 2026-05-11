@@ -231,7 +231,8 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         const extractStringArray = (key: string): string[] | undefined => {
           const val = adSetTargeting[key];
           if (!Array.isArray(val) || val.length === 0) return undefined;
-          return val.filter((s): s is string => typeof s === "string");
+          const filtered = val.filter((s): s is string => typeof s === "string");
+          return filtered.length > 0 ? filtered : undefined;
         };
 
         const extractString = (key: string, defaultVal: string): string => {
@@ -262,7 +263,7 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
             optimizationGoal: extractString("optimizationGoal", "REACH"),
             billingEvent: extractString("billingEvent", "IMPRESSIONS"),
             dailyBudget: typeof adSetBudget.daily === "number" ? adSetBudget.daily : (typeof (campaign.budget as Record<string, unknown>)?.daily === "number" ? (campaign.budget as Record<string, unknown>).daily as number : undefined),
-            lifetimeBudget: typeof adSetBudget.lifetime === "number" ? adSetBudget.lifetime : undefined,
+            lifetimeBudget: typeof adSetBudget.lifetime === "number" ? adSetBudget.lifetime : (typeof (campaign.budget as Record<string, unknown>)?.lifetime === "number" ? (campaign.budget as Record<string, unknown>).lifetime as number : undefined),
             status: "PAUSED",
           };
 
