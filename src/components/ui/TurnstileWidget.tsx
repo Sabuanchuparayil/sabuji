@@ -34,7 +34,9 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
     if (!siteKey || !containerRef.current || widgetIdRef.current || !window.turnstile) return;
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
       sitekey: siteKey,
-      size: "invisible",
+      size: "compact",
+      appearance: "interaction-only",
+      execution: "execute",
       callback: (token: string) => {
         pendingRef.current?.resolve(token);
         pendingRef.current = null;
