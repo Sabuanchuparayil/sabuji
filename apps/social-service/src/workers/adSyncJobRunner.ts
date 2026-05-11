@@ -9,19 +9,61 @@ const AUTO_PAUSE_THRESHOLD_PERCENT = 100;
 interface BudgetStatus {
   dailyBudget?: number;
   lifetimeBudget?: number;
+  effectiveBudget?: number;
+  campaignDurationDays?: number;
   totalSpend: number;
   spendPercent: number;
   alert: "ok" | "warning" | "critical" | "exhausted";
   autoPaused?: boolean;
 }
 
+interface ScheduleData {
+  startDate?: string;
+  endDate?: string;
+}
+
+function calculateCampaignDurationDays(schedule: ScheduleData | null, createdAt?: Date): number {
+  const DEFAULT_DURATION_DAYS = 30;
+
+  if (!schedule) return DEFAULT_DURATION_DAYS;
+
+  const startDate = schedule.startDate ? new Date(schedule.startDate) : (createdAt ?? new Date());
+  const endDate = schedule.endDate ? new Date(schedule.endDate) : null;
+
+  if (!endDate || isNaN(endDate.getTime()) || isNaN(startDate.getTime())) {
+    return DEFAULT_DURATION_DAYS;
+  }
+
+  const diffMs = endDate.getTime() - startDate.getTime();
+  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+  if (diffDays <= 0) return DEFAULT_DURATION_DAYS;
+  if (diffDays > 365) return 365;
+
+  return diffDays;
+}
+
 function calculateBudgetStatus(
   budget: Record<string, unknown> | null,
-  totalSpend: number
+  totalSpend: number,
+  schedule?: Record<string, unknown> | null,
+  createdAt?: Date
 ): BudgetStatus {
   const dailyBudget = budget?.daily ? Number(budget.daily) : undefined;
   const lifetimeBudget = budget?.lifetime ? Number(budget.lifetime) : undefined;
-  const effectiveBudget = lifetimeBudget ?? (dailyBudget ? dailyBudget * 30 : undefined);
+
+  let effectiveBudget: number | undefined;
+  let campaignDurationDays: number | undefined;
+
+  if (lifetimeBudget && lifetimeBudget > 0) {
+    effectiveBudget = lifetimeBudget;
+  } else if (dailyBudget && dailyBudget > 0) {
+    const scheduleData: ScheduleData | null = schedule && typeof schedule === "object"
+      ? { startDate: schedule.startDate as string | undefined, endDate: schedule.endDate as string | undefined }
+      : null;
+    campaignDurationDays = calculateCampaignDurationDays(scheduleData, createdAt);
+    effectiveBudget = dailyBudget * campaignDurationDays;
+  }
 
   let spendPercent = 0;
   let alert: BudgetStatus["alert"] = "ok";
@@ -37,7 +79,7 @@ function calculateBudgetStatus(
     }
   }
 
-  return { dailyBudget, lifetimeBudget, totalSpend, spendPercent, alert };
+  return { dailyBudget, lifetimeBudget, effectiveBudget, campaignDurationDays, totalSpend, spendPercent, alert };
 }
 
 /**
@@ -79,7 +121,10 @@ export async function runAdSyncJob(campaignId: string): Promise<void> {
   const budgetData = campaign.budget && typeof campaign.budget === "object"
     ? (campaign.budget as Record<string, unknown>)
     : null;
-  const budgetStatus = calculateBudgetStatus(budgetData, totalSpend);
+  const scheduleData = campaign.schedule && typeof campaign.schedule === "object"
+    ? (campaign.schedule as Record<string, unknown>)
+    : null;
+  const budgetStatus = calculateBudgetStatus(budgetData, totalSpend, scheduleData, campaign.createdAt);
 
   patchData.budgetStatus = budgetStatus;
 

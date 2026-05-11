@@ -193,9 +193,56 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
       const instagramActorId = (campaign.connection.metadata as Record<string, unknown> | null)?.instagramBusinessAccountId as string | undefined;
 
       for (const adSet of campaign.adSets) {
-        // Parse targeting from adSet or fall back to campaign targeting
-        const adSetTargeting = (adSet.targeting as Record<string, unknown>) ?? (campaign.targeting as Record<string, unknown>) ?? {};
-        const adSetBudget = (adSet.budget as Record<string, unknown>) ?? {};
+        // Parse targeting from adSet or fall back to campaign targeting with validation
+        const rawAdSetTargeting = adSet.targeting && typeof adSet.targeting === "object" ? adSet.targeting : null;
+        const rawCampaignTargeting = campaign.targeting && typeof campaign.targeting === "object" ? campaign.targeting : null;
+        const adSetTargeting = (rawAdSetTargeting ?? rawCampaignTargeting ?? {}) as Record<string, unknown>;
+        const adSetBudget = (adSet.budget && typeof adSet.budget === "object" ? adSet.budget : {}) as Record<string, unknown>;
+
+        // Validate and extract targeting fields with proper type guards
+        const extractGeoLocations = (): { countries?: string[] } => {
+          const geo = adSetTargeting.geoLocations;
+          if (geo && typeof geo === "object") {
+            const geoObj = geo as Record<string, unknown>;
+            const countries = Array.isArray(geoObj.countries) ? geoObj.countries.filter((c): c is string => typeof c === "string") : undefined;
+            return countries?.length ? { countries } : { countries: ["US"] };
+          }
+          return { countries: ["US"] };
+        };
+
+        const extractNumber = (key: string, defaultVal: number): number => {
+          const val = adSetTargeting[key];
+          return typeof val === "number" && !isNaN(val) ? val : defaultVal;
+        };
+
+        const extractNumberArray = (key: string): number[] | undefined => {
+          const val = adSetTargeting[key];
+          return Array.isArray(val) ? val.filter((n): n is number => typeof n === "number") : undefined;
+        };
+
+        const extractObjectArray = (key: string): Array<{ id: string; name?: string }> | undefined => {
+          const val = adSetTargeting[key];
+          if (!Array.isArray(val) || val.length === 0) return undefined;
+          return val.filter((item): item is { id: string; name?: string } =>
+            item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string"
+          );
+        };
+
+        const extractStringArray = (key: string): string[] | undefined => {
+          const val = adSetTargeting[key];
+          if (!Array.isArray(val) || val.length === 0) return undefined;
+          return val.filter((s): s is string => typeof s === "string");
+        };
+
+        const extractString = (key: string, defaultVal: string): string => {
+          const val = adSetTargeting[key];
+          return typeof val === "string" && val.trim() ? val : defaultVal;
+        };
+
+        // Determine publisher platforms with proper empty array handling
+        const rawPlatforms = extractStringArray("publisherPlatforms");
+        const defaultPlatforms = campaign.platform === "instagram" ? ["instagram"] : ["facebook", "instagram"];
+        const publisherPlatforms = rawPlatforms ?? defaultPlatforms;
 
         // Create AdSet on Meta
         if ((adapter as any).createAdSet) {
@@ -203,19 +250,19 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
             name: adSet.name,
             campaignId: platformCampaignId,
             targeting: {
-              geoLocations: adSetTargeting.geoLocations as any ?? { countries: ["US"] },
-              ageMin: (adSetTargeting.ageMin as number) ?? 18,
-              ageMax: (adSetTargeting.ageMax as number) ?? 65,
-              genders: adSetTargeting.genders as number[] | undefined,
-              interests: adSetTargeting.interests as any[],
-              behaviors: adSetTargeting.behaviors as any[],
-              customAudiences: adSetTargeting.customAudiences as any[],
-              publisherPlatforms: adSetTargeting.publisherPlatforms as string[] ?? (campaign.platform === "instagram" ? ["instagram"] : ["facebook", "instagram"]),
+              geoLocations: extractGeoLocations(),
+              ageMin: extractNumber("ageMin", 18),
+              ageMax: extractNumber("ageMax", 65),
+              genders: extractNumberArray("genders"),
+              interests: extractObjectArray("interests"),
+              behaviors: extractObjectArray("behaviors"),
+              customAudiences: extractObjectArray("customAudiences"),
+              publisherPlatforms,
             },
-            optimizationGoal: (adSetTargeting.optimizationGoal as string) ?? "REACH",
-            billingEvent: (adSetTargeting.billingEvent as string) ?? "IMPRESSIONS",
-            dailyBudget: (adSetBudget.daily as number) ?? (campaign.budget as any)?.daily,
-            lifetimeBudget: (adSetBudget.lifetime as number),
+            optimizationGoal: extractString("optimizationGoal", "REACH"),
+            billingEvent: extractString("billingEvent", "IMPRESSIONS"),
+            dailyBudget: typeof adSetBudget.daily === "number" ? adSetBudget.daily : (typeof (campaign.budget as Record<string, unknown>)?.daily === "number" ? (campaign.budget as Record<string, unknown>).daily as number : undefined),
+            lifetimeBudget: typeof adSetBudget.lifetime === "number" ? adSetBudget.lifetime : undefined,
             status: "PAUSED",
           };
 
