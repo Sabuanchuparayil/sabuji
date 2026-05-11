@@ -28,5 +28,9 @@ export { enableGracefulShutdown } from "./graceful-shutdown";
 export { CircuitBreaker, getCircuitBreaker } from "./circuit-breaker";
 export { requestTimeout } from "./request-timeout";
 export { verifyTurnstile } from "./turnstile";
-export { checkSsrf, assertSafeUrl, type SsrfCheckResult } from "./ssrf-guard";
-export { initTracing, isTracingInitialized, type TracingConfig } from "./tracing";
+
+// NOTE: ssrf-guard and tracing are NOT exported here because they use Node.js-only
+// modules (dns, @opentelemetry/*) that cannot be bundled by Next.js/Turbopack.
+// Backend services should import them directly:
+//   import { checkSsrf, assertSafeUrl } from "@sabuji/shared/dist/ssrf-guard";
+//   import { initTracing } from "@sabuji/shared/dist/tracing";
