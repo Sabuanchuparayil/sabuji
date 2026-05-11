@@ -105,6 +105,12 @@ jobs:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck]
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
+      AUTH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_auth
+      PLATFORM_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_platform
+      CLIENTS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_clients
+      SOCIAL_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji_social
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
