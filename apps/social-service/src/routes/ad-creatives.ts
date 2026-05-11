@@ -10,7 +10,17 @@ const router = Router();
 
 const AD_STATUSES = ["draft", "active", "paused", "archived"] as const;
 
-const MAX_IMAGE_SIZE_BYTES = 30 * 1024 * 1024; // 30MB base64 limit
+const MAX_IMAGE_RAW_BYTES = 30 * 1024 * 1024; // 30MB raw image (matches client-side validation)
+
+/**
+ * Estimate the decoded size of a base64 string in bytes.
+ * Base64 expands raw bytes by ~4/3 (and may include padding),
+ * so a 30MB raw file produces ~40MB of base64 text.
+ */
+function estimateBase64DecodedSize(base64: string): number {
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - padding;
+}
 
 /** POST /creatives — create ad (creative line item) under ad set */
 router.post("/creatives", requireWriteAccess, async (req, res) => {
@@ -48,8 +58,13 @@ router.post("/creatives", requireWriteAccess, async (req, res) => {
   // Handle image upload to Meta if imageData is provided
   let uploadedImageHash: string | null = null;
   if (imageData && typeof imageData === "string") {
-    if (imageData.length > MAX_IMAGE_SIZE_BYTES) {
-      return res.status(400).json({ error: "Image too large", detail: "Maximum image size is 30MB." });
+    const decodedSize = estimateBase64DecodedSize(imageData);
+    if (decodedSize > MAX_IMAGE_RAW_BYTES) {
+      const sizeMB = (decodedSize / (1024 * 1024)).toFixed(1);
+      return res.status(400).json({
+        error: "Image too large",
+        detail: `Image is ${sizeMB}MB. Maximum is ${MAX_IMAGE_RAW_BYTES / (1024 * 1024)}MB.`,
+      });
     }
 
     const adapter = getAdapter(adSet.campaign.platform);
