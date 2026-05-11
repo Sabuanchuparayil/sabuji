@@ -161,15 +161,27 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
     return res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
   }
 
-  // Create launch attempt record for idempotency
-  const launchAttempt = await prisma.campaignLaunchAttempt.create({
-    data: {
-      campaignId: id,
-      idempotencyKey,
-      status: "pending",
-      attemptNumber: 1,
-    },
-  });
+  // Create launch attempt record for idempotency (handle race condition on unique constraint)
+  let launchAttempt;
+  try {
+    launchAttempt = await prisma.campaignLaunchAttempt.create({
+      data: {
+        campaignId: id,
+        idempotencyKey,
+        status: "pending",
+        attemptNumber: 1,
+      },
+    });
+  } catch (e: any) {
+    if (e?.code === "P2002") {
+      return res.status(409).json({
+        error: "Launch already in progress",
+        detail: "A concurrent request with the same idempotency key is being processed.",
+        code: "LAUNCH_IN_PROGRESS",
+      });
+    }
+    throw e;
+  }
 
   try {
     const { decrypt } = await import("../lib/encryption");
@@ -288,10 +300,10 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
           const adSetResult = await (adapter as any).createAdSet(connForAdapter, adSetPayload);
           createdAdSets.push({ localId: adSet.id, platformId: adSetResult.platformAdSetId });
 
-          // Update local adSet with platform ID
+          // Update local adSet with platform ID (stays paused until campaign activates it)
           await prisma.adSet.update({
             where: { id: adSet.id },
-            data: { platformAdSetId: adSetResult.platformAdSetId, status: "active" },
+            data: { platformAdSetId: adSetResult.platformAdSetId, status: "paused" },
           });
 
           // Create Ads within this AdSet
@@ -329,10 +341,10 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
                 creativeId: creativeResult.platformCreativeId,
               });
 
-              // Update local ad with platform ID
+              // Update local ad with platform ID (stays paused until campaign activates it)
               await prisma.ad.update({
                 where: { id: ad.id },
-                data: { platformAdId: adResult.platformAdId, status: "active" },
+                data: { platformAdId: adResult.platformAdId, status: "paused" },
               });
             }
           }
@@ -340,9 +352,19 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
       }
     }
 
-    // Step 3: Activate the campaign (and all its children)
+    // Step 3: Activate the campaign and its children on the platform
     if ((adapter as any).activateCampaign) {
       await (adapter as any).activateCampaign(connForAdapter, platformCampaignId);
+    }
+
+    // Activate ad sets and ads on Meta (campaign activation alone doesn't cascade)
+    if (isMeta && (adapter as any).updateAdSet && (adapter as any).updateAd) {
+      for (const adSetInfo of createdAdSets) {
+        await (adapter as any).updateAdSet(connForAdapter, adSetInfo.platformId, { status: "ACTIVE" });
+      }
+      for (const adInfo of createdAds) {
+        await (adapter as any).updateAd(connForAdapter, adInfo.platformId, { status: "ACTIVE" });
+      }
     }
 
     // Update local campaign status
@@ -359,6 +381,20 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
         },
       },
     });
+
+    // Update local ad sets and ads to active now that platform activation succeeded
+    if (createdAdSets.length > 0) {
+      await prisma.adSet.updateMany({
+        where: { id: { in: createdAdSets.map((s) => s.localId) } },
+        data: { status: "active" },
+      });
+    }
+    if (createdAds.length > 0) {
+      await prisma.ad.updateMany({
+        where: { id: { in: createdAds.map((a) => a.localId) } },
+        data: { status: "active" },
+      });
+    }
 
     // Enqueue sync job for metrics
     await addAdSyncJob(id).catch((e) => svcLog.warn("[ads] ad-sync enqueue:", e));
