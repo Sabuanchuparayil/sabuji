@@ -411,7 +411,7 @@ export function TargetingBuilder({ value, onChange, platform = "facebook" }: Tar
                           } else {
                             current.push(p.value);
                           }
-                          updateTargeting({ publisherPlatforms: current.length ? current : ["facebook"] });
+                          updateTargeting({ publisherPlatforms: current.length ? current : [platform === "instagram" ? "instagram" : "facebook"] });
                         }}
                         className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                       />

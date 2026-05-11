@@ -84,6 +84,13 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
   });
 
   if (existingAttempt) {
+    if (existingAttempt.campaignId !== id) {
+      return res.status(409).json({
+        error: "Idempotency key conflict",
+        detail: `This idempotency key was used for a different campaign (${existingAttempt.campaignId}). Use a unique key per campaign.`,
+        code: "IDEMPOTENCY_KEY_CONFLICT",
+      });
+    }
     if (existingAttempt.status === "completed") {
       svcLog.info(`[ads/launch] Returning cached result for idempotency key ${idempotencyKey}`);
       return res.json({
