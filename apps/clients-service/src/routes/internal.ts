@@ -233,7 +233,7 @@ router.post("/approvals/create", async (req, res) => {
         metadata: { clientId, contentId, type },
         agencyId: undefined,
       }).catch(() => {})
-    );
+    ).catch(() => {});
   }
   return res.status(201).json(created);
 });

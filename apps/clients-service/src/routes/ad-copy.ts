@@ -89,7 +89,7 @@ Return ONLY valid JSON:
         max_tokens: 3000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content
+      const text = (response.content ?? [])
         .filter((b: any) => b.type === "text")
         .map((b: any) => b.text)
         .join("");
@@ -153,7 +153,7 @@ Return ONLY valid JSON:
         max_tokens: 2000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content
+      const text = (response.content ?? [])
         .filter((b: any) => b.type === "text")
         .map((b: any) => b.text)
         .join("");

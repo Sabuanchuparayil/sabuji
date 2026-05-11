@@ -231,7 +231,6 @@ export default function PulseBenchmarkPage() {
             </div>
           </div>
           <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-5 inline-block">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={badgeUrl} alt="Pulse Score badge" width={200} height={28} className="max-w-full h-auto" />
           </div>
           <textarea

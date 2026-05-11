@@ -107,7 +107,12 @@ Return ONLY valid JSON (no markdown) with this exact structure:
   const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) throw new Error("No JSON in trend response");
-  const parsed = JSON.parse(match[0]) as Record<string, unknown>;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(match[0]) as Record<string, unknown>;
+  } catch {
+    throw new Error("Invalid JSON in trend response");
+  }
   const mergeUnique = (a: string[], b: string[]) => {
     const out: string[] = [];
     const seen = new Set<string>();

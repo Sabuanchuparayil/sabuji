@@ -46,10 +46,10 @@ BRAND: ${client.businessName}
 INDUSTRY: ${client.industry}
 DESCRIPTION: ${client.businessDescription}
 TARGET AUDIENCE: ${client.targetAudience}
-GOALS: ${client.marketingGoals.join(", ")}
-PAIN POINTS: ${client.painPoints.join(", ")}
-PLATFORMS: ${client.preferredPlatforms.join(", ")}
-GEOS: ${client.targetGeographies.join(", ") || "Global"}
+GOALS: ${Array.isArray(client.marketingGoals) ? client.marketingGoals.join(", ") : ""}
+PAIN POINTS: ${Array.isArray(client.painPoints) ? client.painPoints.join(", ") : ""}
+PLATFORMS: ${Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms.join(", ") : ""}
+GEOS: ${Array.isArray(client.targetGeographies) ? (client.targetGeographies.join(", ") || "Global") : "Global"}
 ${product ? `SPECIFIC PRODUCT: ${product}` : ""}
 
 Build ${count} detailed buyer personas for ad targeting. Each persona should map to real platform targeting options.
@@ -80,7 +80,7 @@ Return ONLY valid JSON:
         max_tokens: 4000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+      const text = (response.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error("No JSON");
       return JSON.parse(jsonMatch[0]);
@@ -122,7 +122,7 @@ BRAND: ${client.businessName}
 INDUSTRY: ${client.industry}
 DESCRIPTION: ${client.businessDescription}
 AUDIENCE: ${client.targetAudience}
-GOALS: ${client.marketingGoals.join(", ")}
+GOALS: ${Array.isArray(client.marketingGoals) ? client.marketingGoals.join(", ") : ""}
 TOTAL BUDGET: $${totalBudget}
 DURATION: ${duration} days
 PLATFORMS: ${platforms.join(", ")}
@@ -180,7 +180,7 @@ Return ONLY valid JSON:
         max_tokens: 4000,
         messages: [{ role: "user", content: prompt }],
       });
-      const text = response.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+      const text = (response.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error("No JSON");
       return JSON.parse(jsonMatch[0]);

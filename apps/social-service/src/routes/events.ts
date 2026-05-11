@@ -68,7 +68,7 @@ router.get("/stream", async (req: any, res: Response) => {
   const ok = await pulse();
   if (ok && !closed) {
     interval = setInterval(() => {
-      void pulse();
+      pulse().catch(() => cleanup());
     }, 12_000);
   }
 });

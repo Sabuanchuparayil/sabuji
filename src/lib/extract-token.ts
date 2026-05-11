@@ -13,7 +13,9 @@ import { TOKEN_COOKIE } from "@/lib/bff-token";
 export function extractToken(request: NextRequest): string | null {
   const cookieHeader = request.headers.get("cookie") || "";
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${TOKEN_COOKIE}=([^;]+)`));
-  if (match) return decodeURIComponent(match[1]);
+  if (match) {
+    try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  }
 
   const fromCookieApi = request.cookies.get(TOKEN_COOKIE)?.value;
   if (fromCookieApi) return fromCookieApi;

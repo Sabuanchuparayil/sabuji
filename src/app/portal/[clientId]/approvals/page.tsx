@@ -128,7 +128,7 @@ function PortalApprovalsPage() {
   };
 
   let pending = items.filter((a) => a.status === "pending");
-  let reviewed = items.filter((a) => a.status !== "pending");
+  const reviewed = items.filter((a) => a.status !== "pending");
 
   if (focusContentId && pending.some((p) => p.contentId === focusContentId)) {
     pending = [...pending].sort((a, b) => {

@@ -338,7 +338,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
           if (emails.length) {
             import("../lib/email").then(({ sendStrategyReadyEmail }) =>
               sendStrategyReadyEmail(emails, client.businessName ?? "Client").catch(() => {})
-            );
+            ).catch(() => {});
           }
         })
         .catch(() => {});
@@ -352,7 +352,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
           metadata: { clientId },
           agencyId: client.agencyId,
         }).catch(() => {})
-      );
+      ).catch(() => {});
     }
     dispatchWebhook(clientId, "strategy.generated", {
       strategyId: saved.id, clientId, title: saved.strategyTitle,

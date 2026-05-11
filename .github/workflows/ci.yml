@@ -119,6 +119,7 @@ jobs:
       - name: Build Next.js BFF
         run: pnpm exec next build
         env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
           NEXTAUTH_URL: https://example.com
           AUTH_SERVICE_URL: https://example.com
           PLATFORM_SERVICE_URL: https://example.com

@@ -1014,7 +1014,6 @@ export function CompetitiveLandscapeSection({
                   >
                     <div className="h-9 w-9 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 shrink-0 border border-slate-200 dark:border-slate-700">
                       {showThumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={thumb}
                           alt=""

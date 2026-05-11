@@ -58,15 +58,17 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
   }
-  const plansRes = await fetch(`${platformUrl}/plans`, { signal: AbortSignal.timeout(10_000) });
-  if (!plansRes.ok) {
+  let plans: Array<{ plan: string; stripePriceIdMonthly: string | null; stripePriceIdAnnual: string | null }>;
+  try {
+    const plansRes = await fetch(`${platformUrl}/plans`, { signal: AbortSignal.timeout(10_000) });
+    if (!plansRes.ok) {
+      return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
+    }
+    const plansRaw = await plansRes.json();
+    plans = Array.isArray(plansRaw) ? plansRaw : [];
+  } catch {
     return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
   }
-  const plans = (await plansRes.json()) as Array<{
-    plan: string;
-    stripePriceIdMonthly: string | null;
-    stripePriceIdAnnual: string | null;
-  }>;
   const p = plans.find((x) => x.plan === plan);
   const priceId = interval === "annual" ? p?.stripePriceIdAnnual : p?.stripePriceIdMonthly;
   if (!priceId) {

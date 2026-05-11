@@ -43,7 +43,7 @@ const SKIP_PROXY = new Set<string>();
 // Delegate to NextAuth (single catch-all avoids conflict with [...nextauth])
 const NEXTAUTH_PATHS = new Set(["signin", "callback", "signout", "csrf", "providers"]);
 
-function useNextAuth(path: string[] | undefined): boolean {
+function shouldUseNextAuth(path: string[] | undefined): boolean {
   return !path?.length || (path[0] ? NEXTAUTH_PATHS.has(path[0]) : false);
 }
 
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.redirect(new URL(`/auth/login?error=${encodeURIComponent(errorType)}`, request.url));
   }
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (useNextAuth(path)) {
+  if (shouldUseNextAuth(path)) {
     ensureAuthSecret();
     return handlers.GET(request);
   }
@@ -175,7 +175,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   if (path?.[0] === "session") return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
   if (path?.[0] && SKIP_PROXY.has(path[0])) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (useNextAuth(path)) {
+  if (shouldUseNextAuth(path)) {
     ensureAuthSecret();
     const ip = getClientIp(request);
     const { allowed, retryAfter } = await checkRateLimitAsync(ip, "login");

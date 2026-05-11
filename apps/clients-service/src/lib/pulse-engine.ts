@@ -730,7 +730,7 @@ Respond with a valid JSON object (no markdown, no code fences). Use this exact s
 Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prioritize by impact.`;
 
       const response = await client.messages.create({ model, max_tokens: 1500, messages: [{ role: "user", content: prompt }] });
-      const firstBlock = response.content[0];
+      const firstBlock = response.content?.[0];
       const rawText = firstBlock?.type === "text" ? (firstBlock as { text: string }).text : "";
       const text = (rawText ?? "").trim();
       const jsonMatch = text.match(/\{[\s\S]*\}/);
