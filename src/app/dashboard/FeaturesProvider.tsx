@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDashboardFetch } from "./DashboardTokenProvider";
 import { useAgencyMe } from "@/hooks/useAgencyMe";
 
@@ -37,6 +37,9 @@ export function FeaturesProvider({
 }) {
   const apiFetch = useDashboardFetch();
   const { data: agencyMe, loading: agencyMeLoading } = useAgencyMe();
+  const agencyMeRef = useRef(agencyMe);
+  agencyMeRef.current = agencyMe;
+
   const [state, setState] = useState<AgencyFeaturesState>({
     ...defaultFeatures,
     loaded: false,
@@ -56,13 +59,15 @@ export function FeaturesProvider({
       return;
     }
 
+    if (agencyMeLoading) return;
+
     let cancelled = false;
     const load = async (attempt: number): Promise<void> => {
       try {
         const f = (await apiFetch("/api/agency/features").then((r) => (r.ok ? r.json() : {}))) as Record<string, unknown>;
         if (cancelled) return;
 
-        const agency = (agencyMe?.agency ?? {}) as Record<string, unknown>;
+        const agency = (agencyMeRef.current?.agency ?? {}) as Record<string, unknown>;
         const planLimits = (agency.planLimits ?? {}) as Record<string, unknown>;
         const mc = planLimits.maxClients;
         setState({
@@ -84,13 +89,11 @@ export function FeaturesProvider({
       }
     };
 
-    if (!agencyMeLoading) {
-      void load(0);
-    }
+    void load(0);
     return () => {
       cancelled = true;
     };
-  }, [apiFetch, treatAllEnabled, agencyMe, agencyMeLoading]);
+  }, [apiFetch, treatAllEnabled, agencyMeLoading]);
 
   const value = useMemo(() => state, [state]);
 
