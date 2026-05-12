@@ -1,7 +1,7 @@
 /**
  * Notification helpers (email via Plunk when configured).
  */
-import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailAlertBox } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
@@ -32,7 +32,17 @@ export async function notifyPublishFailed(params: {
   const brand = platformName || NEUTRAL_DEFAULT_BRAND;
   if (!key || !from || !params.recipientEmails?.length) return;
 
-  const text = `Content publish failed for client ${params.clientId}. Error: ${params.error}`;
+  const safeError = params.error.replace(/[<>&]/g, (c) =>
+    c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
+  );
+
+  const content = [
+    emailHeading("Publish failed"),
+    emailParagraph(`A content item failed to publish for client <strong>${params.clientId}</strong>.`),
+    emailAlertBox(`<strong>Error:</strong> ${safeError}`, "error"),
+    emailParagraph(`<strong>Content ID:</strong> ${params.contentItemId}<br/><strong>Connection:</strong> ${params.connectionId}`),
+  ].join("");
+
   const result = await sendPlunkTransactional({
     apiKey: key,
     baseUrl,
@@ -40,9 +50,7 @@ export async function notifyPublishFailed(params: {
     fromName: brand,
     to: params.recipientEmails,
     subject: `${brand}: Publish failed`,
-    html: `<pre style="font-family:monospace;white-space:pre-wrap;">${text.replace(/[<>&]/g, (c) =>
-      c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
-    )}</pre>`,
+    html: emailWrapper(content, { brand, preheader: "A post failed to publish" }),
   });
   if (!result.ok) console.error("[notify] Plunk error:", result.error);
 }

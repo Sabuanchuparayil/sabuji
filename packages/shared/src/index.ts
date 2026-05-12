@@ -11,6 +11,19 @@ export {
 } from "./plunk-email";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
 export {
+  emailWrapper,
+  emailHeading,
+  emailParagraph,
+  emailMutedText,
+  emailDivider,
+  emailCodeBlock,
+  emailStatsTable,
+  emailAlertBox,
+  ctaButton,
+  CTA_BUTTON_STYLE,
+  type EmailTemplateOptions,
+} from "./email-template";
+export {
   getAiConfig,
   getSystemAiConfig,
   parseAiConfigResponse,

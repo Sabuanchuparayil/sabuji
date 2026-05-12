@@ -1,4 +1,4 @@
-import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailMutedText, ctaButton } from "@sabuji/shared";
 import { resolveSetting } from "./resolve-setting";
 
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
@@ -26,6 +26,13 @@ export async function sendAgencyInviteEmail(to: string, inviteLink: string, agen
     return false;
   }
 
+  const content = [
+    emailHeading("You've been invited!"),
+    emailParagraph(`You've been invited to join <strong>${agencyName}</strong> on ${brand}. Click below to accept.`),
+    `<div style="margin:24px 0;">${ctaButton(inviteLink, "Accept invite")}</div>`,
+    emailMutedText("This link expires in 7 days."),
+  ].join("");
+
   const result = await sendPlunkTransactional({
     apiKey: key,
     baseUrl,
@@ -33,14 +40,7 @@ export async function sendAgencyInviteEmail(to: string, inviteLink: string, agen
     fromName: brand,
     to,
     subject: `You're invited to ${agencyName} on ${brand}`,
-    html: `
-      <div style="max-width:480px;margin:40px auto;padding:32px;font-family:sans-serif;">
-        <h2 style="color:#1e293b;">You've been invited!</h2>
-        <p style="color:#475569;line-height:1.6;">You've been invited to join <strong>${agencyName}</strong> on ${brand}. Click below to accept.</p>
-        <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Accept invite</a>
-        <p style="color:#94a3b8;font-size:12px;">This link expires in 7 days.</p>
-      </div>
-    `,
+    html: emailWrapper(content, { brand, preheader: `Join ${agencyName} on ${brand}` }),
   });
   if (!result.ok) console.error("[email] Plunk error:", result.error);
   return result.ok;

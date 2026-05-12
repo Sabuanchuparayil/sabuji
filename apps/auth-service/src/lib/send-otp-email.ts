@@ -1,4 +1,4 @@
-import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailCodeBlock, emailMutedText } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
 export async function sendSignupOtpEmail(to: string, otp: string): Promise<boolean> {
@@ -22,6 +22,13 @@ export async function sendSignupOtpEmail(to: string, otp: string): Promise<boole
     return false;
   }
 
+  const content = [
+    emailHeading("Verify your email"),
+    emailParagraph("Enter this code to complete your signup:"),
+    emailCodeBlock(otp),
+    emailMutedText("This code expires in 10 minutes. If you didn't sign up, ignore this email."),
+  ].join("");
+
   const result = await sendPlunkTransactional({
     apiKey: key,
     baseUrl,
@@ -29,14 +36,7 @@ export async function sendSignupOtpEmail(to: string, otp: string): Promise<boole
     fromName: brand,
     to,
     subject: `${otp} is your ${brand} verification code`,
-    html: `
-      <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;padding:32px;font-family:sans-serif;text-align:center;">
-        <h2 style="color:#1e293b;margin:0 0 8px;">Verify your email</h2>
-        <p style="color:#475569;line-height:1.6;">Enter this code to complete your signup:</p>
-        <div style="font-size:36px;font-weight:700;letter-spacing:8px;color:#4f46e5;margin:24px 0;">${otp}</div>
-        <p style="color:#94a3b8;font-size:13px;">This code expires in 10 minutes. If you didn't sign up, ignore this email.</p>
-      </div>
-    `,
+    html: emailWrapper(content, { brand, preheader: `${otp} — your verification code` }),
   });
   if (!result.ok) console.error("[email] Plunk OTP error:", result.error);
   return result.ok;

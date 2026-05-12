@@ -1,7 +1,6 @@
-import { defaultTransactionalFromHeader, sendPlunkTransactional } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailMutedText, ctaButton } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 
-/** Overridable via NEUTRAL_EMAIL_FROM / DEFAULT_EMAIL_FROM for white-label installs. */
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
   process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
@@ -42,6 +41,14 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
     console.error("[email] Cannot send magic link: EMAIL_FROM not configured. Set it in Admin → API Settings.");
     return false;
   }
+
+  const content = [
+    emailHeading(`Sign in to ${brand}`),
+    emailParagraph("Click the button below to sign in. This link expires in 15 minutes."),
+    `<div style="margin:24px 0;">${ctaButton(loginLink, "Sign in")}</div>`,
+    emailMutedText("If you didn't request this, you can safely ignore this email."),
+  ].join("");
+
   const result = await sendPlunkTransactional({
     apiKey: key,
     baseUrl,
@@ -49,14 +56,7 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
     fromName: brand,
     to,
     subject: `Your ${brand} login link`,
-    html: `
-      <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;padding:32px;font-family:sans-serif;">
-        <h2 style="color:#1e293b;margin:0 0 16px;">Sign in to ${brand}</h2>
-        <p style="color:#475569;line-height:1.6;">Click the button below to sign in. This link expires in 15 minutes.</p>
-        <a href="${loginLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Sign in</a>
-        <p style="color:#94a3b8;font-size:12px;">If you didn't request this, you can safely ignore this email.</p>
-      </div>
-    `,
+    html: emailWrapper(content, { brand, preheader: "Your sign-in link is ready" }),
   });
   if (!result.ok) {
     console.error(`[email] Magic link email failed: ${result.error} (status: ${result.status}). Check PLUNK_API_KEY and PLUNK_API_BASE_URL match your Plunk account type.`);
@@ -74,6 +74,14 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
     console.error("[email] Cannot send password reset: EMAIL_FROM not configured. Set it in Admin → API Settings.");
     return false;
   }
+
+  const content = [
+    emailHeading("Reset your password"),
+    emailParagraph("We received a request to reset your password. Click the link below. This link expires in 1 hour."),
+    `<div style="margin:24px 0;">${ctaButton(resetLink, "Reset password")}</div>`,
+    emailMutedText("If you didn't request this, ignore this email."),
+  ].join("");
+
   const result = await sendPlunkTransactional({
     apiKey: key,
     baseUrl,
@@ -81,14 +89,7 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
     fromName: brand,
     to,
     subject: `Reset your ${brand} password`,
-    html: `
-      <div style="max-width:480px;margin:40px auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;padding:32px;font-family:sans-serif;">
-        <h2 style="color:#1e293b;margin:0 0 16px;">Reset your password</h2>
-        <p style="color:#475569;line-height:1.6;">We received a request to reset your password. Click the link below. This link expires in 1 hour.</p>
-        <a href="${resetLink}" style="display:inline-block;background:#4f46e5;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;margin:16px 0;">Reset password</a>
-        <p style="color:#94a3b8;font-size:12px;">If you didn't request this, ignore this email.</p>
-      </div>
-    `,
+    html: emailWrapper(content, { brand, preheader: "Password reset requested" }),
   });
   if (!result.ok) {
     console.error(`[email] Password reset email failed: ${result.error} (status: ${result.status}). Check PLUNK_API_KEY and PLUNK_API_BASE_URL match your Plunk account type.`);
