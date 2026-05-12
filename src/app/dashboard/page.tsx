@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from './DashboardTokenProvider';
+import { useClientsList } from '@/hooks/use-clients-list';
 
 interface ClientSummary {
   id: string;
@@ -124,12 +125,14 @@ interface SessionPayload {
 
 export default function DashboardPage() {
   const apiFetch = useDashboardFetch();
-  const [clients, setClients] = useState<ClientSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: clientsData, isLoading: clientsLoading, error: clientsError } = useClientsList(false);
+  const clients = (clientsData ?? []) as ClientSummary[];
+  const loading = clientsLoading;
+  const [dismissedError, setDismissedError] = useState<Error | null>(null);
+  const fetchError = clientsError && clientsError !== dismissedError ? (clientsError as Error).message : null;
   const [userName, setUserName] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,30 +145,6 @@ export default function DashboardPage() {
         setIsPlatformAdmin(d.isPlatformAdmin === true);
       })
       .catch((err) => { if (err?.name !== 'AbortError') console.error('[Dashboard] session fetch error:', err); });
-    return () => controller.abort();
-  }, [apiFetch]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setFetchError(null);
-    apiFetch('/api/clients', { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) {
-          if (r.status === 502 || r.status === 503) setFetchError('Backend service is temporarily unavailable. Please try again in a moment.');
-          else if (r.status !== 401) setFetchError(`Failed to load brands (${r.status}). Please refresh the page.`);
-          return [];
-        }
-        return r.json();
-      })
-      .then((data) => setClients(Array.isArray(data) ? data : (data?.items ?? [])))
-      .catch((err) => {
-        if (err?.name === 'AbortError') return;
-        setFetchError('Network error loading brands. Please check your connection.');
-        notify.error('Failed to load brands');
-        console.error('[Dashboard] clients fetch error:', err);
-        setClients([]);
-      })
-      .finally(() => setLoading(false));
     return () => controller.abort();
   }, [apiFetch]);
 
@@ -233,7 +212,7 @@ export default function DashboardPage() {
               </div>
               <p className="text-sm text-rose-700">{fetchError}</p>
             </div>
-            <button onClick={() => setFetchError(null)} className="text-rose-500 hover:text-rose-700 text-sm font-medium shrink-0">Dismiss</button>
+            <button onClick={() => setDismissedError(clientsError as Error)} className="text-rose-500 hover:text-rose-700 text-sm font-medium shrink-0">Dismiss</button>
           </div>
         )}
 

@@ -102,11 +102,12 @@ export function DashboardSidebar({
   const { data: agencyMe } = useAgencyMe();
   const [inboxUnread, setInboxUnread] = useState(0);
 
+  const m = pathname?.match(/^\/dashboard\/([^/]+)/);
+  const seg1 = m?.[1];
+  const clientIdFromPath = seg1 && !DASHBOARD_STATIC_SEGMENTS.has(seg1) ? seg1 : null;
+
   useEffect(() => {
     let cancelled = false;
-    const m = pathname?.match(/^\/dashboard\/([^/]+)/);
-    const seg1 = m?.[1];
-    const clientIdFromPath = seg1 && !DASHBOARD_STATIC_SEGMENTS.has(seg1) ? seg1 : null;
     const q = clientIdFromPath ? `?clientId=${encodeURIComponent(clientIdFromPath)}` : '';
 
     const loadUnread = () => {
@@ -187,7 +188,7 @@ export function DashboardSidebar({
         /* ignore */
       }
     };
-  }, [apiFetch, pathname]);
+  }, [apiFetch, clientIdFromPath]);
 
   const intelLocked = features.loaded && !features.trend_intelligence;
   const listeningLocked = features.loaded && !features.social_listening;

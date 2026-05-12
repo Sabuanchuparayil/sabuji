@@ -12,7 +12,74 @@ import { hasClientPortalAccess } from "../lib/client-portal-access";
 import { testProviderConnection } from "../lib/test-provider";
 import { isFeatureEnabled, getAllFeaturesForAgency } from "../lib/feature-access";
 
+const publicRouter = Router();
+
+publicRouter.get("/invites/:token", async (req, res) => {
+  const invite = await prisma.agencyInvite.findUnique({
+    where: { token: req.params.token },
+    include: { agency: { select: { name: true, slug: true } } },
+  });
+  if (!invite) return res.status(404).json({ error: "Invite not found" });
+  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
+  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
+  return res.json(invite);
+});
+
+publicRouter.post("/invites/:token/accept", async (req, res) => {
+  const { token } = req.params;
+  const { name, password } = req.body ?? {};
+  if (!name || !password) return res.status(400).json({ error: "name and password required" });
+  const invite = await prisma.agencyInvite.findUnique({
+    where: { token },
+    include: { agency: true },
+  });
+  if (!invite) return res.status(404).json({ error: "Invite not found" });
+  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
+  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
+  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+  const createRes = await internalFetch(`${authUrl}/internal/create-user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: invite.email,
+      name: String(name).trim(),
+      password: String(password),
+      agencyId: invite.agencyId,
+      agencyRole: invite.agencyRole,
+      customRoleId: invite.customRoleId ?? undefined,
+    }),
+  });
+  if (!createRes.ok) {
+    const err = await createRes.json().catch(() => ({}));
+    if (err.code === "USER_EXISTS") {
+      const linkRes = await internalFetch(`${authUrl}/internal/link-user-to-agency`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: invite.email,
+          password: String(password),
+          agencyId: invite.agencyId,
+          agencyRole: invite.agencyRole,
+          customRoleId: invite.customRoleId ?? undefined,
+        }),
+      });
+      if (!linkRes.ok) {
+        const linkErr = await linkRes.json().catch(() => ({}));
+        return res.status(linkRes.status).json(linkErr);
+      }
+    } else {
+      return res.status(createRes.status).json(err);
+    }
+  }
+  await prisma.agencyInvite.update({
+    where: { id: invite.id },
+    data: { usedAt: new Date() },
+  });
+  return res.json({ success: true, message: "Account created. You can sign in now." });
+});
+
 const router = Router();
+router.use(publicRouter);
 router.use(requireAuth);
 
 function canManageAgencyUsers(role: string): boolean {
@@ -378,72 +445,6 @@ router.post("/invites", async (req: any, res) => {
     invite: { id: invite.id, email: invite.email, agencyRole: invite.agencyRole, expiresAt: invite.expiresAt },
     inviteLink,
   });
-});
-
-/** GET /agency/invites/:token */
-router.get("/invites/:token", async (req, res) => {
-  const invite = await prisma.agencyInvite.findUnique({
-    where: { token: req.params.token },
-    include: { agency: { select: { name: true, slug: true } } },
-  });
-  if (!invite) return res.status(404).json({ error: "Invite not found" });
-  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
-  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
-  return res.json(invite);
-});
-
-/** POST /agency/invites/:token/accept - body: { name, password }; creates user in Auth and marks invite used */
-router.post("/invites/:token/accept", async (req, res) => {
-  const { token } = req.params;
-  const { name, password } = req.body ?? {};
-  if (!name || !password) return res.status(400).json({ error: "name and password required" });
-  const invite = await prisma.agencyInvite.findUnique({
-    where: { token },
-    include: { agency: true },
-  });
-  if (!invite) return res.status(404).json({ error: "Invite not found" });
-  if (invite.usedAt) return res.status(400).json({ error: "Invite already used" });
-  if (invite.expiresAt < new Date()) return res.status(400).json({ error: "Invite expired" });
-  const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
-  const createRes = await internalFetch(`${authUrl}/internal/create-user`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: invite.email,
-      name: String(name).trim(),
-      password: String(password),
-      agencyId: invite.agencyId,
-      agencyRole: invite.agencyRole,
-      customRoleId: invite.customRoleId ?? undefined,
-    }),
-  });
-  if (!createRes.ok) {
-    const err = await createRes.json().catch(() => ({}));
-    if (err.code === "USER_EXISTS") {
-      const linkRes = await internalFetch(`${authUrl}/internal/link-user-to-agency`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: invite.email,
-          password: String(password),
-          agencyId: invite.agencyId,
-          agencyRole: invite.agencyRole,
-          customRoleId: invite.customRoleId ?? undefined,
-        }),
-      });
-      if (!linkRes.ok) {
-        const linkErr = await linkRes.json().catch(() => ({}));
-        return res.status(linkRes.status).json(linkErr);
-      }
-    } else {
-      return res.status(createRes.status).json(err);
-    }
-  }
-  await prisma.agencyInvite.update({
-    where: { id: invite.id },
-    data: { usedAt: new Date() },
-  });
-  return res.json({ success: true, message: "Account created. You can sign in now." });
 });
 
 /** GET /agency/addons - available add-ons with current status for this agency */

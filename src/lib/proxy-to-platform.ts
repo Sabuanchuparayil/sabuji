@@ -8,6 +8,54 @@ import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 import { fetchWithRetry } from "@/lib/fetch-with-retry";
 import { getCircuitBreaker } from "@sabuji/shared";
 
+/**
+ * Proxy to platform-service WITHOUT requiring authentication.
+ * Used for public flows like agency invite validation and acceptance.
+ */
+export async function proxyToPlatformPublic(
+  request: NextRequest,
+  pathPrefix: string,
+  pathSegments: string[] | undefined
+): Promise<NextResponse> {
+  const correlationId = getOrCreateCorrelationId(request);
+  let base: string;
+  try {
+    base = getServiceBaseUrl("platform");
+  } catch (err) {
+    console.error("[proxy-to-platform-public] PLATFORM_SERVICE_URL missing:", err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: "Service unavailable", code: "SERVICE_CONFIG_MISSING" },
+      { status: 503, headers: { "x-correlation-id": correlationId } }
+    );
+  }
+  const path = pathSegments?.length ? `/${pathPrefix}/${pathSegments.join("/")}` : `/${pathPrefix}`;
+  const url = new URL(base + path);
+  request.nextUrl.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+
+  const headers = copyIncomingHeadersForUpstream(request);
+  headers["x-correlation-id"] = correlationId;
+  const internalToken = bffInternalServiceToken();
+  if (internalToken) headers["x-internal-token"] = internalToken;
+  const token = extractToken(request);
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let body: string | undefined;
+  try { body = await request.text(); } catch { return NextResponse.json({ error: "Invalid request body" }, { status: 400 }); }
+
+  let res: Response;
+  try {
+    res = await fetchWithRetry(url.toString(), { method: request.method, headers, body: body || undefined, signal: AbortSignal.timeout(30_000) }, { maxRetries: 1, baseDelayMs: 500 });
+  } catch (err) {
+    console.error("[proxy-to-platform-public] fetch failed:", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Service unavailable", code: "SERVICE_UNREACHABLE" }, { status: 503, headers: { "x-correlation-id": correlationId } });
+  }
+
+  let data: string;
+  try { data = await res.text(); } catch { return NextResponse.json({ error: "Invalid response" }, { status: 502, headers: { "x-correlation-id": correlationId } }); }
+  const contentType = res.headers.get("content-type") ?? "application/json";
+  return new NextResponse(data, { status: res.status, statusText: res.statusText, headers: mergeCorrelationResponseHeaders(correlationId, res, { "Content-Type": contentType }) });
+}
+
 export async function proxyToPlatform(
   request: NextRequest,
   pathPrefix: string,

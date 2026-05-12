@@ -22,7 +22,12 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
+  const [session, token, platformBranding] = await Promise.all([
+    getSession(),
+    getToken(),
+    getServerBranding(),
+  ]);
+
   // When server doesn't see the cookie (e.g. Railway proxy on refresh), SessionGuard
   // tries a client fetch before redirecting — avoids false sign-out on refresh
   if (!session?.user) {
@@ -33,13 +38,11 @@ export default async function DashboardLayout({
   const agencyRole = (session as { agencyRole?: string })?.agencyRole ?? null;
   const permissions = (session as { permissions?: string[] })?.permissions;
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
-  const token = (await getToken()) ?? "";
-  const platformBranding = await getServerBranding();
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950">
       <div className="flex flex-1 flex-col overflow-hidden">
-        <DashboardTokenProvider token={token}>
+        <DashboardTokenProvider token={token ?? ""}>
         <DashboardProviders>
         <CommandPaletteProvider>
         <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
