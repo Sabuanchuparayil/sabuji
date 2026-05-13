@@ -264,9 +264,14 @@ export async function generateImage(
 ): Promise<ImageGenResult | null> {
   let chain: AiResolvedConfig[] = [];
   try {
-    chain = await getAiConfigChain(agencyId, "content");
+    chain = await getAiConfigChain(agencyId, "image_generation");
   } catch {
-    // No admin-configured providers
+    // Fall back to "content" chain if no dedicated image_generation config
+    try {
+      chain = await getAiConfigChain(agencyId, "content");
+    } catch {
+      // No admin-configured providers at all
+    }
   }
 
   for (let i = 0; i < chain.length; i++) {

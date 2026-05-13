@@ -1,6 +1,6 @@
 /* PWA: cache only static assets; all app routes use network. */
 const CACHE = "sabuji-pwa-v1";
-const PRECACHE = ["/manifest.json", "/sabuji-icon.png"];
+const PRECACHE = ["/manifest.json", "/sabuji-icon.png", "/sabuji-icon-192.png", "/sabuji-icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

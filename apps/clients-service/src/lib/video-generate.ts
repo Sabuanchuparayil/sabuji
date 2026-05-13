@@ -22,7 +22,12 @@ export async function generateClientVideo(
   let veoModel = process.env.VEO_VIDEO_MODEL?.trim() || "veo-2.0-generate-001";
 
   try {
-    const chain = await getAiConfigChain(params.agencyId, "content");
+    let chain: Awaited<ReturnType<typeof getAiConfigChain>> = [];
+    try {
+      chain = await getAiConfigChain(params.agencyId, "video_generation");
+    } catch {
+      chain = await getAiConfigChain(params.agencyId, "content");
+    }
     const gemini = chain.find((c) => {
       const p = (c.provider || "").toLowerCase();
       return p === "google" || p === "gemini";
