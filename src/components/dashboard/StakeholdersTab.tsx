@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi, toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useAgencyMe } from '@/hooks/useAgencyMe';
+import { queryKeys } from '@/lib/query-client';
 
 const ROLES = [
   { value: 'CLIENT_VIEWER', label: 'Viewer' },
@@ -30,47 +33,33 @@ interface Invite {
 export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
-  const [clientPortalEnabled, setClientPortalEnabled] = useState<boolean | null>(null);
-  const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: agencyMe } = useAgencyMe();
+  const clientPortalEnabled = agencyMe?.agency?.clientPortalEnabled ?? null;
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('CLIENT_VIEWER');
   const [inviting, setInviting] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
 
-  const fetchData = () => {
-    apiFetch(`/api/clients/${clientId}/stakeholders`)
-      .then(async (r) => {
-        if (!r.ok) {
-          toastApiError(r.status, (await r.json().catch(() => ({}))).error);
-          return { stakeholders: [], invites: [] };
-        }
-        return r.json();
-      })
-      .then((data) => {
-        setStakeholders(data.stakeholders || []);
-        setInvites(data.invites || []);
-      })
-      .catch(() => { notify.error('Network error loading team data'); })
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    apiFetch("/api/agency/me")
-      .then(async (r) => {
-        if (!r.ok) return null;
-        return r.json() as Promise<{ agency?: { clientPortalEnabled?: boolean } | null }>;
-      })
-      .then((d) => {
-        setClientPortalEnabled(d?.agency?.clientPortalEnabled ?? false);
-      })
-      .catch(() => setClientPortalEnabled(false));
-  }, [apiFetch]);
-
-  useEffect(() => {
-    fetchData();
-  }, [clientId, apiFetch]);
+  const { data: stakeholdersData, isLoading: loading } = useQuery<{
+    stakeholders: Stakeholder[];
+    invites: Invite[];
+  }>({
+    queryKey: queryKeys.stakeholders(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/clients/${clientId}/stakeholders`);
+      if (!r.ok) {
+        toastApiError(r.status, (await r.json().catch(() => ({}))).error);
+        return { stakeholders: [], invites: [] };
+      }
+      const data = await r.json();
+      return { stakeholders: data.stakeholders || [], invites: data.invites || [] };
+    },
+  });
+  const stakeholders = stakeholdersData?.stakeholders ?? [];
+  const invites = stakeholdersData?.invites ?? [];
+  const fetchData = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.stakeholders(clientId) });
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();

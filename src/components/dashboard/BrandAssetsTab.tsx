@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-client";
 
 const ASSET_TYPES = [
   { value: "logo", label: "Logo" },
@@ -33,8 +35,7 @@ interface Asset {
 
 export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const apiFetch = useDashboardFetch();
-  const [list, setList] = useState<Asset[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [type, setType] = useState("");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -46,20 +47,22 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchList = useCallback(() => {
-    apiFetch(`/api/clients/${clientId}/brand-assets`)
-      .then(async (r) => {
-        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
-        return r.json();
-      })
-      .then((data) => setList(Array.isArray(data) ? data : []))
-      .catch(() => { notify.error("Network error loading brand assets"); setList([]); })
-      .finally(() => setLoading(false));
-  }, [clientId, apiFetch]);
+  const { data: list = [], isLoading: loading } = useQuery<Asset[]>({
+    queryKey: queryKeys.brandAssets(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets`);
+      if (!r.ok) {
+        toastApiError(r.status, (await r.json().catch(() => ({}))).error);
+        return [];
+      }
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
+  });
 
-  useEffect(() => {
-    fetchList();
-  }, [fetchList]);
+  const fetchList = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.brandAssets(clientId) });
+  }, [queryClient, clientId]);
 
   const resetForm = () => {
     setType("");

@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi } from '@/lib/errors';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { queryKeys } from '@/lib/query-client';
 
 interface VoiceCheckResult {
   score: number;
@@ -26,8 +28,7 @@ interface VoiceDna {
 
 export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const apiFetch = useDashboardFetch();
-  const [voiceDna, setVoiceDna] = useState<VoiceDna | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [voiceCheckOpen, setVoiceCheckOpen] = useState(false);
@@ -35,6 +36,24 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<VoiceCheckResult | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
+
+  const { data: voiceDna, isLoading: loading } = useQuery<VoiceDna | null>({
+    queryKey: queryKeys.brandVoice(clientId),
+    queryFn: async () => {
+      try {
+        const r = await apiFetch(`/api/clients/${clientId}/brand-voice`);
+        if (!r.ok) return null;
+        const d = await r.json();
+        return d?.voiceDna ?? null;
+      } catch (err) {
+        console.error('[BrandVoiceCard] fetch error:', err);
+        notify.error('Failed to load brand voice data');
+        return null;
+      }
+    },
+  });
+  const setVoiceDna = (next: VoiceDna | null) =>
+    queryClient.setQueryData(queryKeys.brandVoice(clientId), next);
 
   const scoreColor = (verdict: VoiceCheckResult['verdict']) => {
     if (verdict === 'on_brand') return 'text-emerald-600';
@@ -65,17 +84,6 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
       setChecking(false);
     }
   };
-
-  useEffect(() => {
-    apiFetch(`/api/clients/${clientId}/brand-voice`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((d) => { if (d?.voiceDna) setVoiceDna(d.voiceDna); })
-      .catch((err) => {
-        console.error('[BrandVoiceCard] fetch error:', err);
-        notify.error('Failed to load brand voice data');
-      })
-      .finally(() => setLoading(false));
-  }, [apiFetch, clientId]);
 
   const generate = async () => {
     setGenerating(true);

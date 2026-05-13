@@ -8,6 +8,8 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { BrandVoiceCard } from "@/components/dashboard/BrandVoiceCard";
 import { BrandPreviewCard } from "@/components/dashboard/BrandPreviewCard";
 import { parseApiError } from "@/lib/api-error";
+import { useClientDetail } from "@/hooks/use-client-detail";
+import { useAuthSessionCapabilities } from "@/hooks/use-auth-session-capabilities";
 
 const STEPS = [
   "Color palette",
@@ -70,15 +72,16 @@ export default function BrandBlueprintPage() {
   const params = useParams();
   const clientId = params.clientId as string;
   const apiFetch = useDashboardFetch();
+  const { data: cachedClient } = useClientDetail(clientId);
+  const { canEdit } = useAuthSessionCapabilities();
   const [step, setStep] = useState(0);
   const [kit, setKit] = useState<BrandKitForm>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [canEdit, setCanEdit] = useState(true);
   const [moodUrl, setMoodUrl] = useState("");
   const [moodName, setMoodName] = useState("");
-  const [businessName, setBusinessName] = useState("Your brand");
-  const [industry, setIndustry] = useState<string | undefined>();
+  const businessName = cachedClient?.businessName ?? "Your brand";
+  const industry = cachedClient?.industry ?? undefined;
 
   const load = useCallback(async () => {
     const res = await apiFetch(`/api/clients/${clientId}/brand-blueprint`);
@@ -101,21 +104,7 @@ export default function BrandBlueprintPage() {
 
   useEffect(() => {
     load();
-    void apiFetch(`/api/clients/${clientId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { businessName?: string; industry?: string } | null) => {
-        if (d?.businessName) setBusinessName(d.businessName);
-        if (d?.industry) setIndustry(d.industry);
-      })
-      .catch(() => {});
-    apiFetch(`/api/auth/me`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((me) => {
-        const p = me?.permissions ?? [];
-        setCanEdit(p.includes("clients.edit") || me?.agencyRole);
-      })
-      .catch(() => {});
-  }, [load, apiFetch]);
+  }, [load]);
 
   const savePartial = async (patch: Record<string, unknown>) => {
     setSaving(true);

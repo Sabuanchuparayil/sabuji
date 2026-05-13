@@ -4,10 +4,15 @@ export function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 30_000,
-        gcTime: 5 * 60_000,
-        retry: 2,
-        refetchOnWindowFocus: true,
+        // Stay fresh for 2 min so re-mounts (tab switches, navigations) don't
+        // refire identical network calls. Heavy AI/pulse responses don't change
+        // often and the user can always invalidate explicitly via mutations.
+        staleTime: 2 * 60_000,
+        gcTime: 10 * 60_000,
+        retry: 1,
+        // Refetching on every focus thrashes the BFF and visibly stalls
+        // navigation. We rely on explicit invalidation after mutations.
+        refetchOnWindowFocus: false,
         refetchOnReconnect: true,
       },
     },
@@ -22,4 +27,15 @@ export const queryKeys = {
   notificationUnread: () => ['notifications', 'unread-count'] as const,
   notificationsList: () => ['notifications', 'list'] as const,
   notificationsHistory: (limit: number) => ['notifications', 'history', limit] as const,
+  brandAssets: (clientId: string) => ['brand-assets', clientId] as const,
+  socialConnections: (clientId: string) => ['social-connections', clientId] as const,
+  approvals: (clientId: string) => ['approvals', clientId] as const,
+  adsCampaigns: (clientId: string) => ['ads-campaigns', clientId] as const,
+  brandVoice: (clientId: string) => ['brand-voice', clientId] as const,
+  stakeholders: (clientId: string) => ['stakeholders', clientId] as const,
+  campaignRequirements: (clientId: string) => ['campaign-requirements', clientId] as const,
+  creatives: (clientId: string) => ['creatives', clientId] as const,
+  creativeShares: (clientId: string) => ['creative-shares', clientId] as const,
+  creativeTemplates: (clientId: string) => ['creative-templates', clientId] as const,
+  agencyMe: () => ['agency-me'] as const,
 };

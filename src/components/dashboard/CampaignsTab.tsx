@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { queryKeys } from "@/lib/query-client";
 
 interface Campaign {
   id: string;
@@ -55,9 +57,7 @@ function normalizeCampaignList(data: unknown): Campaign[] {
 
 export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const apiFetch = useDashboardFetch();
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [connections, setConnections] = useState<Connection[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState({
@@ -69,37 +69,31 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
   });
   const [creating, setCreating] = useState(false);
 
-  const refetch = () => {
-    apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
-      .then(async (r) => {
-        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
-        return r.json();
-      })
-      .then((data) => setCampaigns(normalizeCampaignList(data)))
-      .catch(() => { notify.error('Network error loading campaigns'); setCampaigns([]); });
-  };
+  const { data: campaigns = [], isLoading: campaignsLoading } = useQuery<Campaign[]>({
+    queryKey: queryKeys.adsCampaigns(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`);
+      if (!r.ok) {
+        toastApiError(r.status, (await r.json().catch(() => ({}))).error);
+        return [];
+      }
+      return normalizeCampaignList(await r.json());
+    },
+  });
 
-  useEffect(() => {
-    let done = 0;
-    const check = () => {
-      done++;
-      if (done >= 2) setLoading(false);
-    };
-    apiFetch(`/api/social/ads/campaigns?clientId=${encodeURIComponent(clientId)}`)
-      .then(async (r) => {
-        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
-        return r.json();
-      })
-      .then((data) => { setCampaigns(normalizeCampaignList(data)); check(); })
-      .catch(() => { notify.error('Network error loading campaigns'); setCampaigns([]); check(); });
-    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
-      .then(async (r) => {
-        if (!r.ok) return [];
-        return r.json();
-      })
-      .then((data) => { setConnections(Array.isArray(data) ? data : []); check(); })
-      .catch(() => { setConnections([]); check(); });
-  }, [clientId, apiFetch]);
+  const { data: connections = [], isLoading: connectionsLoading } = useQuery<Connection[]>({
+    queryKey: queryKeys.socialConnections(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+      if (!r.ok) return [];
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
+  });
+
+  const loading = campaignsLoading || connectionsLoading;
+  const refetch = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.adsCampaigns(clientId) });
 
   const handleLaunch = async (id: string) => {
     setActionId(id);

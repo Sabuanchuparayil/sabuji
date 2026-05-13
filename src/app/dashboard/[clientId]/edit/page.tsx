@@ -9,6 +9,7 @@ import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useClientDetail } from '@/hooks/use-client-detail';
 
 interface ClientProfile {
   id: string;
@@ -62,8 +63,13 @@ export default function ClientEditPage() {
   const router = useRouter();
   const apiFetch = useDashboardFetch();
   const clientId = params.clientId as string;
+  const {
+    data: cachedClient,
+    isLoading: clientLoading,
+    isError: clientFailed,
+    invalidate: invalidateClient,
+  } = useClientDetail(clientId);
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -142,46 +148,43 @@ export default function ClientEditPage() {
     void loadSocialHandles();
   }, [loadSocialHandles]);
 
-  const fetchClient = useCallback(async () => {
-    try {
-      const res = await apiFetch(`/api/clients/${clientId}`);
-      if (!res.ok) throw new Error('Failed to load client');
-      const data = await res.json();
-      setProfile(data);
-      skipAutosaveRef.current = true;
-      setForm({
-        businessName: data.businessName ?? '',
-        industry: data.industry ?? '',
-        businessDescription: data.businessDescription ?? '',
-        targetAudience: data.targetAudience ?? '',
-        websiteUrl: data.websiteUrl ?? '',
-        competitorWebsites: data.competitorWebsites ?? [],
-        marketingGoals: data.marketingGoals ?? [],
-        primaryGoal: data.primaryGoal ?? '',
-        contactEmail: data.contactEmail ?? '',
-        contactName: data.contactName ?? '',
-        legalName: data.legalName ?? '',
-        businessLocation: data.businessLocation ?? '',
-        serviceArea: data.serviceArea ?? '',
-        currency: data.currency ?? 'USD',
-        timezone: data.timezone ?? '',
-        targetGeographies: data.targetGeographies ?? [],
-        languages: data.languages ?? [],
-        brandTone: data.brandTone ?? 'professional',
-        preferredPlatforms: data.preferredPlatforms ?? [],
-        clientNotes: data.clientNotes ?? '',
-      });
-    } catch {
-      setError('Failed to load client details');
-    } finally {
-      setLoading(false);
-      setTimeout(() => {
-        skipAutosaveRef.current = false;
-      }, 400);
+  useEffect(() => {
+    if (!cachedClient) {
+      if (clientFailed) setError('Failed to load client details');
+      return;
     }
-  }, [apiFetch, clientId]);
+    const data = cachedClient as unknown as ClientProfile;
+    setProfile(data);
+    skipAutosaveRef.current = true;
+    setForm({
+      businessName: data.businessName ?? '',
+      industry: data.industry ?? '',
+      businessDescription: data.businessDescription ?? '',
+      targetAudience: data.targetAudience ?? '',
+      websiteUrl: data.websiteUrl ?? '',
+      competitorWebsites: data.competitorWebsites ?? [],
+      marketingGoals: data.marketingGoals ?? [],
+      primaryGoal: data.primaryGoal ?? '',
+      contactEmail: data.contactEmail ?? '',
+      contactName: data.contactName ?? '',
+      legalName: data.legalName ?? '',
+      businessLocation: data.businessLocation ?? '',
+      serviceArea: data.serviceArea ?? '',
+      currency: data.currency ?? 'USD',
+      timezone: data.timezone ?? '',
+      targetGeographies: data.targetGeographies ?? [],
+      languages: data.languages ?? [],
+      brandTone: data.brandTone ?? 'professional',
+      preferredPlatforms: data.preferredPlatforms ?? [],
+      clientNotes: data.clientNotes ?? '',
+    });
+    const t = setTimeout(() => {
+      skipAutosaveRef.current = false;
+    }, 400);
+    return () => clearTimeout(t);
+  }, [cachedClient, clientFailed]);
 
-  useEffect(() => { fetchClient(); }, [fetchClient]);
+  const loading = clientLoading && !profile;
 
   const removeSocialProfile = async (rowId: string) => {
     const ok = await requestConfirm({
@@ -253,6 +256,7 @@ export default function ClientEditPage() {
         throw new Error(data.error ?? 'Failed to save');
       }
       setSuccess('Client profile updated successfully');
+      void invalidateClient();
       setTimeout(() => router.push(`/dashboard/${clientId}`), 1200);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to save changes');

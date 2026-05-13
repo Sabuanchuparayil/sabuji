@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
 import { AdAccountSelector } from './AdAccountSelector';
+import { queryKeys } from '@/lib/query-client';
 
 interface Connection {
   id: string;
@@ -34,9 +36,7 @@ const PLATFORMS: Array<{ id: string; label: string; supported: boolean; connectM
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
-  const [connections, setConnections] = useState<Connection[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [blueskyOpen, setBlueskyOpen] = useState(false);
@@ -44,47 +44,35 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
   const [bskyAppPassword, setBskyAppPassword] = useState('');
   const [bskyBusy, setBskyBusy] = useState(false);
 
-  useEffect(() => {
-    setLoadError(null);
-    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
-      .then(async (r) => {
-        if (!r.ok) {
-          const data = await r.json().catch(() => ({}));
-          const base = typeof data?.error === 'string' ? data.error : `Failed to load connections (${r.status})`;
-          const hint502 =
-            r.status === 502 || r.status === 503
-              ? " Usually means the Social microservice is down or SOCIAL_SERVICE_URL is wrong—check Railway logs for social-service."
-              : "";
-          const msg = base + hint502;
-          if (r.status === 401 || r.status === 403) {
-            setLoadError(msg);
-          } else if (r.status >= 500 || r.status === 502) {
-            setLoadError(msg);
-            notify.error(base);
-          } else {
-            notify.error(base);
-          }
-          return [];
-        }
-        return r.json();
-      })
-      .then((data) => setConnections(Array.isArray(data) ? data : []))
-      .catch((err) => {
-        notify.error('Network error loading connections');
-        console.error('[ConnectionsTab] fetch error:', err);
-        setLoadError('Could not reach the app. Check your network, then use Try again below.');
-        setConnections([]);
-      })
-      .finally(() => setLoading(false));
-  }, [clientId, apiFetch]);
+  const {
+    data: connections = [],
+    isLoading: loading,
+    error: queryErr,
+  } = useQuery<Connection[]>({
+    queryKey: queryKeys.socialConnections(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        const base = typeof data?.error === 'string' ? data.error : `Failed to load connections (${r.status})`;
+        const hint502 =
+          r.status === 502 || r.status === 503
+            ? " Usually means the Social microservice is down or SOCIAL_SERVICE_URL is wrong—check Railway logs for social-service."
+            : "";
+        if (r.status >= 500 || r.status === 502) notify.error(base);
+        else if (r.status !== 401 && r.status !== 403) notify.error(base);
+        const err = new Error(base + hint502) as Error & { status?: number };
+        err.status = r.status;
+        throw err;
+      }
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
+  });
+  const loadError = queryErr instanceof Error ? queryErr.message : null;
 
   const reloadConnections = () =>
-    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => {
-      if (r.ok) {
-        const data = await r.json();
-        setConnections(Array.isArray(data) ? data : []);
-      }
-    });
+    queryClient.invalidateQueries({ queryKey: queryKeys.socialConnections(clientId) });
 
   const handleConnect = async (platform: string, connectMode?: ConnectMode) => {
     if (connectMode === 'bluesky') {
@@ -166,7 +154,10 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
     try {
       const res = await apiFetch(`/api/social/connections/${id}`, { method: 'DELETE' });
       if (res.ok) {
-        setConnections((prev) => prev.filter((c) => c.id !== id));
+        queryClient.setQueryData<Connection[]>(
+          queryKeys.socialConnections(clientId),
+          (prev) => (prev ?? []).filter((c) => c.id !== id),
+        );
         notify.success('Account disconnected');
       } else {
         const data = await res.json().catch(() => ({}));
@@ -203,7 +194,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
             <p className="text-sm font-medium text-amber-800">Unable to load platform connections</p>
             <p className="text-xs text-amber-800 mt-0.5 whitespace-pre-wrap">{loadError}</p>
             <button
-              onClick={() => { setLoading(true); setLoadError(null); apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); setLoadError(typeof d?.error === 'string' ? d.error : `Error ${r.status}`); return []; } return r.json(); }).then((data) => setConnections(Array.isArray(data) ? data : [])).catch(() => setConnections([])).finally(() => setLoading(false)); }}
+              onClick={() => { void reloadConnections(); }}
               className="mt-2 text-xs font-medium text-amber-700 hover:text-amber-900 underline"
             >
               Try again

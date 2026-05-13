@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { toastApiError } from '@/lib/errors';
+import { queryKeys } from '@/lib/query-client';
 
 interface ApprovalRequest {
   id: string;
@@ -24,23 +26,22 @@ interface PendingApprovalsProps {
 
 export function PendingApprovals({ clientId, onUpdated, canEdit = true }: PendingApprovalsProps) {
   const apiFetch = useDashboardFetch();
-  const [list, setList] = useState<ApprovalRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [actionId, setActionId] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiFetch(`/api/clients/${clientId}/approvals`)
-      .then(async (r) => {
-        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
-        return r.json();
-      })
-      .then((data) => {
-        const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
-        setList(rows.filter((a: ApprovalRequest) => a.status === 'pending'));
-      })
-      .catch(() => { notify.error('Network error loading approvals'); setList([]); })
-      .finally(() => setLoading(false));
-  }, [clientId, apiFetch]);
+  const { data: list = [], isLoading: loading } = useQuery<ApprovalRequest[]>({
+    queryKey: queryKeys.approvals(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/clients/${clientId}/approvals`);
+      if (!r.ok) {
+        toastApiError(r.status, (await r.json().catch(() => ({}))).error);
+        return [];
+      }
+      const data = await r.json();
+      const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+      return rows.filter((a: ApprovalRequest) => a.status === 'pending');
+    },
+  });
 
   const handleReview = async (id: string, status: 'approved' | 'rejected') => {
     setActionId(id);
@@ -51,7 +52,10 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
         body: JSON.stringify({ status }),
       });
       if (res.ok) {
-        setList((prev) => prev.filter((a) => a.id !== id));
+        queryClient.setQueryData<ApprovalRequest[]>(
+          queryKeys.approvals(clientId),
+          (prev) => (prev ?? []).filter((a) => a.id !== id),
+        );
         notify.success(`Approval ${status}`);
         onUpdated?.();
       } else {

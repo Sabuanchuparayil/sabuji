@@ -14,7 +14,7 @@ interface CacheEntry {
 let moduleCache: CacheEntry | null = null;
 let inflightPromise: Promise<AgencyData> | null = null;
 
-const STALE_MS = 30_000;
+const STALE_MS = 2 * 60_000;
 
 export function useAgencyMe() {
   const apiFetch = useDashboardFetch();
