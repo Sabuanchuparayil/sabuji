@@ -1,4 +1,4 @@
-import { svcLog } from "@sabuji/shared";
+import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -745,6 +745,7 @@ function buildSlots(
 
 /** POST /clients/:clientId/content/batch — agency only; supports multi-platform strategy-driven generation */
 router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
+  extendRequestTimeout(req, 600_000);
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate batch content" });
   try {
     const { clientId } = req.params;

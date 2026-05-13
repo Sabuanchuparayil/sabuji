@@ -237,7 +237,7 @@ Provide a JSON response with EXACTLY this structure:
 }`;
 
   try {
-    const anthropic = new Anthropic({ apiKey: ai.apiKey });
+    const anthropic = new Anthropic({ apiKey: ai.apiKey, timeout: 90_000 });
     const response = await anthropic.messages.create({
       model: ai.model,
       max_tokens: 2000,

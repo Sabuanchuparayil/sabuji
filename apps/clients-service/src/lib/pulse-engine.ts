@@ -138,64 +138,96 @@ interface ExtractedMeta {
 }
 
 const KEYWORD_STOP = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "from",
-  "your",
-  "our",
-  "this",
-  "that",
-  "have",
-  "has",
-  "are",
-  "was",
-  "were",
-  "been",
-  "will",
-  "can",
-  "all",
-  "new",
-  "get",
-  "more",
-  "best",
-  "top",
-  "how",
-  "why",
-  "what",
-  "when",
-  "where",
-  "who",
-  "into",
-  "over",
-  "such",
-  "just",
-  "also",
-  "here",
-  "home",
-  "page",
-  "read",
-  "view",
-  "click",
-  "learn",
-  "about",
-  "services",
-  "welcome",
+  // determiners & articles
+  "the", "this", "that", "these", "those", "every", "each", "some", "any",
+  // pronouns
+  "you", "your", "yours", "our", "ours", "their", "theirs", "its",
+  "his", "her", "hers", "him", "she", "they", "them", "who", "whom",
+  "which", "what", "whose", "whoever",
+  // prepositions & conjunctions
+  "and", "but", "for", "nor", "yet", "with", "from", "into", "over",
+  "under", "between", "through", "about", "after", "before", "during",
+  "without", "within", "against", "along", "among", "around", "upon",
+  "onto", "toward", "towards", "across", "behind", "below", "beneath",
+  "beside", "beyond", "since", "until", "near",
+  // common verbs & auxiliaries
+  "have", "has", "had", "having", "was", "were", "been", "being",
+  "will", "would", "shall", "should", "can", "could", "may", "might",
+  "must", "need", "dare", "get", "gets", "got", "getting", "let",
+  "lets", "make", "makes", "made", "take", "takes", "took", "taken",
+  "give", "gives", "gave", "given", "keep", "keeps", "kept",
+  "come", "comes", "came", "coming", "going", "goes", "went", "gone",
+  "know", "knows", "knew", "known", "think", "thinks", "thought",
+  "say", "says", "said", "tell", "tells", "told", "ask", "asks", "asked",
+  "see", "sees", "saw", "seen", "look", "looks", "looked", "looking",
+  "find", "finds", "found", "want", "wants", "wanted", "put", "puts",
+  "use", "uses", "used", "using", "try", "tries", "tried",
+  "call", "calls", "called", "run", "runs", "show", "shows", "shown",
+  "feel", "feels", "felt", "help", "helps", "helped",
+  "set", "turn", "bring", "brings", "brought",
+  "are", "not", "don", "didn", "doesn", "isn", "wasn", "weren",
+  "won", "wouldn", "couldn", "shouldn", "hasn", "hadn", "haven",
+  // adverbs & fillers
+  "very", "really", "extremely", "quite", "rather", "almost", "already",
+  "always", "never", "often", "sometimes", "usually", "still", "even",
+  "just", "also", "too", "only", "well", "much", "many", "most",
+  "more", "less", "least", "enough", "back", "then", "than",
+  "now", "here", "there", "where", "when", "how", "why",
+  // generic adjectives
+  "good", "great", "best", "better", "nice", "fine", "big", "small",
+  "new", "old", "first", "last", "next", "other", "same", "different",
+  "right", "sure", "true", "real", "full", "free", "long", "high",
+  "low", "able", "available", "easy", "hard", "open", "close",
+  "friendly", "quick", "fast", "slow", "early", "late",
+  // generic website/UI words
+  "home", "page", "site", "website", "web", "online", "read", "view",
+  "click", "learn", "visit", "contact", "request", "submit", "send",
+  "welcome", "thanks", "thank", "please", "sorry", "hello",
+  "services", "service", "support", "information", "info", "details",
+  "latest", "update", "updates", "news", "blog", "post", "posts",
+  "all", "top", "like", "way", "day", "time", "year", "today",
+  "number", "part", "place", "case", "point", "group", "company",
+  "world", "area", "work", "fact", "lot", "end", "bit",
 ]);
 
 function topKeywordsFromHeadings(headings: string[], limit = 24): string[] {
   const freq = new Map<string, number>();
   for (const h of headings) {
     for (const w of h.toLowerCase().split(/\W+/)) {
-      if (w.length < 3 || KEYWORD_STOP.has(w)) continue;
+      if (w.length < 4 || KEYWORD_STOP.has(w)) continue;
       freq.set(w, (freq.get(w) ?? 0) + 1);
     }
   }
-  return [...freq.entries()]
+
+  const bigrams = new Map<string, number>();
+  for (const h of headings) {
+    const words = h.toLowerCase().split(/\W+/).filter((w) => w.length >= 3 && !KEYWORD_STOP.has(w));
+    for (let i = 0; i < words.length - 1; i++) {
+      const bg = `${words[i]} ${words[i + 1]}`;
+      bigrams.set(bg, (bigrams.get(bg) ?? 0) + 1);
+    }
+  }
+
+  const bigramEntries = [...bigrams.entries()]
+    .filter(([, c]) => c >= 2)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([k]) => k);
+    .slice(0, Math.ceil(limit / 3));
+
+  const usedInBigram = new Set<string>();
+  for (const [bg] of bigramEntries) {
+    for (const w of bg.split(" ")) usedInBigram.add(w);
+  }
+
+  const singleEntries = [...freq.entries()]
+    .filter(([w]) => !usedInBigram.has(w))
+    .sort((a, b) => b[1] - a[1]);
+
+  const results: string[] = bigramEntries.map(([k]) => k);
+  for (const [k] of singleEntries) {
+    if (results.length >= limit) break;
+    results.push(k);
+  }
+  return results;
 }
 
 function extractTechIndicatorsFromHtml(html: string): string[] {
@@ -1171,8 +1203,8 @@ export async function executePulseScan(
     console.warn(`[pulse] Follower estimates: 0/${handlesWithFollowers.length} returned data (live + cached). Handles: ${handlesWithFollowers.map((h) => `${h.platform}:${h.handle}`).join(", ")}`);
   }
 
-  const MAX_COMPETITORS_IN_PULSE = 5;
-  const MAX_COMPETITOR_SOCIAL_FETCHES = 8;
+  const MAX_COMPETITORS_IN_PULSE = 10;
+  const MAX_COMPETITOR_SOCIAL_FETCHES = 20;
   const discoverySummary = summarizeDiscoveryExtras(client.discoveryExtras);
 
   const ownSiteNorm = client.websiteUrl
@@ -1402,8 +1434,12 @@ export async function executePulseScan(
   }
 
   const crawledOk = scanOutputs.filter((o) => o.base.crawlOk).length;
-  if (competitorUrls.length > 0 && crawledOk === 0) {
-    console.warn(`[pulse] Competitor crawl: 0/${competitorUrls.length} succeeded. URLs: ${competitorUrls.join(", ")}. Errors: ${scanOutputs.map((o) => o.base.error ?? "empty page").join("; ")}`);
+  const withSocialLinks = scanOutputs.filter((o) => o.links.length > 0).length;
+  if (competitorUrls.length > 0) {
+    console.info(`[pulse] Competitor scan: ${crawledOk}/${competitorUrls.length} crawled, ${withSocialLinks}/${competitorUrls.length} have social links. Total unique discoveries: pending.`);
+    if (crawledOk === 0) {
+      console.warn(`[pulse] Competitor crawl: 0/${competitorUrls.length} succeeded. URLs: ${competitorUrls.join(", ")}. Errors: ${scanOutputs.map((o) => o.base.error ?? "empty page").join("; ")}`);
+    }
   }
 
   const socialDiscoveries: Array<{ platform: string; handle: string; profileUrl: string }> = [];
@@ -1424,6 +1460,10 @@ export async function executePulseScan(
   if (toFetchComp.length > 0) {
     try {
       compFollowerResults = await fetchFollowerCounts(toFetchComp);
+      const fetched = compFollowerResults.filter((f) => f.followers != null).length;
+      if (fetched < toFetchComp.length) {
+        console.warn(`[pulse] Competitor followers: ${fetched}/${toFetchComp.length} returned data. Missing: ${compFollowerResults.filter((f) => f.followers == null).map((f) => `${f.platform}:${f.handle}`).join(", ")}`);
+      }
     } catch (e) {
       console.warn("[pulse] Competitor follower fetch failed:", e);
     }
@@ -1446,7 +1486,7 @@ export async function executePulseScan(
         };
       })
       .filter((x): x is NonNullable<typeof x> => x != null)
-      .slice(0, 6);
+      .slice(0, 8);
     return { ...out.base, socialProfiles };
   });
 

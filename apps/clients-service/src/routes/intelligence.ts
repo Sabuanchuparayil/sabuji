@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -86,6 +86,7 @@ function intelligenceBriefErrorPayload(e: unknown): { status: number; body: Reco
 
 /** POST /clients/:clientId/intelligence — generate Brand Intelligence Brief */
 router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
+  extendRequestTimeout(req, 180_000);
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate intelligence brief" });
   const { clientId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);

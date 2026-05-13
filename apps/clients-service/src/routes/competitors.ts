@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -270,6 +270,7 @@ router.get("/trends", ensureAgencyRead, async (req: any, res) => {
 
 /** POST /clients/:clientId/competitors/swot — AI-powered SWOT analysis for a competitor */
 router.post("/swot", ensureAgencyRead, aiRateLimit("strategy"), async (req: any, res) => {
+  extendRequestTimeout(req, 180_000);
   const { clientId } = req.params;
   const { competitorUrl } = req.body ?? {};
 
@@ -385,6 +386,7 @@ Return ONLY valid JSON with this structure:
 
 /** POST /clients/:clientId/competitors/scan — trigger on-demand rescan */
 router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
+  extendRequestTimeout(req, 300_000);
   const { clientId } = req.params;
   const { url } = req.body ?? {};
 
@@ -537,6 +539,7 @@ async function verifySuggestionWithSerper(
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 /** POST /clients/:clientId/competitors/suggest — AI geography-aware competitor suggestions */
 router.post("/suggest", ensureAgencyWrite, aiRateLimit("competitor_suggest"), async (req: any, res) => {
+  extendRequestTimeout(req, 180_000);
   const { clientId } = req.params;
   const client = await prisma.client.findUnique({
     where: { id: clientId },

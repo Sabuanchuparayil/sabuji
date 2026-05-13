@@ -206,5 +206,5 @@ export function createAiClient(
   if (p === "google" || p === "gemini") {
     return new GeminiCompatClient(apiKey);
   }
-  return new Anthropic({ apiKey }) as unknown as UnifiedAiClient;
+  return new Anthropic({ apiKey, timeout: 90_000 }) as unknown as UnifiedAiClient;
 }

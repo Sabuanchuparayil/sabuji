@@ -27,9 +27,8 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   }, [apiFetch, clientId]);
 
   const steps: Step[] = useMemo(() => {
-    const handles = client.socialHandles ?? [];
     const connected = client.connectedPlatforms?.length ?? 0;
-    const channelsDone = handles.length > 0 || connected > 0;
+    const channelsDone = connected > 0;
     const voiceDone = hasBrandVoice === true;
     const strategyDone = !!client.marketingStrategy;
     const cal = client.contentCalendar ?? [];
@@ -73,6 +72,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   const onboardingComplete = (client.onboardingStatus ?? '').toLowerCase() === 'complete';
   const showGuide = !onboardingComplete || doneCount < 3;
 
+  if (hasBrandVoice === null) return null;
   if (!showGuide || doneCount >= 5) return null;
 
   const progressLabel = !onboardingComplete ? 'Finish activating this brand' : 'Almost there';

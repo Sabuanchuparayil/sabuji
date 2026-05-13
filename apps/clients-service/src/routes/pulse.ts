@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { extendRequestTimeout } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 import { executePulseScan, PulseScanHttpError } from "../lib/pulse-engine";
@@ -9,6 +10,7 @@ const router = Router({ mergeParams: true });
 
 /** POST /clients/:clientId/pulse — run a Pulse Check (crawl website, analyze social presence, compute presence score) */
 router.post("/", async (req: any, res) => {
+  extendRequestTimeout(req, 300_000);
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can run pulse checks" });
   const { clientId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);

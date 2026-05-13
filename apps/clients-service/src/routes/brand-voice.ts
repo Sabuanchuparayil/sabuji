@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -92,6 +92,7 @@ Return JSON:
 
 /** POST /clients/:clientId/brand-voice — auto-extract Brand Voice DNA from existing content */
 router.post("/", aiRateLimit("content"), async (req: any, res) => {
+  extendRequestTimeout(req, 180_000);
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate brand voice" });
   const { clientId } = req.params;
   const allowed = await canAccessClient(req.user, clientId);

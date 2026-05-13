@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { createAiClient } from "../lib/ai-client";
 import { prisma } from "../lib/db";
@@ -80,6 +80,7 @@ router.get("/", async (req: any, res) => {
 
 /** POST /clients/:clientId/strategy — agency only */
 router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
+  extendRequestTimeout(req, 300_000);
   const { clientId } = req.params;
   svcLog.info("[strategy] POST received", { clientId });
   if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate strategy" });

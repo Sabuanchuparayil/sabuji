@@ -41,7 +41,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({ limit: "1mb" }));
-app.use(requestTimeout(30_000));
+app.use(requestTimeout(120_000));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 

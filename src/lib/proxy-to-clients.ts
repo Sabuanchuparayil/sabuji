@@ -90,7 +90,8 @@ export async function proxyToClients(
       { status: 400, headers: { "x-correlation-id": correlationId } }
     );
   }
-  const timeoutMs = 180_000;
+  const isWrite = request.method !== "GET" && request.method !== "HEAD";
+  const timeoutMs = isWrite ? 600_000 : 180_000;
   const cb = getCircuitBreaker("clients-service", { failureThreshold: 5, resetTimeoutMs: 30_000 });
   let res: Response;
   try {
@@ -103,7 +104,7 @@ export async function proxyToClients(
           body: body || undefined,
           signal: AbortSignal.timeout(timeoutMs),
         },
-        { maxRetries: 2, baseDelayMs: 500 },
+        { maxRetries: isWrite ? 0 : 2, baseDelayMs: 500 },
       ),
     );
   } catch (err) {

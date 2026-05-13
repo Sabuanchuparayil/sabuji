@@ -78,6 +78,7 @@ export async function proxyToIntelligence(
     );
   }
 
+  const isWrite = request.method !== "GET" && request.method !== "HEAD";
   let res: Response;
   try {
     res = await fetchWithRetry(
@@ -86,9 +87,9 @@ export async function proxyToIntelligence(
         method: request.method,
         headers,
         body: body || undefined,
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(isWrite ? 120_000 : 25_000),
       },
-      { maxRetries: 2, baseDelayMs: 500 },
+      { maxRetries: isWrite ? 0 : 2, baseDelayMs: 500 },
     );
   } catch (err) {
     console.error("[proxy-to-intelligence] fetch failed:", err instanceof Error ? err.message : err, "url:", url.toString());
