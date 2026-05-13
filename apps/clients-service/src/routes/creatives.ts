@@ -99,11 +99,6 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const name = typeof body.name === "string" ? body.name.trim() || null : null;
   const agencyId = req.user.agencyId ?? null;
 
-  // #region agent log
-  fetch('http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fea104'},body:JSON.stringify({sessionId:'fea104',location:'creatives.ts:100',message:'generate-entry',data:{agencyId,userId:req.user?.id,hasAgencyId:!!agencyId},timestamp:Date.now(),hypothesisId:'H-B'})}).catch(()=>{});
-  console.log(`[DEBUG-fea104] creatives/generate agencyId=${agencyId} userId=${req.user?.id}`);
-  // #endregion
-
   const MAX_REF_BYTES = 4 * 1024 * 1024;
   let referenceImage: string | undefined;
   let referenceImageMime: string | undefined;
@@ -237,10 +232,6 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   // 3. Nothing worked — refund credits, return warning
   if (!imageUrl) {
-    // #region agent log
-    fetch('http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fea104'},body:JSON.stringify({sessionId:'fea104',location:'creatives.ts:239',message:'no-image-returning-placeholder',data:{agencyId,source},timestamp:Date.now(),hypothesisId:'H-C'})}).catch(()=>{});
-    console.log(`[DEBUG-fea104] creatives/generate NO IMAGE — returning placeholder. agencyId=${agencyId} source=${source}`);
-    // #endregion
     if (agencyId) {
       refundCredits(agencyId, creditCost).catch(() => {});
     }

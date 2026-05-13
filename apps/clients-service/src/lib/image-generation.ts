@@ -347,48 +347,21 @@ export async function generateImage(
   const chain: AiResolvedConfig[] = [];
   const seen = new Set<string>();
 
-  // #region agent log
-  const _dbg = (msg: string, data: Record<string, unknown>) => { fetch('http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fea104'},body:JSON.stringify({sessionId:'fea104',location:'image-generation.ts',message:msg,data,timestamp:Date.now()})}).catch(()=>{}); };
-  _dbg('generateImage-entry', { agencyId, hasRef: !!referenceImage });
-  console.log(`[DEBUG-fea104] generateImage entry agencyId=${agencyId}`);
-  // #endregion
-
   try {
     const raw = await getAiConfigChain(agencyId, "image_generation");
-    console.log(`[image-gen] image_generation chain: ${raw.length} providers [${raw.map(c => c.provider ?? "?").join(", ")}]`);
-    // #region agent log
-    _dbg('image_generation-chain', { hypothesisId: 'H-C', count: raw.length, providers: raw.map(c => ({ provider: c.provider, model: c.model, keyLen: c.apiKey?.length ?? 0 })) });
-    // #endregion
     collectImageCapable(raw, chain, seen);
-  } catch (err) {
-    // #region agent log
-    _dbg('image_generation-chain-error', { hypothesisId: 'H-C', error: err instanceof Error ? err.message : String(err) });
-    console.log(`[DEBUG-fea104] image_generation chain threw: ${err instanceof Error ? err.message : err}`);
-    // #endregion
+  } catch {
+    /* no image_generation config at all */
   }
 
   if (chain.length === 0) {
     try {
       const raw = await getAiConfigChain(agencyId, "content");
-      console.log(`[image-gen] content chain fallback: ${raw.length} providers [${raw.map(c => c.provider ?? "?").join(", ")}]`);
-      // #region agent log
-      _dbg('content-chain-fallback', { hypothesisId: 'H-C', count: raw.length, providers: raw.map(c => ({ provider: c.provider, model: c.model, keyLen: c.apiKey?.length ?? 0 })) });
-      // #endregion
       collectImageCapable(raw, chain, seen);
-    } catch (err) {
-      // #region agent log
-      _dbg('content-chain-error', { hypothesisId: 'H-C', error: err instanceof Error ? err.message : String(err) });
-      console.log(`[DEBUG-fea104] content chain threw: ${err instanceof Error ? err.message : err}`);
-      // #endregion
+    } catch {
+      /* no content config either */
     }
   }
-
-  // #region agent log
-  const hasEnvOpenAI = !!process.env.OPENAI_API_KEY?.trim();
-  const hasEnvGoogle = !!(process.env.GOOGLE_AI_KEY?.trim() || process.env.GEMINI_API_KEY?.trim());
-  _dbg('env-fallback-check', { hypothesisId: 'H-D', hasEnvOpenAI, hasEnvGoogle, chainSoFar: chain.length });
-  console.log(`[DEBUG-fea104] env keys: OPENAI_API_KEY=${hasEnvOpenAI} GOOGLE_AI_KEY=${!!process.env.GOOGLE_AI_KEY?.trim()} GEMINI_API_KEY=${!!process.env.GEMINI_API_KEY?.trim()} chainSoFar=${chain.length}`);
-  // #endregion
 
   if (!seen.has("openai:" + (process.env.OPENAI_API_KEY?.trim()?.slice(0, 12) ?? ""))) {
     const envKey = process.env.OPENAI_API_KEY?.trim();
@@ -402,11 +375,6 @@ export async function generateImage(
     chain.push({ apiKey: envGoogle, model: "imagen-4.0-generate-001", provider: "google" });
   }
 
-  // #region agent log
-  _dbg('final-chain', { count: chain.length, providers: chain.map(c => c.provider) });
-  // #endregion
-  console.log(`[image-gen] final chain: ${chain.length} image-capable providers [${chain.map(c => c.provider).join(", ")}]`);
-
   for (let i = 0; i < chain.length; i++) {
     const cfg = chain[i];
     const provider = cfg.provider?.toLowerCase() ?? "";
@@ -414,18 +382,9 @@ export async function generateImage(
     if (!adapter) continue;
 
     try {
-      console.log(`[image-gen] trying ${adapter.label} (${i + 1}/${chain.length})${referenceImage ? " +ref" : ""}`);
       const url = await adapter.fn(cfg.apiKey, prompt, size, cfg.model, referenceImage);
-      // #region agent log
-      _dbg('provider-result', { hypothesisId: 'H-E', provider, label: adapter.label, hasUrl: !!url, urlLen: url?.length ?? 0 });
-      console.log(`[DEBUG-fea104] provider ${adapter.label} result: hasUrl=${!!url}`);
-      // #endregion
       if (url) return { url, source: adapter.label };
     } catch (err) {
-      // #region agent log
-      _dbg('provider-error', { hypothesisId: 'H-E', provider, label: adapter.label, error: err instanceof Error ? err.message : String(err) });
-      console.log(`[DEBUG-fea104] provider ${adapter.label} error: ${err instanceof Error ? err.message : err}`);
-      // #endregion
       console.warn(`[image-gen] ${adapter.label} failed:`, err instanceof Error ? err.message : err);
     }
   }
