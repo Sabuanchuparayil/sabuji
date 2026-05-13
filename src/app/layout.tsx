@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
@@ -25,7 +25,6 @@ export async function generateMetadata(): Promise<Metadata> {
       description: b.tagline || undefined,
     },
     manifest: "/manifest.json",
-    themeColor: "#4f46e5",
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
@@ -33,6 +32,10 @@ export async function generateMetadata(): Promise<Metadata> {
     },
   };
 }
+
+export const viewport: Viewport = {
+  themeColor: "#4f46e5",
+};
 
 export default async function RootLayout({
   children,
