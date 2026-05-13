@@ -251,10 +251,36 @@ const PROVIDER_ADAPTERS: Record<string, { fn: ProviderFn; label: string }> = {
   gemini: { fn: generateWithGemini, label: "gemini-imagen" },
 };
 
+const IMAGE_CAPABLE_PROVIDERS = new Set(Object.keys(PROVIDER_ADAPTERS));
+
+/**
+ * Collect image-capable providers from a config chain, deduplicating by provider+key prefix.
+ */
+function collectImageCapable(
+  providers: AiResolvedConfig[],
+  into: AiResolvedConfig[],
+  seen: Set<string>,
+): void {
+  for (const p of providers) {
+    const prov = p.provider?.toLowerCase() ?? "";
+    if (!IMAGE_CAPABLE_PROVIDERS.has(prov)) continue;
+    const dedupKey = `${prov}:${p.apiKey.slice(0, 12)}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    into.push(p);
+  }
+}
+
 /**
  * Generate an image using the admin-configured AI provider chain with automatic fallback.
  * Optionally accepts a reference image for style/content guidance.
  * Returns null only when every provider fails.
+ *
+ * Resolution order:
+ *   1. Admin "image_generation" action → filter for image-capable providers
+ *   2. Admin "content" action → filter for image-capable providers
+ *   3. Env-level OPENAI_API_KEY
+ *   4. Env-level GOOGLE_AI_KEY / GEMINI_API_KEY
  */
 export async function generateImage(
   agencyId: string | null,
@@ -262,17 +288,40 @@ export async function generateImage(
   size: ImageSize,
   referenceImage?: ReferenceImage,
 ): Promise<ImageGenResult | null> {
-  let chain: AiResolvedConfig[] = [];
+  const chain: AiResolvedConfig[] = [];
+  const seen = new Set<string>();
+
   try {
-    chain = await getAiConfigChain(agencyId, "image_generation");
+    const raw = await getAiConfigChain(agencyId, "image_generation");
+    console.log(`[image-gen] image_generation chain: ${raw.length} providers [${raw.map(c => c.provider ?? "?").join(", ")}]`);
+    collectImageCapable(raw, chain, seen);
   } catch {
-    // Fall back to "content" chain if no dedicated image_generation config
+    /* no image_generation config at all */
+  }
+
+  if (chain.length === 0) {
     try {
-      chain = await getAiConfigChain(agencyId, "content");
+      const raw = await getAiConfigChain(agencyId, "content");
+      console.log(`[image-gen] content chain fallback: ${raw.length} providers [${raw.map(c => c.provider ?? "?").join(", ")}]`);
+      collectImageCapable(raw, chain, seen);
     } catch {
-      // No admin-configured providers at all
+      /* no content config either */
     }
   }
+
+  if (!seen.has("openai:" + (process.env.OPENAI_API_KEY?.trim()?.slice(0, 12) ?? ""))) {
+    const envKey = process.env.OPENAI_API_KEY?.trim();
+    if (envKey) {
+      chain.push({ apiKey: envKey, model: "dall-e-3", provider: "openai" });
+    }
+  }
+
+  const envGoogle = process.env.GOOGLE_AI_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
+  if (envGoogle && !seen.has("google:" + envGoogle.slice(0, 12)) && !seen.has("gemini:" + envGoogle.slice(0, 12))) {
+    chain.push({ apiKey: envGoogle, model: "imagen-4.0-generate-001", provider: "google" });
+  }
+
+  console.log(`[image-gen] final chain: ${chain.length} image-capable providers [${chain.map(c => c.provider).join(", ")}]`);
 
   for (let i = 0; i < chain.length; i++) {
     const cfg = chain[i];
@@ -286,21 +335,6 @@ export async function generateImage(
       if (url) return { url, source: adapter.label };
     } catch (err) {
       console.warn(`[image-gen] ${adapter.label} failed:`, err instanceof Error ? err.message : err);
-    }
-  }
-
-  // Fallback: env-level OPENAI_API_KEY (not in admin chain)
-  const envKey = process.env.OPENAI_API_KEY?.trim();
-  if (envKey) {
-    const alreadyTriedOpenAI = chain.some((c) => c.provider?.toLowerCase() === "openai");
-    if (!alreadyTriedOpenAI) {
-      try {
-        console.log(`[image-gen] trying env OPENAI_API_KEY fallback${referenceImage ? " +ref" : ""}`);
-        const url = await generateWithOpenAI(envKey, prompt, size, undefined, referenceImage);
-        if (url) return { url, source: "dall-e" };
-      } catch (err) {
-        console.warn("[image-gen] env OPENAI_API_KEY fallback failed:", err instanceof Error ? err.message : err);
-      }
     }
   }
 

@@ -14,6 +14,11 @@ export interface GenerateClientVideoParams {
 
 /**
  * Phase 1: Veo 2 (Gemini key). Phase 2: Kling fallback when Veo fails or no Gemini key.
+ *
+ * Resolution order for Gemini/Google key:
+ *   1. Admin "video_generation" action chain
+ *   2. Admin "content" action chain
+ *   3. Env-level GOOGLE_AI_KEY / GEMINI_API_KEY
  */
 export async function generateClientVideo(
   params: GenerateClientVideoParams,
@@ -21,17 +26,25 @@ export async function generateClientVideo(
   let apiKey: string | null = null;
   let veoModel = process.env.VEO_VIDEO_MODEL?.trim() || "veo-2.0-generate-001";
 
-  try {
-    let chain: Awaited<ReturnType<typeof getAiConfigChain>> = [];
-    try {
-      chain = await getAiConfigChain(params.agencyId, "video_generation");
-    } catch {
-      chain = await getAiConfigChain(params.agencyId, "content");
-    }
-    const gemini = chain.find((c) => {
+  const findGemini = (chain: Awaited<ReturnType<typeof getAiConfigChain>>) =>
+    chain.find((c) => {
       const p = (c.provider || "").toLowerCase();
       return p === "google" || p === "gemini";
     });
+
+  try {
+    const vidChain = await getAiConfigChain(params.agencyId, "video_generation");
+    console.log(`[video-gen] video_generation chain: ${vidChain.length} providers [${vidChain.map(c => c.provider ?? "?").join(", ")}]`);
+    let gemini = findGemini(vidChain);
+
+    if (!gemini) {
+      try {
+        const contentChain = await getAiConfigChain(params.agencyId, "content");
+        console.log(`[video-gen] content chain fallback: ${contentChain.length} providers [${contentChain.map(c => c.provider ?? "?").join(", ")}]`);
+        gemini = findGemini(contentChain);
+      } catch { /* no content config */ }
+    }
+
     if (gemini?.apiKey) {
       apiKey = gemini.apiKey;
       if (gemini.model?.toLowerCase().includes("veo")) {
@@ -39,7 +52,15 @@ export async function generateClientVideo(
       }
     }
   } catch {
-    /* use env */
+    /* no video_generation config at all — try content directly */
+    try {
+      const contentChain = await getAiConfigChain(params.agencyId, "content");
+      const gemini = findGemini(contentChain);
+      if (gemini?.apiKey) {
+        apiKey = gemini.apiKey;
+        if (gemini.model?.toLowerCase().includes("veo")) veoModel = gemini.model;
+      }
+    } catch { /* use env */ }
   }
 
   if (!apiKey) {
