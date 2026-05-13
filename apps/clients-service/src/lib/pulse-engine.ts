@@ -1028,7 +1028,7 @@ export async function executePulseScan(
               await prisma.clientBrandAsset.update({ where: { id: existing.id }, data: { url: absUrl, type } });
             } else {
               await prisma.clientBrandAsset.create({
-                data: { clientId, type, name, url: absUrl, notes: "auto-extracted" },
+                data: { clientId, type, name, url: absUrl, notes: "auto-extracted", status: "pending_review" },
               });
             }
             assetsCrawled.push({ type, name, url: absUrl, stored: true });
@@ -1637,7 +1637,7 @@ export async function executePulseScan(
     .join("\n");
 
   // --- Brand completeness score ---
-  const brandAssetCount = await prisma.clientBrandAsset.count({ where: { clientId } });
+  const brandAssetCount = await prisma.clientBrandAsset.count({ where: { clientId, status: "approved" } });
   const hasBrandKit = client.brandKit && typeof client.brandKit === "object" && Object.keys(client.brandKit as object).length > 0;
   let brandPoints = 0;
   if (brandAssetCount >= 1) brandPoints += 30;

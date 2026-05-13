@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { MediaPicker } from '@/components/cms/MediaPicker';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -9,6 +10,8 @@ import { parseApiError } from '@/lib/api-error';
 import { SocialPostPreview } from '@/components/content/SocialPostPreview';
 import { LeanPromptPanel } from '@/components/content/LeanPromptPanel';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { SafeImg } from '@/components/ui/SafeImg';
+import { queryKeys } from '@/lib/query-client';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
 
@@ -625,6 +628,24 @@ function contentFormatBadgeLabel(contentType: string | undefined): string | null
   return map[contentType] ?? contentType.replace(/_/g, ' ');
 }
 
+interface BrandVaultDefaultRow {
+  id: string;
+  type: string;
+  name: string | null;
+  url: string | null;
+}
+
+const VAULT_IMG_TYPES_DEFAULT = new Set(['image', 'logo', 'og-image', 'mood_board', 'style_reference', 'typography_sample', 'color_palette_export']);
+
+function suggestedHeroVaultAsset(a: BrandVaultDefaultRow): boolean {
+  if (!a.url?.trim()) return false;
+  const t = (a.type ?? '').toLowerCase();
+  if (t === 'video' || t === 'document') return false;
+  if (VAULT_IMG_TYPES_DEFAULT.has(t)) return true;
+  const base = a.url!.split('?')[0].toLowerCase();
+  return /\.(png|jpe?g|gif|webp|svg|ico)(\?|$)/i.test(base);
+}
+
 function getWeekDates(from: Date): Date[] {
   const start = new Date(from);
   const day = start.getDay();
@@ -739,6 +760,22 @@ export function ContentCalendar({
   const [repurposeTargets, setRepurposeTargets] = useState<string[]>(['linkedin', 'twitter']);
   const [versionSummaries, setVersionSummaries] = useState<{ version: number; caption: string }[]>([]);
   const [scheduleRecurrence, setScheduleRecurrence] = useState<string>('none');
+
+  const { data: brandVaultDefaults = [] } = useQuery<BrandVaultDefaultRow[]>({
+    queryKey: queryKeys.brandAssetDefaults(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets/defaults`);
+      if (!r.ok) return [];
+      const data: unknown = await r.json().catch(() => []);
+      return Array.isArray(data) ? (data as BrandVaultDefaultRow[]) : [];
+    },
+    enabled: Boolean(canEdit && previewItem && !(editImageUrl ?? '').trim()),
+  });
+
+  const usableDefaultVaultImages = useMemo(
+    () => brandVaultDefaults.filter((a) => suggestedHeroVaultAsset(a)),
+    [brandVaultDefaults],
+  );
 
   const filteredItems = useMemo(() => {
     if (!platformFilter) return contentItems;
@@ -1541,6 +1578,32 @@ export function ContentCalendar({
             </div>
             {canEdit && (
             <>
+            {usableDefaultVaultImages.length > 0 && !(editImageUrl ?? '').trim() && (
+              <div className="mb-4 p-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/35">
+                <p className="text-sm font-medium text-emerald-900 dark:text-emerald-100 mb-1">Brand vault defaults available</p>
+                <p className="text-xs text-emerald-800/85 dark:text-emerald-200/90 mb-2">
+                  You marked these as default creatives. Click one to attach as the hero image (you can still change or remove it below).
+                </p>
+                <div className="flex flex-wrap gap-2 items-center">
+                  {usableDefaultVaultImages.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => a.url && setEditImageUrl(a.url)}
+                      title={a.name ?? a.type}
+                      className="flex items-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800 px-2 py-1 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-xs text-emerald-900 dark:text-emerald-100"
+                    >
+                      {a.url?.match(/\.(png|jpe?g|gif|webp)/i) || VAULT_IMG_TYPES_DEFAULT.has(a.type?.toLowerCase() ?? '') ? (
+                        <SafeImg src={a.url!} alt="" className="h-10 w-10 rounded object-cover border border-emerald-200 dark:border-emerald-800" />
+                      ) : (
+                        <span className="h-10 w-10 rounded bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center">{a.type}</span>
+                      )}
+                      Attach
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="mb-4">
               <MediaPicker
                 clientId={clientId}

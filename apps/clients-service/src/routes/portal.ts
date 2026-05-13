@@ -7,6 +7,7 @@ import { internalFetch } from "../lib/internal-fetch";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
+import { parseBrandAssetStatusFilter } from "./brand-assets";
 
 const router = Router({ mergeParams: true });
 function getAuthUrl(): string {
@@ -156,7 +157,7 @@ router.get("/clients/:clientId/overview", async (req: any, res) => {
     }),
     prisma.clientRequirement.findUnique({ where: { clientId } }),
     prisma.clientSocialHandle.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
-    prisma.clientBrandAsset.findMany({ where: { clientId }, orderBy: { createdAt: "asc" } }),
+    prisma.clientBrandAsset.findMany({ where: { clientId, status: "approved" }, orderBy: { createdAt: "asc" } }),
   ]);
   if (!client) return res.status(404).json({ error: "Client not found" });
   const portalBranding = await buildPortalBranding(client.agencyId, {
@@ -278,8 +279,11 @@ router.delete("/clients/:clientId/social-handles/:id", async (req: any, res) => 
 router.get("/clients/:clientId/brand-assets", async (req: any, res) => {
   if (!isValidId(req.params.clientId)) return res.status(400).json({ error: "Invalid clientId" });
   if (!(await portalRole(req))) return res.status(403).json({ error: "Forbidden" });
+  const statusMode = parseBrandAssetStatusFilter(req.query.status);
+  const where: { clientId: string; status?: string } = { clientId: req.params.clientId };
+  if (statusMode !== "all") where.status = statusMode;
   const list = await prisma.clientBrandAsset.findMany({
-    where: { clientId: req.params.clientId },
+    where,
     orderBy: { createdAt: "asc" },
   });
   return res.json(list);
@@ -303,6 +307,8 @@ router.post("/clients/:clientId/brand-assets", async (req: any, res) => {
       fileKey: sanitizeStr(body.fileKey, 500),
       notes: sanitizeStr(body.notes, 5000),
       uploadedBy: req.user.sub,
+      status: "approved",
+      isDefaultCreative: Boolean(body.isDefaultCreative),
     },
   });
   return res.status(201).json(item);
@@ -324,6 +330,13 @@ router.patch("/clients/:clientId/brand-assets/:id", async (req: any, res) => {
   if (req.body.url !== undefined) update.url = sanitizeStr(req.body.url, 2000);
   if (req.body.fileKey !== undefined) update.fileKey = sanitizeStr(req.body.fileKey, 500);
   if (req.body.notes !== undefined) update.notes = sanitizeStr(req.body.notes, 5000);
+  const STATUSES = ["approved", "pending_review", "rejected"] as const;
+  if (req.body.status !== undefined) {
+    const st = typeof req.body.status === "string" ? req.body.status.trim() : "";
+    if (!(STATUSES as readonly string[]).includes(st)) return res.status(400).json({ error: "Invalid status" });
+    update.status = st;
+  }
+  if (req.body.isDefaultCreative !== undefined) update.isDefaultCreative = Boolean(req.body.isDefaultCreative);
   const r = await prisma.clientBrandAsset.updateMany({
     where: { id: req.params.id, clientId: req.params.clientId },
     data: update,

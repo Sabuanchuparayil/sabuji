@@ -28,6 +28,8 @@ export const queryKeys = {
   notificationsList: () => ['notifications', 'list'] as const,
   notificationsHistory: (limit: number) => ['notifications', 'history', limit] as const,
   brandAssets: (clientId: string) => ['brand-assets', clientId] as const,
+  /** Approved brand assets flagged "default creative" — for content picker hints */
+  brandAssetDefaults: (clientId: string) => ['brand-asset-defaults', clientId] as const,
   socialConnections: (clientId: string) => ['social-connections', clientId] as const,
   approvals: (clientId: string) => ['approvals', clientId] as const,
   adsCampaigns: (clientId: string) => ['ads-campaigns', clientId] as const,

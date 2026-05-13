@@ -269,18 +269,22 @@ model ClientSocialHandle {
 }
 
 model ClientBrandAsset {
-  id         String   @id @default(cuid())
-  clientId   String
-  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  type       String
-  name       String?
-  url        String?  @db.Text
-  fileKey    String?
-  notes      String?  @db.Text
-  uploadedBy String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  clientId            String
+  client              Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type                String
+  name                String?
+  url                 String?  @db.Text
+  fileKey             String?
+  notes               String?  @db.Text
+  uploadedBy          String?
+  /// approved | pending_review | rejected — crawled assets start as pending_review
+  status              String   @default("approved")
+  isDefaultCreative   Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
+  @@index([clientId, status])
   @@schema("clients")
 }
 

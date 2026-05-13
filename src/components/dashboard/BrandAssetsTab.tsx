@@ -31,6 +31,13 @@ interface Asset {
   url: string | null;
   fileKey: string | null;
   notes: string | null;
+  status?: string | null;
+  isDefaultCreative?: boolean | null;
+}
+
+function typeLabel(type: string | undefined): string {
+  if (!type) return "";
+  return ASSET_TYPES.find((t) => t.value === type)?.label ?? type.replace(/_/g, " ");
 }
 
 export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
@@ -50,7 +57,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   const { data: list = [], isLoading: loading } = useQuery<Asset[]>({
     queryKey: queryKeys.brandAssets(clientId),
     queryFn: async () => {
-      const r = await apiFetch(`/api/clients/${clientId}/brand-assets`);
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets?status=all`);
       if (!r.ok) {
         toastApiError(r.status, (await r.json().catch(() => ({}))).error);
         return [];
@@ -60,8 +67,13 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
     },
   });
 
+  const pendingList = list.filter((i) => i && i.status === "pending_review");
+  const approvedList = list.filter((i) => i && i.status === "approved");
+  const otherList = list.filter((i) => i && i.status === "rejected");
+
   const fetchList = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.brandAssets(clientId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.brandAssetDefaults(clientId) });
   }, [queryClient, clientId]);
 
   const resetForm = () => {
@@ -140,6 +152,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
           name: name.trim() || null,
           url: url.trim() || null,
           notes: notes.trim() || null,
+          status: "approved",
         }),
       });
       if (res.ok) {
@@ -168,14 +181,145 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
     }
   };
 
+  const patchAsset = async (id: string, body: Record<string, unknown>, okMsg?: string) => {
+    const res = await apiFetch(`/api/clients/${clientId}/brand-assets/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      if (okMsg) notify.success(okMsg);
+      fetchList();
+      return true;
+    }
+    const data = await res.json().catch(() => ({}));
+    notify.error(messageFromApi(res.status, data?.error));
+    return false;
+  };
+
+  const handleApprovePending = (id: string) => void patchAsset(id, { status: "approved" }, "Approved for Brand Vault");
+
+  const toggleDefaultCreative = (item: Asset) => {
+    void patchAsset(
+      item.id,
+      { isDefaultCreative: !item.isDefaultCreative },
+      !item.isDefaultCreative ? "Marked as default for creatives" : "Removed default creative flag",
+    );
+  };
+
+  const renderAssetCard = (item: Asset, opts: { pending?: boolean; rejected?: boolean }) => (
+    <li
+      key={item.id}
+      className="p-4 bg-white dark:bg-slate-900 rounded-lg border border-gray-200 dark:border-slate-700 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3"
+    >
+      <div className="flex gap-4 min-w-0 flex-1">
+        {item.url && isLikelyImageUrl(item.url) ? (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="shrink-0 block">
+            <img
+              src={item.url}
+              alt={item.name || item.type || "Asset preview"}
+              className="h-20 w-20 rounded-lg border border-gray-200 dark:border-slate-700 object-contain bg-gray-50 dark:bg-slate-800"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
+            />
+          </a>
+        ) : null}
+        <div className="min-w-0">
+          <p className="font-medium text-gray-900 dark:text-white">{typeLabel(item.type)}</p>
+          {item.name && <p className="text-sm text-gray-600 dark:text-slate-400">{item.name}</p>}
+          {item.url && (
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline break-all"
+            >
+              {item.fileKey ? item.name || "Uploaded file" : item.url.length > 60 ? item.url.slice(0, 60) + "…" : item.url}
+            </a>
+          )}
+          {item.notes && <p className="text-sm text-gray-500 dark:text-slate-500 mt-1">{item.notes}</p>}
+          {opts.pending && (
+            <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">Found from website scan — approve to keep in your vault or dismiss.</p>
+          )}
+          {!opts.pending && item.isDefaultCreative && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Default creative: suggested when creating content / AI images.</p>
+          )}
+        </div>
+      </div>
+      {canEdit && (
+        <div className="flex flex-col gap-2 shrink-0 self-start sm:items-end">
+          {opts.pending ? (
+            <>
+              <button
+                type="button"
+                onClick={() => handleApprovePending(item.id)}
+                className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                onClick={() => void patchAsset(item.id, { status: "rejected" }, "Dismissed")}
+                className="text-sm text-gray-600 dark:text-slate-400 hover:underline"
+              >
+                Dismiss
+              </button>
+            </>
+          ) : opts.rejected ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void patchAsset(item.id, { status: "approved" }, "Restored to vault")}
+                className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+              >
+                Restore
+              </button>
+              <button type="button" onClick={() => handleDelete(item.id)} className="text-sm text-red-600 dark:text-red-400 hover:underline">
+                Delete permanently
+              </button>
+            </>
+          ) : (
+            <>
+              <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(item.isDefaultCreative)}
+                  onChange={() => toggleDefaultCreative(item)}
+                  className="rounded border-gray-300 dark:border-slate-600 text-indigo-600"
+                />
+                Use as default creative
+              </label>
+              <button type="button" onClick={() => handleDelete(item.id)} className="text-sm text-red-600 dark:text-red-400 hover:underline">
+                Remove
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </li>
+  );
+
   if (loading) return <div className="text-gray-500 dark:text-slate-400">Loading…</div>;
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 max-w-2xl">
       <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Brand assets</h2>
-      <p className="text-gray-600 dark:text-slate-400 mb-6">
-        Store logos, guidelines, and imagery for this brand. Brands can also add assets from their portal.
+      <p className="text-gray-600 dark:text-slate-400 mb-2">
+        Store logos, collateral, and guidelines for this brand. Upload files or paste URLs below — nothing is saved until you submit. Website scans may suggest images
+        for review; those stay <strong className="font-medium text-gray-800 dark:text-slate-200">pending</strong> until you approve them.
       </p>
+      <p className="text-sm text-gray-500 dark:text-slate-500 mb-6">Brands can also add assets from their portal.</p>
+
+      {canEdit && pendingList.length > 0 && (
+        <div className="mb-6 p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/30">
+          <h3 className="font-semibold text-amber-900 dark:text-amber-200 mb-2">Pending review ({pendingList.length})</h3>
+          <p className="text-xs text-amber-800/90 dark:text-amber-200/90 mb-3">Approve items you want in the vault, or dismiss the rest.</p>
+          <ul className="space-y-3">{pendingList.filter(Boolean).map((item) => renderAssetCard(item, { pending: true }))}</ul>
+        </div>
+      )}
 
       {canEdit && (
         <form onSubmit={handleAdd} className="mb-8 p-4 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
@@ -189,7 +333,9 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
             >
               <option value="">Select type</option>
               {ASSET_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
               ))}
             </select>
           </div>
@@ -205,22 +351,28 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
             />
           </div>
 
-          {/* Upload mode toggle */}
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => { setInputMode("file"); setUrl(""); }}
+              onClick={() => {
+                setInputMode("file");
+                setUrl("");
+              }}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 inputMode === "file"
                   ? "bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
                   : "bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600"
               }`}
             >
-              Upload file
+              Upload collateral
             </button>
             <button
               type="button"
-              onClick={() => { setInputMode("url"); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}
+              onClick={() => {
+                setInputMode("url");
+                setSelectedFile(null);
+                if (fileInputRef.current) fileInputRef.current.value = "";
+              }}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 inputMode === "url"
                   ? "bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
@@ -233,7 +385,10 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
 
           {inputMode === "file" ? (
             <div
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
               onDragLeave={() => setDragOver(false)}
               onDrop={handleDrop}
               className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors cursor-pointer ${
@@ -260,7 +415,11 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
                   </p>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
                     className="text-xs text-red-600 hover:underline mt-1"
                   >
                     Remove
@@ -272,11 +431,9 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                   </svg>
                   <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Drop a file here or <span className="text-indigo-600 dark:text-indigo-400 font-medium">browse</span>
+                    Drop collateral here or <span className="text-indigo-600 dark:text-indigo-400 font-medium">browse</span>
                   </p>
-                  <p className="text-xs text-gray-400 dark:text-slate-500">
-                    Images, videos, PDFs, documents &middot; max 100 MB
-                  </p>
+                  <p className="text-xs text-gray-400 dark:text-slate-500">Images, videos, PDFs, documents &middot; max 100 MB</p>
                 </div>
               )}
             </div>
@@ -313,48 +470,14 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         </form>
       )}
 
-      <h3 className="font-medium text-gray-900 dark:text-white mb-2">Assets</h3>
-      <ul className="space-y-3">
-        {list.filter((item): item is NonNullable<typeof item> => item != null).map((item) => (
-          <li key={item.id} className="p-4 bg-white dark:bg-slate-900 rounded-lg border border-gray-200 dark:border-slate-700 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-            <div className="flex gap-4 min-w-0 flex-1">
-              {item.url && isLikelyImageUrl(item.url) ? (
-                <a href={item.url} target="_blank" rel="noopener noreferrer" className="shrink-0 block">
-                  <img
-                    src={item.url}
-                    alt={item.name || item.type || "Asset preview"}
-                    className="h-20 w-20 rounded-lg border border-gray-200 dark:border-slate-700 object-contain bg-gray-50 dark:bg-slate-800"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                  />
-                </a>
-              ) : null}
-              <div className="min-w-0">
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {ASSET_TYPES.find((t) => t.value === item.type)?.label ?? item.type?.replace(/_/g, " ")}
-                </p>
-                {item.name && <p className="text-sm text-gray-600 dark:text-slate-400">{item.name}</p>}
-                {item.url && (
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline break-all">
-                    {item.fileKey ? item.name || "Uploaded file" : item.url.length > 60 ? item.url.slice(0, 60) + "…" : item.url}
-                  </a>
-                )}
-                {item.notes && <p className="text-sm text-gray-500 dark:text-slate-500 mt-1">{item.notes}</p>}
-              </div>
-            </div>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => handleDelete(item.id)}
-                className="text-sm text-red-600 dark:text-red-400 hover:underline shrink-0 self-start"
-              >
-                Remove
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <h3 className="font-medium text-gray-900 dark:text-white mb-2">Vault</h3>
+      <ul className="space-y-3">{approvedList.filter(Boolean).map((item) => renderAssetCard(item, {}))}</ul>
+      {otherList.length > 0 && (
+        <>
+          <h3 className="font-medium text-gray-700 dark:text-slate-300 mt-6 mb-2 text-sm">Dismissed</h3>
+          <ul className="space-y-3 opacity-80">{otherList.filter(Boolean).map((item) => renderAssetCard(item, { rejected: true }))}</ul>
+        </>
+      )}
       {list.length === 0 && <p className="text-gray-500 dark:text-slate-400">No brand assets yet.</p>}
     </div>
   );

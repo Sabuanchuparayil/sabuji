@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { SafeImg } from "@/components/ui/SafeImg";
 import { messageFromApi } from "@/lib/errors";
+
+export interface BrandVaultAssetItem {
+  id: string;
+  name: string | null;
+  type: string;
+  url: string | null;
+}
 
 export interface MediaItem {
   id: string;
@@ -46,6 +53,27 @@ function defaultVideoAspectForPlatform(platform?: string): string {
   return "16:9";
 }
 
+const IMAGEISH_VAULT_TYPES = new Set(["image", "logo", "og-image", "mood_board", "style_reference", "typography_sample", "color_palette_export"]);
+
+function looksLikeImageAssetUrl(url: string | null): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  const base = url.split("?")[0].toLowerCase();
+  return /\.(png|jpe?g|gif|webp|svg|ico)(\?|$)/i.test(base) || base.includes("/img/") || base.includes("/image/");
+}
+
+function brandVaultAssetMatchesAccept(a: BrandVaultAssetItem, accept: "image" | "video" | "all"): boolean {
+  if (!a.url?.trim()) return false;
+  const t = a.type.toLowerCase();
+  if (accept === "video") return t === "video";
+  if (accept === "image") {
+    if (t === "video" || t === "document") return false;
+    if (IMAGEISH_VAULT_TYPES.has(t)) return true;
+    if (t.includes("logo")) return true;
+    return looksLikeImageAssetUrl(a.url);
+  }
+  return true;
+}
+
 export function MediaPicker({
   clientId,
   value,
@@ -63,7 +91,9 @@ export function MediaPicker({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showPicker, setShowPicker] = useState(false);
+  const [pickerPanel, setPickerPanel] = useState<null | "library" | "brandVault">(null);
+  const [vaultItems, setVaultItems] = useState<BrandVaultAssetItem[]>([]);
+  const [vaultLoading, setVaultLoading] = useState(false);
   const [manualUrl, setManualUrl] = useState(value);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -83,6 +113,27 @@ export function MediaPicker({
     setVideoAspect(defaultVideoAspectForPlatform(postPlatform));
   }, [postPlatform]);
 
+  const loadBrandVaultApproved = useCallback(async () => {
+    setVaultLoading(true);
+    try {
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets?status=approved`);
+      const data = (await r.json().catch(() => [])) as unknown;
+      const arr = Array.isArray(data) ? data : [];
+      setVaultItems(
+        arr.filter((row): row is BrandVaultAssetItem => row != null && typeof row === "object" && "id" in row && typeof (row as { id: unknown }).id === "string") as BrandVaultAssetItem[],
+      );
+    } catch {
+      setVaultItems([]);
+    } finally {
+      setVaultLoading(false);
+    }
+  }, [apiFetch, clientId]);
+
+  useEffect(() => {
+    if (pickerPanel !== "brandVault") return;
+    void loadBrandVaultApproved();
+  }, [pickerPanel, loadBrandVaultApproved]);
+
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/creatives`)
       .then((r) => r.json())
@@ -101,10 +152,14 @@ export function MediaPicker({
     return true;
   });
 
+  const filteredVault = vaultItems.filter((a) =>
+    brandVaultAssetMatchesAccept(a, accept === "video" ? "video" : accept === "image" ? "image" : "all"),
+  );
+
   const handleSelect = (url: string) => {
     onChange(url);
     setManualUrl(url);
-    setShowPicker(false);
+    setPickerPanel(null);
   };
 
   const handleManualChange = (v: string) => {
@@ -240,10 +295,17 @@ export function MediaPicker({
         </button>
         <button
           type="button"
-          onClick={() => setShowPicker((s) => !s)}
+          onClick={() => setPickerPanel((p) => (p === "library" ? null : "library"))}
           className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 text-sm font-medium text-gray-700 dark:text-slate-300"
         >
-          {showPicker ? "Hide" : "Library"}
+          {pickerPanel === "library" ? "Hide" : "Library"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setPickerPanel((p) => (p === "brandVault" ? null : "brandVault"))}
+          className="px-3 py-2 border border-teal-300 dark:border-teal-700 rounded-lg hover:bg-teal-50 dark:hover:bg-teal-950/40 text-sm font-medium text-teal-800 dark:text-teal-200"
+        >
+          {pickerPanel === "brandVault" ? "Hide" : "Brand vault"}
         </button>
       </div>
       {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
@@ -347,7 +409,7 @@ export function MediaPicker({
           )}
         </div>
       )}
-      {showPicker && (
+      {pickerPanel === "library" && (
         <div className="mt-2 p-3 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700 max-h-48 overflow-auto">
           {loading ? (
             <p className="text-sm text-gray-500 dark:text-slate-400">Loading…</p>
@@ -371,6 +433,43 @@ export function MediaPicker({
                   ) : (
                     <div className="w-full h-full bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-xs text-gray-500 dark:text-slate-400">
                       Video
+                    </div>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {pickerPanel === "brandVault" && (
+        <div className="mt-2 p-3 bg-teal-50/80 dark:bg-teal-950/30 rounded-lg border border-teal-200 dark:border-teal-800 max-h-48 overflow-auto">
+          {vaultLoading ? (
+            <p className="text-sm text-teal-800 dark:text-teal-200">Loading Brand Vault…</p>
+          ) : filteredVault.length === 0 ? (
+            <p className="text-sm text-gray-600 dark:text-slate-400">
+              No matching approved assets in Brand Vault yet. Upload or approve crawl suggestions in Brand → Assets.
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              {filteredVault.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  title={a.name ?? a.type}
+                  onClick={() => a.url && handleSelect(a.url)}
+                  className={`aspect-square rounded-lg border-2 overflow-hidden transition-colors ${
+                    value === a.url ? "border-teal-600 dark:border-teal-500 ring-2 ring-teal-200 dark:ring-teal-900" : "border-gray-200 dark:border-slate-600 hover:border-teal-400 dark:hover:border-teal-600"
+                  }`}
+                >
+                  {a.type?.toLowerCase() === "video" && a.url ? (
+                    <div className="w-full h-full bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-[10px] text-gray-600 dark:text-slate-300 px-1 text-center">
+                      Video
+                    </div>
+                  ) : a.url && (looksLikeImageAssetUrl(a.url) || IMAGEISH_VAULT_TYPES.has(a.type?.toLowerCase() ?? "")) ? (
+                    <SafeImg src={a.url} alt={a.name || ""} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-[10px] text-gray-600 dark:text-slate-400 px-1 text-center">
+                      {a.type || "Asset"}
                     </div>
                   )}
                 </button>
