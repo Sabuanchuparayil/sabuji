@@ -150,8 +150,15 @@ export async function POST(
     const sanitizedName = validation.sanitizedName ?? file.name;
 
     let uploadFile = file;
-    if (file.type === "image/svg+xml") {
-      const rawText = await file.text();
+    const effectiveMime = validation.correctedMime ?? file.type;
+
+    if (validation.correctedMime) {
+      const buf = Buffer.from(await file.arrayBuffer());
+      uploadFile = new File([buf], file.name, { type: effectiveMime });
+    }
+
+    if (effectiveMime === "image/svg+xml") {
+      const rawText = await uploadFile.text();
       const sanitized = sanitizeSvg(rawText);
       if (!sanitized) {
         return NextResponse.json({ error: "Invalid SVG file" }, { status: 400 });

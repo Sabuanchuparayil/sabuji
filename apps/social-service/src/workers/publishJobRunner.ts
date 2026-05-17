@@ -1,16 +1,35 @@
 import { prisma } from "../lib/db";
 import { decrypt } from "../lib/encryption";
 import { notifyPublishFailed } from "../lib/notify";
+import {
+  classifyPublishError,
+  formatTaggedPublishError,
+} from "../lib/publish-error-classifier";
+import {
+  shouldDeferTransientClientsContentFailure,
+  type PublishQueueAttemptContext,
+} from "../lib/publish-queue-attempt-context";
 import { getAdapter } from "../platforms";
 import type { ConnectionForAdapter, PublishPayload } from "../platforms/types";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
+import { svcLog } from "@sabuji/shared";
 
 function getClientsServiceUrl(): string {
   return getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
 }
 
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
+
+function tagged(msg: string): string {
+  return formatTaggedPublishError(classifyPublishError(msg), msg);
+}
+
+/** When true, approvals/check failures block publish (compliance‑leaning ops). Default: lax (avoid blocking autos on infra blips). */
+function publishApprovalCheckStrict(): boolean {
+  const v = process.env.PUBLISH_APPROVAL_CHECK_STRICT?.trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
 
 async function ensureValidToken(conn: {
   id: string;
@@ -54,7 +73,9 @@ async function ensureValidToken(conn: {
   };
 }
 
-export async function runPublishJob(jobId: string): Promise<void> {
+export type RunPublishJobOptions = PublishQueueAttemptContext;
+
+export async function runPublishJob(jobId: string, options?: RunPublishJobOptions): Promise<void> {
   const publishJob = await prisma.publishJob.findUnique({
     where: { id: jobId },
     include: { connection: true },
@@ -77,12 +98,14 @@ export async function runPublishJob(jobId: string): Promise<void> {
   }
   const conn = publishJob.connection;
   if (!conn || !conn.isActive) {
+    const err = tagged("Connection not found or inactive");
     await prisma.publishJob.update({
       where: { id: jobId },
-      data: { status: "failed", error: "Connection not found or inactive" },
+      data: { status: "failed", error: err },
     });
     return;
   }
+  const tenantClientId = conn.clientId;
   let content: { id: string; clientId: string; caption: string; title?: string; imageUrl?: string | null; videoUrl?: string | null; hashtags?: string[]; platform: string };
   try {
     const contentRes = await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`);
@@ -93,40 +116,125 @@ export async function runPublishJob(jobId: string): Promise<void> {
     if (content.clientId !== conn.clientId) {
       await prisma.publishJob.update({
         where: { id: jobId },
-        data: { status: "failed", error: "Content belongs to a different brand than the connection" },
+        data: { status: "failed", error: tagged("Content belongs to a different brand than the connection") },
       });
       return;
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Failed to fetch content";
+    const raw = e instanceof Error ? e.message : "Failed to fetch content";
+    const code = classifyPublishError(raw);
+    const msg = formatTaggedPublishError(code, raw);
+    const defer = shouldDeferTransientClientsContentFailure(code, options);
     await prisma.publishJob.update({
       where: { id: jobId },
-      data: { status: "failed", error: msg },
+      data: { status: defer ? "queued" : "failed", error: msg },
     });
+    if (!defer) {
+      await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: tenantClientId,
+          status: "failed",
+          publishError: msg,
+        }),
+      }).catch(() => {});
+    }
     throw e;
   }
   const adapter = getAdapter(conn.platform);
   if (!adapter) {
     await prisma.publishJob.update({
       where: { id: jobId },
-      data: { status: "failed", error: `Unsupported platform: ${conn.platform}` },
+      data: { status: "failed", error: tagged(`Unsupported platform: ${conn.platform}`) },
     });
     return;
   }
-  const approvalRes = await internalFetch(
+  let approvalRes = await internalFetch(
     `${getClientsServiceUrl()}/internal/approvals/check?contentId=${encodeURIComponent(publishJob.contentItemId)}&clientId=${encodeURIComponent(conn.clientId)}`
   );
-  if (approvalRes.ok) {
-    const approvalData = await approvalRes.json().catch(() => ({}));
+  if (!approvalRes.ok && approvalRes.status >= 500) {
+    await new Promise((r) => setTimeout(r, 500));
+    approvalRes = await internalFetch(
+      `${getClientsServiceUrl()}/internal/approvals/check?contentId=${encodeURIComponent(publishJob.contentItemId)}&clientId=${encodeURIComponent(conn.clientId)}`
+    );
+  }
+  if (!approvalRes.ok) {
+    if (publishApprovalCheckStrict()) {
+      const err =
+        `[TRANSIENT] Could not verify publish approval (${approvalRes.status}). ` +
+        "Set PUBLISH_APPROVAL_CHECK_STRICT=0 for fail-open behaviour during incidents.";
+      svcLog.warn("[publish-job] approvals/check failed (strict mode)", {
+        status: approvalRes.status,
+        contentItemId: publishJob.contentItemId,
+      });
+      await prisma.publishJob.update({
+        where: { id: jobId },
+        data: { status: "failed", error: err },
+      });
+      await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: conn.clientId, status: "failed", publishError: err }),
+      }).catch(() => {});
+      return;
+    }
+    svcLog.warn("[publish-job] approvals/check HTTP failure; skipping gate", {
+      status: approvalRes.status,
+      contentItemId: publishJob.contentItemId,
+    });
+  } else {
+    const approvalData = (await approvalRes.json().catch(() => ({}))) as { approved?: boolean };
     if (approvalData.approved === false) {
       await prisma.publishJob.update({
         where: { id: jobId },
-        data: { status: "failed", error: "Content has not been approved for publishing" },
+        data: {
+          status: "failed",
+          error: formatTaggedPublishError(
+            "BAD_REQUEST",
+            "Content has not been approved for publishing",
+          ),
+        },
       });
       return;
     }
   }
-  const tokens = await ensureValidToken(conn);
+  let tokens: {
+    accessToken: string;
+    refreshToken: string | null;
+    tokenExpiresAt: Date | null;
+  };
+  try {
+    tokens = await ensureValidToken(conn);
+  } catch (e) {
+    const raw = e instanceof Error ? e.message : String(e);
+    const code = classifyPublishError(raw);
+    const msg = formatTaggedPublishError(code, raw);
+    const defer = shouldDeferTransientClientsContentFailure(code, options);
+    svcLog.warn("[publish-job] token refresh failed", {
+      connectionId: conn.id,
+      platform: conn.platform,
+      contentItemId: publishJob.contentItemId,
+      message: raw,
+      deferRetry: defer,
+    });
+    await prisma.publishJob.update({
+      where: { id: jobId },
+      data: {
+        status: defer ? "queued" : "failed",
+        error: msg,
+        retryCount: publishJob.retryCount + 1,
+      },
+    });
+    if (!defer) {
+      await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: tenantClientId, status: "failed", publishError: msg }),
+      }).catch(() => {});
+    }
+    throw e;
+  }
   const connectionForAdapter: ConnectionForAdapter = {
     id: conn.id,
     clientId: conn.clientId,
@@ -151,6 +259,9 @@ export async function runPublishJob(jobId: string): Promise<void> {
   };
   try {
     const result = await adapter.publishPost(connectionForAdapter, payload);
+    if (result.warnings?.length) {
+      svcLog.warn("[publish-job]", publishJob.contentItemId, jobId, result.warnings.join(" | "));
+    }
     await prisma.publishJob.update({
       where: { id: jobId },
       data: {
@@ -167,26 +278,54 @@ export async function runPublishJob(jobId: string): Promise<void> {
       body: JSON.stringify({ clientId: conn.clientId, posted: true, postedAt: new Date().toISOString() }),
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const raw = e instanceof Error ? e.message : String(e);
+    const code = classifyPublishError(raw);
+    const msg = formatTaggedPublishError(code, raw);
+    const defer = shouldDeferTransientClientsContentFailure(code, options);
+    if (code === "RATE_LIMIT" || code === "TRANSIENT") {
+      svcLog.warn("[publish-job] publish failed (retryable)", {
+        code,
+        connectionId: conn.id,
+        platform: conn.platform,
+        contentItemId: publishJob.contentItemId,
+        deferRetry: defer,
+      });
+    } else if (code === "AUTH") {
+      svcLog.warn("[publish-job] publish failed (auth)", {
+        connectionId: conn.id,
+        platform: conn.platform,
+        contentItemId: publishJob.contentItemId,
+      });
+    }
     await prisma.publishJob.update({
       where: { id: jobId },
-      data: { status: "failed", error: msg, retryCount: publishJob.retryCount + 1 },
+      data: {
+        status: defer ? "queued" : "failed",
+        error: msg,
+        retryCount: publishJob.retryCount + 1,
+      },
     });
-    await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clientId: conn.clientId, status: "failed", publishError: msg }),
-    }).catch(() => {});
+    if (!defer) {
+      await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: tenantClientId, status: "failed", publishError: msg }),
+      }).catch(() => {});
+    }
     throw e;
   }
 }
 
 export async function notifyPublishJobFailure(jobId: string, err: unknown): Promise<void> {
-  const message = err instanceof Error ? err.message : String(err);
   const publishJob = await prisma.publishJob.findUnique({
     where: { id: jobId },
     include: { connection: true },
   });
+  const fallback = err instanceof Error ? err.message : String(err);
+  const message =
+    typeof publishJob?.error === "string" && publishJob.error.trim().length > 0
+      ? publishJob.error.trim()
+      : fallback;
   if (publishJob?.connection) {
     await notifyPublishFailed({
       clientId: publishJob.clientId,

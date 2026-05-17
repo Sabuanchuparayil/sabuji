@@ -1,5 +1,6 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
+import { PUBLISH_QUEUE_INITIAL_BACKOFF_MS, PUBLISH_QUEUE_MAX_ATTEMPTS } from "./publish-queue-settings";
 import { notifyPublishJobFailure, runPublishJob } from "../workers/publishJobRunner";
 import { runTrendJob } from "../workers/trendJobRunner";
 import { runInsightsJob } from "../workers/insightsJobRunner";
@@ -52,6 +53,14 @@ export const defaultJobOptions = {
   removeOnFail: { count: 5000 },
 };
 
+/** More attempts + slower backoff for autos / platform quota blips */
+export const publishQueueJobOptions = {
+  attempts: PUBLISH_QUEUE_MAX_ATTEMPTS,
+  backoff: { type: "exponential" as const, delay: PUBLISH_QUEUE_INITIAL_BACKOFF_MS },
+  removeOnComplete: { count: 1000 },
+  removeOnFail: { count: 5000 },
+};
+
 function runInline(name: string, task: () => Promise<void>, delayMs = 0): void {
   const exec = () => {
     task().catch((e) => console.error(`[queue:inline:${name}]`, e));
@@ -63,7 +72,7 @@ function runInline(name: string, task: () => Promise<void>, delayMs = 0): void {
 export async function addPublishJob(jobId: string, options?: { delay?: number }) {
   const delay = options?.delay ?? 0;
   if (publishQueue) {
-    return publishQueue.add("publish", { jobId }, { ...defaultJobOptions, delay });
+    return publishQueue.add("publish", { jobId }, { ...publishQueueJobOptions, delay });
   }
   runInline("publish", async () => {
     try {

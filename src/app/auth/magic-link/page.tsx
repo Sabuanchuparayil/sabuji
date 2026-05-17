@@ -50,7 +50,11 @@ function MagicLinkContent() {
           await fetch('/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ magicToken: data.token }),
+            credentials: 'include',
+            body: JSON.stringify({
+              token: data.token as string,
+              ...(typeof data.refreshToken === 'string' ? { refreshToken: data.refreshToken } : {}),
+            }),
           });
         }
 

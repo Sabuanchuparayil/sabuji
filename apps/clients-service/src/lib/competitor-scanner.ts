@@ -117,11 +117,17 @@ export function emptyPageSnapshot(): PageSnapshot {
   };
 }
 
-/** Extract h1–h3 text for keyword diff / Pulse (same rules as parsePageSnapshot). */
+/** Extract h1–h3 text for keyword diff / Pulse — strips nested HTML tags. */
 export function extractHeadingsFromHtml(html: string): string[] {
-  return extractAllMatches(html, /<h[1-3][^>]*>([^<]+)<\/h[1-3]>/gi)
-    .map((h) => h.replace(/\s+/g, " "))
-    .slice(0, 30);
+  const results: string[] = [];
+  const re = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html)) !== null) {
+    const text = match[1].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+    if (text) results.push(text);
+    if (results.length >= 30) break;
+  }
+  return results;
 }
 
 /** Extract social profile URLs from raw HTML (mirrors pulse website crawl patterns). */
@@ -467,6 +473,12 @@ async function fetchWithRetry(
     }
   }
   return null;
+}
+
+/** HTML fetch with retries/backoff — shared by competitor scans and Pulse own-site crawl. */
+export async function fetchHtmlWithRetries(url: string, maxRetries = 2): Promise<string | null> {
+  const r = await fetchWithRetry(url, maxRetries);
+  return r?.html ?? null;
 }
 
 export async function scanCompetitorWebsite(

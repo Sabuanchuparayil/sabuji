@@ -30,6 +30,13 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
     return res.status(403).json({ error: "Content does not belong to the same brand as the connection" });
   }
 
+  const clientsUrlPersist = getSvcUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
+  await iFetch(`${clientsUrlPersist}/internal/content/${encodeURIComponent(contentItemId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: conn.clientId, preferredSocialConnectionId: connectionId }),
+  }).catch(() => {});
+
   const status = needsApproval ? "awaiting_approval" : "queued";
   const job = await prisma.publishJob.create({
     data: {

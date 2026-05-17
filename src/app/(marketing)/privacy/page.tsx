@@ -1,7 +1,12 @@
-export const metadata = {
+import type { Metadata } from "next";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+
+export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
     "How Sabuji collects, uses, and protects your data. Read our privacy policy covering account data, connected platforms, analytics, and your rights.",
+  alternates: { canonical: `${CANONICAL_SITE_ORIGIN}/privacy` },
+  openGraph: { url: `${CANONICAL_SITE_ORIGIN}/privacy` },
 };
 
 export default function PrivacyPage() {

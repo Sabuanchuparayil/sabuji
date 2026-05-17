@@ -74,7 +74,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({ limit: "6mb" }));
-app.use(requestTimeout(120_000));
+app.use(requestTimeout(600_000));
 app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
@@ -112,7 +112,7 @@ const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "clients-service", aiConfigured }, "listening");
 });
 server.keepAliveTimeout = 65_000;
-server.headersTimeout = 121_000;
+server.headersTimeout = 601_000;
 enableGracefulShutdown(server, {
   label: "clients-service",
   onShutdown: () => prisma.$disconnect(),

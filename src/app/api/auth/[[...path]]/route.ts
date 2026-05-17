@@ -1,7 +1,7 @@
 import { handlers } from "@/lib/auth";
 import { proxyToAuth } from "@/lib/proxy-to-auth";
 import { proxyToService, getServiceBaseUrl } from "@/lib/bff-proxy";
-import { TOKEN_COOKIE, getTokenCookieOptions } from "@/lib/bff-token";
+import { TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, getTokenCookieOptions, getRefreshTokenCookieOptions } from "@/lib/bff-token";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { extractToken } from "@/lib/extract-token";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
@@ -114,6 +114,10 @@ async function handleLogin(request: NextRequest): Promise<NextResponse> {
   if (!token || typeof token !== "string") return NextResponse.json(data, { status: res.status });
   const response = NextResponse.json({ user: data.user ?? data });
   response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
+  const refreshToken = data.refreshToken as string | undefined;
+  if (refreshToken && typeof refreshToken === "string") {
+    response.cookies.set(REFRESH_TOKEN_COOKIE, refreshToken, getRefreshTokenCookieOptions());
+  }
   return response;
 }
 
@@ -160,6 +164,10 @@ async function handleOAuthExchange(request: NextRequest, path: string[]): Promis
   }
   const response = NextResponse.json({ user: data.user ?? data, ok: true });
   response.cookies.set(TOKEN_COOKIE, token, getTokenCookieOptions());
+  const refreshToken = data.refreshToken as string | undefined;
+  if (refreshToken && typeof refreshToken === "string") {
+    response.cookies.set(REFRESH_TOKEN_COOKIE, refreshToken, getRefreshTokenCookieOptions());
+  }
   return response;
 }
 

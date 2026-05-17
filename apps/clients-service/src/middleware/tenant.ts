@@ -32,6 +32,16 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
       } catch {
         /* ignore */
       }
+      let permissions: string[] | undefined;
+      try {
+        const rawPerm = req.headers["x-user-permissions"] as string | undefined;
+        if (rawPerm) {
+          const parsed = JSON.parse(rawPerm);
+          if (Array.isArray(parsed)) permissions = parsed.filter((x) => typeof x === "string") as string[];
+        }
+      } catch {
+        /* ignore */
+      }
       req.user = {
         sub: userId,
         email: (req.headers["x-user-email"] as string) || "",
@@ -40,6 +50,7 @@ export function requireAuth(req: Request & { user?: JwtPayload }, res: Response,
         agencyRole: (req.headers["x-agency-role"] as string) || "AGENCY_VIEWER",
         isPlatformAdmin: req.headers["x-is-platform-admin"] === "true",
         stakeholderClients,
+        ...(permissions?.length ? { permissions } : {}),
       } as JwtPayload;
       return next();
     }

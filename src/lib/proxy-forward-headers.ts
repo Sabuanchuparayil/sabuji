@@ -11,6 +11,7 @@ const SKIP_FROM_CLIENT = new Set([
   "connection",
   "content-length",
   "authorization",
+  "cookie",
   "proxy-connection",
   "keep-alive",
   "transfer-encoding",

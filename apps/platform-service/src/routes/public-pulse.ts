@@ -122,7 +122,10 @@ router.post("/prospect-scan", async (req, res) => {
     where: { ipAddress: ip, createdAt: { gte: dayAgo } },
   });
   if (recent >= 3) {
-    return res.status(429).json({ error: "Rate limit exceeded" });
+    return res.status(429).json({
+      error:
+        "Free scan limit reached (3 per 24 hours per IP). Try again tomorrow or sign up for unlimited scans.",
+    });
   }
   const url = websiteUrl.trim().startsWith("http") ? websiteUrl.trim() : `https://${websiteUrl.trim()}`;
 

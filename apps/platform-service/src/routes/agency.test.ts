@@ -483,6 +483,17 @@ describe("agency routes", () => {
       expect(data.inviteLink).toContain("accept-agency-invite");
     });
 
+    it("rejects stakeholder / client_* roles — use brand Stakeholders flow", async () => {
+      const handler = await getRouteHandler("POST", "/invites");
+      const req = mockReq({
+        body: { email: "client@test.com", agencyRole: "CLIENT_EDITOR" },
+      });
+      const res = mockRes();
+      await handler(req, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].error).toMatch(/Stakeholder|brand/i);
+    });
+
     it("rejects when pending invite limit is exceeded", async () => {
       (prisma.agencyInvite.count as any).mockResolvedValue(50);
       const handler = await getRouteHandler("POST", "/invites");

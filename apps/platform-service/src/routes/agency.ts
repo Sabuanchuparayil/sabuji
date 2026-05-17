@@ -422,7 +422,22 @@ router.post("/invites", async (req: any, res) => {
   if (pendingCount >= MAX_PENDING_INVITES) {
     return res.status(400).json({ error: `Maximum ${MAX_PENDING_INVITES} pending invites. Some invites may have expired; remove old ones before adding more.` });
   }
-  const r = agencyRole === "AGENCY_SUPER_ADMIN" || agencyRole === "AGENCY_ADMIN" || agencyRole === "AGENCY_EDITOR" ? agencyRole : "AGENCY_VIEWER";
+  if (
+    typeof agencyRole === "string" &&
+    (agencyRole.startsWith("CLIENT_") ||
+      agencyRole === "CLIENT_VIEWER" ||
+      agencyRole === "CLIENT_EDITOR" ||
+      agencyRole === "CLIENT_ADMIN")
+  ) {
+    return res.status(400).json({
+      error:
+        "Stakeholder invites are created per brand: open a brand → Stakeholders. Team Hub invites are for agency teammates only.",
+    });
+  }
+  const r =
+    agencyRole === "AGENCY_SUPER_ADMIN" || agencyRole === "AGENCY_ADMIN" || agencyRole === "AGENCY_EDITOR"
+      ? agencyRole
+      : "AGENCY_VIEWER";
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);

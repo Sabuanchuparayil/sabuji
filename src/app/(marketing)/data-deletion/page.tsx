@@ -1,10 +1,14 @@
 import Link from "next/link";
+
+import type { Metadata } from "next";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "User data deletion — Sabuji",
   description:
     "How to delete your Sabuji account and data. Use this URL for Meta (Facebook) app Data Deletion Instructions.",
+  alternates: { canonical: `${CANONICAL_SITE_ORIGIN}/data-deletion` },
+  openGraph: { url: `${CANONICAL_SITE_ORIGIN}/data-deletion` },
 };
 
 /**

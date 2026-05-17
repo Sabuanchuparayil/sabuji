@@ -386,6 +386,8 @@ model ContentItem {
   publishError String?       @db.Text
   commerceLinks Json?        // [{ productId, url, utmSource, utmMedium, utmCampaign }]
   recurrenceRule String? // weekly | biweekly | monthly — UI hint / future scheduler
+  /** When set (social.PlatformConnection.id), auto-publish uses this account instead of newest connection. */
+  preferredSocialConnectionId String?
   deletedAt      DateTime? // soft-delete
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt

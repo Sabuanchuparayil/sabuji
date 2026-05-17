@@ -1,6 +1,7 @@
 "use client";
 
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+import { normalizeMarketingWebsiteUrl, normalizeMarketingSocialProfileUrl } from '@/lib/public-url-validation';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { TurnstileWidget, type TurnstileWidgetHandle } from "@/components/ui/TurnstileWidget";
@@ -58,6 +59,40 @@ function isDisposable(email: string): boolean {
   const at = email.lastIndexOf("@");
   if (at < 0) return false;
   return DISPOSABLE_BLOCK.has(email.slice(at + 1).toLowerCase());
+}
+
+function maskEmailForUi(emailRaw: string): string {
+  const email = emailRaw.trim().toLowerCase();
+  const at = email.indexOf("@");
+  if (at < 1) return "***";
+  const user = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (!domain) return "***";
+  const head = user.slice(0, 2);
+  return `${head}${user.length > 2 ? "…" : ""}@${domain}`;
+}
+
+/** Only same-origin HTTPS registration links are echoed into chat transcript. */
+function trustedRegistrationPath(canonicalOrigin: string, candidate: unknown): string | null {
+  if (typeof candidate !== "string") return null;
+  const trimmed = candidate.trim();
+  if (trimmed.length > 4096) return null;
+  let base: URL;
+  try {
+    const raw = /^https?:\/\//i.test(canonicalOrigin) ? canonicalOrigin : `https://${canonicalOrigin}`;
+    base = new URL(raw);
+  } catch {
+    return null;
+  }
+  let u: URL;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.hostname.toLowerCase() !== base.hostname.toLowerCase()) return null;
+  const pathQuery = `${u.pathname}${u.search}`;
+  return pathQuery.length ? pathQuery : "/";
 }
 
 export function PulseChatbot() {
@@ -157,8 +192,12 @@ export function PulseChatbot() {
   }, [chatMessages, step]);
 
   const canContinueWebsite = (): boolean => {
-    if (skippedSite) return socialUrl.trim().length > 0;
-    return websiteUrl.trim().length > 0;
+    if (skippedSite) {
+      if (socialUrl.trim().length === 0) return false;
+      return normalizeMarketingSocialProfileUrl(socialUrl).ok;
+    }
+    if (websiteUrl.trim().length === 0) return false;
+    return normalizeMarketingWebsiteUrl(websiteUrl).ok;
   };
 
   const validatePhone = (): boolean => {
@@ -178,9 +217,22 @@ export function PulseChatbot() {
   };
 
   const submitLead = async () => {
-    if (!canContinueWebsite()) {
-      setError("Add a website URL, or skip and add a social profile link.");
-      return;
+    let websitePayload = "";
+    let socialPayload = "";
+    if (skippedSite) {
+      const sn = normalizeMarketingSocialProfileUrl(socialUrl);
+      if (!sn.ok) {
+        setError(sn.error);
+        return;
+      }
+      socialPayload = sn.url;
+    } else {
+      const wn = normalizeMarketingWebsiteUrl(websiteUrl);
+      if (!wn.ok) {
+        setError(wn.error);
+        return;
+      }
+      websitePayload = wn.url;
     }
     let turnstileToken = "";
     try {
@@ -207,8 +259,8 @@ export function PulseChatbot() {
           email: email.trim().toLowerCase(),
           phone: countryMeta.code ? `${countryMeta.code}${phone.replace(/\D/g, "")}` : `+${phone.replace(/\D/g, "")}`,
           businessName: businessName.trim(),
-          websiteUrl: skippedSite ? "" : websiteUrl.trim(),
-          socialUrl: skippedSite ? socialUrl.trim() : "",
+          websiteUrl: websitePayload,
+          socialUrl: socialPayload,
           industry,
           country,
           countryCode: countryMeta.code,
@@ -253,7 +305,7 @@ export function PulseChatbot() {
         );
       } else {
         pushBot(
-          `${name.trim()}, we've sent a 6-digit code to ${email.trim()}. Enter it below to verify your email (check spam).`
+          `${name.trim()}, we've sent a 6-digit code to ${maskEmailForUi(email)}. Enter it below to verify your email (check spam).`
         );
       }
       setStep("email-otp");
@@ -330,8 +382,9 @@ export function PulseChatbot() {
       confirmHandled.current = true;
       setPulseChatEnabled(true);
       let extra = "";
-      if (typeof d.registrationUrl === "string" && d.registrationUrl) {
-        extra = `\n\nWhen you're ready, open your registration link:\n${d.registrationUrl}`;
+      const safePath = trustedRegistrationPath(CANONICAL_SITE_ORIGIN, d.registrationUrl);
+      if (safePath) {
+        extra = `\n\nWhen you're ready to register, open: ${CANONICAL_SITE_ORIGIN.replace(/\/$/, "")}${safePath}`;
       }
       pushBot(
         `You're verified, ${name.trim()}! Ask me anything about Sabuji, or visit ${CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "")} for more.${extra}\n\n— ${agentName}, Sabuji`
@@ -345,7 +398,11 @@ export function PulseChatbot() {
   };
 
   const sendChat = async () => {
-    const t = chatInput.trim();
+    const tRaw = [...chatInput.trim()].filter((ch) => {
+      const cp = ch.codePointAt(0)!;
+      return cp >= 32 && cp !== 127;
+    }).join('');
+    const t = tRaw;
     if (!t || chatBusy) return;
     setChatMessages((m) => [...m, { role: "user", text: t }]);
     setChatInput("");
@@ -526,7 +583,7 @@ export function PulseChatbot() {
               disabled={!canContinueWebsite()}
               onClick={() => {
                 if (!canContinueWebsite()) {
-                  setError("Add a website URL, or skip and add a social profile link.");
+                  setError(skippedSite ? "Enter a valid https social profile URL (Instagram, Facebook, LinkedIn, X, TikTok, or YouTube)." : "Enter a valid public website URL (http or https).");
                   return;
                 }
                 setError("");
@@ -677,6 +734,9 @@ export function PulseChatbot() {
 
         {step === "email-otp" && (
           <div className="space-y-2 mt-2">
+            <p className="text-xs text-slate-400 px-1">
+              Code sent to {maskEmailForUi(email)}. Do not forward or share codes from unknown callers—Sabuji will never phone you for this OTP.
+            </p>
             <input
               className="w-full rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)] tracking-widest text-center text-lg"
               placeholder="6-digit code"
@@ -750,8 +810,8 @@ export function PulseChatbot() {
             .
           </p>
         )}
-        {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="sr-only" /> : null}
       </div>
+      {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="px-3 pb-2" /> : null}
     </div>
   );
 }

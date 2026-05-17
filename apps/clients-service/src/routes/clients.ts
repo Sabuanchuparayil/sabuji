@@ -93,7 +93,7 @@ router.get("/", async (req: any, res) => {
       where,
       include: {
         marketingStrategy: { select: { id: true } },
-        brandAssets: { where: { type: "logo" }, take: 1, orderBy: { createdAt: "desc" } },
+        brandAssets: { where: { type: "logo", status: "approved" }, take: 1, orderBy: { createdAt: "desc" } },
         _count: { select: { campaigns: true, contentCalendar: true } },
       },
       orderBy: { createdAt: "desc" },

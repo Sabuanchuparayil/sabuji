@@ -170,7 +170,15 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
   const industry = typeof body.industry === "string" ? body.industry.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const countryCode = typeof body.countryCode === "string" ? body.countryCode.trim() : "";
-  const businessType = typeof body.businessType === "string" ? body.businessType.trim() : "";
+  const businessTypeRaw = typeof body.businessType === "string" ? body.businessType.trim() : "";
+  let normalizedBusinessType: string;
+  if (businessTypeRaw === "agency" || businessTypeRaw === "business_owner") {
+    normalizedBusinessType = businessTypeRaw;
+  } else if (!businessTypeRaw) {
+    normalizedBusinessType = "business_owner";
+  } else {
+    return res.status(400).json({ error: "Invalid business type" });
+  }
   const agentName = typeof body.agentName === "string" ? body.agentName.trim() : "Assistant";
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
 
@@ -217,7 +225,7 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
       industry,
       country,
       countryCode,
-      businessType,
+      businessType: normalizedBusinessType,
       agentName,
       sessionId,
       confirmCode,
@@ -275,7 +283,7 @@ router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
     "";
   const base =
     configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
-  return res.redirect(302, `${base}/pulse?emailVerified=1`);
+  return res.redirect(302, `${base}/pulse-scan?emailVerified=1`);
 });
 
 /** GET /public/pulse-leads/registration-preview?token= — prefill signup after admin approval (magic token) */

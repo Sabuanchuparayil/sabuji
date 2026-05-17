@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useRef, useMemo } from "react";
 import { TurnstileWidget, type TurnstileWidgetHandle } from "@/components/ui/TurnstileWidget";
+import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
@@ -27,6 +28,11 @@ export default function PulseScanPage() {
       setError("Please enter a website URL.");
       return;
     }
+    const normalized = normalizeMarketingWebsiteUrl(trimmed);
+    if (!normalized.ok) {
+      setError(normalized.error);
+      return;
+    }
     setStage("seo");
     const timers = [
       setTimeout(() => setStage("social"), 900),
@@ -48,7 +54,7 @@ export default function PulseScanPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          websiteUrl: trimmed,
+          websiteUrl: normalized.url,
           email: email.trim() || undefined,
           turnstileToken: turnstileToken || undefined,
         }),
@@ -56,8 +62,9 @@ export default function PulseScanPage() {
       timers.forEach(clearTimeout);
       const data = await res.json().catch(() => ({}));
       if (res.status === 429) {
-        timers.forEach(clearTimeout);
-        setError("You've reached the daily scan limit. Sign up for unlimited scans.");
+        setError(
+          "You've reached the free scan limit (3 per day per IP). Try again tomorrow or sign up for unlimited scans.",
+        );
         setStage("error");
         return;
       }
@@ -67,10 +74,21 @@ export default function PulseScanPage() {
         setStage("error");
         return;
       }
+      const idOk = typeof data.id === "string" && /^[a-zA-Z0-9_-]+$/.test(data.id) && data.id.length >= 8;
+      const scoreVal = data.score;
+      const scoreOk = typeof scoreVal === 'number' && Number.isFinite(scoreVal);
+
+      if (!idOk || !scoreOk) {
+        timers.forEach(clearTimeout);
+        setError("Scan finished but we could not read the result. Please try again.");
+        setStage("error");
+        return;
+      }
+
       setResult({
-        id: data.id,
-        score: data.score,
-        breakdown: data.breakdown as Record<string, number>,
+        id: data.id as string,
+        score: Math.round(scoreVal),
+        breakdown: typeof data.breakdown === 'object' && data.breakdown !== null ? (data.breakdown as Record<string, number>) : undefined,
       });
       setStage("done");
     } catch {
@@ -119,7 +137,7 @@ export default function PulseScanPage() {
             <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-fuchsia-400 bg-clip-text text-transparent">Check</span>
           </h1>
           <p className="text-lg text-slate-400 max-w-md mx-auto leading-relaxed">
-            Discover your brand&apos;s online presence score in seconds — no signup required.
+            Discover your brand&apos;s online presence score in seconds — no signup required. Free scans are limited to 3 per 24 hours per network.
           </p>
         </div>
 
@@ -221,7 +239,7 @@ export default function PulseScanPage() {
                 <p className="text-sm text-rose-400">{error}</p>
               </div>
             )}
-            {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="sr-only" /> : null}
+            {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="mt-4" /> : null}
           </div>
         )}
 

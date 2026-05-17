@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
@@ -435,6 +436,7 @@ export interface ContentItem {
   imageUrl?: string | null;
   videoUrl?: string | null;
   recurrenceRule?: string | null;
+  preferredSocialConnectionId?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -683,6 +685,30 @@ function formatDayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Send full ISO timestamps; date-only calendar keys use **local noon** (matches clients-service scheduling parse). */
+function toScheduledForApi(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  const v = value.trim();
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (ymd) {
+    const y = parseInt(ymd[1]!, 10);
+    const mo = parseInt(ymd[2]!, 10) - 1;
+    const day = parseInt(ymd[3]!, 10);
+    if (!y || mo < 0 || day < 1) return null;
+    return new Date(y, mo, day, 12, 0, 0, 0).toISOString();
+  }
+  const parsed = new Date(v);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+function normalizeDatetimeLocalOrIso(scheduledFor: string | undefined): string | undefined {
+  if (!scheduledFor?.trim()) return undefined;
+  const d = new Date(scheduledFor);
+  if (!Number.isNaN(d.getTime())) return d.toISOString();
+  return scheduledFor.trim();
+}
+
 interface SocialConnection {
   id: string;
   platform: string;
@@ -747,6 +773,7 @@ export function ContentCalendar({
   const [scheduleDate, setScheduleDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [schedulePlatformDate, setSchedulePlatformDate] = useState('');
   const [needsApproval, setNeedsApproval] = useState(false);
@@ -790,18 +817,25 @@ export function ContentCalendar({
 
   useEffect(() => {
     if (!previewItem) return;
+    setConnectionsLoading(true);
     apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: SocialConnection[]) => {
         const usable = list.filter((c) => c.tokenStatus === 'active' || c.tokenStatus === 'expiring_soon');
         setConnections(usable);
         const match = usable.find(
-          (c) => c.platform.toLowerCase() === previewItem.platform.toLowerCase()
+          (c) => c.platform.toLowerCase() === previewItem.platform.toLowerCase(),
         );
-        const pick = match ?? usable[0];
+        const preferred =
+          previewItem.preferredSocialConnectionId &&
+          usable.some((c) => c.id === previewItem.preferredSocialConnectionId)
+            ? previewItem.preferredSocialConnectionId
+            : '';
+        const pick = (preferred ? usable.find((c) => c.id === preferred) : null) ?? match ?? usable[0];
         setSelectedConnectionId(pick?.id ?? '');
       })
-      .catch(() => setConnections([]));
+      .catch(() => setConnections([]))
+      .finally(() => setConnectionsLoading(false));
     // Fetch optimized AI image prompt
     apiFetch(`/api/clients/${clientId}/content/${previewItem.id}/suggest-image-prompt`)
       .then((r) => (r.ok ? r.json() : null))
@@ -874,7 +908,7 @@ export function ContentCalendar({
       const res = await apiFetch(`/api/clients/${clientId}/content/${itemId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduledFor: dateKey }),
+        body: JSON.stringify({ scheduledFor: toScheduledForApi(dateKey) }),
       });
       if (res.ok) {
         setScheduleDate(dateKey);
@@ -903,8 +937,11 @@ export function ContentCalendar({
             title: editTitle,
             imageUrl: editImageUrl.trim() || null,
             videoUrl: editVideoUrl.trim() || null,
-            scheduledFor: scheduleDate || null,
+            scheduledFor: toScheduledForApi(scheduleDate),
             recurrenceRule: scheduleRecurrence === 'none' ? null : scheduleRecurrence,
+            preferredSocialConnectionId: selectedConnectionId.trim()
+              ? selectedConnectionId.trim()
+              : null,
           }),
         }
       );
@@ -1062,7 +1099,7 @@ export function ContentCalendar({
         contentItemId: previewItem.id,
         connectionId: selectedConnectionId,
       };
-      if (scheduledFor) body.scheduledFor = scheduledFor;
+      if (scheduledFor) body.scheduledFor = normalizeDatetimeLocalOrIso(scheduledFor) ?? scheduledFor;
       if (needsApproval) body.needsApproval = true;
       const res = await apiFetch('/api/social/publish', {
         method: 'POST',
@@ -1118,7 +1155,7 @@ export function ContentCalendar({
         body: JSON.stringify({
           blankDraft: true,
           platform: platformFilter ?? 'instagram',
-          scheduledFor: dateKey,
+          scheduledFor: toScheduledForApi(dateKey),
           title: 'Draft',
           caption: '',
         }),
@@ -1175,7 +1212,7 @@ export function ContentCalendar({
       const res = await apiFetch(`/api/clients/${clientId}/content/${itemId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduledFor: targetDateKey }),
+        body: JSON.stringify({ scheduledFor: toScheduledForApi(targetDateKey) }),
       });
       if (res.ok) {
         onContentUpdated?.();
@@ -1667,9 +1704,26 @@ export function ContentCalendar({
             </select>
             </>
             )}
-            {canEdit && !previewItem.posted && connections.length > 0 && (
+            {canEdit && !previewItem.posted && (
               <div className="border-t border-gray-200 dark:border-slate-700 pt-4 mt-4">
                 <h4 className="text-sm font-medium text-gray-900 dark:text-slate-100 mb-2">Publish to platform</h4>
+                {connectionsLoading ? (
+                  <p className="text-sm text-gray-500 dark:text-slate-400">Loading connections…</p>
+                ) : connections.length === 0 ? (
+                  <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-3 py-2.5 text-sm text-amber-900 dark:text-amber-200">
+                    No active social connection for this brand. Connect{' '}
+                    <span className="font-medium">{previewItem.platform}</span>{' '}
+                    (or refresh an expired token) in{' '}
+                    <Link
+                      href={`/dashboard/${encodeURIComponent(clientId)}?tab=connections`}
+                      className="underline font-medium hover:no-underline"
+                    >
+                      Channels → Connected Platforms
+                    </Link>
+                    , then retry publishing here.
+                  </div>
+                ) : (
+                <>
                 <p className="text-xs text-gray-500 dark:text-slate-400 mb-2">Schedule uses your browser timezone. For agency timezone, set it in Settings.</p>
                 <label className="flex items-center gap-2 mb-2">
                   <input
@@ -1714,6 +1768,8 @@ export function ContentCalendar({
                   </button>
                 </div>
                 {publishStatus && <p className="text-sm text-gray-600 dark:text-slate-400">{publishStatus}</p>}
+                </>
+                )}
               </div>
             )}
             <div className="flex gap-2 justify-between flex-wrap mt-4">

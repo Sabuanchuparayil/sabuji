@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, Suspense, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuthSessionCapabilities } from '@/hooks/use-auth-session-capabilities';
 import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
 import { looksLikeWebsiteInput, hasSocialInputFromHandles } from '@/lib/pulse-gate';
@@ -708,9 +710,26 @@ function OnboardingWizardContent() {
 }
 
 export default function NewClientPage() {
+  const { canCreate, isLoading } = useAuthSessionCapabilities();
   return (
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500">Loading...</p></div>}>
-      <OnboardingWizardContent />
+      {isLoading ? (
+        <div className="min-h-[50vh] flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+          <p className="text-slate-500 dark:text-slate-400 text-sm">Checking access…</p>
+        </div>
+      ) : !canCreate ? (
+        <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center gap-4">
+          <p className="text-slate-900 dark:text-slate-100 text-lg font-medium">You don’t have permission to create brands.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md">
+            Ask your agency admin for the <strong>clients.create</strong> permission or use Team Hub if you manage roles.
+          </p>
+          <Link href="/dashboard" className="text-indigo-600 hover:underline text-sm font-medium">
+            Back to dashboard
+          </Link>
+        </div>
+      ) : (
+        <OnboardingWizardContent />
+      )}
     </Suspense>
   );
 }

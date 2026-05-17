@@ -39,6 +39,8 @@ export interface PublishPayload {
 export interface PublishResult {
   platformPostId: string;
   platformPostUrl?: string;
+  /** Non-fatal notices surfaced in logs / future UI when publish degrades */
+  warnings?: string[];
 }
 
 export interface PostInsights {

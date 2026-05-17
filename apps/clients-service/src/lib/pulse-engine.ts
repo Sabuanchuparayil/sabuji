@@ -10,13 +10,13 @@ import {
   extractHeadingsFromHtml,
   coercePageSnapshot,
   emptyPageSnapshot,
+  fetchHtmlWithRetries,
 } from "./competitor-scanner";
 import { validateExternalUrl } from "./url-validator";
 import { fetchOnlineFootprint } from "./online-footprint";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
-import { CRAWL_UA } from "./crawl-ua";
 import { getPulseCoveragePlatformIds, getRegionalStrategyComplianceAppendix, excludedSocialPlatformsForMarket } from "@sabuji/regional-data";
 
 const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
@@ -138,18 +138,22 @@ interface ExtractedMeta {
 }
 
 const KEYWORD_STOP = new Set([
-  // determiners & articles
-  "the", "this", "that", "these", "those", "every", "each", "some", "any",
-  // pronouns
-  "you", "your", "yours", "our", "ours", "their", "theirs", "its",
-  "his", "her", "hers", "him", "she", "they", "them", "who", "whom",
-  "which", "what", "whose", "whoever",
-  // prepositions & conjunctions
-  "and", "but", "for", "nor", "yet", "with", "from", "into", "over",
-  "under", "between", "through", "about", "after", "before", "during",
-  "without", "within", "against", "along", "among", "around", "upon",
-  "onto", "toward", "towards", "across", "behind", "below", "beneath",
-  "beside", "beyond", "since", "until", "near",
+  // short determiners, articles, pronouns, prepositions (3-letter)
+  "the", "and", "for", "are", "but", "not", "all", "can", "had", "has",
+  "her", "was", "one", "our", "out", "day", "got", "let", "say", "she",
+  "too", "its", "his", "him", "who", "how", "why", "few", "own", "did",
+  "nor", "yet", "ago", "per", "via", "etc",
+  // determiners & articles (4+)
+  "this", "that", "these", "those", "every", "each", "some", "any",
+  // pronouns (4+)
+  "you", "your", "yours", "ours", "their", "theirs",
+  "hers", "they", "them", "whom", "which", "what", "whose", "whoever",
+  // prepositions & conjunctions (4+)
+  "with", "from", "into", "over", "under", "between", "through",
+  "about", "after", "before", "during", "without", "within", "against",
+  "along", "among", "around", "upon", "onto", "toward", "towards",
+  "across", "behind", "below", "beneath", "beside", "beyond", "since",
+  "until", "near",
   // common verbs & auxiliaries
   "have", "has", "had", "having", "was", "were", "been", "being",
   "will", "would", "shall", "should", "can", "could", "may", "might",
@@ -190,26 +194,44 @@ const KEYWORD_STOP = new Set([
   "world", "area", "work", "fact", "lot", "end", "bit",
 ]);
 
-function topKeywordsFromHeadings(headings: string[], limit = 24): string[] {
+function tokenize(text: string): string[] {
+  return text.toLowerCase().split(/\W+/).filter((w) => w.length >= 3 && !KEYWORD_STOP.has(w));
+}
+
+function topKeywordsFromPage(
+  snapshot: { title: string | null; metaDescription: string | null; headings: string[] },
+  limit = 24,
+): string[] {
   const freq = new Map<string, number>();
-  for (const h of headings) {
-    for (const w of h.toLowerCase().split(/\W+/)) {
-      if (w.length < 4 || KEYWORD_STOP.has(w)) continue;
-      freq.set(w, (freq.get(w) ?? 0) + 1);
+  const addWeighted = (text: string, weight: number) => {
+    for (const w of tokenize(text)) {
+      freq.set(w, (freq.get(w) ?? 0) + weight);
     }
-  }
+  };
+
+  if (snapshot.title) addWeighted(snapshot.title, 3);
+  if (snapshot.metaDescription) addWeighted(snapshot.metaDescription, 2);
+  for (const h of snapshot.headings) addWeighted(h, 1);
+
+  const allTexts: string[] = [];
+  if (snapshot.title) allTexts.push(snapshot.title);
+  if (snapshot.metaDescription) allTexts.push(snapshot.metaDescription);
+  allTexts.push(...snapshot.headings);
 
   const bigrams = new Map<string, number>();
-  for (const h of headings) {
-    const words = h.toLowerCase().split(/\W+/).filter((w) => w.length >= 3 && !KEYWORD_STOP.has(w));
+  const bigramFromHighValue = new Set<string>();
+  for (let ti = 0; ti < allTexts.length; ti++) {
+    const words = tokenize(allTexts[ti]);
+    const isHighValue = ti < (snapshot.title ? 1 : 0) + (snapshot.metaDescription ? 1 : 0);
     for (let i = 0; i < words.length - 1; i++) {
       const bg = `${words[i]} ${words[i + 1]}`;
       bigrams.set(bg, (bigrams.get(bg) ?? 0) + 1);
+      if (isHighValue) bigramFromHighValue.add(bg);
     }
   }
 
   const bigramEntries = [...bigrams.entries()]
-    .filter(([, c]) => c >= 2)
+    .filter(([bg, c]) => c >= 2 || bigramFromHighValue.has(bg) || bg.split(" ").some((w) => (freq.get(w) ?? 0) >= 2))
     .sort((a, b) => b[1] - a[1])
     .slice(0, Math.ceil(limit / 3));
 
@@ -952,6 +974,8 @@ export async function executePulseScan(
   let socialScore = 0;
   let brandScore = 0;
   let clientSiteHeadings: string[] = [];
+  let clientSiteTitle: string | null = null;
+  let clientSiteMeta: string | null = null;
 
   // --- Website crawl ---
   const websiteIsSocialUrl = client.websiteUrl ? isSocialProfileUrl(client.websiteUrl) : false;
@@ -962,16 +986,12 @@ export async function executePulseScan(
       console.warn(`[pulse] Skipping unsafe/private URL for ${client.id}: ${url}`);
     }
     if (urlSafe.valid) try {
-      const response = await fetch(url, {
-        method: "GET",
-        headers: { "User-Agent": CRAWL_UA },
-        redirect: "follow",
-        signal: AbortSignal.timeout(15000),
-      });
-      if (response.ok) {
-        const html = await response.text();
+      const html = await fetchHtmlWithRetries(url, 2);
+      if (html) {
         clientSiteHeadings = extractHeadingsFromHtml(html);
         const meta = extractMeta(html);
+        clientSiteTitle = meta.title ?? null;
+        clientSiteMeta = meta.metaDescription ?? null;
         const techIndicators = extractTechIndicatorsFromHtml(html);
         websiteScore = computeSeoScore(meta);
 
@@ -984,7 +1004,7 @@ export async function executePulseScan(
             title: meta.title ?? null,
             metaDescription: meta.metaDescription ?? null,
             ogImage: meta.ogImage ?? null,
-            statusCode: response.status,
+            statusCode: 200,
             seoScore: websiteScore,
             seoNotes: {
               hasTitle: !!meta.title,
@@ -999,7 +1019,7 @@ export async function executePulseScan(
             title: meta.title ?? null,
             metaDescription: meta.metaDescription ?? null,
             ogImage: meta.ogImage ?? null,
-            statusCode: response.status,
+            statusCode: 200,
             seoScore: websiteScore,
             seoNotes: {
               hasTitle: !!meta.title,
@@ -1121,7 +1141,14 @@ export async function executePulseScan(
 
       } else {
         websiteScore = 10;
-        insights.push({ insightType: "seo_gap", title: "Website returned error", description: `Website returned HTTP ${response.status}. This may affect search indexing.`, platform: "website", confidence: 1.0 });
+        insights.push({
+          insightType: "seo_gap",
+          title: "Website could not be fetched",
+          description:
+            "We could not load your homepage after retrying—check the URL, firewall, rate limits, or try again shortly.",
+          platform: "website",
+          confidence: 1.0,
+        });
       }
     } catch (e) {
       websiteScore = 0;
@@ -1307,7 +1334,7 @@ export async function executePulseScan(
           },
         });
 
-        const headingKeywords = topKeywordsFromHeadings(result.snapshot.headings);
+        const headingKeywords = topKeywordsFromPage(result.snapshot);
         const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
           url: rawUrl,
           host,
@@ -1336,7 +1363,7 @@ export async function executePulseScan(
         const prevNotes = previousAnalysis.seoNotes as Record<string, unknown> | null | undefined;
         const cachedLinks = Array.isArray(prevNotes?._socialLinks) ? prevNotes!._socialLinks as string[] : [];
         const prevScore = previousAnalysis.seoScore ?? computeSeoScoreFromSnapshot(prevSnapshot);
-        const headingKeywords = topKeywordsFromHeadings(prevSnapshot.headings);
+        const headingKeywords = topKeywordsFromPage(prevSnapshot);
         const base: Omit<CompetitorPulseRow, "socialProfiles"> = {
           url: rawUrl,
           host,
@@ -1490,7 +1517,15 @@ export async function executePulseScan(
     return { ...out.base, socialProfiles };
   });
 
-  // Store historical competitor snapshots for trend analysis
+  const clientKeywordSet = new Set(topKeywordsFromPage({ title: clientSiteTitle, metaDescription: clientSiteMeta, headings: clientSiteHeadings }));
+  for (const c of competitorAnalysis) {
+    const hkw = c.headingKeywords ?? [];
+    if (hkw.length > 0 && clientKeywordSet.size > 0) {
+      c.keywordGaps = hkw.filter((kw) => !clientKeywordSet.has(kw)).slice(0, 15);
+    }
+  }
+
+  // Store historical competitor snapshots for trend analysis (after gap computation)
   const snapshotPromises = competitorAnalysis.map(async (c) => {
     if (!c.crawlOk) return;
     const totalFollowers = c.socialProfiles.reduce((sum, p) => sum + (p.followers ?? 0), 0);
@@ -1522,14 +1557,6 @@ export async function executePulseScan(
     }
   });
   await Promise.all(snapshotPromises);
-
-  const clientKeywordSet = new Set(topKeywordsFromHeadings(clientSiteHeadings));
-  for (const c of competitorAnalysis) {
-    const hkw = c.headingKeywords ?? [];
-    if (hkw.length > 0 && clientKeywordSet.size > 0) {
-      c.keywordGaps = hkw.filter((kw) => !clientKeywordSet.has(kw)).slice(0, 15);
-    }
-  }
 
   for (const c of competitorAnalysis) {
     if (!c.vsYourWebsite || !c.crawlOk || c.seoScore == null) continue;

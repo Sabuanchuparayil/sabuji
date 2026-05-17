@@ -8,6 +8,7 @@ declare global {
       render: (container: HTMLElement, options: Record<string, unknown>) => string;
       execute: (widgetId: string) => void;
       remove: (widgetId: string) => void;
+      reset: (widgetId: string) => void;
     };
   }
 }
@@ -22,7 +23,9 @@ type Props = {
 };
 
 /**
- * Invisible Turnstile widget. Call `execute()` before sensitive API calls to obtain a one-time token.
+ * Turnstile widget with interaction-only appearance. The container must be
+ * visible in the DOM so that Cloudflare can display an interactive challenge
+ * when needed — do NOT wrap it with sr-only or overflow:hidden.
  */
 export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function TurnstileWidget({ className }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,16 +37,22 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
     if (!siteKey || !containerRef.current || widgetIdRef.current || !window.turnstile) return;
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
       sitekey: siteKey,
-      size: "compact",
+      size: "flexible",
       appearance: "interaction-only",
       execution: "execute",
       callback: (token: string) => {
         pendingRef.current?.resolve(token);
         pendingRef.current = null;
       },
-      "error-callback": () => {
-        pendingRef.current?.reject(new Error("Turnstile verification failed"));
+      "error-callback": (errorCode: string) => {
+        console.warn("[Turnstile] challenge error:", errorCode);
+        pendingRef.current?.reject(new Error(`Security check failed (code: ${errorCode}). Please try again.`));
         pendingRef.current = null;
+      },
+      "expired-callback": () => {
+        if (widgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(widgetIdRef.current);
+        }
       },
     });
   }, [siteKey]);
@@ -88,6 +97,9 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
     () => ({
       execute: () => {
         if (!siteKey) return Promise.resolve("");
+        if (widgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(widgetIdRef.current);
+        }
         return new Promise((resolve, reject) => {
           if (!window.turnstile || !widgetIdRef.current) {
             reject(new Error("Turnstile is not ready yet. Please try again."));
@@ -107,5 +119,5 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
   );
 
   if (!siteKey) return null;
-  return <div ref={containerRef} className={className} aria-hidden />;
+  return <div ref={containerRef} className={className} />;
 });

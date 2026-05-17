@@ -30,7 +30,7 @@ export const linkedinAdapter: PlatformAdapter = {
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const { clientId } = getConfig();
-    const scope = scopes.length > 0 ? scopes.join(" ") : "openid profile w_member_social";
+    const scope = scopes.length > 0 ? scopes.join(" ") : "openid profile email w_member_social w_organization_social";
     const params = new URLSearchParams({
       response_type: "code",
       client_id: clientId,
@@ -119,7 +119,18 @@ export const linkedinAdapter: PlatformAdapter = {
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     const personId = connection.platformUserId;
     if (!personId || personId === "unknown") throw new Error("LinkedIn user ID not found");
-    const authorUrn = `urn:li:person:${personId}`;
+    const meta =
+      connection.metadata && typeof connection.metadata === "object"
+        ? (connection.metadata as Record<string, unknown>)
+        : {};
+    const urnRaw = typeof meta.linkedinPostingAuthor === "string" ? meta.linkedinPostingAuthor.trim() : "";
+    let authorUrn: string;
+    if (/^urn:li:(person|organization):\d+$/.test(urnRaw)) {
+      authorUrn = urnRaw;
+    } else {
+      authorUrn = `urn:li:person:${personId}`;
+    }
+
     let contentUrn: string | undefined;
     const mediaUrl = content.imageUrl ?? content.videoUrl;
     if (mediaUrl) {

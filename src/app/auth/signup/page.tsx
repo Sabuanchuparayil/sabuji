@@ -607,7 +607,7 @@ function SignupForm() {
           {' · '}
           <Link href="/auth/admin-login" className="text-blue-600 dark:text-blue-400 hover:underline">Admin</Link>
         </p>
-        {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="sr-only" /> : null}
+        {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="mt-4" /> : null}
       </form>
     </div>
   );

@@ -1,8 +1,9 @@
 import { Router } from "express";
+import { Prisma } from "../generated/social-client/client";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
-import { getAdapter } from "../platforms";
+import { getAdapter, getConnectionUiPlatformStatuses } from "../platforms";
 import jwt from "jsonwebtoken";
 import { addInsightsJob } from "../lib/queue";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
@@ -21,6 +22,52 @@ function getBaseUrl(): string {
   return publicAppOrigin();
 }
 const STATE_EXPIRY = "10m";
+const LINKEDIN_REST_VER = "202402";
+
+/** Discover company pages / org identities the signed-in LinkedIn member can administer (requires w_organization_social). */
+async function fetchLinkedInEligibleOrganizations(accessToken: string, personNumericId: string): Promise<Array<{ urn: string; id: string; name: string }>> {
+  const roleAssignee = encodeURIComponent(`urn:li:person:${personNumericId}`);
+  const url = `https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&roleAssignee=${roleAssignee}&state=APPROVED`;
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "LinkedIn-Version": LINKEDIN_REST_VER,
+      "X-Restli-Protocol-Version": "2.0.0",
+    },
+    signal: AbortSignal.timeout(22_000),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    svcLog.warn("[linkedin] organizationAcls failed:", res.status, t.slice(0, 200));
+    return [];
+  }
+  const json = (await res.json().catch(() => ({}))) as { elements?: Array<Record<string, unknown>> };
+  const elements = json.elements ?? [];
+  const out: Array<{ urn: string; id: string; name: string }> = [];
+  for (const row of elements) {
+    let orgUrnRaw = "";
+    const rawOrg = row.organization;
+    if (typeof rawOrg === "string") orgUrnRaw = rawOrg;
+    else {
+      const alt = row["organizationURN"] ?? row["organizationUrn"];
+      orgUrnRaw = typeof alt === "string" ? alt : "";
+    }
+    if (!orgUrnRaw) continue;
+    const mm = /^urn:li:organization:(\d+)$/i.exec(orgUrnRaw);
+    if (!mm?.[1]) continue;
+    const oid = mm[1]!;
+    const orgEnt = row["organization~"] as { localizedName?: string; name?: string } | undefined;
+    const dn =
+      typeof orgEnt?.localizedName === "string"
+        ? orgEnt.localizedName
+        : typeof orgEnt?.name === "string"
+          ? orgEnt.name
+          : "";
+    const name = dn.trim() ? dn.trim() : `Organization (${oid})`;
+    out.push({ urn: orgUrnRaw, id: oid, name });
+  }
+  return out;
+}
 
 /** Best-effort OAuth revocation via platform adapter before disconnecting. */
 async function tryRevokeConnectionTokens(conn: { platform: string; accessToken: string | null }): Promise<void> {
@@ -252,6 +299,28 @@ router.get("/callback", async (req, res) => {
     const me = (await meRes.json()) as { id?: string; localizedFirstName?: string; localizedLastName?: string };
     const userId = me.id ?? "unknown";
     const name = [me.localizedFirstName, me.localizedLastName].filter(Boolean).join(" ") || "LinkedIn";
+    const orgs =
+      userId !== "unknown"
+        ? await fetchLinkedInEligibleOrganizations(tokens.accessToken, userId).catch((e) => {
+            svcLog.warn("[linkedin] org discovery threw:", e);
+            return [];
+          })
+        : [];
+    const prev = await prisma.platformConnection.findUnique({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "linkedin",
+          platformUserId: userId,
+        },
+      },
+      select: { metadata: true },
+    });
+    const prevMeta = prev?.metadata && typeof prev.metadata === "object" ? (prev.metadata as Record<string, unknown>) : {};
+    const mergedMeta: Record<string, unknown> = {
+      ...prevMeta,
+      linkedinEligibleOrganizations: orgs,
+    };
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -271,7 +340,7 @@ router.get("/callback", async (req, res) => {
         refreshToken: refreshEnc,
         tokenExpiresAt: tokens.tokenExpiresAt ?? null,
         scopes: [],
-        metadata: {},
+        metadata: mergedMeta as Prisma.InputJsonValue,
       },
       update: {
         accountName: name,
@@ -279,6 +348,7 @@ router.get("/callback", async (req, res) => {
         refreshToken: refreshEnc,
         tokenExpiresAt: tokens.tokenExpiresAt ?? null,
         isActive: true,
+        metadata: mergedMeta as Prisma.InputJsonValue,
       },
     });
     addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
@@ -483,6 +553,62 @@ router.get("/callback", async (req, res) => {
       },
     });
     addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
+  } else if (platform === "threads") {
+    const THREADS_GRAPH = "https://graph.threads.net";
+    const meRes = await fetch(
+      `${THREADS_GRAPH}/v1.0/me?fields=id,username,name&access_token=${encodeURIComponent(tokens.accessToken)}`,
+      { signal: AbortSignal.timeout(20_000) },
+    );
+    if (!meRes.ok) {
+      const t = await meRes.text();
+      svcLog.error("Threads /me failed:", meRes.status, t.slice(0, 240));
+      return res.redirect(callbackRedirect(payload.clientId, "error=threads_me_failed"));
+    }
+    const me = (await meRes.json()) as { id?: string; username?: string; name?: string };
+    const userId = typeof me.id === "string" && me.id.trim() !== "" ? me.id.trim() : "";
+    if (!userId) {
+      return res.redirect(callbackRedirect(payload.clientId, "error=threads_no_user_id"));
+    }
+    const accountName = me.name?.trim() || me.username?.trim() || "Threads";
+    const accountHandle = me.username?.trim() || userId;
+    await prisma.platformConnection.deleteMany({
+      where: {
+        clientId: payload.clientId,
+        platform: "threads",
+        platformUserId: "pending",
+      },
+    });
+    const conn = await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId: payload.clientId,
+          platform: "threads",
+          platformUserId: userId,
+        },
+      },
+      create: {
+        clientId: payload.clientId,
+        agencyId: payload.agencyId,
+        platform: "threads",
+        accountName,
+        accountHandle,
+        platformUserId: userId,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        scopes: [],
+        metadata: {},
+      },
+      update: {
+        accountName,
+        accountHandle,
+        accessToken: accessEnc,
+        refreshToken: refreshEnc,
+        tokenExpiresAt: tokens.tokenExpiresAt ?? null,
+        isActive: true,
+      },
+    });
+    addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else {
     await prisma.platformConnection.upsert({
       where: {
@@ -569,14 +695,44 @@ router.get("/", async (req, res) => {
       tokenExpiresAt: true,
       isActive: true,
       createdAt: true,
+      metadata: true,
     },
     take: 100,
   });
-  const withStatus = list.map((c) => ({
-    ...c,
-    tokenStatus: !c.tokenExpiresAt ? "unknown" : c.tokenExpiresAt < new Date() ? "expired" : c.tokenExpiresAt < new Date(Date.now() + 24 * 60 * 60 * 1000) ? "expiring_soon" : "active",
-  }));
+  const withStatus = list.map((c) => {
+    const meta = c.metadata && typeof c.metadata === "object" ? (c.metadata as Record<string, unknown>) : {};
+    const base = {
+      id: c.id,
+      platform: c.platform,
+      accountName: c.accountName,
+      accountHandle: c.accountHandle,
+      platformUserId: c.platformUserId,
+      tokenExpiresAt: c.tokenExpiresAt,
+      isActive: c.isActive,
+      createdAt: c.createdAt,
+      tokenStatus: !c.tokenExpiresAt
+        ? "unknown"
+        : c.tokenExpiresAt < new Date()
+          ? "expired"
+          : c.tokenExpiresAt < new Date(Date.now() + 24 * 60 * 60 * 1000)
+            ? "expiring_soon"
+            : "active",
+    };
+    if (c.platform.toLowerCase() !== "linkedin") return base;
+    return {
+      ...base,
+      linkedinEligibleOrganizations: Array.isArray(meta.linkedinEligibleOrganizations)
+        ? (meta.linkedinEligibleOrganizations as Array<{ urn: string; id: string; name: string }>)
+        : [],
+      linkedinPostingAuthor: typeof meta.linkedinPostingAuthor === "string" ? meta.linkedinPostingAuthor : null,
+    };
+  });
   res.json(withStatus);
+});
+
+/** GET /connections/platform-config — which platforms have OAuth adapters + env configured on this deploy */
+router.get("/platform-config", (_req, res) => {
+  res.json(getConnectionUiPlatformStatuses());
 });
 
 /** GET /connections/auth-url — generate OAuth URL (editors only, initiates connection) */
@@ -620,7 +776,7 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
       : platform === "twitter"
         ? ["tweet.read", "tweet.write", "users.read", "offline.access"]
         : platform === "linkedin"
-          ? ["openid", "profile", "w_member_social"]
+          ? ["openid", "profile", "email", "w_member_social", "w_organization_social"]
           : platform === "tiktok"
             ? ["user.info.basic", "video.list", "video.publish"]
             : platform === "youtube"
@@ -704,6 +860,59 @@ router.post("/bluesky", requireWriteAccess, async (req, res) => {
   });
   addInsightsJob(conn.id, clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   return res.json({ ok: true, connectionId: conn.id });
+});
+
+/** PATCH /connections/:id/linkedin-posting-author — post as personal profile vs organization page */
+router.patch("/:id/linkedin-posting-author", requireWriteAccess, async (req, res) => {
+  const id = req.params.id;
+  const postingAuthorUrn = (req.body as { postingAuthorUrn?: string | null }).postingAuthorUrn;
+
+  const conn = await prisma.platformConnection.findUnique({ where: { id } });
+  if (!conn) return res.status(404).json({ error: "Connection not found" });
+  if (!(await verifyClientAccess(req.user!, conn.clientId))) return res.status(403).json({ error: "Forbidden" });
+  if (conn.platform !== "linkedin") return res.status(400).json({ error: "Not a LinkedIn connection" });
+
+  if (postingAuthorUrn === undefined) {
+    return res.status(400).json({
+      error: "postingAuthorUrn is required — use null / empty string for personal posting",
+    });
+  }
+
+  const prevMeta =
+    conn.metadata && typeof conn.metadata === "object" ? (conn.metadata as Record<string, unknown>) : {};
+  const nextMeta: Record<string, unknown> = { ...prevMeta };
+  const eligible = Array.isArray(prevMeta.linkedinEligibleOrganizations)
+    ? (prevMeta.linkedinEligibleOrganizations as Array<{ urn?: string }>)
+    : [];
+
+  if (postingAuthorUrn === null || (typeof postingAuthorUrn === "string" && !postingAuthorUrn.trim())) {
+    delete nextMeta.linkedinPostingAuthor;
+    await prisma.platformConnection.update({
+      where: { id },
+      data: { metadata: nextMeta as object },
+    });
+    return res.json({ ok: true, linkedinPostingAuthor: null });
+  }
+
+  const u = String(postingAuthorUrn).trim();
+  if (!/^urn:li:organization:\d+$/i.test(u)) {
+    return res.status(400).json({
+      error: "Unsupported posting author — pass an eligible organization URN or clear to post as yourself.",
+    });
+  }
+  const ok = eligible.some((e) => typeof e?.urn === "string" && e.urn.toLowerCase() === u.toLowerCase());
+  if (!ok) {
+    return res.status(400).json({
+      error: "Organization is not eligible for posting with this connection. Try reconnecting LinkedIn.",
+    });
+  }
+
+  nextMeta.linkedinPostingAuthor = u;
+  await prisma.platformConnection.update({
+    where: { id },
+    data: { metadata: nextMeta as object },
+  });
+  return res.json({ ok: true, linkedinPostingAuthor: u });
 });
 
 /** DELETE /connections/:id — disconnect (editors only) */

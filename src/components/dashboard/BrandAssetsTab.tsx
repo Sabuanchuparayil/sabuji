@@ -54,15 +54,24 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: list = [], isLoading: loading } = useQuery<Asset[]>({
+  const {
+    data: list = [],
+    isLoading: loading,
+    error: listErr,
+    refetch: refetchAssets,
+  } = useQuery<Asset[]>({
     queryKey: queryKeys.brandAssets(clientId),
     queryFn: async () => {
       const r = await apiFetch(`/api/clients/${clientId}/brand-assets?status=all`);
+      const dataUnknown: unknown = await r.json().catch(() => []);
       if (!r.ok) {
-        toastApiError(r.status, (await r.json().catch(() => ({}))).error);
-        return [];
+        const errMsg =
+          typeof (dataUnknown as { error?: string })?.error === "string"
+            ? (dataUnknown as { error: string }).error
+            : `Could not load brand assets (${r.status})`;
+        throw new Error(errMsg);
       }
-      const data = await r.json();
+      const data = dataUnknown;
       return Array.isArray(data) ? data : [];
     },
   });
@@ -112,6 +121,23 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!type.trim()) return;
+
+    if (inputMode === "file") {
+      if (!selectedFile) {
+        notify.error("Choose a file to upload, or switch to “Paste URL”.");
+        return;
+      }
+    } else {
+      const u = url.trim();
+      if (!u) {
+        notify.error("Enter a valid URL for this asset.");
+        return;
+      }
+      if (!/^https?:\/\//i.test(u)) {
+        notify.error("URL must start with http:// or https://");
+        return;
+      }
+    }
 
     if (inputMode === "file" && selectedFile) {
       setAdding(true);
@@ -304,6 +330,8 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
 
   if (loading) return <div className="text-gray-500 dark:text-slate-400">Loading…</div>;
 
+  const listErrorMsg = listErr instanceof Error ? listErr.message : null;
+
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 max-w-2xl">
       <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Brand assets</h2>
@@ -312,6 +340,20 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
         for review; those stay <strong className="font-medium text-gray-800 dark:text-slate-200">pending</strong> until you approve them.
       </p>
       <p className="text-sm text-gray-500 dark:text-slate-500 mb-6">Brands can also add assets from their portal.</p>
+
+      {listErrorMsg && (
+        <div className="mb-4 p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200 text-sm">
+          <p className="font-medium">Could not load vault</p>
+          <p className="mt-1 opacity-90">{listErrorMsg}</p>
+          <button
+            type="button"
+            onClick={() => void refetchAssets()}
+            className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300 underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {canEdit && pendingList.length > 0 && (
         <div className="mb-6 p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/30">

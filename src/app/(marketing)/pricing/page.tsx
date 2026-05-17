@@ -1,10 +1,18 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { PricingContent } from "./PricingContent";
 
 export const metadata: Metadata = {
   title: "Plans & Pricing",
   description: "Simple pricing for every brand. Whether you manage your own brand or run an agency, there's a plan that scales with you.",
+  alternates: { canonical: `${CANONICAL_SITE_ORIGIN}/pricing` },
+  openGraph: {
+    url: `${CANONICAL_SITE_ORIGIN}/pricing`,
+    title: "Plans & Pricing — Sabuji",
+    description:
+      "Simple pricing for every brand. Whether you manage your own brand or run an agency, there's a plan that scales with you.",
+  },
 };
 
 export default function PricingPage() {

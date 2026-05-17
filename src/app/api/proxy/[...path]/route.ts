@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractToken } from "@/lib/extract-token";
 import { proxyToService, type ServiceName } from "@/lib/bff-proxy";
+import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 
 const SERVICE_MAP: Record<string, ServiceName> = {
   auth: "auth",
@@ -72,7 +73,7 @@ async function proxyRequest(
   try {
     const res = await proxyToService(service, path, {
       method,
-      headers: Object.fromEntries(request.headers.entries()),
+      headers: copyIncomingHeadersForUpstream(request),
       body,
       token,
     });

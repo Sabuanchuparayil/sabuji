@@ -17,13 +17,11 @@ export const metadata: Metadata = {
     template: `%s — ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
-  alternates: { canonical: CANONICAL_SITE_ORIGIN },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
     title: `${SITE_NAME} — The intelligent Growth OS for Modern Brands`,
     description: SITE_DESCRIPTION,
-    url: CANONICAL_SITE_ORIGIN,
   },
   twitter: {
     card: "summary_large_image",

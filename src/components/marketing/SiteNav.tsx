@@ -8,7 +8,7 @@ import { MarketingThemeToggle } from "@/components/ui/MarketingThemeToggle";
 const NAV_LINKS = [
   { label: "How It Works", href: "/#pulse" },
   { label: "Features", href: "/#features" },
-  { label: "Pricing", href: "/#pricing" },
+  { label: "Pricing", href: "/pricing" },
   { label: "Free Pulse Check", href: "/pulse-scan" },
 ] as const;
 

@@ -60,20 +60,40 @@ export function CreativesTab({
   const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
   const [includeMarketContext, setIncludeMarketContext] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
-  const fetchList = () => {
+  const fetchList = (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
+    setListError(null);
     apiFetch(`/api/clients/${clientId}/creatives`)
       .then(async (r) => {
-        if (!r.ok) { toastApiError(r.status, (await r.json().catch(() => ({}))).error); return []; }
-        return r.json();
-      })
-      .then((data) => {
+        const dataUnknown: unknown = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const msg = messageFromApi(r.status, typeof (dataUnknown as { error?: string })?.error === "string"
+            ? (dataUnknown as { error: string }).error
+            : undefined);
+          setList([]);
+          setListError(msg ?? `Could not load creatives (${r.status})`);
+          toastApiError(r.status, typeof (dataUnknown as { error?: string })?.error === 'string'
+            ? (dataUnknown as { error: string }).error
+            : null);
+          return;
+        }
+        const data = dataUnknown;
+        setListError(null);
         if (Array.isArray(data)) setList(data);
-        else if (data && Array.isArray(data.items)) setList(data.items);
+        else if (data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items))
+          setList((data as { items: Creative[] }).items);
         else setList([]);
       })
-      .catch(() => { notify.error('Network error loading creatives'); setList([]); })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        notify.error('Network error loading creatives');
+        setList([]);
+        setListError('Network error loading creatives');
+      })
+      .finally(() => {
+        if (!opts?.silent) setLoading(false);
+      });
   };
 
   const fetchShares = () => {
@@ -426,6 +446,19 @@ export function CreativesTab({
 
       <h3 className="font-medium text-gray-900 dark:text-slate-100 mb-2">Creative library</h3>
       <p className="text-sm text-gray-500 dark:text-slate-400 mb-3">Share with brand to make a creative visible in their portal.</p>
+      {listError && (
+        <div className="mb-4 p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200 text-sm">
+          <p className="font-medium">Could not load library</p>
+          <p className="mt-1 opacity-90">{listError}</p>
+          <button
+            type="button"
+            onClick={() => fetchList({ silent: true })}
+            className="mt-2 text-sm font-semibold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <ul className="space-y-3">
         {list.filter((c): c is NonNullable<typeof c> => c != null).map((c) => {
           const share = getShareForCreative(c.id);
@@ -484,7 +517,7 @@ export function CreativesTab({
           );
         })}
       </ul>
-      {list.length === 0 && (
+      {list.length === 0 && !listError && (
         <EmptyState
           embedded
           title="No creatives yet"

@@ -130,6 +130,7 @@ export const twitterAdapter: PlatformAdapter = {
   async publishPost(connection: ConnectionForAdapter, content: PublishPayload): Promise<PublishResult> {
     let mediaId: string | undefined;
     const mediaUrl = content.imageUrl ?? content.videoUrl;
+    const warnings: string[] = [];
     if (mediaUrl) {
       try {
         const mediaRes = await fetch(mediaUrl);
@@ -146,9 +147,15 @@ export const twitterAdapter: PlatformAdapter = {
         if (uploadRes.ok) {
           const uploadData = (await uploadRes.json()) as { media_id_string?: string };
           mediaId = uploadData.media_id_string;
+          if (!mediaId) warnings.push("Twitter media upload returned no media ID; posted without attachment.");
+        } else {
+          const errTxt = await uploadRes.text();
+          warnings.push(
+            `Twitter media upload HTTP ${uploadRes.status} — tweeted text only.${errTxt ? ` (${errTxt.slice(0, 120)})` : ""}`
+          );
         }
       } catch {
-        // v1.1 media upload requires OAuth 1.0a; fall back to text-only
+        warnings.push("Twitter media upload failed (often OAuth scope); tweeted text without attachment.");
       }
     }
     const text = content.caption.slice(0, 280);
@@ -168,7 +175,12 @@ export const twitterAdapter: PlatformAdapter = {
     }
     const data = (await res.json()) as { data?: { id: string } };
     const id = data.data?.id ?? "";
-    return { platformPostId: id, platformPostUrl: `https://x.com/i/status/${id}` };
+    const out: PublishResult = {
+      platformPostId: id,
+      platformPostUrl: `https://x.com/i/status/${id}`,
+    };
+    if (warnings.length) out.warnings = warnings;
+    return out;
   },
 
   async deletePost(connection: ConnectionForAdapter, platformPostId: string): Promise<void> {

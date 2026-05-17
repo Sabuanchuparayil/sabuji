@@ -31,6 +31,8 @@ export const queryKeys = {
   /** Approved brand assets flagged "default creative" — for content picker hints */
   brandAssetDefaults: (clientId: string) => ['brand-asset-defaults', clientId] as const,
   socialConnections: (clientId: string) => ['social-connections', clientId] as const,
+  /** Which OAuth platforms are wired on social-service for this deployment */
+  socialPlatformConfig: () => ['social-platform-config'] as const,
   approvals: (clientId: string) => ['approvals', clientId] as const,
   adsCampaigns: (clientId: string) => ['ads-campaigns', clientId] as const,
   brandVoice: (clientId: string) => ['brand-voice', clientId] as const,

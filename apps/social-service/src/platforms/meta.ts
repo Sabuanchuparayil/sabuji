@@ -146,14 +146,67 @@ export const metaAdapter: PlatformAdapter = {
         throw new Error(`Instagram publish failed: ${publishRes.status} ${err}`);
       }
       const publish = (await publishRes.json()) as { id: string };
-      return { platformPostId: publish.id, platformPostUrl: `https://www.instagram.com/p/${publish.id}` };
+      let platformPostUrl: string | undefined;
+      try {
+        const mfRes = await fetch(
+          `${META_GRAPH}/${META_GRAPH_VER}/${publish.id}?fields=shortcode,permalink&access_token=${encodeURIComponent(connection.accessToken)}`,
+          { signal: AbortSignal.timeout(15_000) },
+        );
+        if (mfRes.ok) {
+          const mf = (await mfRes.json()) as { shortcode?: string; permalink?: string };
+          platformPostUrl = mf.permalink?.trim()
+            ? mf.permalink
+            : mf.shortcode
+              ? `https://www.instagram.com/p/${mf.shortcode}/`
+              : undefined;
+        }
+      } catch {
+        /* best-effort */
+      }
+      return { platformPostId: publish.id, platformPostUrl };
+    }
+
+    if (content.imageUrl && !content.videoUrl) {
+      const photoRes = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${targetId}/photos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          access_token: connection.accessToken,
+          url: content.imageUrl,
+          caption: content.caption,
+          published: true,
+        }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!photoRes.ok) {
+        const err = await photoRes.text();
+        throw new Error(`Meta photo publish failed: ${photoRes.status} ${err}`);
+      }
+      const photoData = (await photoRes.json()) as { id?: string; post_id?: string };
+      const storyId = (photoData.post_id ?? "").trim();
+      const pid = pageId ?? targetId;
+      let platformPostUrl: string | undefined;
+      if (storyId.includes("_")) {
+        const [pagePart, postFrag] = storyId.split("_");
+        platformPostUrl = `https://www.facebook.com/${pagePart}/posts/${postFrag}`;
+      } else if (pid && storyId) {
+        platformPostUrl = `https://www.facebook.com/${pid}/posts/${storyId}`;
+      } else if (pid && photoData.id) {
+        platformPostUrl = `https://www.facebook.com/${pid}/posts/${photoData.id}`;
+      }
+      return {
+        platformPostId: storyId || photoData.id || "",
+        platformPostUrl,
+      };
     }
 
     const body: Record<string, string> = {
       access_token: connection.accessToken,
       message: content.caption,
     };
-    if (content.imageUrl) body.link = content.imageUrl;
+    // Link attachment: prefer image (legacy behavior when both URLs are present).
+    const feedLink = content.imageUrl?.trim() || content.videoUrl?.trim();
+    if (feedLink) body.link = feedLink;
     const res = await fetch(`${META_GRAPH}/${META_GRAPH_VER}/${targetId}/feed`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

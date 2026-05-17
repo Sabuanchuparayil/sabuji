@@ -30,6 +30,19 @@ function writeRecents(ids: string[]) {
   }
 }
 
+/** Only persist hub navigation params — avoid copying client-specific query keys across brands. */
+function queryForBrandSwitch(search: string): string {
+  if (!search.startsWith("?")) return "";
+  const sp = new URLSearchParams(search.slice(1));
+  const out = new URLSearchParams();
+  for (const key of ["tab", "section", "generate"]) {
+    const v = sp.get(key);
+    if (v != null && v !== "") out.set(key, v);
+  }
+  const s = out.toString();
+  return s ? `?${s}` : "";
+}
+
 export function pushRecentBrand(clientId: string) {
   const list = readRecents().filter((id) => id !== clientId);
   list.unshift(clientId);
@@ -46,6 +59,14 @@ export function BrandSwitcher() {
     const seg = m?.[1];
     return seg && !STATIC_SEGMENTS.has(seg) ? seg : null;
   }, [pathname]);
+
+  /** Preserve path after `/dashboard/:clientId` (tabs, deep links) when switching brands. */
+  const pathAfterCurrentClient = useMemo(() => {
+    if (!pathname || !clientIdFromPath) return "";
+    const prefix = `/dashboard/${clientIdFromPath}`;
+    if (!pathname.startsWith(prefix)) return "";
+    return pathname.slice(prefix.length) || "";
+  }, [pathname, clientIdFromPath]);
 
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -78,9 +99,11 @@ export function BrandSwitcher() {
       pushRecentBrand(id);
       setOpen(false);
       setQ("");
-      router.push(`/dashboard/${id}`);
+      const qs =
+        typeof window !== "undefined" ? queryForBrandSwitch(window.location.search) : "";
+      router.push(`/dashboard/${id}${pathAfterCurrentClient}${qs}`);
     },
-    [router],
+    [router, pathAfterCurrentClient],
   );
 
   if (clients.length <= 1 && !isLoading) return null;

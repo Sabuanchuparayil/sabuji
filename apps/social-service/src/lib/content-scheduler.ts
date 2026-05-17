@@ -25,14 +25,28 @@ export function startContentScheduler() {
       let queued = 0;
       for (const item of dueContent) {
         try {
-          const connection = await prisma.platformConnection.findFirst({
-            where: {
-              clientId: item.clientId,
-              platform: item.platform,
-              isActive: true,
-            },
-            select: { id: true },
-          });
+          const baseWhere = {
+            clientId: item.clientId,
+            platform: item.platform,
+            isActive: true,
+            platformUserId: { not: "pending" },
+          };
+
+          let connection =
+            typeof item.preferredSocialConnectionId === "string" && item.preferredSocialConnectionId.trim()
+              ? await prisma.platformConnection.findFirst({
+                  where: { id: item.preferredSocialConnectionId.trim(), ...baseWhere },
+                  select: { id: true },
+                })
+              : null;
+
+          if (!connection) {
+            connection = await prisma.platformConnection.findFirst({
+              where: baseWhere,
+              orderBy: { updatedAt: "desc" },
+              select: { id: true },
+            });
+          }
 
           if (!connection) {
             await updateContentStatus(item.id, "failed", "No active connection for platform");
@@ -88,19 +102,26 @@ export function startContentScheduler() {
 
 async function fetchDueContent(
   now: Date
-): Promise<Array<{ id: string; clientId: string; platform: string; scheduledFor: Date }>> {
+): Promise<
+  Array<{ id: string; clientId: string; platform: string; scheduledFor: Date; preferredSocialConnectionId: string | null }>
+> {
   try {
     const clientsUrl = getClientsServiceUrl();
     const res = await internalFetch(
       `${clientsUrl}/internal/content/due?before=${now.toISOString()}`
     );
     if (!res.ok) return [];
-    return (await res.json()) as Array<{
+    const rows = (await res.json()) as Array<{
       id: string;
       clientId: string;
       platform: string;
       scheduledFor: Date;
+      preferredSocialConnectionId?: string | null;
     }>;
+    return rows.map((r) => ({
+      ...r,
+      preferredSocialConnectionId: r.preferredSocialConnectionId ?? null,
+    }));
   } catch (e) {
     console.error("[content-scheduler] Failed to fetch due content from clients-service:", (e as Error)?.message);
     return [];

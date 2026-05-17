@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -16,27 +16,32 @@ interface Connection {
   accountHandle: string;
   tokenStatus: string;
   createdAt: string;
+  linkedinEligibleOrganizations?: Array<{ urn: string; id: string; name: string }>;
+  linkedinPostingAuthor?: string | null;
 }
 
 type ConnectMode = 'oauth' | 'bluesky';
 
-const PLATFORMS: Array<{ id: string; label: string; supported: boolean; connectMode?: ConnectMode }> = [
-  { id: 'facebook', label: 'Facebook', supported: true },
-  { id: 'instagram', label: 'Instagram', supported: true },
-  { id: 'twitter', label: 'Twitter / X', supported: true },
-  { id: 'linkedin', label: 'LinkedIn', supported: true },
-  { id: 'tiktok', label: 'TikTok', supported: true },
-  { id: 'youtube', label: 'YouTube', supported: true },
-  { id: 'threads', label: 'Threads', supported: true },
-  { id: 'bluesky', label: 'Bluesky', supported: true, connectMode: 'bluesky' },
-  { id: 'google_business', label: 'Google Business', supported: true },
-  { id: 'whatsapp', label: 'WhatsApp Business', supported: true },
+const PLATFORMS: Array<{ id: string; label: string; connectMode?: ConnectMode }> = [
+  { id: 'facebook', label: 'Facebook' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'twitter', label: 'Twitter / X' },
+  { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'threads', label: 'Threads' },
+  { id: 'bluesky', label: 'Bluesky', connectMode: 'bluesky' },
+  { id: 'google_business', label: 'Google Business' },
+  { id: 'whatsapp', label: 'WhatsApp Business' },
 ];
+
+type UiPlatformRow = { id: string; hasAdapter: boolean; configured: boolean };
 
 export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string; canEdit?: boolean }) {
   const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const queryClient = useQueryClient();
+  const [linkedinAuthorSaving, setLinkedinAuthorSaving] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [blueskyOpen, setBlueskyOpen] = useState(false);
@@ -69,10 +74,73 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       return Array.isArray(data) ? data : [];
     },
   });
+
+  const { data: platformRows, error: platformCfgErr } = useQuery<UiPlatformRow[]>({
+    queryKey: queryKeys.socialPlatformConfig(),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/connections/platform-config`);
+      const dataUnknown: unknown = await r.json().catch(() => []);
+      if (!r.ok) {
+        const msg =
+          typeof (dataUnknown as { error?: string })?.error === 'string'
+            ? (dataUnknown as { error: string }).error
+            : `Could not load platform config (${r.status})`;
+        throw new Error(msg);
+      }
+      return Array.isArray(dataUnknown) ? (dataUnknown as UiPlatformRow[]) : [];
+    },
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
   const loadError = queryErr instanceof Error ? queryErr.message : null;
+
+  const platformRowById = useMemo(() => {
+    const m = new Map<string, UiPlatformRow>();
+    for (const row of platformRows ?? []) m.set(row.id, row);
+    return m;
+  }, [platformRows]);
+
+  /** Fallback permissive when config hasn't loaded — avoids disabling Connect unnecessarily. */
+  const connectUx = (pid: string) => {
+    if (platformCfgErr || platformRows === undefined)
+      return { showConnect: true as const, footnote: null as string | null };
+    if (platformRows.length === 0) return { showConnect: true as const, footnote: null as string | null };
+    const row = platformRowById.get(pid);
+    if (!row?.hasAdapter) {
+      return { showConnect: false as const, footnote: 'coming_soon' as const };
+    }
+    if (!row.configured) {
+      return { showConnect: false as const, footnote: 'not_configured' as const };
+    }
+    return { showConnect: true as const, footnote: null };
+  };
 
   const reloadConnections = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.socialConnections(clientId) });
+
+  const patchLinkedInPostingAuthor = async (connectionId: string, urn: string | null) => {
+    setLinkedinAuthorSaving(connectionId);
+    try {
+      const res = await apiFetch(`/api/social/connections/${connectionId}/linkedin-posting-author`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postingAuthorUrn: urn }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify.success(urn ? 'Posting as organization page' : 'Posting as your personal profile');
+        await reloadConnections();
+      } else {
+        toastApiError(res.status, typeof data?.error === 'string' ? data.error : null);
+      }
+    } catch {
+      notify.error('Could not update LinkedIn posting target');
+    } finally {
+      setLinkedinAuthorSaving(null);
+    }
+  };
+
 
   const handleConnect = async (platform: string, connectMode?: ConnectMode) => {
     if (connectMode === 'bluesky') {
@@ -221,18 +289,26 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
       <div className="space-y-4">
         {PLATFORMS.map((p) => {
           const conns = connectionsForPlatform(p.id);
+          const ux = connectUx(p.id);
           return (
             <div
               key={p.id}
               className="rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-950/50 overflow-hidden"
             >
               <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
-                <span className="font-medium text-gray-900 dark:text-slate-100">{p.label}</span>
-                {p.supported && canEdit && (
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-medium text-gray-900 dark:text-slate-100">{p.label}</span>
+                  {ux.footnote === 'not_configured' && (
+                    <span className="text-[11px] text-amber-700 dark:text-amber-400/90 leading-snug">
+                      OAuth keys for this channel are not set on the server yet. Ask your administrator to configure credentials.
+                    </span>
+                  )}
+                </div>
+                {canEdit && ux.showConnect && (
                   <button
                     type="button"
                     onClick={() => handleConnect(p.id, p.connectMode)}
-                    className="text-sm text-blue-600 hover:underline font-medium"
+                    className="text-sm text-blue-600 hover:underline font-medium shrink-0"
                   >
                     {conns.length ? 'Add another' : 'Connect'}
                   </button>
@@ -241,7 +317,13 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
               <div className="divide-y divide-gray-100 dark:divide-slate-800">
                 {conns.length === 0 ? (
                   <div className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">
-                    {p.supported ? 'No account connected yet.' : <span className="text-gray-400 dark:text-slate-500">Coming soon</span>}
+                    {ux.footnote === 'coming_soon' ? (
+                      <span className="text-gray-400 dark:text-slate-500">Coming soon</span>
+                    ) : ux.footnote === 'not_configured' ? (
+                      <span className="text-gray-400 dark:text-slate-500">Connect is unavailable until the integration is configured.</span>
+                    ) : (
+                      'No account connected yet.'
+                    )}
                   </div>
                 ) : (
                   conns.map((conn) => (
@@ -294,6 +376,43 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                           onUpdate={reloadConnections}
                         />
                       )}
+                      {canEdit &&
+                        conn.platform === 'linkedin' &&
+                        Array.isArray(conn.linkedinEligibleOrganizations) &&
+                        conn.linkedinEligibleOrganizations.length > 0 && (
+                          <div className="mt-2 space-y-1">
+                            <label className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                              LinkedIn publishing as
+                            </label>
+                            <select
+                              className="w-full max-w-sm text-sm rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 px-2 py-1.5"
+                              value={
+                                (() => {
+                                  const raw = conn.linkedinPostingAuthor ?? "";
+                                  const has = conn.linkedinEligibleOrganizations?.some((o) => o.urn === raw);
+                                  return raw && has ? raw : "";
+                                })()
+                              }
+                              disabled={linkedinAuthorSaving === conn.id}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                void patchLinkedInPostingAuthor(conn.id, v === '' ? null : v);
+                              }}
+                              aria-busy={linkedinAuthorSaving === conn.id}
+                            >
+                              <option value="">Personal profile</option>
+                              {conn.linkedinEligibleOrganizations.map((org) => (
+                                <option key={org.urn} value={org.urn}>
+                                  {org.name}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-xs text-gray-500 dark:text-slate-500">
+                              Requires LinkedIn scopes for organization posting. If empty after connecting, reconnect
+                              LinkedIn.
+                            </p>
+                          </div>
+                        )}
                     </div>
                   ))
                 )}

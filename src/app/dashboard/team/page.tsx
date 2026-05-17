@@ -8,22 +8,11 @@ import { useDashboardFetch, useDashboardToken } from "../DashboardTokenProvider"
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { messageFromApi } from "@/lib/errors";
 
-const USER_TYPES = [
-  { value: "agency", label: "Agency Team Member", description: "Internal team — editors, admins, viewers" },
-  { value: "client", label: "Client / Stakeholder", description: "External brand contact with portal access" },
-];
-
 const AGENCY_ROLES = [
   { value: "AGENCY_VIEWER", label: "Viewer", description: "Read-only access to dashboards" },
   { value: "AGENCY_EDITOR", label: "Editor", description: "Create and edit content, run pulse" },
   { value: "AGENCY_ADMIN", label: "Admin", description: "Manage team, billing, and settings" },
   { value: "AGENCY_SUPER_ADMIN", label: "Super Admin", description: "Full workspace control" },
-];
-
-const CLIENT_ROLES = [
-  { value: "CLIENT_VIEWER", label: "Viewer", description: "View brand reports and content" },
-  { value: "CLIENT_EDITOR", label: "Editor", description: "Approve and comment on content" },
-  { value: "CLIENT_ADMIN", label: "Admin", description: "Full brand management access" },
 ];
 
 interface UserRow {
@@ -64,7 +53,6 @@ export default function TeamPage() {
   const [agencyRole, setAgencyRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
-  const [userType, setUserType] = useState<"agency" | "client">("agency");
   const [inviteRole, setInviteRole] = useState("AGENCY_VIEWER");
   const [inviting, setInviting] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -166,7 +154,7 @@ export default function TeamPage() {
       <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Team" }]} />
       <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-2 mt-3">Team Hub</h1>
       <p className="text-gray-600 dark:text-slate-400 mb-6">
-        Manage partner workspace users. Admins and Super Admins can invite teammates. Role changes for existing users are handled by an admin via the platform team — contact support if you need a role updated.
+        Invite <strong>agency teammates</strong> here (Sabuji dashboard access). To invite brand stakeholders to the client portal, open a brand → <strong>Stakeholders</strong> — those invites use a different flow and portal roles.
       </p>
       <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-px rounded-xl border border-gray-200 bg-gray-200 overflow-hidden">
         {hasPermission("clients.view") && (
@@ -198,9 +186,21 @@ export default function TeamPage() {
         </div>
       )}
 
+      {hasPermission("clients.view") && (
+        <div className="mb-6 p-4 rounded-xl border border-sky-200 bg-sky-50 dark:border-sky-900/60 dark:bg-sky-950/40 text-sm text-sky-900 dark:text-sky-100">
+          <p className="font-medium">Client stakeholders (portal)</p>
+          <p className="mt-1 text-sky-800/90 dark:text-sky-200/90">
+            Stakeholders are invited per brand, not from Team Hub — open{" "}
+            <a href="/dashboard/clients" className="underline font-medium">
+              Brands
+            </a>
+            , select a brand, then use the Stakeholders tab.
+          </p>
+        </div>
+      )}
       {canInvite && (
         <form onSubmit={handleInvite} className="mb-8 p-5 bg-white rounded-xl border border-gray-200 space-y-4">
-          <h3 className="font-semibold text-gray-900">Invite a team member</h3>
+          <h3 className="font-semibold text-gray-900">Invite an agency teammate</h3>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input
@@ -213,36 +213,13 @@ export default function TeamPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">User type</label>
-            <div className="grid grid-cols-2 gap-2">
-              {USER_TYPES.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  onClick={() => {
-                    setUserType(t.value as "agency" | "client");
-                    setInviteRole(t.value === "agency" ? "AGENCY_VIEWER" : "CLIENT_VIEWER");
-                  }}
-                  className={`p-3 rounded-lg border text-left transition-all ${
-                    userType === t.value
-                      ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <p className={`text-sm font-medium ${userType === t.value ? "text-indigo-700" : "text-gray-900"}`}>{t.label}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{t.description}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Workspace role</label>
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
             >
-              {(userType === "agency" ? AGENCY_ROLES : CLIENT_ROLES).map((r) => (
+              {AGENCY_ROLES.map((r) => (
                 <option key={r.value} value={r.value}>{r.label} — {r.description}</option>
               ))}
             </select>

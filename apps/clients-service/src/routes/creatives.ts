@@ -124,7 +124,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       serviceArea: true,
       targetGeographies: true,
       brandAssets: {
-        where: { type: "logo" },
+        where: { type: "logo", status: "approved" },
         take: 1,
         orderBy: { createdAt: "desc" },
         select: { url: true },

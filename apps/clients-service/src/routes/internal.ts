@@ -301,12 +301,31 @@ router.get("/content/due", async (req, res) => {
       scheduledFor: { lte: before },
       status: { in: ["scheduled", "approved"] },
       posted: false,
+      deletedAt: null,
     },
-    select: { id: true, clientId: true, platform: true, scheduledFor: true },
+    select: { id: true, clientId: true, platform: true, scheduledFor: true, preferredSocialConnectionId: true },
     take: 50,
     orderBy: { scheduledFor: "asc" },
   });
-  return res.json(dueItems);
+  if (dueItems.length === 0) return res.json([]);
+  const contentIds = dueItems.map((i) => i.id);
+  const approvalRows = await prisma.approvalRequest.findMany({
+    where: { contentId: { in: contentIds }, type: "content_publish" },
+    orderBy: { createdAt: "desc" },
+    select: { contentId: true, status: true },
+  });
+  const latestApprovalByContent = new Map<string, string>();
+  for (const row of approvalRows) {
+    if (row.contentId && !latestApprovalByContent.has(row.contentId)) {
+      latestApprovalByContent.set(row.contentId, row.status);
+    }
+  }
+  const filtered = dueItems.filter((item) => {
+    const st = latestApprovalByContent.get(item.id);
+    if (!st) return true;
+    return st === "approved";
+  });
+  return res.json(filtered);
 });
 
 /** GET /internal/content/:contentId?clientId= - used by Social service publish worker */
@@ -339,6 +358,11 @@ router.patch("/content/:contentId", async (req, res) => {
   }
   if (body.status && !data.status) data.status = body.status;
   if (body.publishError !== undefined) data.publishError = body.publishError;
+  if (body.preferredSocialConnectionId !== undefined) {
+    const psc = body.preferredSocialConnectionId;
+    data.preferredSocialConnectionId =
+      typeof psc === "string" && psc.trim() ? psc.trim() : null;
+  }
   const updated = await prisma.contentItem.updateMany({
     where: { id: contentId, clientId },
     data: data as any,
@@ -477,10 +501,10 @@ router.post("/competitor-intelligence", async (req, res) => {
 router.post("/cron/scheduled-reports", async (_req, res) => {
   try {
     const result = await runScheduledReportEmails();
-    return res.json(result);
+    return res.json({ ...result, ok: true as const });
   } catch (e) {
     svcLog.error("[cron/scheduled-reports]", e);
-    return res.status(500).json({ error: "scheduled-reports cron failed" });
+    return res.status(500).json({ ok: false as const, error: "scheduled-reports cron failed" });
   }
 });
 
@@ -492,10 +516,10 @@ router.post("/cron/scheduled-reports", async (_req, res) => {
 router.post("/cron/trend-refresh", async (_req, res) => {
   try {
     const result = await runTrendRefreshCron();
-    return res.json(result);
+    return res.json({ ...result, ok: true as const });
   } catch (e) {
     svcLog.error("[cron/trend-refresh]", e);
-    return res.status(500).json({ error: "trend-refresh cron failed" });
+    return res.status(500).json({ ok: false as const, error: "trend-refresh cron failed" });
   }
 });
 
@@ -507,10 +531,10 @@ router.post("/cron/trend-refresh", async (_req, res) => {
 router.post("/cron/pulse-refresh", async (_req, res) => {
   try {
     const result = await runPulseRefreshCron();
-    return res.json(result);
+    return res.json({ ...result, ok: true as const });
   } catch (e) {
     svcLog.error("[cron/pulse-refresh]", e);
-    return res.status(500).json({ error: "pulse-refresh cron failed" });
+    return res.status(500).json({ ok: false as const, error: "pulse-refresh cron failed" });
   }
 });
 
@@ -577,10 +601,14 @@ router.post("/cron/pulse-snapshots", async (_req, res) => {
         svcLog.warn("[cron/pulse-snapshots] benchmark ingest failed", ingestRes.status);
       }
     }
-    return res.json({ snapshotCount: clients.length, benchmarkPushed });
+    return res.json({
+      snapshotCount: clients.length,
+      benchmarkPushed,
+      ok: true as const,
+    });
   } catch (e) {
     svcLog.error("[cron/pulse-snapshots]", e);
-    return res.status(500).json({ error: "pulse-snapshots cron failed" });
+    return res.status(500).json({ ok: false as const, error: "pulse-snapshots cron failed" });
   }
 });
 
@@ -659,10 +687,10 @@ router.post("/cron/pulse-auto-rescan", async (_req, res) => {
       }).catch(() => {});
       alerts += 1;
     }
-    return res.json({ rescanned, alerts });
+    return res.json({ rescanned, alerts, ok: true as const });
   } catch (e) {
     svcLog.error("[cron/pulse-auto-rescan]", e);
-    return res.status(500).json({ error: "pulse-auto-rescan cron failed" });
+    return res.status(500).json({ ok: false as const, error: "pulse-auto-rescan cron failed" });
   }
 });
 
@@ -1013,10 +1041,20 @@ router.post("/cron/mention-poll", async (_req, res) => {
       body: JSON.stringify({ keywords }),
     });
     const body = await pollRes.json().catch(() => ({}));
-    return res.status(pollRes.status).json(body);
+    const envelope =
+      body && typeof body === "object" && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    // HTTP 200 + ok:true so external schedulers don’t retry when social-service degraded; inspect upstream*.
+    return res.status(200).json({
+      ...envelope,
+      upstreamStatus: pollRes.status,
+      upstreamOk: pollRes.ok,
+      ok: true as const,
+    });
   } catch (e) {
     svcLog.error("[cron/mention-poll]", e);
-    return res.status(500).json({ error: "mention poll failed" });
+    return res.status(500).json({ ok: false as const, error: "mention poll failed" });
   }
 });
 

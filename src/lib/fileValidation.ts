@@ -43,11 +43,39 @@ const MAGIC_BYTES: { mime: string; bytes: number[]; offset?: number }[] = [
   { mime: 'application/pdf', bytes: [0x25, 0x50, 0x44, 0x46] },       // %PDF
 ];
 
+/** Detect actual MIME type from file content magic bytes. */
+function detectMimeFromBytes(bytes: Uint8Array): string | null {
+  for (const m of MAGIC_BYTES) {
+    const offset = m.offset ?? 0;
+    if (bytes.length < offset + m.bytes.length) continue;
+    if (m.bytes.every((b, i) => bytes[offset + i] === b)) {
+      if (m.mime === 'image/webp' && bytes.length >= 12) {
+        const webpSig = [0x57, 0x45, 0x42, 0x50];
+        if (!webpSig.every((b, i) => bytes[8 + i] === b)) continue;
+      }
+      return m.mime;
+    }
+  }
+  return null;
+}
+
+async function detectMimeFromFile(file: File): Promise<string | null> {
+  try {
+    const slice = file.slice(0, 16);
+    const buffer = await slice.arrayBuffer();
+    return detectMimeFromBytes(new Uint8Array(buffer));
+  } catch {
+    return null;
+  }
+}
+
 export interface FileValidationResult {
   valid: boolean;
   error?: string;
   category?: 'image' | 'video' | 'document';
   sanitizedName?: string;
+  /** Set when magic bytes detected a different (but still allowed) type than declared. */
+  correctedMime?: string;
 }
 
 /**
@@ -62,15 +90,20 @@ export async function validateUploadedFile(
     return { valid: false, error: 'File is empty or missing' };
   }
 
-  // 2. Check MIME type
-  const mimeType = file.type.toLowerCase();
-  const allowedExtensions = ALL_ALLOWED_TYPES[mimeType];
-  if (!allowedExtensions) {
-    return {
-      valid: false,
-      error: `File type "${mimeType}" is not allowed. Accepted: images (JPEG, PNG, GIF, WebP, SVG), videos (MP4, WebM, MOV), documents (PDF, DOCX, PPTX).`,
-    };
+  // 2. Check MIME type — try content detection if browser-declared type is unknown
+  let mimeType = file.type.toLowerCase();
+  if (!ALL_ALLOWED_TYPES[mimeType]) {
+    const detected = await detectMimeFromFile(file);
+    if (detected && ALL_ALLOWED_TYPES[detected]) {
+      mimeType = detected;
+    } else {
+      return {
+        valid: false,
+        error: `File type "${file.type || 'unknown'}" is not allowed. Accepted: images (JPEG, PNG, GIF, WebP, SVG), videos (MP4, WebM, MOV), documents (PDF, DOCX, PPTX).`,
+      };
+    }
   }
+  const allowedExtensions = ALL_ALLOWED_TYPES[mimeType];
 
   // 3. Determine category
   let category: 'image' | 'video' | 'document';
@@ -86,9 +119,9 @@ export async function validateUploadedFile(
     };
   }
 
-  // 5. Check file extension matches MIME
+  // 5. Check file extension matches MIME (skip if type was auto-detected)
   const ext = getExtension(file.name).toLowerCase();
-  if (ext && !allowedExtensions.includes(ext)) {
+  if (ext && allowedExtensions && mimeType === file.type.toLowerCase() && !allowedExtensions.includes(ext)) {
     return {
       valid: false,
       error: `File extension "${ext}" doesn't match content type "${mimeType}".`,
@@ -109,19 +142,25 @@ export async function validateUploadedFile(
     };
   }
 
-  // 7. Verify magic bytes (content sniffing)
-  const magicValid = await verifyMagicBytes(file, mimeType);
-  if (!magicValid) {
+  // 7. Verify magic bytes — auto-correct MIME if content is a valid allowed type
+  const magicResult = await checkMagicBytes(file, mimeType);
+  if (magicResult.rejected) {
     return {
       valid: false,
-      error: 'File content does not match its declared type. The file may be corrupted or tampered with.',
+      error: magicResult.error ?? 'File content does not match its declared type. The file may be corrupted or tampered with.',
     };
+  }
+  const resolvedMime = magicResult.correctedMime ?? mimeType;
+  if (resolvedMime !== mimeType) {
+    if (ALLOWED_IMAGE_TYPES[resolvedMime]) category = 'image';
+    else if (ALLOWED_VIDEO_TYPES[resolvedMime]) category = 'video';
+    else category = 'document';
   }
 
   // 8. Sanitize filename (remove path traversal, special chars)
   const sanitizedName = sanitizeFilename(file.name);
 
-  return { valid: true, category, sanitizedName };
+  return { valid: true, category, sanitizedName, correctedMime: magicResult.correctedMime };
 }
 
 /**
@@ -148,24 +187,38 @@ export function sanitizeSvg(raw: string): string | null {
   return sanitized;
 }
 
-async function verifyMagicBytes(file: File, declaredMime: string): Promise<boolean> {
-  if (declaredMime === 'image/svg+xml') return true;
-  if (declaredMime.includes('openxmlformats')) return true;
+async function checkMagicBytes(
+  file: File,
+  declaredMime: string,
+): Promise<{ rejected: boolean; correctedMime?: string; error?: string }> {
+  if (declaredMime === 'image/svg+xml') return { rejected: false };
+  if (declaredMime.includes('openxmlformats')) return { rejected: false };
 
   const matchingMagic = MAGIC_BYTES.filter((m) => m.mime === declaredMime);
-  if (matchingMagic.length === 0) return true; // No signature to check
+  if (matchingMagic.length === 0) return { rejected: false };
 
   try {
     const slice = file.slice(0, 16);
     const buffer = await slice.arrayBuffer();
     const bytes = new Uint8Array(buffer);
 
-    return matchingMagic.some((m) => {
-      const offset = m.offset || 0;
+    const declaredMatch = matchingMagic.some((m) => {
+      const offset = m.offset ?? 0;
       return m.bytes.every((b, i) => bytes[offset + i] === b);
     });
+    if (declaredMatch) return { rejected: false };
+
+    const actualMime = detectMimeFromBytes(bytes);
+    if (actualMime && ALL_ALLOWED_TYPES[actualMime]) {
+      return { rejected: false, correctedMime: actualMime };
+    }
+
+    return {
+      rejected: true,
+      error: `File content does not match its declared type (${declaredMime}). The file may be corrupted or saved in a different format.`,
+    };
   } catch {
-    return false;
+    return { rejected: false };
   }
 }
 

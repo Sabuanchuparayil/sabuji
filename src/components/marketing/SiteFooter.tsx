@@ -1,29 +1,29 @@
+"use client";
+
 import Link from "next/link";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
+import { useLocale } from "@/components/providers/LocaleProvider";
+import { LOCALE_NAMES, type SupportedLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
+import { supportMailtoHref } from "@/lib/support-mailto";
 
 const FOOTER_LINKS = {
   Product: [
     { label: "How It Works", href: "/#pulse" },
     { label: "Features", href: "/#features" },
-    { label: "Pricing", href: "/#pricing" },
+    { label: "Pricing", href: "/pricing" },
     { label: "Free Pulse Check", href: "/pulse-scan" },
     { label: "Regions", href: "/#regions" },
   ],
   Company: [
     { label: "Sign in", href: "/auth/login" },
     { label: "Start free", href: "/auth/signup" },
+    { label: "Support", href: supportMailtoHref() },
   ],
 } as const;
 
-const LANGUAGES = [
-  { code: "EN", label: "English" },
-  { code: "عربي", label: "Arabic" },
-  { code: "हिंदी", label: "Hindi" },
-  { code: "اردو", label: "Urdu" },
-  { code: "বাংলা", label: "Bengali" },
-] as const;
-
 export function SiteFooter() {
+  const { locale, setLocale } = useLocale();
+
   return (
     <footer
       style={{
@@ -35,10 +35,7 @@ export function SiteFooter() {
       <div className="mkt-container">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-9 mb-11">
           <div>
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 no-underline mb-2.5"
-            >
+            <Link href="/" className="flex items-center gap-2.5 no-underline mb-2.5">
               <SabujiLogo size={26} id="ft" withHalo={false} />
               <span
                 style={{
@@ -61,23 +58,28 @@ export function SiteFooter() {
             >
               Every market has a pulse. Sabuji knows it.
             </p>
-            <div className="flex gap-3.5">
-              {LANGUAGES.map(({ code, label }) => (
+            <div className="flex flex-wrap gap-2 gap-y-3.5 items-center">
+              {SUPPORTED_LOCALES.map((code) => (
                 <button
                   key={code}
-                  aria-label={`Switch to ${label}`}
+                  type="button"
+                  onClick={() => setLocale(code as SupportedLocale)}
+                  aria-pressed={locale === code}
+                  title={LOCALE_NAMES[code]?.name ?? code}
                   style={{
-                    background: "none",
-                    border: "none",
-                    color: "var(--subtle-foreground)",
+                    background:
+                      locale === code ? "var(--primary-soft, rgba(108,71,255,0.14))" : "none",
+                    border: locale === code ? "1px solid var(--border-focus)" : "1px solid transparent",
+                    borderRadius: "999px",
+                    color: locale === code ? "var(--foreground)" : "var(--subtle-foreground)",
                     fontSize: "13px",
                     cursor: "pointer",
                     fontFamily: "var(--font-body)",
-                    padding: 0,
-                    transition: "color .2s",
+                    padding: "4px 10px",
+                    transition: "color .2s, background .2s, border-color .2s",
                   }}
                 >
-                  {code}
+                  {LOCALE_NAMES[code]?.nativeName ?? code}
                 </button>
               ))}
             </div>
@@ -101,7 +103,8 @@ export function SiteFooter() {
               <div className="flex flex-col gap-2.5">
                 {links.map(({ label, href }) => {
                   const isAnchor = href.startsWith("/#");
-                  const Tag = isAnchor ? "a" : Link;
+                  const isMailto = href.startsWith("mailto:");
+                  const Tag = isAnchor || isMailto ? "a" : Link;
                   return (
                     <Tag
                       key={label}
@@ -123,27 +126,18 @@ export function SiteFooter() {
           ))}
         </div>
 
-        {/* z-[995] above Pulse chatbot / float CTAs (z-990–991), below SiteNav (z-999) so Privacy/Terms stay clickable */}
-        <div className="relative z-[995] flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-[var(--border)] text-[13px] text-[var(--subtle-foreground)] gap-4 bg-[var(--background-secondary)]">
-          <span>© {new Date().getFullYear()} Sabuji · All rights reserved</span>
+        <div
+          className="pt-8 border-t flex flex-col sm:flex-row sm:justify-between gap-4"
+          style={{ borderTopColor: "var(--border)", color: "var(--muted-foreground)", fontSize: "13px" }}
+        >
+          <p>&copy; {new Date().getFullYear()} Sabuji. All rights reserved.</p>
           <div className="flex gap-4">
-            {[
-              { label: "Privacy", href: "/privacy" },
-              { label: "Terms", href: "/terms" },
-              { label: "Data deletion", href: "/data-deletion" },
-            ].map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                style={{
-                  color: "var(--subtle-foreground)",
-                  textDecoration: "none",
-                  fontSize: "13px",
-                }}
-              >
-                {item.label}
-              </Link>
-            ))}
+            <Link href="/privacy" className="no-underline font-brand hover:text-[var(--foreground)]">
+              Privacy
+            </Link>
+            <Link href="/terms" className="no-underline font-brand hover:text-[var(--foreground)]">
+              Terms
+            </Link>
           </div>
         </div>
       </div>

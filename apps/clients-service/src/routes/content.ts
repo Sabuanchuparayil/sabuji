@@ -37,6 +37,42 @@ import { stripInternalMediaPromptsFromCaption, buildOptimizedImagePromptFromPost
 
 const router = Router({ mergeParams: true });
 
+/** Soft limits before scheduling / publishing workflow (adapters may still truncate differently). */
+const PLATFORM_PUBLISH_CAPTION_MAX: Record<string, number> = {
+  twitter: 280,
+  threads: 500,
+  instagram: 2200,
+  tiktok: 2200,
+  facebook: 63206,
+  linkedin: 3000,
+  youtube: 5000,
+};
+
+function captionExceedsPlatformLimit(platformRaw: string, caption: string): string | null {
+  const platform = platformRaw?.toLowerCase() ?? "";
+  const max = PLATFORM_PUBLISH_CAPTION_MAX[platform];
+  if (!max || caption.length <= max) return null;
+  return `Caption exceeds ${max} characters for ${platform} (${caption.length} provided).`;
+}
+
+/** Parse scheduling input: ISO strings or `YYYY-MM-DD` = local noon (avoids UTC date-only drift). */
+function parseScheduledForInput(raw: unknown): Date | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string") return null;
+  const v = raw.trim();
+  if (!v) return null;
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (ymd) {
+    const y = parseInt(ymd[1]!, 10);
+    const mo = parseInt(ymd[2]!, 10);
+    const d = parseInt(ymd[3]!, 10);
+    if (!y || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return new Date(y, mo - 1, d, 12, 0, 0, 0);
+  }
+  const dt = new Date(v);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 function contentAiErrorPayload(e: unknown): { status: number; body: Record<string, string> } {
   if (e instanceof AiConfigError) {
     return { status: 503, body: { error: "AI not configured. Set CLAUDE_API_KEY or configure AI in API Settings.", code: "AI_NOT_CONFIGURED" } };
@@ -259,7 +295,7 @@ async function generateCalendarAutoImage(params: {
       serviceArea: true,
       targetGeographies: true,
       brandAssets: {
-        where: { type: "logo" },
+        where: { type: "logo", status: "approved" },
         take: 1,
         orderBy: { createdAt: "desc" },
         select: { url: true },
@@ -462,7 +498,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       const platform = typeof bodyPre.platform === "string" ? bodyPre.platform : "instagram";
       const scheduledRaw = bodyPre.scheduledFor;
       const scheduledFor =
-        typeof scheduledRaw === "string" && scheduledRaw.trim() ? new Date(scheduledRaw) : null;
+        typeof scheduledRaw === "string" && scheduledRaw.trim() ? parseScheduledForInput(scheduledRaw.trim()) ?? null : null;
       const ps =
         client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
           ? (client.marketingStrategy.platformStrategies as Record<string, { contentTypes?: string[] }>)
@@ -621,7 +657,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
       const commerceLinks: Array<{ productId: string; url: string; utmSource: string; utmMedium: string; utmCampaign: string }> | null = null;
 
-      const scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
+      const scheduledFor = body.scheduledFor ? parseScheduledForInput(body.scheduledFor) ?? null : null;
       const contentStatus = scheduledFor ? "scheduled" : "draft";
       const item = await prisma.contentItem.create({
         data: {
@@ -1165,8 +1201,23 @@ router.patch("/:contentId", async (req: any, res) => {
     data.recurrenceRule = ["weekly", "biweekly", "monthly"].includes(rr) ? rr : null;
   }
   if (body.scheduledFor !== undefined) {
-    data.scheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
-    if (body.scheduledFor && !body.status) data.status = "scheduled";
+    const rawSchedule = body.scheduledFor;
+    const wantsSchedule =
+      rawSchedule !== null &&
+      rawSchedule !== "" &&
+      (typeof rawSchedule !== "string" || rawSchedule.trim() !== "");
+    if (!wantsSchedule) {
+      data.scheduledFor = null;
+    } else {
+      const parsed = parseScheduledForInput(rawSchedule);
+      if (!parsed) {
+        return res.status(400).json({
+          error: "Invalid scheduledFor. Use ISO 8601 datetime or YYYY-MM-DD (local noon).",
+        });
+      }
+      data.scheduledFor = parsed;
+    }
+    if (wantsSchedule && !body.status) data.status = "scheduled";
   }
   if (body.status !== undefined) data.status = body.status;
   if (body.posted === true) {
@@ -1181,10 +1232,31 @@ router.patch("/:contentId", async (req: any, res) => {
   if (body.publishError !== undefined) {
     data.publishError = body.publishError ? String(body.publishError).slice(0, 20000) : null;
   }
+  if (body.preferredSocialConnectionId !== undefined) {
+    const psc = body.preferredSocialConnectionId;
+    data.preferredSocialConnectionId =
+      typeof psc === "string" && psc.trim() ? psc.trim() : null;
+  }
 
   const isRestore = !!(body.restore === true || body.deletedAt === null);
   const where: Record<string, unknown> = { id: contentId, clientId };
   if (!isRestore) where.deletedAt = null;
+
+  const existingForPatch = await prisma.contentItem.findFirst({
+    where: where as Record<string, unknown>,
+    select: { platform: true, caption: true, scheduledFor: true, status: true },
+  });
+  const scheduleConcern =
+    (body.scheduledFor !== undefined && body.scheduledFor) ||
+    (existingForPatch &&
+      existingForPatch.scheduledFor &&
+      ["scheduled", "approved"].includes(String(existingForPatch.status)));
+  if (existingForPatch && scheduleConcern) {
+    const captionCheck =
+      typeof body.caption === "string" ? body.caption : existingForPatch.caption ?? "";
+    const capErr = captionExceedsPlatformLimit(existingForPatch.platform ?? "", captionCheck);
+    if (capErr) return res.status(400).json({ error: capErr });
+  }
 
   const updated = await prisma.contentItem.updateMany({
     where: where as any,

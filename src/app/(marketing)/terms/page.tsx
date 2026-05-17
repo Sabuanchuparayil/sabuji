@@ -1,7 +1,12 @@
-export const metadata = {
+import type { Metadata } from "next";
+import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+
+export const metadata: Metadata = {
   title: "Terms of Service",
   description:
     "Sabuji terms of service — usage rights, acceptable use, intellectual property, and liability for the AI-powered digital presence platform.",
+  alternates: { canonical: `${CANONICAL_SITE_ORIGIN}/terms` },
+  openGraph: { url: `${CANONICAL_SITE_ORIGIN}/terms` },
 };
 
 export default function TermsPage() {

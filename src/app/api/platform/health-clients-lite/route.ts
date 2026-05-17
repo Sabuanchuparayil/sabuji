@@ -29,6 +29,9 @@ export async function GET() {
     }
     return NextResponse.json({});
   } catch {
-    return NextResponse.json({});
+    return NextResponse.json({
+      degraded: true,
+      message: "Could not reach platform health status. Retry shortly or contact support if this persists.",
+    });
   }
 }

@@ -30,11 +30,23 @@ export async function POST(request: NextRequest) {
 
   let parsed: Record<string, unknown> = {};
   try { parsed = JSON.parse(body); } catch { /* not json */ }
-  if (parsed.magicToken && typeof parsed.magicToken === "string") {
+
+  const bareToken =
+    typeof parsed.token === "string" && parsed.token.trim() !== ""
+      ? parsed.token.trim()
+      : typeof parsed.magicToken === "string" && parsed.magicToken.trim() !== ""
+        ? parsed.magicToken.trim()
+        : "";
+  const isCredentialLogin =
+    typeof parsed.email === "string" &&
+    parsed.email.trim().length > 0 &&
+    typeof parsed.password === "string";
+
+  if (bareToken && !isCredentialLogin) {
     const secret = bffJwtSecret();
     if (!secret) return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });
     try {
-      const payload = jwt.verify(parsed.magicToken, secret, { algorithms: ["HS256"] }) as Record<string, unknown>;
+      const payload = jwt.verify(bareToken, secret, { algorithms: ["HS256"] }) as Record<string, unknown>;
       const response = NextResponse.json({
         user: { id: payload.sub, email: payload.email, name: payload.name },
         agencyId: payload.agencyId ?? null,
@@ -42,10 +54,14 @@ export async function POST(request: NextRequest) {
         isPlatformAdmin: payload.isPlatformAdmin,
         stakeholderClients: payload.stakeholderClients,
       });
-      response.cookies.set(TOKEN_COOKIE, parsed.magicToken, getTokenCookieOptions());
+      response.cookies.set(TOKEN_COOKIE, bareToken, getTokenCookieOptions());
+      const rt = typeof parsed.refreshToken === "string" ? parsed.refreshToken.trim() : "";
+      if (rt) {
+        response.cookies.set(REFRESH_TOKEN_COOKIE, rt, getRefreshTokenCookieOptions());
+      }
       return response;
     } catch {
-      return NextResponse.json({ error: "Invalid or expired magic link token" }, { status: 401 });
+      return NextResponse.json({ error: "Invalid or expired session token" }, { status: 401 });
     }
   }
 
