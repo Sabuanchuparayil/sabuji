@@ -52,6 +52,7 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
   // to avoid blocking the very first login when csrf-token cookie hasn't been set yet.
   if (pathname === '/api/login') return null;
   if (pathname === '/api/auth/login' || pathname === '/api/auth/signup') return null;
+  if (pathname.startsWith('/api/auth/signup/')) return null;
   if (pathname === '/api/auth/forgot-password' || pathname === '/api/auth/reset-password') return null;
   if (pathname === '/api/auth/refresh') return null;
   if (pathname === '/api/auth/signout') return null;

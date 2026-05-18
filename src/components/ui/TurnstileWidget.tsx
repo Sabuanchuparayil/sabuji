@@ -23,9 +23,8 @@ type Props = {
 };
 
 /**
- * Turnstile widget with interaction-only appearance. The container must be
- * visible in the DOM so that Cloudflare can display an interactive challenge
- * when needed — do NOT wrap it with sr-only or overflow:hidden.
+ * Turnstile widget (Managed mode). Container must stay visible when a challenge
+ * appears — do NOT wrap with sr-only or overflow:hidden.
  */
 export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function TurnstileWidget({ className }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -37,14 +36,41 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
     if (!siteKey || !containerRef.current || widgetIdRef.current || !window.turnstile) return;
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
       sitekey: siteKey,
-      size: "flexible",
-      appearance: "interaction-only",
+      size: "normal",
       execution: "execute",
       callback: (token: string) => {
+        // #region agent log
+        fetch("http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "071f74" },
+          body: JSON.stringify({
+            sessionId: "071f74",
+            hypothesisId: "E",
+            location: "TurnstileWidget.tsx:callback",
+            message: "turnstile token issued",
+            data: { tokenLen: token?.length ?? 0 },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
         pendingRef.current?.resolve(token);
         pendingRef.current = null;
       },
       "error-callback": (errorCode: string) => {
+        // #region agent log
+        fetch("http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "071f74" },
+          body: JSON.stringify({
+            sessionId: "071f74",
+            hypothesisId: "E",
+            location: "TurnstileWidget.tsx:error-callback",
+            message: "turnstile challenge error",
+            data: { errorCode },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
         console.warn("[Turnstile] challenge error:", errorCode);
         pendingRef.current?.reject(new Error(`Security check failed (code: ${errorCode}). Please try again.`));
         pendingRef.current = null;
@@ -97,9 +123,6 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
     () => ({
       execute: () => {
         if (!siteKey) return Promise.resolve("");
-        if (widgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(widgetIdRef.current);
-        }
         return new Promise((resolve, reject) => {
           if (!window.turnstile || !widgetIdRef.current) {
             reject(new Error("Turnstile is not ready yet. Please try again."));

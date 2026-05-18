@@ -45,7 +45,9 @@ async function fetchAll(): Promise<Record<string, string | null>> {
  */
 export async function resolveSetting(key: string): Promise<string | null> {
   const remote = await fetchAll();
-  return remote[key] ?? process.env[key]?.trim() ?? null;
+  const fromRemote = remote[key];
+  if (typeof fromRemote === "string" && fromRemote.trim()) return fromRemote.trim();
+  return process.env[key]?.trim() ?? null;
 }
 
 /** Invalidate the cache so the next call fetches fresh values. */

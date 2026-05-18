@@ -40,7 +40,7 @@ const nextConfig = {
               "frame-src 'self' https://challenges.cloudflare.com https://*.cloudflare.com",
               "frame-ancestors 'self'",
               "base-uri 'self'",
-              "form-action 'self' https://accounts.google.com https://www.facebook.com https://github.com",
+              "form-action 'self' https://challenges.cloudflare.com https://accounts.google.com https://www.facebook.com https://github.com",
               "object-src 'none'",
               "upgrade-insecure-requests",
             ].join("; "),

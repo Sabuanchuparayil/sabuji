@@ -29,8 +29,17 @@ import { sendSignupOtpEmail } from "../lib/send-otp-email";
 import { resolveSetting } from "../lib/platform-settings";
 
 async function checkTurnstile(token: string): Promise<boolean> {
-  const secret = await resolveSetting("TURNSTILE_SECRET_KEY");
-  return verifyTurnstile(token, secret);
+  const remoteSecret = await resolveSetting("TURNSTILE_SECRET_KEY");
+  if (await verifyTurnstile(token, remoteSecret)) return true;
+  const envSecret = process.env.TURNSTILE_SECRET_KEY?.trim() ?? "";
+  if (envSecret && remoteSecret?.trim() && envSecret !== remoteSecret.trim()) {
+    baseLogger.warn(
+      { event: "turnstile_verify_retry", reason: "remote_secret_mismatch_trying_env" },
+      "security",
+    );
+    return verifyTurnstile(token, envSecret);
+  }
+  return false;
 }
 
 const router = Router();
