@@ -47,6 +47,7 @@ describe("Meta Adapter", () => {
 
   it("returns Facebook OAuth URL with correct params", () => {
     const url = metaAdapter.getAuthUrl("state-123", [], "http://localhost/callback");
+    expect(url).toContain("https://www.facebook.com/");
     expect(url).toContain("dialog/oauth");
     expect(url).toContain("client_id=test-app-id");
     expect(url).toContain("state=state-123");
