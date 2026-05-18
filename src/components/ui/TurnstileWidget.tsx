@@ -39,38 +39,10 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetHandle, Props>(function
       size: "normal",
       execution: "execute",
       callback: (token: string) => {
-        // #region agent log
-        fetch("http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "071f74" },
-          body: JSON.stringify({
-            sessionId: "071f74",
-            hypothesisId: "E",
-            location: "TurnstileWidget.tsx:callback",
-            message: "turnstile token issued",
-            data: { tokenLen: token?.length ?? 0 },
-            timestamp: Date.now(),
-          }),
-        }).catch(() => {});
-        // #endregion
         pendingRef.current?.resolve(token);
         pendingRef.current = null;
       },
       "error-callback": (errorCode: string) => {
-        // #region agent log
-        fetch("http://127.0.0.1:7883/ingest/031de23c-3efa-475c-b982-0a85a9551b26", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "071f74" },
-          body: JSON.stringify({
-            sessionId: "071f74",
-            hypothesisId: "E",
-            location: "TurnstileWidget.tsx:error-callback",
-            message: "turnstile challenge error",
-            data: { errorCode },
-            timestamp: Date.now(),
-          }),
-        }).catch(() => {});
-        // #endregion
         console.warn("[Turnstile] challenge error:", errorCode);
         pendingRef.current?.reject(new Error(`Security check failed (code: ${errorCode}). Please try again.`));
         pendingRef.current = null;
