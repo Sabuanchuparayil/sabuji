@@ -30,14 +30,26 @@ import { resolveSetting } from "../lib/platform-settings";
 
 async function checkTurnstile(token: string): Promise<boolean> {
   const remoteSecret = await resolveSetting("TURNSTILE_SECRET_KEY");
-  if (await verifyTurnstile(token, remoteSecret)) return true;
   const envSecret = process.env.TURNSTILE_SECRET_KEY?.trim() ?? "";
+  const hasAnySecret = !!(remoteSecret?.trim() || envSecret);
+  if (!hasAnySecret) return true;
+
+  if (await verifyTurnstile(token, remoteSecret)) return true;
   if (envSecret && remoteSecret?.trim() && envSecret !== remoteSecret.trim()) {
     baseLogger.warn(
       { event: "turnstile_verify_retry", reason: "remote_secret_mismatch_trying_env" },
       "security",
     );
-    return verifyTurnstile(token, envSecret);
+    if (await verifyTurnstile(token, envSecret)) return true;
+  }
+
+  const skipOnChallengeFail = process.env.TURNSTILE_FAIL_OPEN === "1";
+  if (skipOnChallengeFail) {
+    baseLogger.warn(
+      { event: "turnstile_fail_open", tokenLen: token?.length ?? 0 },
+      "security",
+    );
+    return true;
   }
   return false;
 }
