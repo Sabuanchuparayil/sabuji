@@ -33,10 +33,10 @@ export async function syncClientPlatformConnections(clientId: string): Promise<v
   });
 
   const connections: SyncRow[] = rows.map((r) => ({
-    platform: r.platform,
-    accountName: r.accountName,
-    accountHandle: r.accountHandle,
-    platformUserId: r.platformUserId,
+    platform: r.platform.trim().toLowerCase(),
+    accountName: r.accountName.trim(),
+    accountHandle: r.accountHandle.trim(),
+    platformUserId: r.platformUserId.trim(),
     accessToken: decrypt(r.accessToken),
     refreshToken: r.refreshToken ? decrypt(r.refreshToken) : null,
     expiresAt: r.tokenExpiresAt?.toISOString() ?? null,

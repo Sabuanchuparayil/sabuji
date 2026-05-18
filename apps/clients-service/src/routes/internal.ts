@@ -187,31 +187,33 @@ router.post("/clients/:clientId/platform-connections/sync", async (req, res) => 
   const syncedKeys = new Set<string>();
 
   for (const c of incoming) {
-    if (!c.platform?.trim() || !c.platformUserId?.trim()) continue;
-    const platform = c.platform.trim().toLowerCase();
-    const key = `${platform}:${c.platformUserId}`;
+    const platformRaw = c.platform?.trim();
+    const platformUserId = c.platformUserId?.trim();
+    if (!platformRaw || !platformUserId) continue;
+    const platform = platformRaw.toLowerCase();
+    const key = `${platform}:${platformUserId}`;
     syncedKeys.add(key);
     await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
           clientId,
           platform,
-          platformUserId: c.platformUserId,
+          platformUserId,
         },
       },
       create: {
         clientId,
         platform,
         accountName: c.accountName?.trim() || platform,
-        accountHandle: c.accountHandle?.trim() || c.platformUserId,
-        platformUserId: c.platformUserId,
+        accountHandle: c.accountHandle?.trim() || platformUserId,
+        platformUserId,
         accessToken: c.accessToken?.trim() || "synced-from-social",
         refreshToken: c.refreshToken?.trim() || null,
         expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
       },
       update: {
         accountName: c.accountName?.trim() || platform,
-        accountHandle: c.accountHandle?.trim() || c.platformUserId,
+        accountHandle: c.accountHandle?.trim() || platformUserId,
         accessToken: c.accessToken?.trim() || undefined,
         refreshToken: c.refreshToken !== undefined ? (c.refreshToken?.trim() || null) : undefined,
         expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
@@ -224,7 +226,7 @@ router.post("/clients/:clientId/platform-connections/sync", async (req, res) => 
     select: { id: true, platform: true, platformUserId: true },
   });
   for (const row of existing) {
-    const key = `${row.platform.toLowerCase()}:${row.platformUserId}`;
+    const key = `${row.platform.toLowerCase()}:${row.platformUserId.trim()}`;
     if (!syncedKeys.has(key)) {
       await prisma.platformConnection.delete({ where: { id: row.id } });
     }
