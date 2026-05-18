@@ -9,7 +9,7 @@ export async function sendSignupOtpEmail(to: string, otp: string): Promise<boole
     resolveSetting("PLATFORM_NAME"),
   ]);
   const key = plunkKey?.trim() ?? null;
-  const baseUrl = plunkBaseUrl?.trim() || undefined;
+  const baseUrl = plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined;
   const from = fromEmail || process.env.EMAIL_FROM || defaultTransactionalFromHeader();
   const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
 

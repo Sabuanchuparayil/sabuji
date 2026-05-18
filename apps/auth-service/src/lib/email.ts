@@ -25,7 +25,7 @@ async function loadEmailConfig() {
 
   return {
     key: plunkKey?.trim() ?? null,
-    baseUrl: plunkBaseUrl?.trim() || undefined,
+    baseUrl: plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
   };
