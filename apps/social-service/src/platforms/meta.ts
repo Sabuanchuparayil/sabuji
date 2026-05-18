@@ -54,7 +54,7 @@ export const metaAdapter: PlatformAdapter = {
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const { appId } = getMetaConfig();
-    const scope = scopes.length > 0 ? scopes.join(",") : "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish";
+    const scope = scopes.length > 0 ? scopes.join(",") : "pages_show_list,pages_read_engagement,pages_manage_posts,business_management";
     return `https://www.facebook.com/${META_GRAPH_VER}/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&scope=${encodeURIComponent(scope)}`;
   },
 

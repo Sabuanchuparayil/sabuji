@@ -761,18 +761,23 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
   );
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
   const scopes =
-    platform === "instagram" || platform === "facebook"
+    platform === "facebook"
       ? [
           "pages_show_list",
           "pages_read_engagement",
-          "instagram_basic",
-          "instagram_content_publish",
-          "instagram_manage_insights",
           "pages_manage_posts",
-          "ads_management",
-          "ads_read",
           "business_management",
         ]
+      : platform === "instagram"
+        ? [
+            "pages_show_list",
+            "pages_read_engagement",
+            "instagram_basic",
+            "instagram_content_publish",
+            "instagram_manage_insights",
+            "pages_manage_posts",
+            "business_management",
+          ]
       : platform === "twitter"
         ? ["tweet.read", "tweet.write", "users.read", "offline.access"]
         : platform === "linkedin"
