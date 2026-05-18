@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { normalizeLanguageList } from "@sabuji/regional-data";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { canAccessClient as checkAccess, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -390,7 +391,13 @@ router.patch("/:clientId", async (req: any, res) => {
   for (const f of fields) {
     if (body[f] === undefined) continue;
     if (f === "competitorWebsites" || f === "marketingGoals" || f === "targetGeographies" || f === "languages") {
-      data[f] = Array.isArray(body[f]) ? body[f].slice(0, 20).map((x: unknown) => String(x).slice(0, 2048)) : [];
+      if (f === "languages") {
+        data[f] = normalizeLanguageList(
+          Array.isArray(body[f]) ? body[f].map((x: unknown) => String(x).slice(0, 2048)) : [],
+        );
+      } else {
+        data[f] = Array.isArray(body[f]) ? body[f].slice(0, 20).map((x: unknown) => String(x).slice(0, 2048)) : [];
+      }
     } else if (f === "targetMetrics" || f === "budget") {
       data[f] = body[f] && typeof body[f] === "object" && !Array.isArray(body[f]) ? body[f] : (f === "targetMetrics" ? {} : {});
     } else if (fieldMax[f]) {

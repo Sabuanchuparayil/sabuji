@@ -1,3 +1,4 @@
+import { normalizeLanguageCode } from "@sabuji/regional-data";
 import { svcLog, extendRequestTimeout } from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
@@ -574,7 +575,9 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
     const theme =
       body.contentTheme ??
       (Array.isArray(client.marketingStrategy?.contentThemes) ? client.marketingStrategy!.contentThemes[0] : "Brand story");
-    const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const language = normalizeLanguageCode(
+      body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en"),
+    );
     const brandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
     const brandVoiceDna = (brandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
@@ -801,7 +804,9 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
     const keyMessages = Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : [];
     const tone = client.brandTone ?? "professional";
-    const batchLanguage = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const batchLanguage = normalizeLanguageCode(
+      body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en"),
+    );
     const batchBrandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
     const batchVoiceDna = (batchBrandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
 
@@ -1004,7 +1009,9 @@ router.post("/lean-generate", aiRateLimit("content"), async (req: any, res) => {
     const userPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (!userPrompt) return res.status(400).json({ error: "prompt is required" });
     const platform = typeof body.platform === "string" ? body.platform : "instagram";
-    const language = body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en");
+    const language = normalizeLanguageCode(
+      body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en"),
+    );
     const goal = typeof body.goal === "string" ? body.goal : "engagement";
     const autoGenerateMedia = body.autoGenerateMedia === true;
     const selectedTrendTags = Array.isArray(body.selectedTrendTags) ? (body.selectedTrendTags as string[]) : undefined;

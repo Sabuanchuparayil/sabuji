@@ -13,29 +13,9 @@ import { LeanPromptPanel } from '@/components/content/LeanPromptPanel';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SafeImg } from '@/components/ui/SafeImg';
 import { queryKeys } from '@/lib/query-client';
+import { normalizeLanguageCode, resolveLanguageOptions } from '@/lib/language-options';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
-
-const LANGUAGE_LABELS: Record<string, string> = {
-  en: 'English',
-  es: 'Spanish',
-  fr: 'French',
-  de: 'German',
-  it: 'Italian',
-  pt: 'Portuguese',
-  nl: 'Dutch',
-  ja: 'Japanese',
-  ko: 'Korean',
-  hi: 'Hindi',
-  bn: 'Bengali',
-  ar: 'Arabic',
-  malayalam: 'Malayalam',
-  ml: 'Malayalam',
-  ta: 'Tamil',
-  te: 'Telugu',
-  ur: 'Urdu',
-  zh: 'Chinese',
-};
 
 type GenMode = 'recommended' | 'custom';
 
@@ -108,14 +88,13 @@ function GenerateContentButton({
     setSlots((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const langOptions = useMemo(() => {
-    if (languages?.length) return [...languages];
-    return ['en'];
-  }, [languages]);
+  const langOptions = useMemo(() => resolveLanguageOptions(languages), [languages]);
 
-  const [language, setLanguage] = useState(() => defaultLanguage ?? langOptions[0] ?? 'en');
+  const [language, setLanguage] = useState(
+    () => normalizeLanguageCode(defaultLanguage ?? langOptions[0]?.code ?? 'en'),
+  );
   useEffect(() => {
-    setLanguage(defaultLanguage ?? languages?.[0] ?? langOptions[0] ?? 'en');
+    setLanguage(normalizeLanguageCode(defaultLanguage ?? languages?.[0] ?? langOptions[0]?.code ?? 'en'));
   }, [defaultLanguage, languages, langOptions]);
 
   useEffect(() => {
@@ -312,9 +291,9 @@ function GenerateContentButton({
               onChange={(e) => setLanguage(e.target.value)}
               className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
             >
-              {langOptions.map((code) => (
+              {langOptions.map(({ code, label }) => (
                 <option key={code} value={code}>
-                  {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
+                  {label}
                 </option>
               ))}
             </select>
@@ -352,9 +331,9 @@ function GenerateContentButton({
                 onChange={(e) => setLanguage(e.target.value)}
                 className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
               >
-                {langOptions.map((code) => (
+                {langOptions.map(({ code, label }) => (
                   <option key={code} value={code}>
-                    {LANGUAGE_LABELS[code.toLowerCase()] ?? code}
+                    {label}
                   </option>
                 ))}
               </select>

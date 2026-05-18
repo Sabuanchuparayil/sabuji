@@ -555,6 +555,46 @@ export function getLanguageConfig(code: string): LanguageConfig | null {
   return LANGUAGES[code.toLowerCase()] ?? null;
 }
 
+const LANGUAGE_CODE_ALIASES: Record<string, string> = {
+  rnglish: "en",
+  engish: "en",
+  englis: "en",
+  english: "en",
+};
+
+/** Map discovery typos / full language names to ISO codes used by LANGUAGES. */
+export function normalizeLanguageCode(raw: string): string {
+  const t = raw.trim().toLowerCase();
+  if (!t) return "en";
+  if (LANGUAGES[t]) return t;
+  if (LANGUAGE_CODE_ALIASES[t]) return LANGUAGE_CODE_ALIASES[t];
+  for (const lang of Object.values(LANGUAGES)) {
+    if (lang.name.toLowerCase() === t || lang.nativeName.toLowerCase() === t) {
+      return lang.code;
+    }
+  }
+  return t;
+}
+
+export function normalizeLanguageList(items: string[] | null | undefined): string[] {
+  if (!items?.length) return ["en"];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const code = normalizeLanguageCode(item);
+    if (!seen.has(code)) {
+      seen.add(code);
+      out.push(code);
+    }
+  }
+  return out.length ? out : ["en"];
+}
+
+export function getLanguageDisplayName(codeOrLabel: string): string {
+  const code = normalizeLanguageCode(codeOrLabel);
+  return LANGUAGES[code]?.name ?? codeOrLabel.trim();
+}
+
 export function isRtlLanguage(code: string): boolean {
   return RTL_LANGUAGES.includes(code.toLowerCase());
 }

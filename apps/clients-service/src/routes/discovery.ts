@@ -1,5 +1,6 @@
 import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
+import { normalizeLanguageList } from "@sabuji/regional-data";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
@@ -92,7 +93,7 @@ router.post("/", async (req: any, res) => {
         businessLocation: discoveryData.businessLocation ?? (client as { businessLocation?: string }).businessLocation ?? undefined,
         serviceArea: discoveryData.serviceArea ?? (client as { serviceArea?: string }).serviceArea ?? undefined,
         targetGeographies: Array.isArray(targetGeographies) ? targetGeographies : [],
-        languages: Array.isArray(languages) ? languages : [],
+        languages: normalizeLanguageList(Array.isArray(languages) ? languages.map(String) : []),
         currency: discoveryData.currency ?? (client as { currency?: string }).currency ?? 'USD',
         timezone: discoveryData.timezone ?? (client as { timezone?: string }).timezone ?? 'UTC',
     };

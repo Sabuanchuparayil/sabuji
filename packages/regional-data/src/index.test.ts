@@ -4,6 +4,7 @@ import {
   getCalendarEntries,
   getIndustryBenchmark,
   getLanguageConfig,
+  normalizeLanguageCode,
   isRtlLanguage,
   getLanguagesForMarket,
   buildContentPromptPrefix,
@@ -112,6 +113,17 @@ describe("regional-data", () => {
 
     it("returns null for unknown code", () => {
       expect(getLanguageConfig("zz")).toBeNull();
+    });
+  });
+
+  describe("normalizeLanguageCode", () => {
+    it("fixes common English typo from discovery", () => {
+      expect(normalizeLanguageCode("Rnglish")).toBe("en");
+    });
+
+    it("maps full language name to code", () => {
+      expect(normalizeLanguageCode("English")).toBe("en");
+      expect(normalizeLanguageCode("Arabic")).toBe("ar");
     });
   });
 

@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { parseApiError } from "@/lib/api-error";
 import { TrendTagsPanel } from "./TrendTagsPanel";
+import { normalizeLanguageCode, resolveLanguageOptions } from "@/lib/language-options";
 
 const PLATFORMS = [
   { id: "instagram", label: "Instagram" },
@@ -27,7 +28,13 @@ export function LeanPromptPanel({
   const apiFetch = useDashboardFetch();
   const [prompt, setPrompt] = useState("");
   const [platform, setPlatform] = useState("instagram");
-  const [language, setLanguage] = useState(defaultLanguage ?? languages?.[0] ?? "en");
+  const languageOptions = resolveLanguageOptions(languages);
+  const [language, setLanguage] = useState(
+    () => normalizeLanguageCode(defaultLanguage ?? languages?.[0] ?? "en"),
+  );
+  useEffect(() => {
+    setLanguage(normalizeLanguageCode(defaultLanguage ?? languages?.[0] ?? languageOptions[0]?.code ?? "en"));
+  }, [defaultLanguage, languages, languageOptions]);
   const [autoMedia, setAutoMedia] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -110,9 +117,9 @@ export function LeanPromptPanel({
           onChange={(e) => setLanguage(e.target.value)}
           className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-800"
         >
-          {(languages?.length ? languages : ["en"]).map((code) => (
+          {languageOptions.map(({ code, label }) => (
             <option key={code} value={code}>
-              {code}
+              {label}
             </option>
           ))}
         </select>
