@@ -139,9 +139,16 @@ export default function ClientDetailPage() {
   const errorParam = searchParams.get('error');
   const tabParam = searchParams.get('tab') ?? searchParams.get('section');
 
+  const refetchClient = () => {
+    if (!clientId) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.client(clientId) });
+  };
+
   useEffect(() => {
     if (connectedParam) {
       notify.success(`${connectedParam.charAt(0).toUpperCase() + connectedParam.slice(1)} connected successfully!`);
+      refetchClient();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.socialConnections(clientId) });
     }
     if (errorParam) {
       notify.error(decodeURIComponent(errorParam.replace(/\+/g, ' ')));
@@ -151,7 +158,7 @@ export default function ClientDetailPage() {
         window.history.replaceState({}, '', url.pathname + url.search + (url.hash || ''));
       }
     }
-  }, [connectedParam, errorParam]);
+  }, [connectedParam, clientId, errorParam, queryClient]);
 
   useEffect(() => {
     if (!tabParam) return;
@@ -162,11 +169,6 @@ export default function ClientDetailPage() {
 
   const hasContentItems =
     (client?._count?.contentCalendar ?? 0) > 0 || (client?.contentCalendar?.length ?? 0) > 0;
-
-  const refetchClient = () => {
-    if (!clientId) return;
-    void queryClient.invalidateQueries({ queryKey: queryKeys.client(clientId) });
-  };
 
   const setBrandLifecycle = async (lifecycleStatus: 'active' | 'archived') => {
     if (!clientId) return;

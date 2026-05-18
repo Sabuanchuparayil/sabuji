@@ -166,6 +166,73 @@ router.get("/clients/:clientId/owner", async (req, res) => {
   return res.json({ agencyId: client.agencyId });
 });
 
+/** POST /internal/clients/:clientId/platform-connections/sync — mirror OAuth connections from social-service */
+router.post("/clients/:clientId/platform-connections/sync", async (req, res) => {
+  const { clientId } = req.params;
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
+  if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const body = req.body as {
+    connections?: Array<{
+      platform: string;
+      accountName: string;
+      accountHandle: string;
+      platformUserId: string;
+      accessToken?: string;
+      refreshToken?: string | null;
+      expiresAt?: string | null;
+    }>;
+  };
+  const incoming = body.connections ?? [];
+  const syncedKeys = new Set<string>();
+
+  for (const c of incoming) {
+    if (!c.platform?.trim() || !c.platformUserId?.trim()) continue;
+    const platform = c.platform.trim().toLowerCase();
+    const key = `${platform}:${c.platformUserId}`;
+    syncedKeys.add(key);
+    await prisma.platformConnection.upsert({
+      where: {
+        clientId_platform_platformUserId: {
+          clientId,
+          platform,
+          platformUserId: c.platformUserId,
+        },
+      },
+      create: {
+        clientId,
+        platform,
+        accountName: c.accountName?.trim() || platform,
+        accountHandle: c.accountHandle?.trim() || c.platformUserId,
+        platformUserId: c.platformUserId,
+        accessToken: c.accessToken?.trim() || "synced-from-social",
+        refreshToken: c.refreshToken?.trim() || null,
+        expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
+      },
+      update: {
+        accountName: c.accountName?.trim() || platform,
+        accountHandle: c.accountHandle?.trim() || c.platformUserId,
+        accessToken: c.accessToken?.trim() || undefined,
+        refreshToken: c.refreshToken !== undefined ? (c.refreshToken?.trim() || null) : undefined,
+        expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
+      },
+    });
+  }
+
+  const existing = await prisma.platformConnection.findMany({
+    where: { clientId },
+    select: { id: true, platform: true, platformUserId: true },
+  });
+  for (const row of existing) {
+    const key = `${row.platform.toLowerCase()}:${row.platformUserId}`;
+    if (!syncedKeys.has(key)) {
+      await prisma.platformConnection.delete({ where: { id: row.id } });
+    }
+  }
+
+  return res.json({ ok: true, count: syncedKeys.size });
+});
+
 /** GET /internal/clients/:clientId/trend-context - used by Social service for trend analysis */
 router.get("/clients/:clientId/trend-context", async (req, res) => {
   const { clientId } = req.params;

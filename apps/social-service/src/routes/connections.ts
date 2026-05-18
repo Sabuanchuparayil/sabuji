@@ -9,8 +9,61 @@ import { addInsightsJob } from "../lib/queue";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { verifyClientAccess } from "../lib/verify-client-access";
+import { syncClientPlatformConnections } from "../lib/sync-client-platform-connections";
 
 const router = Router();
+
+const META_GRAPH = "https://graph.facebook.com/v21.0";
+
+/** User token for /me/adaccounts; page tokens on facebook connections cannot list ad accounts. */
+async function resolveMetaAdApiToken(conn: {
+  clientId: string;
+  platform: string;
+  accessToken: string;
+  metadata: unknown;
+}): Promise<string> {
+  const meta =
+    conn.metadata && typeof conn.metadata === "object"
+      ? (conn.metadata as Record<string, unknown>)
+      : {};
+  if (typeof meta.userAccessToken === "string" && meta.userAccessToken.trim()) {
+    return decrypt(meta.userAccessToken);
+  }
+  const p = conn.platform.toLowerCase();
+  if (p === "instagram" || p === "meta") {
+    return decrypt(conn.accessToken);
+  }
+  const siblings = await prisma.platformConnection.findMany({
+    where: {
+      clientId: conn.clientId,
+      isActive: true,
+      platform: { in: ["facebook", "instagram", "meta"] },
+    },
+    select: { metadata: true, platform: true, accessToken: true },
+  });
+  for (const s of siblings) {
+    const sm =
+      s.metadata && typeof s.metadata === "object"
+        ? (s.metadata as Record<string, unknown>)
+        : {};
+    if (typeof sm.userAccessToken === "string" && sm.userAccessToken.trim()) {
+      return decrypt(sm.userAccessToken);
+    }
+    if (s.platform.toLowerCase() === "instagram") {
+      return decrypt(s.accessToken);
+    }
+  }
+  return decrypt(conn.accessToken);
+}
+
+function metaConnectionMetadata(
+  existing: unknown,
+  userAccessTokenEnc: string,
+): Prisma.InputJsonValue {
+  const prev =
+    existing && typeof existing === "object" ? (existing as Record<string, unknown>) : {};
+  return { ...prev, userAccessToken: userAccessTokenEnc } as Prisma.InputJsonValue;
+}
 
 function getJwtSecret(): string {
   const s = process.env.JWT_SECRET?.trim();
@@ -119,19 +172,30 @@ router.get("/callback", async (req, res) => {
   const refreshEnc = tokens.refreshToken ? encrypt(tokens.refreshToken) : null;
 
   if (platform === "facebook" || platform === "instagram" || platform === "meta") {
-    const graph = "https://graph.facebook.com/v21.0";
-    const meRes = await fetch(`${graph}/me?access_token=${encodeURIComponent(tokens.accessToken)}`);
+    const userAccessTokenEnc = encrypt(tokens.accessToken);
+    const meRes = await fetch(`${META_GRAPH}/me?access_token=${encodeURIComponent(tokens.accessToken)}`);
     if (!meRes.ok) {
       return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     }
     const me = (await meRes.json()) as { id: string; name: string };
-    const accountsRes = await fetch(`${graph}/me/accounts?fields=id,name,access_token,instagram_business_account&access_token=${encodeURIComponent(tokens.accessToken)}`);
+    const accountsRes = await fetch(`${META_GRAPH}/me/accounts?fields=id,name,access_token,instagram_business_account&access_token=${encodeURIComponent(tokens.accessToken)}`);
     if (!accountsRes.ok) {
       return res.redirect(callbackRedirect(payload.clientId, "error=accounts_failed"));
     }
     const accountsData = (await accountsRes.json()) as { data?: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string } }> };
     const accounts = accountsData.data ?? [];
     for (const page of accounts) {
+      const existingFb = await prisma.platformConnection.findUnique({
+        where: {
+          clientId_platform_platformUserId: {
+            clientId: payload.clientId,
+            platform: "facebook",
+            platformUserId: page.id,
+          },
+        },
+        select: { metadata: true },
+      });
+      const fbMetadata = metaConnectionMetadata(existingFb?.metadata, userAccessTokenEnc);
       const conn = await prisma.platformConnection.upsert({
         where: {
           clientId_platform_platformUserId: {
@@ -151,13 +215,14 @@ router.get("/callback", async (req, res) => {
           refreshToken: null,
           tokenExpiresAt: tokens.tokenExpiresAt ?? null,
           scopes: [],
-          metadata: {},
+          metadata: fbMetadata,
         },
         update: {
           accountName: page.name,
           accessToken: encrypt(page.access_token),
           tokenExpiresAt: tokens.tokenExpiresAt ?? null,
           isActive: true,
+          metadata: fbMetadata,
         },
       });
       addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
@@ -165,7 +230,7 @@ router.get("/callback", async (req, res) => {
     for (const page of accounts) {
       if (page.instagram_business_account?.id) {
         const igId = page.instagram_business_account.id;
-        const igRes = await fetch(`${graph}/${igId}?fields=username,name&access_token=${encodeURIComponent(tokens.accessToken)}`);
+        const igRes = await fetch(`${META_GRAPH}/${igId}?fields=username,name&access_token=${encodeURIComponent(tokens.accessToken)}`);
         const ig = igRes.ok ? ((await igRes.json()) as { username: string; name: string }) : { username: igId, name: "Instagram" };
         const igConn = await prisma.platformConnection.upsert({
           where: {
@@ -186,7 +251,11 @@ router.get("/callback", async (req, res) => {
             refreshToken: refreshEnc,
             tokenExpiresAt: tokens.tokenExpiresAt ?? null,
             scopes: [],
-            metadata: { instagramBusinessAccountId: igId, pageId: page.id },
+            metadata: {
+              instagramBusinessAccountId: igId,
+              pageId: page.id,
+              userAccessToken: userAccessTokenEnc,
+            },
           },
           update: {
             accountName: ig.name,
@@ -195,6 +264,11 @@ router.get("/callback", async (req, res) => {
             refreshToken: refreshEnc,
             tokenExpiresAt: tokens.tokenExpiresAt ?? null,
             isActive: true,
+            metadata: {
+              instagramBusinessAccountId: igId,
+              pageId: page.id,
+              userAccessToken: userAccessTokenEnc,
+            },
           },
         });
         addInsightsJob(igConn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
@@ -232,7 +306,7 @@ router.get("/callback", async (req, res) => {
     }
     // Discover Meta Ad Account and attach to Facebook connections for ads support
     try {
-      const adAccountsRes = await fetch(`${graph}/me/adaccounts?fields=id,name,account_status&access_token=${encodeURIComponent(tokens.accessToken)}`);
+      const adAccountsRes = await fetch(`${META_GRAPH}/me/adaccounts?fields=id,name,account_status&access_token=${encodeURIComponent(tokens.accessToken)}`);
       if (adAccountsRes.ok) {
         const adAccountsData = (await adAccountsRes.json()) as { data?: Array<{ id: string; name: string; account_status: number }> };
         const activeAdAccounts = (adAccountsData.data ?? []).filter((a) => a.account_status === 1);
@@ -643,6 +717,10 @@ router.get("/callback", async (req, res) => {
     });
   }
 
+  await syncClientPlatformConnections(payload.clientId).catch((e) =>
+    svcLog.warn("[connections] post-OAuth clients sync failed:", e),
+  );
+
   const redirectTarget = payload.clientId
     ? `${getBaseUrl()}/dashboard/${payload.clientId}?tab=channels&connected=${platform}`
     : `${getBaseUrl()}/dashboard/settings?connected=${platform}`;
@@ -730,6 +808,9 @@ router.get("/", async (req, res) => {
       linkedinPostingAuthor: typeof meta.linkedinPostingAuthor === "string" ? meta.linkedinPostingAuthor : null,
     };
   });
+  syncClientPlatformConnections(clientId).catch((e) =>
+    svcLog.warn("[connections] list sync to clients-service failed:", e),
+  );
   res.json(withStatus);
 });
 
@@ -770,6 +851,7 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
           "pages_read_engagement",
           "pages_manage_posts",
           "business_management",
+          "ads_read",
         ]
       : platform === "instagram"
         ? [
@@ -932,6 +1014,9 @@ router.delete("/:id", requireWriteAccess, async (req, res) => {
   if (!allowedDel) return res.status(403).json({ error: "Forbidden" });
   await tryRevokeConnectionTokens(conn);
   await prisma.platformConnection.delete({ where: { id } });
+  syncClientPlatformConnections(conn.clientId).catch((e) =>
+    svcLog.warn("[connections] post-delete clients sync failed:", e),
+  );
   res.json({ ok: true });
 });
 
@@ -977,18 +1062,21 @@ router.get("/:id/ad-accounts", async (req, res) => {
   }
 
   try {
-    const accessToken = decrypt(conn.accessToken);
+    const accessToken = await resolveMetaAdApiToken(conn);
     const adAccountsRes = await fetch(
-      `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_status,currency,funding_source_details,disable_reason&access_token=${encodeURIComponent(accessToken)}`,
+      `${META_GRAPH}/me/adaccounts?fields=id,name,account_status,currency,funding_source_details,disable_reason&access_token=${encodeURIComponent(accessToken)}`,
       { signal: AbortSignal.timeout(30_000) }
     );
 
     if (!adAccountsRes.ok) {
       const errText = await adAccountsRes.text();
       svcLog.warn(`[ad-accounts] Failed to fetch for ${id}:`, errText.slice(0, 200));
+      const needsReconnect = conn.platform.toLowerCase() === "facebook";
       return res.status(502).json({
         error: "Failed to fetch ad accounts",
-        detail: "This may indicate the connection lacks ads_management permission. Try reconnecting.",
+        detail: needsReconnect
+          ? "Disconnect and reconnect Facebook to grant ads_read permission, then configure your ad account again."
+          : "This connection may lack ads_read permission. Try reconnecting.",
       });
     }
 
@@ -1047,12 +1135,12 @@ router.patch("/:id/ad-account", requireWriteAccess, async (req, res) => {
   }
 
   try {
-    const accessToken = decrypt(conn.accessToken);
+    const accessToken = await resolveMetaAdApiToken(conn);
     const cleanId = adAccountId.replace(/^act_/, "");
 
     // Verify the ad account exists and is accessible
     const verifyRes = await fetch(
-      `https://graph.facebook.com/v21.0/act_${cleanId}?fields=id,name,account_status,currency&access_token=${encodeURIComponent(accessToken)}`,
+      `${META_GRAPH}/act_${cleanId}?fields=id,name,account_status,currency&access_token=${encodeURIComponent(accessToken)}`,
       { signal: AbortSignal.timeout(15_000) }
     );
 
