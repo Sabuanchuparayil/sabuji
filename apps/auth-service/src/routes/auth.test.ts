@@ -190,18 +190,6 @@ describe("Auth Routes", () => {
     });
   });
 
-  describe("POST /signup/verify-otp", () => {
-    it("returns 403 when Turnstile is required but token missing", async () => {
-      vi.stubEnv("TURNSTILE_SECRET_KEY", "turnstile-secret-key");
-      const app = createApp();
-      const res = await request(app)
-        .post("/signup/verify-otp")
-        .send({ email: "user@example.com", otp: "123456" });
-      expect(res.status).toBe(403);
-      expect(String(res.body.error)).toMatch(/captcha/i);
-    });
-  });
-
   describe("POST /refresh", () => {
     it("returns 401 when no token", async () => {
       const app = createApp();

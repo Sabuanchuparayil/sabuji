@@ -10,7 +10,6 @@ import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
-import { TurnstileWidget, type TurnstileWidgetHandle } from '@/components/ui/TurnstileWidget';
 
 function SignupForm() {
   const brand = useAuthBranding();
@@ -33,8 +32,6 @@ function SignupForm() {
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [otpResendSeconds, setOtpResendSeconds] = useState(0);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
-  const turnstileSiteKey = useMemo(() => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '', []);
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
   const emailFromQuery = searchParams.get('email') ?? '';
@@ -192,30 +189,13 @@ function SignupForm() {
     return true;
   };
 
-  const getTurnstileToken = async (): Promise<string> => {
-    if (!turnstileSiteKey) return '';
-    try {
-      return await turnstileRef.current!.execute();
-    } catch {
-      throw new Error('Security check failed. Please try again.');
-    }
-  };
-
   const completeSignupWithToken = async (emailVerifyToken: string) => {
-    let turnstileToken = '';
-    try {
-      turnstileToken = await getTurnstileToken();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Security check failed. Please try again.');
-      return false;
-    }
     const payload: Record<string, string | boolean> = {
       name,
       email,
       password,
       gdprConsent: true,
       emailVerifyToken,
-      turnstileToken,
     };
     if (ref && !pulseLeadToken) payload.ref = ref;
     if (couponCode.trim() && couponStatus === 'valid') payload.couponCode = couponCode.trim().toUpperCase();
@@ -251,11 +231,10 @@ function SignupForm() {
     if (!validateFormFields()) return;
     setLoading(true);
     try {
-      const turnstileToken = await getTurnstileToken();
       const r = await fetch('/api/auth/signup/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), turnstileToken }),
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) {
@@ -281,20 +260,12 @@ function SignupForm() {
     setLoading(true);
     setError('');
     try {
-      let turnstileToken = '';
-      try {
-        turnstileToken = await getTurnstileToken();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Security check failed. Please try again.');
-        return;
-      }
       const vr = await fetch('/api/auth/signup/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           otp: code,
-          turnstileToken,
         }),
       });
       const vd = await vr.json().catch(() => ({}));
@@ -607,7 +578,6 @@ function SignupForm() {
           {' · '}
           <Link href="/auth/admin-login" className="text-blue-600 dark:text-blue-400 hover:underline">Admin</Link>
         </p>
-        {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="mt-4" /> : null}
       </form>
     </div>
   );

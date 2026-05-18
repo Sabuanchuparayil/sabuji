@@ -796,9 +796,6 @@ const SETTINGS_ALLOWLIST = new Set([
   "AWS_S3_PUBLIC_URL",
   "UPLOAD_DIR",
   "KLING_API_KEY",
-  /** Cloudflare Turnstile (auth-service, platform-service, clients-service) */
-  "TURNSTILE_SECRET_KEY",
-  "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
   /** Auth-service: Google user sign-in (same keys as SETTING_DEFINITIONS in admin routes) */
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",

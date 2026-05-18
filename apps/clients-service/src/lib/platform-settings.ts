@@ -16,7 +16,6 @@ const KEYS = [
   "EMAIL_FROM",
   "PLATFORM_NAME",
   "APP_URL",
-  "TURNSTILE_SECRET_KEY",
 ] as const;
 
 async function fetchAll(): Promise<Record<string, string | null>> {

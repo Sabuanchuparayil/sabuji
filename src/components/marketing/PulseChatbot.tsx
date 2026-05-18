@@ -4,7 +4,6 @@ import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { normalizeMarketingWebsiteUrl, normalizeMarketingSocialProfileUrl } from '@/lib/public-url-validation';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
-import { TurnstileWidget, type TurnstileWidgetHandle } from "@/components/ui/TurnstileWidget";
 import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
 const FALLBACK_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
@@ -101,13 +100,6 @@ export function PulseChatbot() {
   const [agentName, setAgentName] = useState("Assistant");
   const [agentPool, setAgentPool] = useState<string[]>(FALLBACK_AGENT_NAMES);
   const sessionId = useMemo(() => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`), []);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
-  const turnstileSiteKey = useMemo(() => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "", []);
-
-  const getTurnstileToken = useCallback(async (): Promise<string> => {
-    if (!turnstileSiteKey) return "";
-    return turnstileRef.current!.execute();
-  }, [turnstileSiteKey]);
 
   useEffect(() => {
     fetch("/api/public/pulse-chatbot-config")
@@ -234,13 +226,6 @@ export function PulseChatbot() {
       }
       websitePayload = wn.url;
     }
-    let turnstileToken = "";
-    try {
-      turnstileToken = await getTurnstileToken();
-    } catch {
-      setError("Security check failed. Please try again.");
-      return;
-    }
     setChatMessages((m) => [
       ...m,
       {
@@ -267,7 +252,6 @@ export function PulseChatbot() {
           businessType,
           agentName,
           sessionId,
-          turnstileToken: turnstileToken || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -279,23 +263,12 @@ export function PulseChatbot() {
       setPulseChatEnabled(false);
       setEmailOtpInput("");
       setOtpResendSeconds(60);
-      let otpTurnstile = "";
-      try {
-        otpTurnstile = await getTurnstileToken();
-      } catch {
-        pushBot(
-          `${name.trim()}, your details were saved, but the security check failed before we could send a code. Tap Resend code below.`
-        );
-        setStep("email-otp");
-        return;
-      }
       const otpRes = await fetch("/api/public/pulse-leads/send-email-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId,
           email: email.trim().toLowerCase(),
-          turnstileToken: otpTurnstile || undefined,
         }),
       });
       const otpData = await otpRes.json().catch(() => ({}));
@@ -316,19 +289,12 @@ export function PulseChatbot() {
   };
 
   const sendEmailOtpToLead = async (): Promise<boolean> => {
-    let turnstileToken = "";
-    try {
-      turnstileToken = await getTurnstileToken();
-    } catch {
-      return false;
-    }
     const r = await fetch("/api/public/pulse-leads/send-email-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         sessionId,
         email: email.trim().toLowerCase(),
-        turnstileToken: turnstileToken || undefined,
       }),
     });
     return r.ok;
@@ -357,13 +323,6 @@ export function PulseChatbot() {
     setError("");
     setOtpSending(true);
     try {
-      let turnstileToken = "";
-      try {
-        turnstileToken = await getTurnstileToken();
-      } catch {
-        setError("Security check failed. Please try again.");
-        return;
-      }
       const r = await fetch("/api/public/pulse-leads/verify-email-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -371,7 +330,6 @@ export function PulseChatbot() {
           sessionId,
           email: email.trim().toLowerCase(),
           otp,
-          turnstileToken: turnstileToken || undefined,
         }),
       });
       const d = await r.json().catch(() => ({}));
@@ -811,7 +769,6 @@ export function PulseChatbot() {
           </p>
         )}
       </div>
-      {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="px-3 pb-2" /> : null}
     </div>
   );
 }

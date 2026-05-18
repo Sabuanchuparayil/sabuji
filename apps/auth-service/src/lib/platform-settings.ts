@@ -18,7 +18,6 @@ const KEYS = [
   "FACEBOOK_GRAPH_VERSION",
   "META_APP_ID",
   "META_APP_SECRET",
-  "TURNSTILE_SECRET_KEY",
 ] as const;
 
 async function fetchAll(): Promise<Record<string, string | null>> {

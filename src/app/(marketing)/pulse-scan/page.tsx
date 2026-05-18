@@ -1,15 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useRef, useMemo } from "react";
-import { TurnstileWidget, type TurnstileWidgetHandle } from "@/components/ui/TurnstileWidget";
+import { useState } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
 export default function PulseScanPage() {
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
-  const turnstileSiteKey = useMemo(() => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "", []);
   const [url, setUrl] = useState("");
   const [email, setEmail] = useState("");
   const [stage, setStage] = useState<ScanStage>("idle");
@@ -39,24 +36,12 @@ export default function PulseScanPage() {
       setTimeout(() => setStage("score"), 1800),
     ];
     try {
-      let turnstileToken = "";
-      if (turnstileSiteKey) {
-        try {
-          turnstileToken = await turnstileRef.current!.execute();
-        } catch {
-          timers.forEach(clearTimeout);
-          setError("Security check failed. Please try again.");
-          setStage("error");
-          return;
-        }
-      }
       const res = await fetch("/api/public/prospect-scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           websiteUrl: normalized.url,
           email: email.trim() || undefined,
-          turnstileToken: turnstileToken || undefined,
         }),
       });
       timers.forEach(clearTimeout);
@@ -239,7 +224,6 @@ export default function PulseScanPage() {
                 <p className="text-sm text-rose-400">{error}</p>
               </div>
             )}
-            {turnstileSiteKey ? <TurnstileWidget ref={turnstileRef} className="mt-4" /> : null}
           </div>
         )}
 

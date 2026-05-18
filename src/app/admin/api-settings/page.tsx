@@ -1154,13 +1154,6 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
-                title: "Cloudflare Turnstile (bot protection)",
-                keys: [
-                  { settingKey: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", testKey: "", icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" },
-                  { settingKey: "TURNSTILE_SECRET_KEY", testKey: "", icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" },
-                ],
-              },
-              {
                 title: "AI Provider Keys (fallback / env-level)",
                 keys: [
                   { settingKey: "CLAUDE_API_KEY", testKey: "", icon: "M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" },
@@ -1293,14 +1286,6 @@ export default function ApiSettingsPage() {
                     Add <code className="font-mono text-[10px]">https://YOUR_DOMAIN/api/social/connections/callback</code> as an authorized redirect URL.
                     Required products: <em>Share on LinkedIn</em> and <em>Sign In with LinkedIn using OpenID Connect</em>.
                     <strong> Restart social-service after changing these</strong> so the adapter picks up new values.
-                  </p>
-                )}
-                {section.title === "Cloudflare Turnstile (bot protection)" && (
-                  <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Create a Turnstile widget at{" "}
-                    <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">dash.cloudflare.com/turnstile</a>
-                    . <strong>Site Key</strong> (public) goes into <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> — because Next.js bakes <code className="font-mono text-[10px]">NEXT_PUBLIC_*</code> vars into the client bundle at build time, <strong>a redeploy is required</strong> after setting or changing it. Save it here for reference, but you must <em>also</em> set the Railway env var <code className="font-mono text-[10px]">NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> and trigger a rebuild.
-                    The <strong>Secret Key</strong> is used server-side by auth-service, platform-service, and clients-service; saving it here takes effect within 5 minutes (no redeploy needed).
                   </p>
                 )}
                 {section.title === "AI Provider Keys (fallback / env-level)" && (

@@ -1,16 +1,10 @@
 import { Router } from "express";
-import { CANONICAL_SITE_ORIGIN, svcLog, verifyTurnstile } from "@sabuji/shared";
+import { CANONICAL_SITE_ORIGIN, svcLog } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
-import { resolveSetting } from "../lib/resolve-setting";
 
 const PROSPECT_UA = `SabujiPulseProspect/1.0 (+${CANONICAL_SITE_ORIGIN})`;
-
-async function checkTurnstile(token: string): Promise<boolean> {
-  const secret = await resolveSetting("TURNSTILE_SECRET_KEY");
-  return verifyTurnstile(token, secret);
-}
 
 const router = Router();
 
@@ -104,12 +98,7 @@ router.get("/pulse-badge/:clientId", async (req, res) => {
 });
 
 router.post("/prospect-scan", async (req, res) => {
-  const { websiteUrl, email, turnstileToken } = req.body ?? {};
-  const ts =
-    typeof turnstileToken === "string" ? turnstileToken.trim() : "";
-  if (!(await checkTurnstile(ts))) {
-    return res.status(403).json({ error: "Captcha verification failed. Please try again." });
-  }
+  const { websiteUrl, email } = req.body ?? {};
   if (!websiteUrl || typeof websiteUrl !== "string") {
     return res.status(400).json({ error: "websiteUrl required" });
   }
