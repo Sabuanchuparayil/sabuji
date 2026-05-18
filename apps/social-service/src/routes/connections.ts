@@ -88,10 +88,9 @@ function callbackRedirect(clientId: string | undefined, params: string): string 
 
 /** GET /connections/callback — OAuth callback (public; redirect from provider) */
 router.get("/callback", async (req, res) => {
-  const platform = (req.query.platform as string)?.toLowerCase();
   const code = req.query.code as string;
   const state = req.query.state as string;
-  if (!platform || !code || !state) {
+  if (!code || !state) {
     return res.redirect(callbackRedirect(undefined, "error=missing_params"));
   }
   const jwtState = state.includes("::") ? state.split("::")[0] : state;
@@ -101,7 +100,11 @@ router.get("/callback", async (req, res) => {
   } catch {
     return res.redirect(callbackRedirect(undefined, "error=invalid_state"));
   }
-  if (payload.platform !== platform) return res.redirect(callbackRedirect(payload.clientId, "error=platform_mismatch"));
+  // platform may be passed as a query param (some providers) or embedded in the state JWT (e.g. Facebook)
+  const platformParam = (req.query.platform as string)?.toLowerCase();
+  const platform = platformParam || payload.platform?.toLowerCase();
+  if (!platform) return res.redirect(callbackRedirect(payload.clientId, "error=missing_params"));
+  if (payload.platform?.toLowerCase() !== platform) return res.redirect(callbackRedirect(payload.clientId, "error=platform_mismatch"));
   const adapter = getAdapter(platform);
   if (!adapter) return res.redirect(callbackRedirect(payload.clientId, "error=unsupported_platform"));
   const redirectUri = `${getBaseUrl()}/api/social/connections/callback`;
