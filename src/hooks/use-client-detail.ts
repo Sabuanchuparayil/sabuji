@@ -31,6 +31,17 @@ export function useClientDetail(clientId: string) {
       return res.json() as Promise<Client>;
     },
     enabled: !!clientId,
+    placeholderData: () => {
+      // Use cached clients-list data for instant shell render while full detail loads.
+      const listsCache = queryClient.getQueriesData<{ items?: Client[] }>({
+        queryKey: ['clients-list'],
+      });
+      for (const [, data] of listsCache) {
+        const match = data?.items?.find((c) => c.id === clientId);
+        if (match) return match as Client;
+      }
+      return undefined;
+    },
   });
 
   const invalidate = () =>

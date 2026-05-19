@@ -326,25 +326,42 @@ router.delete("/:clientId/social-handles/:id", async (req: any, res) => {
 /** GET /clients/:clientId — agency sees full client; stakeholder sees only basic + requirements/handles/assets (no strategy, content, metrics) */
 router.get("/:clientId", async (req: any, res) => {
   const { clientId } = req.params;
-  const allowed = await checkAccess(req.user, clientId);
-  if (!allowed) return res.status(404).json({ error: "Client not found" });
   const agencyView = isAgencyUser(req.user);
   if (agencyView) {
-    const client = await prisma.client.findUnique({
-      where: { id: clientId },
+    // Combine access check + data fetch in a single query using agencyId filter.
+    const whereClause = req.user.isPlatformAdmin
+      ? { id: clientId }
+      : { id: clientId, agencyId: req.user.agencyId };
+    const client = await prisma.client.findFirst({
+      where: whereClause,
       include: {
-        marketingStrategy: { include: { predictions: true } },
+        marketingStrategy: { include: { predictions: { take: 10 } } },
         requirements: true,
-        contentCalendar: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 100 },
+        contentCalendar: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: "desc" },
+          take: 60,
+          select: {
+            id: true, title: true, platform: true, scheduledAt: true,
+            status: true, caption: true, imageUrl: true, videoUrl: true,
+            createdAt: true, updatedAt: true, contentType: true,
+            hashtags: true, campaignId: true,
+          },
+        },
         socialHandles: true,
         connectedPlatforms: { select: { platform: true, accountHandle: true } },
-        insights: { orderBy: { createdAt: "desc" }, take: 20 },
-        siteAnalyses: { orderBy: { crawledAt: "desc" } },
+        insights: { orderBy: { createdAt: "desc" }, take: 10 },
+        siteAnalyses: { orderBy: { crawledAt: "desc" }, take: 3 },
         _count: { select: { contentCalendar: true, campaigns: true, creatives: true, stakeholders: true, brandAssets: true } },
       },
     });
     if (!client) return res.status(404).json({ error: "Client not found" });
     return res.json(client);
+  }
+  // Stakeholder view — verify access from JWT claims directly (no extra DB call).
+  const hasStakeholder = req.user.stakeholderClients?.some((s: { clientId: string }) => s.clientId === clientId);
+  if (!hasStakeholder && !req.user.isPlatformAdmin) {
+    return res.status(404).json({ error: "Client not found" });
   }
   const client = await prisma.client.findUnique({
     where: { id: clientId },

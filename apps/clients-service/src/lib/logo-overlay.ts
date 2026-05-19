@@ -1,8 +1,8 @@
 import sharp from "sharp";
 
 const DOWNLOAD_TIMEOUT = 15_000;
-const LOGO_MAX_RATIO = 0.15;
-const LOGO_PADDING_RATIO = 0.03;
+const LOGO_MAX_RATIO = 0.12;
+const LOGO_PADDING_RATIO = 0.04;
 const LOGO_MIN_PX = 40;
 
 /**
@@ -50,8 +50,12 @@ export async function overlayLogoOnImage(
     const left = baseW - logoW - padding;
     const top = baseH - logoH - padding;
 
+    // Ensure logo is fully within image bounds with a minimum inset of 4px.
+    const safeLeft = Math.max(4, Math.min(left, baseW - logoW - 4));
+    const safeTop = Math.max(4, Math.min(top, baseH - logoH - 4));
+
     const result = await baseImage
-      .composite([{ input: resizedLogo, left: Math.max(0, left), top: Math.max(0, top) }])
+      .composite([{ input: resizedLogo, left: safeLeft, top: safeTop }])
       .png()
       .toBuffer();
 

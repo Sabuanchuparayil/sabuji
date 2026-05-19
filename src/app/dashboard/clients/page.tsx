@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { ClientListSkeleton } from "@/components/ui/Skeleton";
 import { BrandLogoMark } from "@/components/ui/BrandLogoMark";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useClientsList } from "@/hooks/use-clients-list";
 import { useAuthSessionCapabilities } from "@/hooks/use-auth-session-capabilities";
+import { queryKeys } from "@/lib/query-client";
 import type { ClientsListItem } from "@/hooks/use-clients-list";
 
 function useDeployEnvironment(): "unknown" | "local" | "hosted" {
@@ -21,6 +23,7 @@ function useDeployEnvironment(): "unknown" | "local" | "hosted" {
 
 export default function ClientsPage() {
   const apiFetch = useDashboardFetch();
+  const qc = useQueryClient();
   const deployEnv = useDeployEnvironment();
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ClientsListItem | null>(null);
@@ -40,6 +43,15 @@ export default function ClientsPage() {
     refetch,
     invalidate,
   } = useClientsList(includeArchived);
+
+  const prefetchBrand = useCallback((id: string) => {
+    if (qc.getQueryData(queryKeys.client(id))) return;
+    void qc.prefetchQuery({
+      queryKey: queryKeys.client(id),
+      queryFn: () => apiFetch(`/api/clients/${id}`).then((r) => r.json()),
+      staleTime: 2 * 60_000,
+    });
+  }, [apiFetch, qc]);
 
   useEffect(() => {
     const close = () => setOpenMenuId(null);
@@ -308,7 +320,7 @@ export default function ClientsPage() {
               const isArchived = client.lifecycleStatus === 'archived';
 
               return (
-                <div key={client.id} className={`bg-white/95 dark:bg-slate-900/95 rounded-2xl border shadow-sm hover:shadow-lg transition-all p-5 group relative ${isArchived ? 'border-slate-300 dark:border-slate-600 opacity-90' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-500/40'}`}>
+                <div key={client.id} onMouseEnter={() => prefetchBrand(client.id)} className={`bg-white/95 dark:bg-slate-900/95 rounded-2xl border shadow-sm hover:shadow-lg transition-all p-5 group relative ${isArchived ? 'border-slate-300 dark:border-slate-600 opacity-90' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-500/40'}`}>
                   <Link href={`/dashboard/${client.id}/pulse`} className="absolute inset-0 rounded-2xl z-0" />
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">

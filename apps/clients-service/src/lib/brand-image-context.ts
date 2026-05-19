@@ -45,7 +45,6 @@ export function buildEnrichedImagePrompt(
   const kit = ctx.brandKit as BrandKitJson | null | undefined;
   const lines: string[] = [];
 
-  if (ctx.name?.trim()) lines.push(`Brand: ${ctx.name.trim()}`);
   if (ctx.industry?.trim()) lines.push(`Industry: ${ctx.industry.trim()}`);
 
   if (kit?.primaryColor) {
@@ -78,6 +77,9 @@ export function buildEnrichedImagePrompt(
 
   lines.push(
     "Align visuals with the geography and cultural context above; avoid generic stock clichés where a locale-specific feel is appropriate.",
+  );
+  lines.push(
+    "IMPORTANT: Do NOT render any text, brand names, logos, watermarks, or company names in the image. The logo will be added separately as a post-processing overlay.",
   );
   return `${userPrompt}\n\n---\n${lines.join("\n")}`;
 }
