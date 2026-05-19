@@ -106,7 +106,8 @@ async function step1Market(
     anthropic,
     model,
     `You are a digital marketing strategist. Analyze the market for this business. ${BASE_CTX(data)}${trendBlock}
-Return ONLY valid JSON: { "marketOverview": "2-3 sentences", "competitorPositioning": "2-3 sentences on how competitors are positioned", "opportunities": ["opportunity1", "opportunity2", "opportunity3"] }`
+Return ONLY valid JSON: { "marketOverview": "2-3 sentences", "competitorPositioning": "2-3 sentences on how competitors are positioned", "opportunities": ["opportunity1", "opportunity2", "opportunity3"] }`,
+    600
   );
 }
 
@@ -123,7 +124,8 @@ async function step2Audience(
     `Based on this market analysis, define the target audience in detail.
 Market: ${step1.marketOverview}. Opportunities: ${step1.opportunities.join(", ")}.
 Business: ${data.businessName}. Industry: ${data.industry}. Target audience (brief): ${data.targetAudience}.
-Consider geography and service area when describing demographics and location.${REGIONAL_CTX(data)} Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`
+Consider geography and service area when describing demographics and location.${REGIONAL_CTX(data)} Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`,
+    600
   );
 }
 
@@ -143,7 +145,8 @@ Return ONLY valid JSON: {
   "contentPillars": [ { "name": "Pillar name", "allocationPercent": 25, "description": "1 sentence" } ],
   "contentThemes": ["theme1", "theme2", "theme3"],
   "keyMessages": ["message1", "message2"]
-}. Have 4-6 content pillars; allocationPercent must sum to 100.`
+}. Have 4-6 content pillars; allocationPercent must sum to 100.`,
+    800
   );
 }
 
@@ -184,7 +187,8 @@ Content pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}. Themes: 
 Business: ${data.businessName}. Tone: ${data.tone}.
 ${data.primaryMarket ? `Regional constraints: ${getRegionalStrategyComplianceAppendix(data.primaryMarket)} Only output platformStrategies keys for platforms you actually recommend; omit banned or unavailable channels entirely.` : ""}
 Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "3 times per week", "bestTimes": "9am, 12pm", "postsPerWeek": 3 }, ... for each platform } }
-IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform.`
+IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform.`,
+    1000
   );
 
   for (const [, strat] of Object.entries(raw.platformStrategies ?? {})) {
@@ -220,7 +224,8 @@ Return ONLY valid JSON: {
   "implementationTimeline": "Phase 1 (Days 1-30): ... Phase 2 (31-60): ... Phase 3 (61-90): ...",
   "keyMilestones": ["milestone1", "milestone2", ...],
   "expectedResults": { "reach": "description", "engagement": "description" }
-}`
+}`,
+    800
   );
 }
 

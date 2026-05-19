@@ -1030,6 +1030,41 @@ export function ContentCalendar({
     }
   };
 
+  const quickDeleteItem = async (item: ContentItem) => {
+    const pid = item.id;
+    try {
+      const res = await apiFetch(`/api/clients/${clientId}/content/${pid}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (previewItem?.id === pid) setPreviewItem(null);
+        onContentUpdated?.();
+        notify.success('Post deleted', {
+          duration: 8000,
+          action: {
+            label: 'Undo',
+            onClick: async () => {
+              const undo = await apiFetch(`/api/clients/${clientId}/content/${pid}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ restore: true }),
+              });
+              if (undo.ok) {
+                onContentUpdated?.();
+                notify.success('Restored');
+              } else {
+                notify.error('Could not undo — restore from Settings → Trash');
+              }
+            },
+          },
+        });
+      } else {
+        const data = await res.json().catch(() => ({}));
+        notify.error(parseApiError(res, data));
+      }
+    } catch {
+      notify.error('Delete failed');
+    }
+  };
+
   const softDeleteItem = async () => {
     if (!previewItem) return;
     const pid = previewItem.id;
@@ -1237,29 +1272,41 @@ export function ContentCalendar({
         </div>
         <div className="space-y-2">
           {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              draggable
-              onDragStart={(e) => handleDragStart(e, item.id)}
-              onDragEnd={handleDragEnd}
-              onClick={() => openPreview(item)}
-              className={`w-full text-left text-xs p-2 rounded truncate cursor-grab active:cursor-grabbing ${
-                PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'
-              } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
-              title={item.title || item.caption}
-            >
-              <span className="flex items-center gap-1 flex-wrap">
-                <span className="font-medium capitalize">{item.platform}</span>
-                {contentFormatBadgeLabel(item.contentType) && (
-                  <span className="text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-white/80 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
-                    {contentFormatBadgeLabel(item.contentType)}
-                  </span>
-                )}
-              </span>
-              <span className="block text-[10px] opacity-90 truncate">{firstLinePreview(item)}</span>
-              {item.posted && ' ✓'}
-            </button>
+            <div key={item.id} className="relative group/card">
+              <button
+                type="button"
+                draggable
+                onDragStart={(e) => handleDragStart(e, item.id)}
+                onDragEnd={handleDragEnd}
+                onClick={() => openPreview(item)}
+                className={`w-full text-left text-xs p-2 rounded truncate cursor-grab active:cursor-grabbing ${
+                  PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'
+                } hover:opacity-90 ${draggingId === item.id ? 'opacity-60' : ''}`}
+                title={item.title || item.caption}
+              >
+                <span className="flex items-center gap-1 flex-wrap pr-4">
+                  <span className="font-medium capitalize">{item.platform}</span>
+                  {contentFormatBadgeLabel(item.contentType) && (
+                    <span className="text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-white/80 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+                      {contentFormatBadgeLabel(item.contentType)}
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[10px] opacity-90 truncate">{firstLinePreview(item)}</span>
+                {item.posted && ' ✓'}
+              </button>
+              {canEdit && !item.posted && (
+                <button
+                  type="button"
+                  title="Delete post"
+                  onClick={(e) => { e.stopPropagation(); void quickDeleteItem(item); }}
+                  className="absolute top-0.5 right-0.5 opacity-0 group-hover/card:opacity-100 transition-opacity w-4 h-4 flex items-center justify-center rounded bg-black/20 hover:bg-red-500/80 text-white text-[10px] leading-none"
+                  aria-label="Delete post"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </div>
@@ -1327,14 +1374,14 @@ export function ContentCalendar({
                 </h3>
                 <ul className="space-y-3">
                   {items.map((item) => (
-                    <li key={item.id}>
+                    <li key={item.id} className="relative group/agendacard">
                       <button
                         type="button"
                         draggable={viewMode !== 'agenda'}
                         onDragStart={(e) => handleDragStart(e, item.id)}
                         onDragEnd={handleDragEnd}
                         onClick={() => openPreview(item)}
-                        className={`w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm ${
+                        className={`w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm pr-10 ${
                           PLATFORM_COLORS[item.platform.toLowerCase()] ||
                           'bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-200'
                         }`}
@@ -1350,6 +1397,17 @@ export function ContentCalendar({
                           </span>
                         )}
                       </button>
+                      {canEdit && !item.posted && (
+                        <button
+                          type="button"
+                          title="Delete post"
+                          onClick={(e) => { e.stopPropagation(); void quickDeleteItem(item); }}
+                          className="absolute top-3 right-3 opacity-0 group-hover/agendacard:opacity-100 transition-opacity w-6 h-6 flex items-center justify-center rounded-lg bg-black/10 hover:bg-red-500/80 text-current hover:text-white text-xs"
+                          aria-label="Delete post"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1407,19 +1465,31 @@ export function ContentCalendar({
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Drag onto a day or click to edit.</p>
           <div className="flex flex-wrap gap-2">
             {(itemsByDay['unscheduled'] ?? []).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                draggable
-                onDragStart={(e) => handleDragStart(e, item.id)}
-                onDragEnd={handleDragEnd}
-                onClick={() => openPreview(item)}
-                className={`text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 max-w-[220px] text-left truncate ${
-                  PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-200'
-                }`}
-              >
-                <span className="font-medium capitalize">{item.platform}</span>: {item.title || firstLinePreview(item)}
-              </button>
+              <div key={item.id} className="relative group/unsched">
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, item.id)}
+                  onDragEnd={handleDragEnd}
+                  onClick={() => openPreview(item)}
+                  className={`text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 max-w-[220px] text-left truncate pr-6 ${
+                    PLATFORM_COLORS[item.platform.toLowerCase()] || 'bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-200'
+                  }`}
+                >
+                  <span className="font-medium capitalize">{item.platform}</span>: {item.title || firstLinePreview(item)}
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    title="Delete post"
+                    onClick={(e) => { e.stopPropagation(); void quickDeleteItem(item); }}
+                    className="absolute top-0.5 right-0.5 opacity-0 group-hover/unsched:opacity-100 transition-opacity w-4 h-4 flex items-center justify-center rounded bg-black/20 hover:bg-red-500/80 text-white text-[10px] leading-none"
+                    aria-label="Delete post"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -1759,7 +1829,7 @@ export function ContentCalendar({
                   disabled={saving}
                   className="px-4 py-2 text-sm rounded border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40 disabled:opacity-50"
                 >
-                  Trash
+                  Delete
                 </button>
               ) : (
                 <span />

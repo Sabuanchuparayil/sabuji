@@ -93,14 +93,36 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     // Some tokens may not carry agencyId; fall back to the client's agency.
     const agencyId = req.user.agencyId ?? client.agencyId ?? null;
+
+    const body = req.body ?? {};
+    const socialUrl = process.env.SOCIAL_SERVICE_URL?.trim() || (process.env.NODE_ENV !== "production" ? "http://localhost:4004" : undefined);
+    const tStart = Date.now();
+
+    // Parallelize: credit check AND trends fetch fire simultaneously.
+    // Only block on credit check result; trends are best-effort.
+    const [creditAllowed, trends] = await Promise.all([
+      agencyId
+        ? internalFetch(`${platformUrl}/internal/credits/check`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ agencyId, required: getCreditWeight("strategy") }),
+          })
+            .then((r) => r.json() as Promise<{ allowed: boolean; reason?: string }>)
+            .catch(() => ({ allowed: true }))
+        : Promise.resolve({ allowed: true }),
+      socialUrl
+        ? internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`)
+            .then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (agencyId && !(creditAllowed as { allowed: boolean }).allowed) {
+      return res.status(402).json({ error: (creditAllowed as { reason?: string }).reason ?? "Insufficient credits" });
+    }
+
+    // Deduct credits (non-blocking check passed)
     if (agencyId) {
-      const checkRes = await internalFetch(`${platformUrl}/internal/credits/check`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, required: getCreditWeight("strategy") }),
-      });
-      const checkData = await checkRes.json();
-      if (!checkData.allowed) return res.status(402).json({ error: checkData.reason ?? "Insufficient credits" });
       const deductRes = await internalFetch(`${platformUrl}/internal/credits/deduct`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -108,18 +130,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       });
       if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
     }
-
-    const body = req.body ?? {};
-    let trends: Record<string, unknown> | undefined;
-    const socialUrl = process.env.SOCIAL_SERVICE_URL?.trim() || (process.env.NODE_ENV !== "production" ? "http://localhost:4004" : undefined);
-    if (socialUrl) {
-      try {
-        const trendRes = await internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`);
-        if (trendRes.ok) trends = (await trendRes.json()) as Record<string, unknown>;
-      } catch (err) {
-        svcLog.warn("Failed to fetch trends for strategy:", err);
-      }
-    }
+    svcLog.info(`[strategy] pre-flight done in ${Date.now() - tStart}ms (credits+trends parallel)`);
     const budgetObj = client.budget && typeof client.budget === "object" ? (client.budget as { monthly?: number }) : {};
     const clientPlatforms = Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [];
     const clientPainPoints = Array.isArray(client.painPoints) ? client.painPoints : [];
@@ -186,7 +197,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       svcLog.info(`[strategy] try ${i + 1}/${configsToTry.length} — provider: ${provider ?? "default"}, model: ${model}`);
       const aiClient = createAiClient(apiKey, provider);
       try {
-        strategy = await generateStrategyChain(aiClient as any, model, strategyData, trends);
+        strategy = await generateStrategyChain(aiClient as any, model, strategyData, trends ?? undefined);
         winningAiClient = aiClient;
         winningModel = model;
         if (i > 0) svcLog.info(`[strategy] succeeded with fallback provider: ${provider}`);
@@ -295,38 +306,41 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
       svcLog.warn("Auto-milestone generation failed (non-fatal):", milestoneErr);
     }
 
-    try {
-      if (!winningAiClient || !winningModel) throw new Error("No AI client");
-      const predRes = await (winningAiClient as any).messages.create({
-        model: winningModel,
-        max_tokens: 1000,
-        messages: [{
-          role: "user",
-          content: `Based on ${strategyData.industry} business, $${strategyData.budget}/month, ${strategyData.platforms.join(", ")}. Return JSON: { "predictions": [ {"type":"reach","timeframe":"week_1","value":15000,"confidence":80}, {"type":"engagement","timeframe":"week_1","value":750,"confidence":75} ] }`,
-        }],
-      });
-      const predText = predRes.content?.[0]?.type === "text" ? (predRes.content[0].text ?? "") : "";
-      const predMatch = predText.match(/\{[\s\S]*\}/);
-      if (predMatch) {
-        const { predictions } = JSON.parse(predMatch[0]) as { predictions?: Array<{ type: string; timeframe: string; value: number; confidence: number }> };
-        if (Array.isArray(predictions)) {
-          for (const p of predictions) {
-            await prisma.prediction.create({
-              data: {
-                strategyId: saved.id,
-                predictionType: p.type,
-                timeframe: p.timeframe,
-                predictedValue: p.value,
-                confidence: p.confidence,
-                methodology: "AI-generated",
-              },
-            });
+    // Run predictions in the background — don't block the response.
+    void (async () => {
+      try {
+        if (!winningAiClient || !winningModel) return;
+        const predRes = await (winningAiClient as any).messages.create({
+          model: winningModel,
+          max_tokens: 600,
+          messages: [{
+            role: "user",
+            content: `Based on ${strategyData.industry} business, $${strategyData.budget}/month, ${strategyData.platforms.join(", ")}. Return JSON: { "predictions": [ {"type":"reach","timeframe":"week_1","value":15000,"confidence":80}, {"type":"engagement","timeframe":"week_1","value":750,"confidence":75} ] }`,
+          }],
+        });
+        const predText = predRes.content?.[0]?.type === "text" ? (predRes.content[0].text ?? "") : "";
+        const predMatch = predText.match(/\{[\s\S]*\}/);
+        if (predMatch) {
+          const { predictions } = JSON.parse(predMatch[0]) as { predictions?: Array<{ type: string; timeframe: string; value: number; confidence: number }> };
+          if (Array.isArray(predictions)) {
+            for (const p of predictions) {
+              await prisma.prediction.create({
+                data: {
+                  strategyId: saved.id,
+                  predictionType: p.type,
+                  timeframe: p.timeframe,
+                  predictedValue: p.value,
+                  confidence: p.confidence,
+                  methodology: "AI-generated",
+                },
+              });
+            }
           }
         }
+      } catch (predErr) {
+        svcLog.warn("Strategy predictions failed (non-fatal background):", predErr);
       }
-    } catch (predErr) {
-      svcLog.warn("Strategy predictions failed (non-fatal):", predErr);
-    }
+    })();
 
     const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
     if (admins.length > 0) {
@@ -361,6 +375,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
 
     if (agencyId) recordUsage(agencyId, "strategy");
     incrementClientSpent(clientId, getCreditWeight("strategy"));
+    svcLog.info(`[strategy] total strategy generation: ${Date.now() - tStart}ms`);
     return res.status(201).json(saved);
   } catch (e) {
     svcLog.error("Strategy error:", e);
