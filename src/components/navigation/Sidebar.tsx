@@ -176,7 +176,6 @@ export function Sidebar({
       <Link
         key={item.href}
         href={item.href}
-        prefetch={false}
         data-tour={item.dataTour}
         className={baseClass}
         aria-current={active ? 'page' : undefined}
@@ -191,7 +190,7 @@ export function Sidebar({
     <>
       <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-700 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
         <div className="flex items-center justify-between gap-2">
-          <Link href={brandHref} prefetch={false} className="flex items-center gap-2.5 min-w-0">
+          <Link href={brandHref} className="flex items-center gap-2.5 min-w-0">
             <SafeImg
               src={brandLogo ?? undefined}
               alt={brandLabel}
@@ -274,7 +273,7 @@ export function Sidebar({
     <>
       {/* Mobile topbar */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-4 py-3">
-        <Link href={brandHref} prefetch={false} className="flex items-center gap-2">
+        <Link href={brandHref} className="flex items-center gap-2">
           <SafeImg
             src={brandLogo ?? undefined}
             alt={brandLabel}
@@ -331,7 +330,6 @@ export function Sidebar({
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={false}
                 className={`font-brand flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
                   active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}
