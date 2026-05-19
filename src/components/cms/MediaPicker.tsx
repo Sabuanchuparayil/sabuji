@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { SafeImg } from "@/components/ui/SafeImg";
+import { AiGenerationErrorPanel, AiGenerationProgress } from "@/components/ui/AiGenerationProgress";
 import { messageFromApi } from "@/lib/errors";
 
 export interface BrandVaultAssetItem {
@@ -44,6 +45,26 @@ const VIDEO_ASPECT_OPTIONS = [
   { label: "9:16 Vertical", value: "9:16" },
   { label: "1:1 Square", value: "1:1" },
 ] as const;
+
+const POLL_INTERVAL_MS = 3000;
+
+function cancellableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(tid);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const tid = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 function defaultVideoAspectForPlatform(platform?: string): string {
   const p = (platform ?? "").toLowerCase();
@@ -104,6 +125,10 @@ export function MediaPicker({
   const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
   const [includeMarketContext, setIncludeMarketContext] = useState(true);
   const [videoAspect, setVideoAspect] = useState(() => defaultVideoAspectForPlatform(postPlatform));
+  const [videoJobStatus, setVideoJobStatus] = useState<"pending" | "processing" | null>(null);
+  const aiGenRunIdRef = useRef(0);
+  const aiGenAbortRef = useRef<AbortController | null>(null);
+  const [aiRunKey, setAiRunKey] = useState(0);
 
   useEffect(() => {
     setManualUrl(value);
@@ -112,6 +137,12 @@ export function MediaPicker({
   useEffect(() => {
     setVideoAspect(defaultVideoAspectForPlatform(postPlatform));
   }, [postPlatform]);
+
+  useEffect(() => {
+    return () => {
+      aiGenAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadBrandVaultApproved = useCallback(async () => {
     setVaultLoading(true);
@@ -178,57 +209,201 @@ export function MediaPicker({
       .catch(() => {});
   };
 
+  const resolveCreativeUrl = useCallback(
+    async (creativeId: string, signal: AbortSignal): Promise<string | null> => {
+      let page = 1;
+      const limit = 80;
+      for (; page <= 10; page += 1) {
+        const r = await apiFetch(`/api/clients/${clientId}/creatives?page=${page}&limit=${limit}`, {
+          signal,
+        });
+        const raw = await r.json().catch(() => ({}));
+        if (!r.ok) return null;
+        const list = Array.isArray(raw)
+          ? (raw as MediaItem[])
+          : Array.isArray((raw as { items?: unknown }).items)
+            ? ((raw as { items: MediaItem[] }).items ?? [])
+            : [];
+        const found = list.find((c) => c.id === creativeId);
+        if (found?.url) return found.url;
+        const total = typeof (raw as { total?: number }).total === "number" ? (raw as { total: number }).total : list.length;
+        if (page * limit >= total) break;
+      }
+      return null;
+    },
+    [apiFetch, clientId],
+  );
+
+  const handleCancelAiGeneration = () => {
+    aiGenAbortRef.current?.abort();
+  };
+
   const handleAiGenerate = async () => {
     if (!aiPrompt.trim()) return;
+
+    aiGenAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    aiGenAbortRef.current = ctrl;
+
+    aiGenRunIdRef.current += 1;
+    setAiRunKey((k) => k + 1);
+    const runId = aiGenRunIdRef.current;
+
     setAiGenerating(true);
     setAiError(null);
+    setVideoJobStatus(null);
+
+    const isVideo = accept === "video" && enableAiVideoGenerate;
+
     try {
-      const isVideo = accept === "video" && enableAiVideoGenerate;
-      const endpoint = isVideo
-        ? `/api/clients/${clientId}/creatives/video/generate`
-        : `/api/clients/${clientId}/creatives/generate`;
-      const body = isVideo
-        ? { prompt: aiPrompt.trim(), aspectRatio: videoAspect, durationSeconds: 5 }
-        : {
-            prompt: aiPrompt.trim(),
-            templateId: "square",
-            name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
-            includeBrandLogo,
-            includeMarketContext,
-          };
-      const res = await apiFetch(endpoint, {
+      if (!isVideo) {
+        const body = {
+          prompt: aiPrompt.trim(),
+          templateId: "square",
+          name: `Post: ${aiPrompt.trim().slice(0, 40)}${aiPrompt.length > 40 ? "…" : ""}`,
+          includeBrandLogo,
+          includeMarketContext,
+        };
+        const res = await apiFetch(`/api/clients/${clientId}/creatives/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: ctrl.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          url?: string;
+          creative?: { url?: string };
+          source?: string;
+          warning?: string;
+          error?: string;
+        };
+        if (!res.ok) {
+          setAiError(messageFromApi(res.status, data?.error));
+          return;
+        }
+        if (data?.source === "placeholder" || data?.warning) {
+          setAiError(
+            data.warning ??
+              "AI image generation is not available. Configure API keys in Admin → API Settings.",
+          );
+          return;
+        }
+        const url = typeof data.url === "string" ? data.url : data.creative?.url ?? null;
+        if (url) {
+          handleSelect(url);
+          refreshLibrary();
+          setShowAiPanel(false);
+          setAiPrompt("");
+        } else {
+          setAiError("No image URL returned");
+        }
+        return;
+      }
+
+      /** Async video — queue job then poll status (avoids long BFF hold). */
+      const bodyVideo = {
+        prompt: aiPrompt.trim(),
+        aspectRatio: videoAspect,
+        durationSeconds: 5,
+      };
+      const res = await apiFetch(`/api/clients/${clientId}/creatives/video/generate-async`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(bodyVideo),
+        signal: ctrl.signal,
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        creative?: { url?: string };
-        source?: string;
-        warning?: string;
+      const enqueue = (await res.json().catch(() => ({}))) as {
+        jobId?: string;
+        status?: string;
         error?: string;
       };
-      if (!res.ok) {
-        setAiError(messageFromApi(res.status, data?.error));
+      if (!res.ok || !enqueue.jobId) {
+        setAiError(messageFromApi(res.status, enqueue?.error ?? "Could not queue video generation"));
         return;
       }
-      if (data?.source === "placeholder" || data?.warning) {
-        setAiError(data.warning ?? `AI ${isVideo ? "video" : "image"} generation is not available. Configure API keys in Admin → API Settings.`);
+
+      setVideoJobStatus("pending");
+
+      let outputCreativeId: string | null = null;
+      let polls = 0;
+      /** ~20min at 3s interval — aligns with upstream Veo-style ceilings */
+      const maxPolls = 450;
+
+      for (;;) {
+        polls += 1;
+        if (polls > maxPolls) {
+          setAiError("Video generation is taking longer than expected. Check your library in a minute or retry.");
+          return;
+        }
+
+        const jobRes = await apiFetch(`/api/clients/${clientId}/creatives/video/jobs/${enqueue.jobId}`, {
+          signal: ctrl.signal,
+        });
+        const job = (await jobRes.json().catch(() => ({}))) as {
+          status?: string;
+          errorMessage?: string | null;
+          outputCreativeId?: string | null;
+        };
+
+        if (!jobRes.ok) {
+          setAiError(messageFromApi(jobRes.status, (job as { error?: string })?.error) ?? "Could not poll video status");
+          return;
+        }
+
+        const st = job.status ?? "";
+        if (st === "pending") setVideoJobStatus("pending");
+        else if (st === "processing") setVideoJobStatus("processing");
+        else if (st === "failed") {
+          setAiError(job.errorMessage?.trim() || "Video generation failed");
+          setVideoJobStatus(null);
+          return;
+        } else if (st === "completed") {
+          outputCreativeId = job.outputCreativeId ?? null;
+          break;
+        }
+
+        await cancellableSleep(POLL_INTERVAL_MS, ctrl.signal);
+      }
+
+      if (!outputCreativeId) {
+        setAiError("Video completed but no output id was recorded");
         return;
       }
-      const url = typeof data.url === "string" ? data.url : data.creative?.url ?? null;
-      if (url) {
-        handleSelect(url);
-        refreshLibrary();
-        setShowAiPanel(false);
-        setAiPrompt("");
-      } else {
-        setAiError(`No ${isVideo ? "video" : "image"} URL returned`);
+
+      refreshLibrary();
+
+      let url = await resolveCreativeUrl(outputCreativeId, ctrl.signal);
+      if (!url) {
+        try {
+          await cancellableSleep(900, ctrl.signal);
+        } catch {
+          return;
+        }
+        url = await resolveCreativeUrl(outputCreativeId, ctrl.signal);
       }
-    } catch {
-      setAiError("Generation failed");
+
+      if (!url) {
+        setAiError("Video saved but URL could not be loaded. Refresh the library or try attach again.");
+        return;
+      }
+
+      handleSelect(url);
+      refreshLibrary();
+      setShowAiPanel(false);
+      setAiPrompt("");
+    } catch (e: unknown) {
+      const aborted =
+        typeof e === "object" &&
+        e !== null &&
+        "name" in e &&
+        (e as { name?: string }).name === "AbortError";
+      if (aborted) return;
+      setAiError(e instanceof Error ? e.message : "Generation failed");
     } finally {
-      setAiGenerating(false);
+      if (runId === aiGenRunIdRef.current) {
+        setAiGenerating(false);
+        setVideoJobStatus(null);
+      }
     }
   };
 
@@ -396,14 +571,33 @@ export function MediaPicker({
                 placeholder={accept === "video" ? "Describe the video you want to create…" : "Describe the image for this post…"}
                 className="w-full px-3 py-2 text-sm border border-violet-200 dark:border-violet-700 rounded-lg bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-violet-500"
               />
-              {aiError && <p className="text-xs text-red-600">{aiError}</p>}
+              {aiGenerating && (
+                <AiGenerationProgress
+                  mediaType={accept === "video" && enableAiVideoGenerate ? "video" : "image"}
+                  runId={aiRunKey}
+                  videoJobStatus={accept === "video" && enableAiVideoGenerate ? videoJobStatus : undefined}
+                  onCancel={handleCancelAiGeneration}
+                />
+              )}
+              {aiError && (
+                <AiGenerationErrorPanel
+                  message={aiError}
+                  title={accept === "video" ? "Video generation failed" : "Image generation failed"}
+                  onRetry={() => void handleAiGenerate()}
+                  onDismiss={() => setAiError(null)}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => void handleAiGenerate()}
                 disabled={aiGenerating || !aiPrompt.trim()}
                 className="px-3 py-2 bg-violet-600 text-white text-sm font-medium rounded-lg hover:bg-violet-700 disabled:opacity-50"
               >
-                {aiGenerating ? "Generating…" : accept === "video" ? "Generate video & attach" : "Generate & attach"}
+                {aiGenerating
+                  ? "Working…"
+                  : accept === "video" && enableAiVideoGenerate
+                    ? "Generate video & attach"
+                    : "Generate & attach"}
               </button>
             </div>
           )}

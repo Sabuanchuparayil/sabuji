@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { AiGenerationErrorPanel, AiGenerationProgress } from "@/components/ui/AiGenerationProgress";
 import { useConfirm } from "@/hooks/use-confirm";
 
 interface Creative {
@@ -57,6 +58,9 @@ export function CreativesTab({
   const [genRefPreview, setGenRefPreview] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [genRunKey, setGenRunKey] = useState(0);
+  const genAbortRef = useRef<AbortController | null>(null);
+  const genRunIdRef = useRef(0);
   const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
   const [includeMarketContext, setIncludeMarketContext] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -107,6 +111,12 @@ export function CreativesTab({
     fetchList();
     fetchShares();
   }, [clientId, apiFetch]);
+
+  useEffect(() => {
+    return () => {
+      genAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     apiFetch(`/api/clients/${clientId}/creatives/templates`)
@@ -222,9 +232,21 @@ export function CreativesTab({
     setGenRefPreview(null);
   };
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCancelGenerate = () => {
+    genAbortRef.current?.abort();
+  };
+
+  const runAiImageGenerate = async () => {
     if (!genPrompt.trim()) return;
+
+    genAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    genAbortRef.current = ctrl;
+
+    genRunIdRef.current += 1;
+    setGenRunKey((k) => k + 1);
+    const runId = genRunIdRef.current;
+
     setGenerating(true);
     setGenError(null);
     try {
@@ -243,6 +265,7 @@ export function CreativesTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: ctrl.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -260,9 +283,22 @@ export function CreativesTab({
       setGenName("");
       clearRefImage();
       fetchList();
+    } catch (e: unknown) {
+      const aborted =
+        typeof e === "object" &&
+        e !== null &&
+        "name" in e &&
+        (e as { name?: string }).name === "AbortError";
+      if (aborted) return;
+      setGenError(e instanceof Error ? e.message : "Generation failed");
     } finally {
-      setGenerating(false);
+      if (runId === genRunIdRef.current) setGenerating(false);
     }
+  };
+
+  const handleGenerate = (e: React.FormEvent) => {
+    e.preventDefault();
+    void runAiImageGenerate();
   };
 
   const handleDelete = async (creativeId: string) => {
@@ -309,9 +345,6 @@ export function CreativesTab({
         <p className="text-gray-600 dark:text-slate-400 mb-4">
           Create an image from a text prompt. Brand logo and geography/market context from the client profile can be applied automatically (toggle below).
         </p>
-        {genError && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{genError}</div>
-        )}
         <form onSubmit={handleGenerate} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Template</label>
@@ -393,8 +426,19 @@ export function CreativesTab({
               placeholder="e.g. Hero image Q1"
             />
           </div>
+          {generating && (
+            <AiGenerationProgress mediaType="image" runId={genRunKey} onCancel={handleCancelGenerate} />
+          )}
+          {genError && (
+            <AiGenerationErrorPanel
+              title="Image generation failed"
+              message={genError}
+              onRetry={() => void runAiImageGenerate()}
+              onDismiss={() => setGenError(null)}
+            />
+          )}
           <button type="submit" disabled={generating || !genPrompt.trim()} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50">
-            {generating ? "Generating…" : "Generate image"}
+            {generating ? "Working…" : "Generate image"}
           </button>
         </form>
       </div>
