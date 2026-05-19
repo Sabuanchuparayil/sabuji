@@ -7,6 +7,7 @@ import { runWithAiFallback } from "../lib/ai";
 import { generateImage } from "../lib/image-generation";
 import {
   buildEnrichedImagePrompt,
+  resolveBrandLogoUrl,
   type ClientImageContext,
 } from "../lib/brand-image-context";
 import { overlayLogoOnImage } from "../lib/logo-overlay";
@@ -114,25 +115,20 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const includeBrandLogo = body.includeBrandLogo !== false;
   const includeMarketContext = body.includeMarketContext !== false;
 
-  const clientRow = await prisma.client.findUnique({
-    where: { id: clientId },
-    select: {
-      businessName: true,
-      industry: true,
-      brandKit: true,
-      businessLocation: true,
-      serviceArea: true,
-      targetGeographies: true,
-      brandAssets: {
-        where: { type: "logo", status: "approved" },
-        take: 1,
-        orderBy: { createdAt: "desc" },
-        select: { url: true },
+  const [clientRow, logoUrl] = await Promise.all([
+    prisma.client.findUnique({
+      where: { id: clientId },
+      select: {
+        businessName: true,
+        industry: true,
+        brandKit: true,
+        businessLocation: true,
+        serviceArea: true,
+        targetGeographies: true,
       },
-    },
-  });
-
-  const logoUrl = clientRow?.brandAssets?.[0]?.url?.trim() ?? null;
+    }),
+    includeBrandLogo ? resolveBrandLogoUrl(clientId) : Promise.resolve(null),
+  ]);
   const imageCtx: ClientImageContext = {
     name: clientRow?.businessName ?? null,
     industry: clientRow?.industry ?? null,

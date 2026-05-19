@@ -62,6 +62,8 @@ export function CreativesTab({
   const genAbortRef = useRef<AbortController | null>(null);
   const genRunIdRef = useRef(0);
   const [includeBrandLogo, setIncludeBrandLogo] = useState(true);
+  const [approvedLogoStatus, setApprovedLogoStatus] = useState<"unknown" | "has-logo" | "no-logo">("unknown");
+  const [showNoLogoWarning, setShowNoLogoWarning] = useState(false);
   const [includeMarketContext, setIncludeMarketContext] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -236,8 +238,30 @@ export function CreativesTab({
     genAbortRef.current?.abort();
   };
 
+  const fetchLogoStatus = async (): Promise<"has-logo" | "no-logo"> => {
+    try {
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets/by-type/logo?status=approved`);
+      const data = await r.json().catch(() => []);
+      return Array.isArray(data) && data.length > 0 ? "has-logo" : "no-logo";
+    } catch {
+      return "no-logo";
+    }
+  };
+
   const runAiImageGenerate = async () => {
     if (!genPrompt.trim()) return;
+
+    if (includeBrandLogo) {
+      let logoStatus = approvedLogoStatus;
+      if (logoStatus === "unknown") {
+        logoStatus = await fetchLogoStatus();
+        setApprovedLogoStatus(logoStatus);
+      }
+      if (logoStatus === "no-logo") {
+        setShowNoLogoWarning(true);
+        return;
+      }
+    }
 
     genAbortRef.current?.abort();
     const ctrl = new AbortController();
@@ -339,6 +363,45 @@ export function CreativesTab({
 
   return (
     <div className="space-y-8 max-w-2xl">
+      {showNoLogoWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="ct-no-logo-title">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 shrink-0 text-amber-500">
+                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="ct-no-logo-title" className="text-sm font-semibold text-gray-900 dark:text-slate-100">No approved logo in Brand Vault</h2>
+                <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">
+                  "Use brand logo in generation" is enabled, but there is no approved logo asset for this brand. Go to <strong>Brand → Assets</strong> to upload and approve a logo, or generate without one.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowNoLogoWarning(false)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNoLogoWarning(false);
+                  setIncludeBrandLogo(false);
+                  void runAiImageGenerate();
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+              >
+                Generate without logo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {canEdit && (
       <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Generate with AI</h2>
@@ -381,7 +444,10 @@ export function CreativesTab({
               <input
                 type="checkbox"
                 checked={includeBrandLogo}
-                onChange={(e) => setIncludeBrandLogo(e.target.checked)}
+                onChange={(e) => {
+                  setIncludeBrandLogo(e.target.checked);
+                  if (e.target.checked) setApprovedLogoStatus("unknown");
+                }}
                 className="rounded border-gray-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-400 bg-white dark:bg-slate-800"
               />
               Use brand logo in generation

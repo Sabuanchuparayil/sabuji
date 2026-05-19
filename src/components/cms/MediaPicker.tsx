@@ -129,6 +129,8 @@ export function MediaPicker({
   const aiGenRunIdRef = useRef(0);
   const aiGenAbortRef = useRef<AbortController | null>(null);
   const [aiRunKey, setAiRunKey] = useState(0);
+  const [approvedLogoStatus, setApprovedLogoStatus] = useState<"unknown" | "has-logo" | "no-logo">("unknown");
+  const [showNoLogoWarning, setShowNoLogoWarning] = useState(false);
 
   useEffect(() => {
     setManualUrl(value);
@@ -234,6 +236,22 @@ export function MediaPicker({
     [apiFetch, clientId],
   );
 
+  const fetchLogoStatus = useCallback(async (): Promise<"has-logo" | "no-logo"> => {
+    try {
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets/by-type/logo?status=approved`);
+      const data = await r.json().catch(() => []);
+      return Array.isArray(data) && data.length > 0 ? "has-logo" : "no-logo";
+    } catch {
+      return "no-logo";
+    }
+  }, [apiFetch, clientId]);
+
+  const checkApprovedLogo = useCallback(async () => {
+    if (approvedLogoStatus !== "unknown") return;
+    const status = await fetchLogoStatus();
+    setApprovedLogoStatus(status);
+  }, [approvedLogoStatus, fetchLogoStatus]);
+
   const handleCancelAiGeneration = () => {
     aiGenAbortRef.current?.abort();
   };
@@ -249,11 +267,23 @@ export function MediaPicker({
     setAiRunKey((k) => k + 1);
     const runId = aiGenRunIdRef.current;
 
+    const isVideo = accept === "video" && enableAiVideoGenerate;
+
+    if (!isVideo && includeBrandLogo) {
+      let logoStatus = approvedLogoStatus;
+      if (logoStatus === "unknown") {
+        logoStatus = await fetchLogoStatus();
+        setApprovedLogoStatus(logoStatus);
+      }
+      if (logoStatus === "no-logo") {
+        setShowNoLogoWarning(true);
+        return;
+      }
+    }
+
     setAiGenerating(true);
     setAiError(null);
     setVideoJobStatus(null);
-
-    const isVideo = accept === "video" && enableAiVideoGenerate;
 
     try {
       if (!isVideo) {
@@ -446,9 +476,51 @@ export function MediaPicker({
     }
   };
 
+  const handleProceedWithoutLogo = () => {
+    setShowNoLogoWarning(false);
+    setIncludeBrandLogo(false);
+    void handleAiGenerate();
+  };
+
   return (
     <div className="space-y-2">
       <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">{label}</label>
+
+      {showNoLogoWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="no-logo-title">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 shrink-0 text-amber-500">
+                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="no-logo-title" className="text-sm font-semibold text-gray-900 dark:text-slate-100">No approved logo in Brand Vault</h2>
+                <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">
+                  "Use brand logo in generation" is enabled, but there is no approved logo asset in this brand's vault. Go to <strong>Brand → Assets</strong> to upload and approve a logo, or generate without one.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowNoLogoWarning(false)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleProceedWithoutLogo}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-700"
+              >
+                Generate without logo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -495,6 +567,7 @@ export function MediaPicker({
             onClick={() => {
               setShowAiPanel((s) => {
                 const next = !s;
+                if (next) void checkApprovedLogo();
                 if (next && !aiPrompt.trim()) {
                   // Check if aiContextHint is already an optimized prompt (contains style guidelines)
                   const isOptimizedPrompt = aiContextHint.includes("Style guidelines:") || aiContextHint.includes("Aspect ratio:");

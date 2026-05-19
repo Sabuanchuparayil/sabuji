@@ -17,7 +17,7 @@ import {
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { generateImage } from "../lib/image-generation";
 import { overlayLogoOnImage } from "../lib/logo-overlay";
-import { buildEnrichedImagePrompt, type ClientImageContext } from "../lib/brand-image-context";
+import { buildEnrichedImagePrompt, resolveBrandLogoUrl, type ClientImageContext } from "../lib/brand-image-context";
 import { getCreditWeight } from "../lib/credit-weights";
 import {
   assignContentFormat,
@@ -286,25 +286,20 @@ async function generateCalendarAutoImage(params: {
     }
   }
 
-  const clientRow = await prisma.client.findUnique({
-    where: { id: params.clientId },
-    select: {
-      businessName: true,
-      industry: true,
-      brandKit: true,
-      businessLocation: true,
-      serviceArea: true,
-      targetGeographies: true,
-      brandAssets: {
-        where: { type: "logo", status: "approved" },
-        take: 1,
-        orderBy: { createdAt: "desc" },
-        select: { url: true },
+  const [clientRow, logoUrl] = await Promise.all([
+    prisma.client.findUnique({
+      where: { id: params.clientId },
+      select: {
+        businessName: true,
+        industry: true,
+        brandKit: true,
+        businessLocation: true,
+        serviceArea: true,
+        targetGeographies: true,
       },
-    },
-  });
-
-  const logoUrl = clientRow?.brandAssets?.[0]?.url?.trim() ?? null;
+    }),
+    resolveBrandLogoUrl(params.clientId),
+  ]);
   const promptSeed = [params.title, params.theme, params.caption.slice(0, 1200)].filter(Boolean).join("\n\n");
   const imageCtx: ClientImageContext = {
     name: clientRow?.businessName ?? null,

@@ -3,6 +3,7 @@
  */
 
 import type { ReferenceImage } from "./image-generation";
+import { prisma } from "./db";
 
 const LOGO_FETCH_TIMEOUT_MS = 15_000;
 const MAX_LOGO_BYTES = 4 * 1024 * 1024;
@@ -79,6 +80,29 @@ export function buildEnrichedImagePrompt(
     "Align visuals with the geography and cultural context above; avoid generic stock clichés where a locale-specific feel is appropriate.",
   );
   return `${userPrompt}\n\n---\n${lines.join("\n")}`;
+}
+
+/**
+ * Resolve the brand logo URL for a client from the Brand Vault.
+ *
+ * Selection priority:
+ *   1. The approved logo marked isDefaultCreative=true (explicit user choice)
+ *   2. The most-recently-created approved logo (legacy fallback)
+ *
+ * This prevents auto-crawled favicons (stored with a newer createdAt) from
+ * silently winning over a logo the user deliberately uploaded and approved.
+ */
+export async function resolveBrandLogoUrl(clientId: string): Promise<string | null> {
+  const approved = await prisma.clientBrandAsset.findMany({
+    where: { clientId, type: "logo", status: "approved" },
+    orderBy: [{ isDefaultCreative: "desc" }, { createdAt: "desc" }],
+    take: 5,
+    select: { url: true, isDefaultCreative: true },
+  });
+
+  const defaultAsset = approved.find((a) => a.isDefaultCreative);
+  const chosen = defaultAsset ?? approved[0] ?? null;
+  return chosen?.url?.trim() || null;
 }
 
 /**
