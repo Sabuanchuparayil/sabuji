@@ -11,6 +11,7 @@ import {
   type ClientImageContext,
 } from "../lib/brand-image-context";
 import { overlayLogoOnImage } from "../lib/logo-overlay";
+import { ensurePublicMediaUrl } from "../lib/storage-public";
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
@@ -191,6 +192,15 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
         } catch (err) {
           svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
         }
+      }
+      // Convert data: URI to a public URL so external publishers (Facebook,
+      // Instagram) can fetch the image. Without this, /photos calls fail
+      // because Graph API cannot dereference data URIs.
+      try {
+        const publicized = await ensurePublicMediaUrl(u, { folder: "creatives" });
+        if (publicized) u = publicized;
+      } catch (persistErr) {
+        svcLog.warn("[creatives/generate] data-URI persist failed, keeping inline:", persistErr instanceof Error ? persistErr.message : persistErr);
       }
       imageUrl = u;
       source = result.source;

@@ -248,6 +248,29 @@ export async function runPublishJob(jobId: string, options?: RunPublishJobOption
     tokenExpiresAt: tokens.tokenExpiresAt,
     metadata: (conn.metadata as Record<string, unknown>) ?? undefined,
   };
+  // Guard: external publishers (Facebook /photos, Instagram media containers,
+  // LinkedIn upload-by-url, etc.) require a publicly-fetchable HTTP(S) URL.
+  // They cannot dereference inline `data:` URIs. AI-generated images created
+  // before the storage-public fix may still be stored as data URIs — fail
+  // fast with a clear message instead of letting the platform return a
+  // confusing error.
+  if (content.imageUrl?.startsWith("data:") || content.videoUrl?.startsWith("data:")) {
+    const msg = formatTaggedPublishError(
+      "BAD_REQUEST",
+      "The attached media is stored as an inline data URI and cannot be fetched by the social platform. " +
+        "Regenerate the image/video (newly generated media is stored on public storage) or upload a fresh file.",
+    );
+    await prisma.publishJob.update({
+      where: { id: jobId },
+      data: { status: "failed", error: msg },
+    });
+    await internalFetch(`${getClientsServiceUrl()}/internal/content/${publishJob.contentItemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: tenantClientId, status: "failed", publishError: msg }),
+    }).catch(() => {});
+    return;
+  }
   const payload: PublishPayload = {
     contentItemId: publishJob.contentItemId,
     caption: content.caption,

@@ -93,3 +93,52 @@ export async function persistPublicMediaBuffer(
   const appUrl = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
   return { url: `${appUrl.replace(/\/$/, "")}/uploads/${fileKey}`, fileKey };
 }
+
+/**
+ * Convert a `data:` URI to a public URL by uploading it to S3/local storage.
+ * Returns the input unchanged if it's already an `http(s):` URL.
+ *
+ * Required for AI-generated images that need to be fetched by external services
+ * (e.g. Facebook /photos, Instagram media containers) — those APIs cannot
+ * dereference `data:` URIs.
+ */
+export async function ensurePublicMediaUrl(
+  urlOrDataUri: string | null | undefined,
+  opts: { folder: string },
+): Promise<string | null> {
+  if (!urlOrDataUri) return null;
+  if (!urlOrDataUri.startsWith("data:")) return urlOrDataUri;
+
+  const match = urlOrDataUri.match(/^data:([^;,]+);base64,(.+)$/i);
+  if (!match) return urlOrDataUri;
+  const contentType = match[1].split(";")[0].trim() || "image/png";
+  const buffer = Buffer.from(match[2], "base64");
+  const ext = mimeToExt(contentType);
+  try {
+    const { url } = await persistPublicMediaBuffer(buffer, {
+      contentType,
+      fileExt: ext,
+      folder: opts.folder,
+    });
+    return url;
+  } catch (err) {
+    console.warn(
+      "[storage-public] failed to persist data URI, returning original:",
+      err instanceof Error ? err.message : err,
+    );
+    return urlOrDataUri;
+  }
+}
+
+function mimeToExt(mime: string): string {
+  const lower = mime.toLowerCase();
+  if (lower.includes("png")) return "png";
+  if (lower.includes("jpeg") || lower.includes("jpg")) return "jpg";
+  if (lower.includes("webp")) return "webp";
+  if (lower.includes("gif")) return "gif";
+  if (lower.includes("svg")) return "svg";
+  if (lower.includes("mp4")) return "mp4";
+  if (lower.includes("webm")) return "webm";
+  if (lower.includes("quicktime") || lower.includes("mov")) return "mov";
+  return "bin";
+}

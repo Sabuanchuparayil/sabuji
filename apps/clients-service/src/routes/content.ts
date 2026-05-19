@@ -17,6 +17,7 @@ import {
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { generateImage } from "../lib/image-generation";
 import { overlayLogoOnImage } from "../lib/logo-overlay";
+import { ensurePublicMediaUrl } from "../lib/storage-public";
 import { buildEnrichedImagePrompt, resolveBrandLogoUrl, type ClientImageContext } from "../lib/brand-image-context";
 import { getCreditWeight } from "../lib/credit-weights";
 import {
@@ -351,6 +352,15 @@ async function generateCalendarAutoImage(params: {
           } catch (visErr) {
             svcLog.warn("[content/batch] visual compliance check failed, using image as-is:", visErr instanceof Error ? visErr.message : visErr);
           }
+        }
+        // Convert data: URI to a public URL so external publishers (Facebook,
+        // Instagram) can fetch the image. Without this, publishing fails because
+        // Graph API cannot dereference data URIs.
+        try {
+          const publicized = await ensurePublicMediaUrl(u, { folder: "creatives" });
+          if (publicized) u = publicized;
+        } catch (persistErr) {
+          svcLog.warn("[content/batch] data-URI persist failed, keeping inline:", persistErr instanceof Error ? persistErr.message : persistErr);
         }
         imageUrl = u;
         break;
