@@ -317,8 +317,12 @@ export function MediaPicker({
         status?: string;
         error?: string;
       };
-      if (!res.ok || !enqueue.jobId) {
-        setAiError(messageFromApi(res.status, enqueue?.error ?? "Could not queue video generation"));
+      if (!res.ok) {
+        setAiError(messageFromApi(res.status, enqueue?.error));
+        return;
+      }
+      if (!enqueue.jobId) {
+        setAiError("Could not queue video generation: no job ID was returned. Please try again.");
         return;
       }
 
@@ -346,7 +350,7 @@ export function MediaPicker({
         };
 
         if (!jobRes.ok) {
-          setAiError(messageFromApi(jobRes.status, (job as { error?: string })?.error) ?? "Could not poll video status");
+          setAiError(messageFromApi(jobRes.status, (job as { error?: string })?.error));
           return;
         }
 
