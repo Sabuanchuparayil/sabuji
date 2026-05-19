@@ -698,12 +698,13 @@ interface SocialConnection {
 type ViewMode = 'week' | 'month' | 'agenda';
 
 function useDefaultAgendaOnMobile(): ViewMode {
-  const [mode, setMode] = useState<ViewMode>(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? 'agenda' : 'week'
-  );
+  // Always start with 'week' so server and client initial render match (no hydration mismatch).
+  // After mount, check the real viewport and switch to 'agenda' on narrow screens.
+  const [mode, setMode] = useState<ViewMode>('week');
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
     const on = () => setMode(mq.matches ? 'agenda' : 'week');
+    on(); // apply immediately after mount
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
@@ -730,6 +731,9 @@ export function ContentCalendar({
   const highlightParam = searchParams.get('highlight');
   const openedHighlightRef = useRef<string | null>(null);
   const narrowDefault = useDefaultAgendaOnMobile();
+  // todayKey is undefined until after hydration to prevent SSR/client date mismatch.
+  const [todayKey, setTodayKey] = useState<string | undefined>(undefined);
+  useEffect(() => { setTodayKey(formatDayKey(new Date())); }, []);
   const [viewModeUser, setViewModeUser] = useState<ViewMode | null>(null);
   const viewMode = viewModeUser ?? narrowDefault;
   const setViewMode = (v: ViewMode) => setViewModeUser(v);
@@ -1241,7 +1245,7 @@ export function ContentCalendar({
 
   const renderDayCell = (d: Date, items: ContentItem[], isMonthView: boolean) => {
     const key = formatDayKey(d);
-    const isToday = formatDayKey(new Date()) === key;
+    const isToday = todayKey === key;
     const isCurrentMonth = !isMonthView || d.getMonth() === monthStart.getMonth();
     return (
       <div
