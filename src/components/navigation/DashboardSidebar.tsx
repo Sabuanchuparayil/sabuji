@@ -252,6 +252,10 @@ export function DashboardSidebar({
                 iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z',
                 dataTour: 'nav-clients',
                 matchPrefix: true,
+                // Also active when inside a brand workspace (/dashboard/[clientId]/*)
+                matchFn: (p: string) =>
+                  p.startsWith('/dashboard/clients') ||
+                  /^\/dashboard\/[^/]+/.test(p) && !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome','marketplace'].some(s => p.startsWith(`/dashboard/${s}`)),
               },
             ]
           : []),
@@ -433,6 +437,9 @@ export function DashboardSidebar({
             tooltip: 'Manage brand workspaces',
             iconPath: 'M3 21V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v12H3z',
             matchPrefix: true,
+            matchFn: (p: string) =>
+              p.startsWith('/dashboard/clients') ||
+              /^\/dashboard\/[^/]+/.test(p) && !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome','marketplace'].some(s => p.startsWith(`/dashboard/${s}`)),
           },
         ]
       : []),

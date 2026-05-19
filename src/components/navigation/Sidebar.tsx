@@ -22,6 +22,8 @@ export interface NavItem {
   badgeCount?: number;
   /** Native tooltip describing what this nav item does */
   tooltip?: string;
+  /** Custom active predicate — takes priority over matchPrefix and the /dashboard special case */
+  matchFn?: (pathname: string) => boolean;
 }
 
 const NAV_COLLAPSED_STORAGE_KEY = "sabuji_nav_collapsed";
@@ -84,7 +86,8 @@ export function Sidebar({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(readNavCollapsedFromStorage);
 
   const isActive = useCallback(
-    (href: string, matchPrefix?: boolean) => {
+    (href: string, matchPrefix?: boolean, matchFn?: (p: string) => boolean) => {
+      if (matchFn) return matchFn(pathname);
       if (matchPrefix) return pathname.startsWith(href);
       if (href === '/dashboard') {
         return pathname === '/dashboard';
@@ -125,7 +128,7 @@ export function Sidebar({
   };
 
   const renderItem = (item: NavItem) => {
-    const active = isActive(item.href, item.matchPrefix);
+    const active = isActive(item.href, item.matchPrefix, item.matchFn);
     const locked = item.locked === true;
     const lockedClickable = locked && item.lockedFeature && onLockedItemClick;
     const baseClass = `font-brand flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all w-full text-left ${
@@ -247,7 +250,7 @@ export function Sidebar({
         {topSlot}
         {groups.map((group) => {
           const isCollapsed = group.collapsible && collapsed[group.label];
-          const hasActiveChild = group.items.some(i => isActive(i.href, i.matchPrefix));
+          const hasActiveChild = group.items.some(i => isActive(i.href, i.matchPrefix, i.matchFn));
           const groupPanelId = `nav-group-${group.label.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')}`;
 
           return (
@@ -359,7 +362,7 @@ export function Sidebar({
       {mobileBottomBar && mobileBottomBar.length > 0 && (
         <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around px-1 py-1.5 safe-area-bottom">
           {mobileBottomBar.map((item) => {
-            const active = isActive(item.href, item.matchPrefix);
+            const active = isActive(item.href, item.matchPrefix, item.matchFn);
             return (
               <Link
                 key={item.href}
