@@ -98,27 +98,44 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     const socialUrl = process.env.SOCIAL_SERVICE_URL?.trim() || (process.env.NODE_ENV !== "production" ? "http://localhost:4004" : undefined);
     const tStart = Date.now();
 
-    // Parallelize: credit check AND trends fetch fire simultaneously.
-    // Only block on credit check result; trends are best-effort.
-    const [creditAllowed, trends] = await Promise.all([
-      agencyId
-        ? internalFetch(`${platformUrl}/internal/credits/check`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ agencyId, required: getCreditWeight("strategy") }),
-          })
-            .then((r) => r.json() as Promise<{ allowed: boolean; reason?: string }>)
-            .catch(() => ({ allowed: true }))
-        : Promise.resolve({ allowed: true }),
-      socialUrl
+    // Fire credit check and trends fetch in parallel for speed.
+    // Trends are best-effort (non-critical) — errors silently return null.
+    // Credit check is a security gate — network/timeout errors must NOT default
+    // to allowed; they surface as 503 so generation is blocked, not bypassed.
+    let creditAllowed: { allowed: boolean; reason?: string };
+    let trends: Record<string, unknown> | null;
+    if (agencyId) {
+      const creditPromise = internalFetch(`${platformUrl}/internal/credits/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, required: getCreditWeight("strategy") }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`Credit service responded ${r.status}`);
+        return r.json() as Promise<{ allowed: boolean; reason?: string }>;
+      });
+      const trendsPromise = socialUrl
         ? internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`)
             .then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null))
             .catch(() => null)
-        : Promise.resolve(null),
-    ]);
+        : Promise.resolve(null);
 
-    if (agencyId && !(creditAllowed as { allowed: boolean }).allowed) {
-      return res.status(402).json({ error: (creditAllowed as { reason?: string }).reason ?? "Insufficient credits" });
+      try {
+        [creditAllowed, trends] = await Promise.all([creditPromise, trendsPromise]);
+      } catch (creditErr) {
+        svcLog.error("[strategy] Credit check failed — blocking generation to prevent billing bypass:", creditErr);
+        return res.status(503).json({ error: "Credit verification service is temporarily unavailable. Please try again in a moment." });
+      }
+    } else {
+      creditAllowed = { allowed: true };
+      trends = socialUrl
+        ? await internalFetch(`${socialUrl}/internal/trends/${clientId}?platform=instagram`)
+            .then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null))
+            .catch(() => null)
+        : null;
+    }
+
+    if (!creditAllowed.allowed) {
+      return res.status(402).json({ error: creditAllowed.reason ?? "Insufficient credits" });
     }
 
     // Deduct credits (non-blocking check passed)
