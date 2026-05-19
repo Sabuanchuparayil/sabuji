@@ -18,7 +18,6 @@ import { videoCreativeRoutes } from "./video-creatives";
 import {
   getOrCompileStyleLockPreset,
   validateVisualCompliance,
-  stricterImagePromptForRetry,
   extractVisualStylePrompt,
 } from "../lib/style-lock-compiler";
 import { asBrandKit } from "../types/brand-kit";
@@ -115,7 +114,8 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const includeBrandLogo = body.includeBrandLogo !== false;
   const includeMarketContext = body.includeMarketContext !== false;
 
-  const [clientRow, logoUrl] = await Promise.all([
+  const tStart = Date.now();
+  const [clientRow, logoUrl, styleLockPreset] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
       select: {
@@ -128,6 +128,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       },
     }),
     includeBrandLogo ? resolveBrandLogoUrl(clientId) : Promise.resolve(null),
+    getOrCompileStyleLockPreset(clientId).catch(() => ""),
   ]);
   const imageCtx: ClientImageContext = {
     name: clientRow?.businessName ?? null,
@@ -153,7 +154,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   );
 
   const kit = asBrandKit(clientRow?.brandKit ?? null);
-  const styleLock = (await getOrCompileStyleLockPreset(clientId).catch(() => "")) || kit.stylePresetCompiled?.trim() || "";
+  const styleLock = styleLockPreset || kit.stylePresetCompiled?.trim() || "";
   const visualExtra = extractVisualStylePrompt(kit);
   if (styleLock) {
     enrichedPrompt = `Brand style-lock (follow closely):\n${styleLock.slice(0, 2000)}\n\n${enrichedPrompt}`;
@@ -173,42 +174,29 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
 
   let imageUrl: string | null = null;
   let source = "placeholder";
-  let complianceScore: number | undefined;
-  let genPrompt = enrichedPrompt;
 
-  // 1. Try AI image generation (multi-provider fallback chain); optional compliance retry
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const result = await generateImage(agencyId, genPrompt, { width: template.width, height: template.height }, refForGen);
-      if (result) {
-        let u = result.url;
-        if (includeBrandLogo && logoUrl && u.startsWith("data:")) {
-          try {
-            u = await overlayLogoOnImage(u, logoUrl);
-          } catch (err) {
-            svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
-          }
+  // 1. Single AI image generation attempt with multi-provider fallback chain.
+  //    Compliance scoring runs asynchronously AFTER response (no longer blocks user).
+  try {
+    const tGen = Date.now();
+    const result = await generateImage(agencyId, enrichedPrompt, { width: template.width, height: template.height }, refForGen);
+    svcLog.info(`[creatives/generate] image gen ${Date.now() - tGen}ms client=${clientId}`);
+    if (result) {
+      let u = result.url;
+      if (includeBrandLogo && logoUrl && u.startsWith("data:")) {
+        const tLogo = Date.now();
+        try {
+          u = await overlayLogoOnImage(u, logoUrl);
+          svcLog.info(`[creatives/generate] logo overlay ${Date.now() - tLogo}ms`);
+        } catch (err) {
+          svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
         }
-        if (kit.imageStyle && u) {
-          try {
-            const vis = await validateVisualCompliance({ imageUrl: u, brandKit: kit, agencyId });
-            complianceScore = vis.overallScore;
-            if (vis.overallScore < 50 && attempt === 0) {
-              genPrompt = stricterImagePromptForRetry(enrichedPrompt, kit);
-              continue;
-            }
-          } catch (visErr) {
-            svcLog.warn("[creatives/generate] visual compliance check failed, using image as-is:", visErr instanceof Error ? visErr.message : visErr);
-          }
-        }
-        imageUrl = u;
-        source = result.source;
-        break;
       }
-    } catch (e: unknown) {
-      svcLog.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
-      break;
+      imageUrl = u;
+      source = result.source;
     }
+  } catch (e: unknown) {
+    svcLog.warn("[creatives/generate] AI image generation failed:", e instanceof Error ? e.message : e);
   }
 
   // 2. Fallback: Unsplash stock photo
@@ -245,12 +233,31 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       url: imageUrl,
       fileKey: null,
       uploadedBy: req.user.sub,
-      complianceScore: complianceScore ?? null,
+      complianceScore: null,
     },
   });
   if (agencyId) recordUsage(agencyId, "creatives_generate");
   incrementClientSpent(clientId, creditCost);
-  return res.status(201).json({ ...creative, source, compliance: complianceScore != null ? { overallScore: complianceScore } : undefined });
+  svcLog.info(`[creatives/generate] total ${Date.now() - tStart}ms client=${clientId} source=${source}`);
+
+  // Fire-and-forget: score the generated image against the brand kit AFTER returning to the user.
+  // This used to block the response (3-15s of Gemini vision call), now it runs in the background
+  // and updates the creative record when finished. UI can refetch to display the score.
+  if (kit.imageStyle && imageUrl) {
+    void (async () => {
+      try {
+        const vis = await validateVisualCompliance({ imageUrl, brandKit: kit, agencyId });
+        await prisma.creative.update({
+          where: { id: creative.id },
+          data: { complianceScore: vis.overallScore },
+        });
+      } catch (visErr) {
+        svcLog.warn("[creatives/generate] async compliance score failed:", visErr instanceof Error ? visErr.message : visErr);
+      }
+    })();
+  }
+
+  return res.status(201).json({ ...creative, source });
 });
 
 /** GET /clients/:clientId/creatives — agency sees all; stakeholder sees only shared creatives */

@@ -12,8 +12,8 @@
 
 import { getAiConfigChain, type AiResolvedConfig } from "./ai";
 
-const GENERATION_TIMEOUT = 90_000;
-const DOWNLOAD_TIMEOUT = 30_000;
+const GENERATION_TIMEOUT = 60_000;
+const DOWNLOAD_TIMEOUT = 20_000;
 
 export interface ImageGenResult {
   url: string;
@@ -381,11 +381,18 @@ export async function generateImage(
     const adapter = PROVIDER_ADAPTERS[provider];
     if (!adapter) continue;
 
+    const t0 = Date.now();
     try {
       const url = await adapter.fn(cfg.apiKey, prompt, size, cfg.model, referenceImage);
-      if (url) return { url, source: adapter.label };
+      const elapsed = Date.now() - t0;
+      if (url) {
+        console.log(`[image-gen] ${adapter.label} succeeded in ${elapsed}ms`);
+        return { url, source: adapter.label };
+      }
+      console.warn(`[image-gen] ${adapter.label} returned no image in ${elapsed}ms`);
     } catch (err) {
-      console.warn(`[image-gen] ${adapter.label} failed:`, err instanceof Error ? err.message : err);
+      const elapsed = Date.now() - t0;
+      console.warn(`[image-gen] ${adapter.label} failed after ${elapsed}ms:`, err instanceof Error ? err.message : err);
     }
   }
 
