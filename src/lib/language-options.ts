@@ -12,7 +12,6 @@ export const LANGUAGE_LABELS: Record<string, string> = {
   hi: "Hindi",
   bn: "Bengali",
   ar: "Arabic",
-  malayalam: "Malayalam",
   ml: "Malayalam",
   ta: "Tamil",
   te: "Telugu",
@@ -47,8 +46,9 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 export function normalizeLanguageCode(raw: string): string {
   const t = raw.trim().toLowerCase();
   if (!t) return "en";
-  if (LANGUAGE_LABELS[t]) return t;
+  // Aliases before labels so full names / legacy keys (e.g. malayalam) map to canonical codes (ml).
   if (LANGUAGE_ALIASES[t]) return LANGUAGE_ALIASES[t];
+  if (LANGUAGE_LABELS[t]) return t;
   return t;
 }
 

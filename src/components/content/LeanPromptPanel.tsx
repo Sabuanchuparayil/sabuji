@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { parseApiError } from "@/lib/api-error";
 import { TrendTagsPanel } from "./TrendTagsPanel";
@@ -28,7 +28,7 @@ export function LeanPromptPanel({
   const apiFetch = useDashboardFetch();
   const [prompt, setPrompt] = useState("");
   const [platform, setPlatform] = useState("instagram");
-  const languageOptions = resolveLanguageOptions(languages);
+  const languageOptions = useMemo(() => resolveLanguageOptions(languages), [languages]);
   const [language, setLanguage] = useState(
     () => normalizeLanguageCode(defaultLanguage ?? languages?.[0] ?? "en"),
   );
