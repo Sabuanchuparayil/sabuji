@@ -196,7 +196,7 @@ function CommandPaletteDialog({
                 value="run pulse presence first brand"
                 onSelect={() =>
                   run(() =>
-                    router.push(firstBrandId ? `/dashboard/${firstBrandId}` : "/dashboard/clients"),
+                    router.push(firstBrandId ? `/dashboard/${encodeURIComponent(firstBrandId)}/pulse` : "/dashboard/clients"),
                   )
                 }
                 className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
@@ -219,7 +219,7 @@ function CommandPaletteDialog({
                 value="run pulse presence first brand"
                 onSelect={() =>
                   run(() =>
-                    router.push(firstBrandId ? `/dashboard/${firstBrandId}` : "/dashboard/clients"),
+                    router.push(firstBrandId ? `/dashboard/${encodeURIComponent(firstBrandId)}/pulse` : "/dashboard/clients"),
                   )
                 }
                 className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
@@ -248,7 +248,7 @@ function CommandPaletteDialog({
               key={b.id}
               value={`${b.businessName} ${b.industry}`}
               keywords={[b.businessName, b.industry].filter(Boolean)}
-              onSelect={() => run(() => router.push(`/dashboard/${b.id}`))}
+              onSelect={() => run(() => router.push(`/dashboard/${encodeURIComponent(b.id)}/pulse`))}
               className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
             >
               <span className="font-medium">{b.businessName}</span>

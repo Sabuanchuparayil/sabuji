@@ -135,7 +135,7 @@ async function tryRevokeConnectionTokens(conn: { platform: string; accessToken: 
 }
 
 function callbackRedirect(clientId: string | undefined, params: string): string {
-  if (clientId) return `${getBaseUrl()}/dashboard/${clientId}?tab=channels&${params}`;
+  if (clientId) return `${getBaseUrl()}/dashboard/${clientId}/channels?${params}`;
   return `${getBaseUrl()}/dashboard/settings?${params}`;
 }
 
@@ -722,7 +722,7 @@ router.get("/callback", async (req, res) => {
   );
 
   const redirectTarget = payload.clientId
-    ? `${getBaseUrl()}/dashboard/${payload.clientId}?tab=channels&connected=${platform}`
+    ? `${getBaseUrl()}/dashboard/${payload.clientId}/channels?connected=${platform}`
     : `${getBaseUrl()}/dashboard/settings?connected=${platform}`;
   return res.redirect(redirectTarget);
 });

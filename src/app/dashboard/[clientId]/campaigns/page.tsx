@@ -3,7 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-/** Canonical URL is `/dashboard/[clientId]?tab=campaigns` (Channels → Campaigns). */
+/** Canonical URL is `/dashboard/[clientId]/channels/campaigns`. */
 export default function ClientCampaignsRedirectPage() {
   const params = useParams();
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function ClientCampaignsRedirectPage() {
   const clientId = params.clientId as string;
 
   useEffect(() => {
-    routerRef.current.replace(`/dashboard/${clientId}?tab=campaigns`);
+    routerRef.current.replace(`/dashboard/${clientId}/channels/campaigns`);
   }, [clientId]);
 
   return (

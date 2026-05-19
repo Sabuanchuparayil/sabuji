@@ -113,7 +113,7 @@ export function AnalyticsInsightSections({
                     <td className="px-4 py-2">{p.engagement ?? "—"}</td>
                     <td className="px-4 py-2">
                       {p.contentItemId ? (
-                        <Link href={`/dashboard/${clientId}?tab=studio`} className="text-indigo-600 text-xs hover:underline">
+                        <Link href={`/dashboard/${clientId}/studio`} className="text-indigo-600 text-xs hover:underline">
                           Studio
                         </Link>
                       ) : null}

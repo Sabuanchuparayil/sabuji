@@ -151,7 +151,7 @@ export default function WelcomePage() {
       label: "Review your strategy",
       description: "Generate a 90-day plan from your brand data.",
       done: hasStrategy,
-      href: first ? `/dashboard/${first.id}?tab=strategy` : "/dashboard/clients/new",
+      href: first ? `/dashboard/${first.id}/strategy` : "/dashboard/clients/new",
       action: "View strategy",
     },
   ];

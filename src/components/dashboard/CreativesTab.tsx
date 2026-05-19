@@ -297,7 +297,7 @@ export function CreativesTab({
         return;
       }
       if (data?.source === "placeholder" || data?.warning) {
-        setGenError(data.warning ?? "AI image generation is not available right now. No credits were charged.");
+        setGenError(data.warning ?? "Image generation is temporarily unavailable. Please try again shortly.");
         return;
       }
       if (data?.source && data.source !== "dall-e") {

@@ -223,7 +223,7 @@ export function PulseReportSection({
             )}
             {!client.marketingStrategy && (
               <Link
-                href={`/dashboard/${clientId}?tab=strategy`}
+                href={`/dashboard/${clientId}/strategy`}
                 className="flex items-center justify-between p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500 transition-colors group"
               >
                 <div>

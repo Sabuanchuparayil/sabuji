@@ -47,7 +47,7 @@ function GettingStartedCard({
       label: "Generate a strategy",
       description: "AI builds a 90-day marketing plan",
       done: clients.some((c) => c.marketingStrategy != null),
-      href: clients[0] ? `/dashboard/${clients[0].id}?tab=strategy` : "#",
+      href: clients[0] ? `/dashboard/${clients[0].id}/strategy` : "#",
       action: "Generate",
     },
     {
@@ -55,7 +55,7 @@ function GettingStartedCard({
       label: "Create first content",
       description: "Schedule a post from your calendar",
       done: totalContent > 0,
-      href: clients[0] ? `/dashboard/${clients[0].id}?tab=studio` : "#",
+      href: clients[0] ? `/dashboard/${clients[0].id}/studio` : "#",
       action: "Create",
     },
   ];

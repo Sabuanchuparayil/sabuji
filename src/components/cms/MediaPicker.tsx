@@ -314,7 +314,7 @@ export function MediaPicker({
         if (data?.source === "placeholder" || data?.warning) {
           setAiError(
             data.warning ??
-              "AI image generation is not available. Configure API keys in Admin → API Settings.",
+              "Image generation is temporarily unavailable. Please try again shortly.",
           );
           return;
         }

@@ -14,7 +14,7 @@ interface PageHeaderProps {
 
 export function PageHeader({ breadcrumbs, title, subtitle, actions, icon, sticky, children }: PageHeaderProps) {
   return (
-    <div className={sticky ? 'sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200' : ''}>
+    <div className={sticky ? 'sticky top-0 z-10 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-700' : ''}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
         {breadcrumbs.length > 0 && (
           <div className="mb-2">

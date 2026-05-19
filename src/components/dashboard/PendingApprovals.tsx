@@ -83,7 +83,7 @@ export function PendingApprovals({ clientId, onUpdated, canEdit = true }: Pendin
               </span>
               {a.type === 'content_publish' && a.contentId && (
                 <Link
-                  href={`/dashboard/${clientId}?tab=studio&highlight=${encodeURIComponent(a.contentId)}`}
+                  href={`/dashboard/${clientId}/studio?highlight=${encodeURIComponent(a.contentId)}`}
                   className="text-indigo-600 hover:underline text-xs font-medium w-fit"
                 >
                   View in Studio →

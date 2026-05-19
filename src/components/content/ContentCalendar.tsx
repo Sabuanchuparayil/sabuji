@@ -1786,7 +1786,7 @@ export function ContentCalendar({
                     <span className="font-medium">{previewItem.platform}</span>{' '}
                     (or refresh an expired token) in{' '}
                     <Link
-                      href={`/dashboard/${encodeURIComponent(clientId)}?tab=connections`}
+                      href={`/dashboard/${encodeURIComponent(clientId)}/channels`}
                       className="underline font-medium hover:no-underline"
                     >
                       Channels → Connected Platforms

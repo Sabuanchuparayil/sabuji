@@ -15,6 +15,7 @@ import { ensurePublicMediaUrl } from "../lib/storage-public";
 import { searchImages, trackDownload } from "../lib/media-service";
 import { checkCreditsAndDeduct, refundCredits, recordUsage, incrementClientSpent } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
+import { notifyPlatformAdmins } from "../lib/notify-in-app";
 import { videoCreativeRoutes } from "./video-creatives";
 import {
   getOrCompileStyleLockPreset,
@@ -224,14 +225,21 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     }
   }
 
-  // 3. Nothing worked — refund credits, return warning
+  // 3. Nothing worked — refund credits, notify admin, return user-friendly message
   if (!imageUrl) {
     if (agencyId) {
       refundCredits(agencyId, creditCost).catch(() => {});
     }
+    void notifyPlatformAdmins({
+      type: "image_generation_failed",
+      title: "AI image generation unavailable",
+      body: `Image generation failed for client ${clientId}. All AI providers returned errors or no API keys are configured. Please check Admin → API Settings.`,
+      link: "/admin/api-settings",
+      metadata: { clientId, agencyId },
+    });
     return res.status(200).json({
       source: "placeholder",
-      warning: "AI image generation is not available. Configure an OpenAI or Google AI key in Admin → API Settings.",
+      warning: "Image generation is temporarily unavailable. Our team has been notified and is looking into it. Please try again shortly.",
     });
   }
 

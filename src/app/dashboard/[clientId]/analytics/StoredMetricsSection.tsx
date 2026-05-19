@@ -87,13 +87,13 @@ export function StoredMetricsSection({ metrics, clientId, periodDays }: Props) {
           </ol>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
-              href={`/dashboard/${clientId}?tab=channels`}
+              href={`/dashboard/${clientId}/channels`}
               className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
             >
               Open Channels
             </Link>
             <Link
-              href={`/dashboard/${clientId}?tab=studio`}
+              href={`/dashboard/${clientId}/studio`}
               className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               Open Studio
@@ -171,13 +171,13 @@ export function StoredMetricsSection({ metrics, clientId, periodDays }: Props) {
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
-              href={`/dashboard/${clientId}?tab=channels`}
+              href={`/dashboard/${clientId}/channels`}
               className="text-sm font-medium text-indigo-600 hover:underline"
             >
               Channels →
             </Link>
             <Link
-              href={`/dashboard/${clientId}?tab=studio`}
+              href={`/dashboard/${clientId}/studio`}
               className="text-sm font-medium text-indigo-600 hover:underline"
             >
               Studio →

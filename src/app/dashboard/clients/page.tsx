@@ -309,7 +309,7 @@ export default function ClientsPage() {
 
               return (
                 <div key={client.id} className={`bg-white/95 dark:bg-slate-900/95 rounded-2xl border shadow-sm hover:shadow-lg transition-all p-5 group relative ${isArchived ? 'border-slate-300 dark:border-slate-600 opacity-90' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-500/40'}`}>
-                  <Link href={`/dashboard/${client.id}`} className="absolute inset-0 rounded-2xl z-0" />
+                  <Link href={`/dashboard/${client.id}/pulse`} className="absolute inset-0 rounded-2xl z-0" />
                   <div className="relative z-10 pointer-events-none">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">

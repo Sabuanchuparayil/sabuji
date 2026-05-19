@@ -84,7 +84,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{progressLabel}</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">{doneCount}/5 checklist items complete.</p>
         </div>
-        <Link href={`/dashboard/${clientId}?tab=channels`} className="text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:underline">
+        <Link href={`/dashboard/${clientId}/channels`} className="text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:underline">
           Channels
         </Link>
       </div>
