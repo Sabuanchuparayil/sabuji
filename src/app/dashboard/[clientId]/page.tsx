@@ -31,5 +31,5 @@ export default async function ClientDetailIndexPage({
       redirect(qs ? `${path}?${qs}` : path);
     }
   }
-  redirect(`/dashboard/${clientId}/pulse`);
+  redirect(`/dashboard/${encodeURIComponent(clientId)}/pulse`);
 }
