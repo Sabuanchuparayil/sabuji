@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface Connection {
   id: string;
@@ -141,26 +142,16 @@ export default function ChannelsPage() {
       )}
 
       {!error && connections.length === 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center">
-          <div className="mx-auto w-16 h-16 rounded-full bg-indigo-50 flex items-center justify-center mb-4">
-            <svg className="w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <EmptyState
+          title="No channels connected yet"
+          description="Open a brand workspace and connect social accounts to publish content, reply in Inbox, and track performance."
+          icon={
+            <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
             </svg>
-          </div>
-          <h2 className="text-lg font-semibold text-slate-900 mb-2">No channels connected yet</h2>
-          <p className="text-sm text-slate-500 max-w-md mx-auto mb-6">
-            Connect your social media accounts to start managing content, scheduling posts, and tracking performance across all your brands.
-          </p>
-          <Link
-            href="/dashboard/clients"
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Connect Your First Account
-          </Link>
-        </div>
+          }
+          action={{ label: "Go to brands", href: "/dashboard/clients" }}
+        />
       )}
 
       {!error && connections.length > 0 && (

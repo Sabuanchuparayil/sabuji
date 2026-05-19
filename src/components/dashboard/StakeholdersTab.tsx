@@ -9,6 +9,7 @@ import { messageFromApi, toastApiError } from '@/lib/errors';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useAgencyMe } from '@/hooks/useAgencyMe';
 import { queryKeys } from '@/lib/query-client';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 const ROLES = [
   { value: 'CLIENT_VIEWER', label: 'Viewer' },
@@ -148,6 +149,7 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Email</label>
           <input
+            id="stakeholder-invite-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -211,7 +213,32 @@ export function StakeholdersTab({ clientId, canEdit = true }: { clientId: string
       )}
 
       {stakeholders.length === 0 && invites.length === 0 && (
-        <p className="text-gray-500 dark:text-slate-400">No stakeholders or pending invites yet.</p>
+        <EmptyState
+          embedded
+          title="No stakeholders yet"
+          description={
+            clientPortalEnabled && canEdit
+              ? 'Use the form above to invite brand users to the portal.'
+              : clientPortalEnabled
+                ? 'Stakeholders you invite will appear here.'
+                : 'Enable Client Portal on your plan to invite brand stakeholders.'
+          }
+          icon={
+            <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+          }
+          action={
+            clientPortalEnabled && canEdit
+              ? {
+                  label: 'Invite team member',
+                  onClick: () => document.getElementById('stakeholder-invite-email')?.focus(),
+                }
+              : !clientPortalEnabled
+                ? { label: 'View plans', href: '/dashboard/usage' }
+                : undefined
+          }
+        />
       )}
       {dialog}
     </div>

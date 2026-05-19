@@ -101,7 +101,7 @@ function CommandPaletteDialog({
   const partnerNav = useMemo(
     () =>
       [
-        { id: "p-dash", label: "Pulse Dashboard", href: "/dashboard" },
+        { id: "p-dash", label: "Home", href: "/dashboard" },
         { id: "p-brands", label: "All brands", href: "/dashboard/clients" },
         { id: "p-channels", label: "Connected accounts", href: "/dashboard/channels" },
         { id: "p-lib", label: "Media library", href: "/dashboard/library" },

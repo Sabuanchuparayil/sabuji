@@ -20,6 +20,24 @@ export interface NavItem {
   lockedFeature?: UpgradeFeatureConfig;
   /** Unread / notification count (e.g. Social Inbox) */
   badgeCount?: number;
+  /** Native tooltip describing what this nav item does */
+  tooltip?: string;
+}
+
+const NAV_COLLAPSED_STORAGE_KEY = "sabuji_nav_collapsed";
+
+function readNavCollapsedFromStorage(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(NAV_COLLAPSED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, boolean>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 export interface NavGroup {
@@ -63,13 +81,13 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(readNavCollapsedFromStorage);
 
   const isActive = useCallback(
     (href: string, matchPrefix?: boolean) => {
       if (matchPrefix) return pathname.startsWith(href);
       if (href === '/dashboard') {
-        return pathname === '/dashboard' || /^\/dashboard\/[^/]+$/.test(pathname);
+        return pathname === '/dashboard';
       }
       return pathname === href;
     },
@@ -89,7 +107,21 @@ export function Sidebar({
   }, []);
 
   const toggleGroup = (label: string) => {
-    setCollapsed(prev => ({ ...prev, [label]: !prev[label] }));
+    setCollapsed((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        localStorage.setItem(NAV_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore quota / private mode */
+      }
+      return next;
+    });
+  };
+
+  const itemTitle = (item: NavItem, locked: boolean, lockedClickable: boolean) => {
+    if (locked && lockedClickable) return "Upgrade to unlock";
+    if (locked) return "Available on a higher plan";
+    return item.tooltip ?? item.label;
   };
 
   const renderItem = (item: NavItem) => {
@@ -138,7 +170,7 @@ export function Sidebar({
           type="button"
           data-tour={item.dataTour}
           className={baseClass}
-          title="Upgrade to unlock"
+          title={itemTitle(item, true, true)}
           aria-label={`${item.label}: upgrade to unlock`}
           onClick={() => onLockedItemClick(item.lockedFeature!)}
         >
@@ -153,7 +185,7 @@ export function Sidebar({
           key={item.href}
           data-tour={item.dataTour}
           className={baseClass}
-          title="Available on a higher plan"
+          title={itemTitle(item, true, false)}
           role="presentation"
         >
           {iconEl}
@@ -167,6 +199,7 @@ export function Sidebar({
         href={item.href}
         data-tour={item.dataTour}
         className={baseClass}
+        title={itemTitle(item, false, false)}
         aria-current={active ? 'page' : undefined}
       >
         {iconEl}
@@ -178,6 +211,7 @@ export function Sidebar({
         href={item.href}
         data-tour={item.dataTour}
         className={baseClass}
+        title={itemTitle(item, false, false)}
         aria-current={active ? 'page' : undefined}
       >
         {iconEl}
@@ -330,14 +364,22 @@ export function Sidebar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`font-brand flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
+                title={item.tooltip ?? item.label}
+                className={`font-brand relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors min-w-0 ${
                   active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                 }`}
               >
                 {item.iconPath && (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={active ? 2 : 1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
-                  </svg>
+                  <span className="relative">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={active ? 2 : 1.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
+                    </svg>
+                    {item.badgeCount != null && item.badgeCount > 0 ? (
+                      <span className="absolute -top-1 -right-1 text-[8px] font-bold bg-rose-500 text-white rounded-full min-w-[0.9rem] h-3.5 px-0.5 flex items-center justify-center">
+                        {item.badgeCount > 99 ? "99+" : item.badgeCount}
+                      </span>
+                    ) : null}
+                  </span>
                 )}
                 <span className="truncate">{item.label}</span>
               </Link>

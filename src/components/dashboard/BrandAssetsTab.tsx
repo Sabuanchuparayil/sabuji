@@ -6,6 +6,7 @@ import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-client";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 const ASSET_TYPES = [
   { value: "logo", label: "Logo" },
@@ -364,7 +365,7 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
       )}
 
       {canEdit && (
-        <form onSubmit={handleAdd} className="mb-8 p-4 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
+        <form id="brand-asset-upload-form" onSubmit={handleAdd} className="mb-8 p-4 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700 space-y-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Type *</label>
             <select
@@ -520,7 +521,30 @@ export function BrandAssetsTab({ clientId, canEdit = true }: { clientId: string;
           <ul className="space-y-3 opacity-80">{otherList.filter(Boolean).map((item) => renderAssetCard(item, { rejected: true }))}</ul>
         </>
       )}
-      {list.length === 0 && <p className="text-gray-500 dark:text-slate-400">No brand assets yet.</p>}
+      {list.length === 0 && (
+        <EmptyState
+          embedded
+          title="No brand assets yet"
+          description={
+            canEdit
+              ? "Upload logos, images, and brand collateral using the form above."
+              : "Approved logos and collateral will appear here once added."
+          }
+          icon={
+            <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          }
+          action={
+            canEdit
+              ? {
+                  label: "Upload asset",
+                  onClick: () => document.getElementById("brand-asset-upload-form")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }
