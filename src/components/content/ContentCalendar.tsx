@@ -763,6 +763,7 @@ export function ContentCalendar({
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [suggestedImagePrompt, setSuggestedImagePrompt] = useState<string>('');
   const [rewriteBusy, setRewriteBusy] = useState(false);
   const [repurposeOpen, setRepurposeOpen] = useState(false);
@@ -787,11 +788,17 @@ export function ContentCalendar({
     [brandVaultDefaults],
   );
 
+  // Clear optimistic deletions when the parent refetches and gives us a fresh list.
+  useEffect(() => {
+    setDeletedIds(new Set());
+  }, [contentItems]);
+
   const filteredItems = useMemo(() => {
-    if (!platformFilter) return contentItems;
+    const visible = deletedIds.size > 0 ? contentItems.filter((i) => !deletedIds.has(i.id)) : contentItems;
+    if (!platformFilter) return visible;
     const pf = platformFilter.toLowerCase();
-    return contentItems.filter((i) => i.platform.toLowerCase() === pf);
-  }, [contentItems, platformFilter]);
+    return visible.filter((i) => i.platform.toLowerCase() === pf);
+  }, [contentItems, platformFilter, deletedIds]);
 
   const uniquePlatforms = useMemo(() => {
     const s = new Set(contentItems.map((i) => i.platform.toLowerCase()));
@@ -1036,10 +1043,12 @@ export function ContentCalendar({
 
   const quickDeleteItem = async (item: ContentItem) => {
     const pid = item.id;
+    // Optimistically hide the card immediately.
+    setDeletedIds((prev) => new Set([...prev, pid]));
+    if (previewItem?.id === pid) setPreviewItem(null);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/content/${pid}`, { method: 'DELETE' });
       if (res.ok) {
-        if (previewItem?.id === pid) setPreviewItem(null);
         onContentUpdated?.();
         notify.success('Post deleted', {
           duration: 8000,
@@ -1052,6 +1061,7 @@ export function ContentCalendar({
                 body: JSON.stringify({ restore: true }),
               });
               if (undo.ok) {
+                setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
                 onContentUpdated?.();
                 notify.success('Restored');
               } else {
@@ -1061,10 +1071,13 @@ export function ContentCalendar({
           },
         });
       } else {
+        // Roll back the optimistic removal.
+        setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
         const data = await res.json().catch(() => ({}));
         notify.error(parseApiError(res, data));
       }
     } catch {
+      setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
       notify.error('Delete failed');
     }
   };
@@ -1073,12 +1086,13 @@ export function ContentCalendar({
     if (!previewItem) return;
     const pid = previewItem.id;
     setSaving(true);
+    setDeletedIds((prev) => new Set([...prev, pid]));
+    setPreviewItem(null);
     try {
       const res = await apiFetch(`/api/clients/${clientId}/content/${pid}`, { method: 'DELETE' });
       if (res.ok) {
-        setPreviewItem(null);
         onContentUpdated?.();
-        notify.success('Moved post to Trash (Settings → Trash to restore)', {
+        notify.success('Post deleted', {
           duration: 8000,
           action: {
             label: 'Undo',
@@ -1089,8 +1103,9 @@ export function ContentCalendar({
                 body: JSON.stringify({ restore: true }),
               });
               if (undo.ok) {
+                setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
                 onContentUpdated?.();
-                notify.success('Restored draft');
+                notify.success('Restored');
               } else {
                 notify.error('Could not undo — restore from Settings → Trash');
               }
@@ -1098,10 +1113,13 @@ export function ContentCalendar({
           },
         });
       } else {
+        // Roll back optimistic removal.
+        setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
         const data = await res.json().catch(() => ({}));
         notify.error(parseApiError(res, data));
       }
     } catch {
+      setDeletedIds((prev) => { const n = new Set(prev); n.delete(pid); return n; });
       notify.error('Delete failed');
     } finally {
       setSaving(false);

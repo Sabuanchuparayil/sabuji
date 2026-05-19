@@ -335,7 +335,7 @@ router.get("/:clientId", async (req: any, res) => {
       include: {
         marketingStrategy: { include: { predictions: true } },
         requirements: true,
-        contentCalendar: { orderBy: { createdAt: "desc" }, take: 100 },
+        contentCalendar: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 100 },
         socialHandles: true,
         connectedPlatforms: { select: { platform: true, accountHandle: true } },
         insights: { orderBy: { createdAt: "desc" }, take: 20 },
