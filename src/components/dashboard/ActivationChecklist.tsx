@@ -14,7 +14,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   const [hasBrandVoice, setHasBrandVoice] = useState<boolean | null>(null);
 
   // Fetch actual social connections from Social service (not legacy connectedPlatforms)
-  const { data: socialConnections = [] } = useQuery<Array<{ id: string; platform: string }>>({
+  const { data: socialConnections = [], isLoading: connectionsLoading } = useQuery<Array<{ id: string; platform: string }>>({
     queryKey: queryKeys.socialConnections(clientId),
     queryFn: async () => {
       const r = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
@@ -23,6 +23,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
       return Array.isArray(data) ? data : [];
     },
     retry: 1,
+    staleTime: 30_000,
   });
 
   useEffect(() => {
@@ -87,7 +88,8 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   const onboardingComplete = (client.onboardingStatus ?? '').toLowerCase() === 'complete';
   const showGuide = !onboardingComplete || doneCount < 3;
 
-  if (hasBrandVoice === null) return null;
+  // Wait for both brand voice and connections to load to avoid hydration mismatch
+  if (hasBrandVoice === null || connectionsLoading) return null;
   if (!showGuide || doneCount >= 5) return null;
 
   const progressLabel = !onboardingComplete ? 'Finish activating this brand' : 'Almost there';
