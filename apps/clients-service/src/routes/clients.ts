@@ -342,10 +342,11 @@ router.get("/:clientId", async (req: any, res) => {
           orderBy: { createdAt: "desc" },
           take: 60,
           select: {
-            id: true, title: true, platform: true, scheduledAt: true,
+            id: true, title: true, platform: true, scheduledFor: true,
             status: true, caption: true, imageUrl: true, videoUrl: true,
             createdAt: true, updatedAt: true, contentType: true,
-            hashtags: true, campaignId: true,
+            hashtags: true, contentTheme: true, cta: true,
+            posted: true, postedAt: true, deletedAt: true,
           },
         },
         socialHandles: true,
