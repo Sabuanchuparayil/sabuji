@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { queryKeys } from '@/lib/query-client';
 import type { Client } from '@/types/client-detail';
 
 type Step = { id: string; label: string; description: string; done: boolean };
@@ -10,6 +12,18 @@ type Step = { id: string; label: string; description: string; done: boolean };
 export function ActivationChecklist({ clientId, client }: { clientId: string; client: Client }) {
   const apiFetch = useDashboardFetch();
   const [hasBrandVoice, setHasBrandVoice] = useState<boolean | null>(null);
+
+  // Fetch actual social connections from Social service (not legacy connectedPlatforms)
+  const { data: socialConnections = [] } = useQuery<Array<{ id: string; platform: string }>>({
+    queryKey: queryKeys.socialConnections(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+      if (!r.ok) return [];
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
+    retry: 1,
+  });
 
   useEffect(() => {
     let alive = true;
@@ -27,7 +41,8 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   }, [apiFetch, clientId]);
 
   const steps: Step[] = useMemo(() => {
-    const connected = client.connectedPlatforms?.length ?? 0;
+    // Use actual social connections, not legacy connectedPlatforms (which is never updated)
+    const connected = socialConnections.length;
     const channelsDone = connected > 0;
     const voiceDone = hasBrandVoice === true;
     const strategyDone = !!client.marketingStrategy;
@@ -66,7 +81,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
         done: scheduledDone,
       },
     ];
-  }, [client, hasBrandVoice]);
+  }, [client, hasBrandVoice, socialConnections]);
 
   const doneCount = steps.filter((s) => s.done).length;
   const onboardingComplete = (client.onboardingStatus ?? '').toLowerCase() === 'complete';

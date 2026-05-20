@@ -322,13 +322,27 @@ export function CompetitiveLandscapeSection({
       ...crawled.map((c) => c.socialProfiles.reduce((s, p) => s + (p.followers ?? 0), 0)),
       1
     );
+    // Distinct colors for up to 10 competitors
+    const competitorColors = [
+      '#f43f5e', // rose
+      '#f59e0b', // amber
+      '#10b981', // emerald
+      '#3b82f6', // blue
+      '#8b5cf6', // violet
+      '#ec4899', // pink
+      '#14b8a6', // teal
+      '#f97316', // orange
+      '#6366f1', // indigo
+      '#84cc16', // lime
+    ];
+    
     const data: Array<{ name: string; seo: number; social: number; content: number; fill: string }> = [
       {
         name: 'You',
         seo: yourSeo,
         social: Math.round((yourFollowers / maxF) * 100),
         content: Math.max(5, yourContent / 2),
-        fill: '#4f46e5',
+        fill: '#4f46e5', // Indigo for "You"
       },
     ];
     crawled.forEach((c, idx) => {
@@ -338,7 +352,7 @@ export function CompetitiveLandscapeSection({
         seo: c.seoScore ?? 0,
         social: maxF > 0 ? Math.round((socialSum / maxF) * 100) : 0,
         content: Math.max(5, (c.estimatedContentCount ?? 0) / 2),
-        fill: idx % 2 === 0 ? '#64748b' : '#94a3b8',
+        fill: competitorColors[idx % competitorColors.length],
       });
     });
     return data;
@@ -731,66 +745,73 @@ export function CompetitiveLandscapeSection({
           </div>
 
           {hasFollowerData && (
-            <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4 overflow-x-auto">
-              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-3">Audience by platform</p>
-              <div className="min-w-[520px] space-y-2">
-                <div className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 pb-1 border-b border-slate-100 dark:border-slate-800">
-                  <span />
-                  {platformOrder.map((p) => (
-                    <span key={p} className="text-center capitalize">
-                      {p}
-                    </span>
-                  ))}
-                </div>
-                <div className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 items-center py-2 rounded-lg bg-indigo-50/80">
-                  <span className="text-xs font-semibold text-indigo-900 pl-2">You</span>
-                  {platformOrder.map((pl) => {
-                    const v = yourFollowersByPlatform.get(pl) ?? 0;
-                    const them = comp
-                      .flatMap((c) => c.followerComparison ?? [])
-                      .filter((f) => f.platform.toLowerCase() === pl)
-                      .map((f) => f.theirs);
-                    const maxV = Math.max(v, ...them, 1);
-                    const w = Math.round((v / maxV) * 100);
-                    return (
-                      <div key={pl} className="px-1">
-                        <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                          <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${w}%` }} />
-                        </div>
-                        <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-0.5">{fmtFollowers(v)}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-                {comp.map((c, ci) => (
-                  <div
-                    key={`${c.host}-${ci}`}
-                    className="grid grid-cols-[140px_repeat(6,minmax(0,1fr))] gap-2 items-center py-2 rounded-lg bg-slate-50/80 dark:bg-slate-950/80"
-                  >
-                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate pl-2">{c.host}</span>
+            <div className="mb-6 rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Audience by platform</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">Scroll horizontally to see all platforms →</p>
+              <div className="overflow-x-auto pb-2 -mx-2 px-2">
+                <div className="min-w-[600px] space-y-2">
+                  <div className="grid grid-cols-[140px_repeat(6,minmax(80px,1fr))] gap-2 text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 pb-1 border-b border-slate-100 dark:border-slate-800">
+                    <span />
+                    {platformOrder.map((p) => (
+                      <span key={p} className="text-center capitalize">
+                        {p}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-[140px_repeat(6,minmax(80px,1fr))] gap-2 items-center py-2 rounded-lg bg-indigo-50/80 dark:bg-indigo-950/40">
+                    <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-100 pl-2">You</span>
                     {platformOrder.map((pl) => {
-                      const f = c.followerComparison?.find((x) => x.platform.toLowerCase() === pl);
-                      const v = f?.theirs ?? 0;
-                      const yours = f?.yours ?? 0;
-                      const maxV = Math.max(v, yours, 1);
+                      const v = yourFollowersByPlatform.get(pl) ?? 0;
+                      const them = comp
+                        .flatMap((c) => c.followerComparison ?? [])
+                        .filter((f) => f.platform.toLowerCase() === pl)
+                        .map((f) => f.theirs);
+                      const maxV = Math.max(v, ...them, 1);
                       const w = Math.round((v / maxV) * 100);
-                      const ahead = yours >= v;
                       return (
                         <div key={pl} className="px-1">
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                            <div className="h-full bg-slate-500 rounded-full" style={{ width: `${w}%` }} />
+                          <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                            <div className="h-full bg-indigo-600 rounded-full transition-all" style={{ width: `${w}%` }} />
                           </div>
-                          <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-0.5 flex items-center justify-center gap-0.5">
-                            {fmtFollowers(v)}
-                            {f && (
-                              <span className={ahead ? 'text-emerald-600' : 'text-rose-500'}>{ahead ? '↑' : '↓'}</span>
-                            )}
-                          </p>
+                          <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-1 font-medium">{fmtFollowers(v)}</p>
                         </div>
                       );
                     })}
                   </div>
-                ))}
+                  {comp.map((c, ci) => (
+                    <div
+                      key={`${c.host}-${ci}`}
+                      className="grid grid-cols-[140px_repeat(6,minmax(80px,1fr))] gap-2 items-center py-2 rounded-lg bg-slate-50/80 dark:bg-slate-900/80"
+                    >
+                      <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate pl-2 pr-1" title={c.host}>
+                        {c.host}
+                      </span>
+                      {platformOrder.map((pl) => {
+                        const f = c.followerComparison?.find((x) => x.platform.toLowerCase() === pl);
+                        const v = f?.theirs ?? 0;
+                        const yours = f?.yours ?? 0;
+                        const maxV = Math.max(v, yours, 1);
+                        const w = Math.round((v / maxV) * 100);
+                        const ahead = yours >= v;
+                        return (
+                          <div key={pl} className="px-1">
+                            <div className="h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div className="h-full bg-slate-500 dark:bg-slate-400 rounded-full transition-all" style={{ width: `${w}%` }} />
+                            </div>
+                            <p className="text-[10px] text-center text-slate-600 dark:text-slate-400 mt-1 flex items-center justify-center gap-0.5">
+                              <span className="font-medium">{fmtFollowers(v)}</span>
+                              {f && v > 0 && (
+                                <span className={`font-bold ${ahead ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                  {ahead ? '↑' : '↓'}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -904,13 +925,38 @@ export function CompetitiveLandscapeSection({
             <div className="mb-6 rounded-2xl border border-violet-100 dark:border-violet-900/40 bg-white/80 dark:bg-slate-900/80 p-4">
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2">Market position map</p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-3">X = SEO Score, Y = Social Reach (%), Bubble size = Content volume</p>
-              <div style={{ height: 320 }}>
+              
+              {/* Color legend */}
+              <div className="flex flex-wrap gap-2 mb-3">
+                {bubbleData.map((entry, index) => (
+                  <div key={`legend-${index}`} className="flex items-center gap-1.5">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: entry.fill }} />
+                    <span className="text-[10px] text-slate-600 dark:text-slate-400">{entry.name}</span>
+                  </div>
+                ))}
+              </div>
+              
+              <div style={{ height: 360 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
+                  <ScatterChart margin={{ top: 20, right: 30, bottom: 30, left: 30 }}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" dataKey="seo" name="SEO" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'SEO Score', position: 'bottom', fontSize: 10 }} />
-                    <YAxis type="number" dataKey="social" name="Social" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'Social Reach %', angle: -90, position: 'insideLeft', fontSize: 10 }} />
-                    <ZAxis type="number" dataKey="content" range={[100, 800]} />
+                    <XAxis 
+                      type="number" 
+                      dataKey="seo" 
+                      name="SEO" 
+                      domain={[0, 100]} 
+                      tick={{ fontSize: 10 }} 
+                      label={{ value: 'SEO Score', position: 'bottom', fontSize: 11, offset: 0 }} 
+                    />
+                    <YAxis 
+                      type="number" 
+                      dataKey="social" 
+                      name="Social" 
+                      domain={[0, 100]} 
+                      tick={{ fontSize: 10 }} 
+                      label={{ value: 'Social Reach %', angle: -90, position: 'insideLeft', fontSize: 11 }} 
+                    />
+                    <ZAxis type="number" dataKey="content" range={[150, 800]} />
                     <Tooltip
                       formatter={(value: number, name: string) => [
                         name === 'seo' ? `${value}/100` : name === 'social' ? `${value}%` : value,
@@ -919,13 +965,17 @@ export function CompetitiveLandscapeSection({
                       labelFormatter={(_, payload) =>
                         ((payload ?? []) as Array<{ payload?: { name?: string } }>)[0]?.payload?.name ?? ''
                       }
+                      contentStyle={{ fontSize: '11px' }}
                     />
-                    <Legend />
-                    <Scatter name="Competitors" data={bubbleData} fill="#8884d8">
-                      {bubbleData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
-                      ))}
-                    </Scatter>
+                    {bubbleData.map((entry, index) => (
+                      <Scatter 
+                        key={`scatter-${index}`}
+                        name={entry.name} 
+                        data={[entry]} 
+                        fill={entry.fill}
+                        shape="circle"
+                      />
+                    ))}
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>

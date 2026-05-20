@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
@@ -16,6 +16,13 @@ export default function PulseScanPage() {
     score: number;
     breakdown?: { seoScore?: number; socialCoverage?: number; brandCompleteness?: number };
   } | null>(null);
+
+  // Prevent any injected Turnstile scripts from running
+  useEffect(() => {
+    if (typeof window !== "undefined" && (window as unknown as { turnstile?: unknown }).turnstile) {
+      delete (window as unknown as { turnstile?: unknown }).turnstile;
+    }
+  }, []);
 
   const runScan = async () => {
     setError(null);

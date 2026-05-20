@@ -1056,7 +1056,7 @@ router.get("/integrations", async (_req, res) => {
 
   const platform = {
     plunk: { configured: has("PLUNK_API_KEY"), label: "Email (Plunk)" },
-    stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
+    stripe: { configured: has("STRIPE_SECRET_KEY") && has("STRIPE_PUBLISHABLE_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
     googleSignIn: {
       configured: has("GOOGLE_CLIENT_ID") && has("GOOGLE_CLIENT_SECRET"),
@@ -1229,6 +1229,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   PLUNK_API_BASE_URL:   { label: "Plunk API base URL — leave blank for legacy https://api.useplunk.com; set to https://next-api.useplunk.com if your account lives on Plunk's new platform", category: "platform", envKey: "PLUNK_API_BASE_URL" },
   NOTIFY_EMAIL_FROM:    { label: "Transactional email sender (e.g. Sabuji <noreply@sabujipro.com>)", category: "platform", envKey: "NOTIFY_EMAIL_FROM" },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
+  STRIPE_PUBLISHABLE_KEY: { label: "Billing (Stripe) Publishable Key", category: "platform", envKey: "STRIPE_PUBLISHABLE_KEY", sensitive: false },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
   PLATFORM_NAME:        { label: "Platform Name", category: "branding", envKey: "PLATFORM_NAME" },
   APP_URL:              { label: "App / Portal Base URL", category: "branding", envKey: "APP_URL" },
