@@ -1251,6 +1251,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   GOOGLE_AI_KEY:        { label: "Google AI / Gemini API Key — image gen (Imagen), video gen (Veo), vision compliance", category: "ai", envKey: "GOOGLE_AI_KEY", service: "clients", sensitive: true },
   AI_MODEL:             { label: "Default AI model override (e.g. claude-sonnet-4-6) — used when no admin LLM config exists", category: "ai", envKey: "AI_MODEL", service: "clients" },
   KLING_API_KEY:        { label: "Kling AI API Key — video generation fallback", category: "ai", envKey: "KLING_API_KEY", sensitive: true, service: "clients" },
+  UNSPLASH_ACCESS_KEY:  { label: "Unsplash Access Key — stock image fallback", category: "ai", envKey: "UNSPLASH_ACCESS_KEY", sensitive: true, service: "clients" },
   KLING_API_BASE:       { label: "Kling AI API Base URL (default: https://api.klingai.com/v1)", category: "ai", envKey: "KLING_API_BASE", service: "clients" },
   KLING_VIDEO_MODEL:    { label: "Kling video model (default: kling-v2-master)", category: "ai", envKey: "KLING_VIDEO_MODEL", service: "clients" },
   VEO_VIDEO_MODEL:      { label: "Google Veo video model (default: veo-2.0-generate-001)", category: "ai", envKey: "VEO_VIDEO_MODEL", service: "clients" },
