@@ -347,6 +347,7 @@ router.get("/:clientId", async (req: any, res) => {
             createdAt: true, updatedAt: true, contentType: true,
             hashtags: true, contentTheme: true, cta: true,
             posted: true, postedAt: true, deletedAt: true,
+            campaignRequirementId: true,
           },
         },
         socialHandles: true,

@@ -388,6 +388,9 @@ model ContentItem {
   recurrenceRule String? // weekly | biweekly | monthly — UI hint / future scheduler
   /** When set (social.PlatformConnection.id), auto-publish uses this account instead of newest connection. */
   preferredSocialConnectionId String?
+  /** Links content created when a Campaign Planner requirement is activated. */
+  campaignRequirementId String?
+  campaignRequirement   CampaignRequirement? @relation(fields: [campaignRequirementId], references: [id], onDelete: SetNull)
   deletedAt      DateTime? // soft-delete
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
@@ -399,6 +402,7 @@ model ContentItem {
   @@index([clientId, status])
   @@index([clientId, scheduledFor])
   @@index([clientId, deletedAt])
+  @@index([campaignRequirementId])
   @@schema("clients")
 }
 
@@ -707,6 +711,7 @@ model CampaignRequirement {
   createdById      String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  contentItems     ContentItem[]
 
   @@index([clientId])
   @@index([agencyId])

@@ -77,6 +77,7 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<CampaignRequirement | null>(null);
   const [viewPlan, setViewPlan] = useState<string | null>(null);
+  const [viewCollaterals, setViewCollaterals] = useState<string | null>(null);
   const [generating, setGenerating] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -354,6 +355,14 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
                         {viewPlan === c.id ? "Hide Plan" : "View Plan"}
                       </button>
                     )}
+                    {(c.status === "active" || c.status === "generated") && (
+                      <button
+                        onClick={() => setViewCollaterals(viewCollaterals === c.id ? null : c.id)}
+                        className="px-3 py-1.5 bg-violet-50 text-violet-700 rounded-lg text-xs font-medium hover:bg-violet-100 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/40 transition"
+                      >
+                        {viewCollaterals === c.id ? "Hide Collaterals" : "View Collaterals"}
+                      </button>
+                    )}
                     {canEdit && (
                       <>
                         <button onClick={() => openEdit(c)} className="px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded">Edit</button>
@@ -377,11 +386,153 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
               {viewPlan === c.id && c.generatedContent && (
                 <PlanView plan={c.generatedContent} />
               )}
+              {viewCollaterals === c.id && (
+                <CampaignCollateralsGallery
+                  clientId={clientId}
+                  campaignId={c.id}
+                  campaignName={c.name}
+                  apiFetch={apiFetch}
+                />
+              )}
             </div>
           ))}
         </div>
       )}
       {dialog}
+    </div>
+  );
+}
+
+interface CollateralItem {
+  id: string;
+  title: string;
+  caption: string;
+  platform: string;
+  imageUrl: string | null;
+  videoUrl: string | null;
+  scheduledFor: string | null;
+  status?: string;
+}
+
+function CampaignCollateralsGallery({
+  clientId,
+  campaignId,
+  campaignName,
+  apiFetch,
+}: {
+  clientId: string;
+  campaignId: string;
+  campaignName: string;
+  apiFetch: ReturnType<typeof useDashboardFetch>;
+}) {
+  const [items, setItems] = useState<CollateralItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    const q = new URLSearchParams({
+      campaignRequirementId: campaignId,
+      limit: "100",
+    });
+    apiFetch(`/api/clients/${clientId}/content?${q}`)
+      .then(async (r) => {
+        if (!r.ok) {
+          setItems([]);
+          return;
+        }
+        const data = await r.json();
+        const list = Array.isArray(data) ? data : (data.items ?? []);
+        setItems(list);
+      })
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  }, [apiFetch, clientId, campaignId]);
+
+  if (loading) {
+    return (
+      <div className="border-t border-slate-100 dark:border-slate-800 p-5 text-sm text-slate-500">
+        Loading collaterals…
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="border-t border-slate-100 dark:border-slate-800 p-5">
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          No content items linked to <strong>{campaignName}</strong> yet.
+          {campaignName ? " Activate the campaign to create scheduled posts, then add images in the Content Calendar." : ""}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 p-5">
+      <p className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-3">
+        Collaterals — {items.length} post{items.length !== 1 ? "s" : ""}
+      </p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        {items.map((it) => {
+          const thumb = it.imageUrl;
+          const st = (it.status ?? "draft").toLowerCase();
+          return (
+            <div
+              key={it.id}
+              className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm"
+            >
+              <button
+                type="button"
+                className="w-full aspect-square bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden"
+                onClick={() => thumb && setLightboxUrl(thumb)}
+                disabled={!thumb}
+              >
+                {thumb ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumb} alt="" className="w-full h-full object-cover" />
+                ) : it.videoUrl ? (
+                  <span className="text-xs text-slate-500">Video</span>
+                ) : (
+                  <span className="text-xs text-slate-400 px-2 text-center">No image yet</span>
+                )}
+              </button>
+              <div className="p-2 space-y-1">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 capitalize">{it.platform}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {st}
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate" title={it.title}>
+                  {it.title || "Untitled"}
+                </p>
+                {it.scheduledFor && (
+                  <p className="text-[10px] text-slate-500">
+                    {new Date(it.scheduledFor).toLocaleString()}
+                  </p>
+                )}
+                <p className="text-[10px] text-slate-600 dark:text-slate-400 line-clamp-2">{it.caption}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setLightboxUrl(null)}
+          role="presentation"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxUrl}
+            alt="Preview"
+            className="max-w-full max-h-[90vh] rounded-lg shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }

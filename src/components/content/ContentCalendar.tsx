@@ -416,6 +416,7 @@ export interface ContentItem {
   videoUrl?: string | null;
   recurrenceRule?: string | null;
   preferredSocialConnectionId?: string | null;
+  campaignRequirementId?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -763,6 +764,8 @@ export function ContentCalendar({
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string | null>(null);
+  const [campaignFilter, setCampaignFilter] = useState<string | null>(null);
+  const [campaignNames, setCampaignNames] = useState<Record<string, string>>({});
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [suggestedImagePrompt, setSuggestedImagePrompt] = useState<string>('');
   const [rewriteBusy, setRewriteBusy] = useState(false);
@@ -794,16 +797,44 @@ export function ContentCalendar({
   }, [contentItems]);
 
   const filteredItems = useMemo(() => {
-    const visible = deletedIds.size > 0 ? contentItems.filter((i) => !deletedIds.has(i.id)) : contentItems;
-    if (!platformFilter) return visible;
-    const pf = platformFilter.toLowerCase();
-    return visible.filter((i) => i.platform.toLowerCase() === pf);
-  }, [contentItems, platformFilter, deletedIds]);
+    let visible = deletedIds.size > 0 ? contentItems.filter((i) => !deletedIds.has(i.id)) : contentItems;
+    if (platformFilter) {
+      const pf = platformFilter.toLowerCase();
+      visible = visible.filter((i) => i.platform.toLowerCase() === pf);
+    }
+    if (campaignFilter) {
+      visible = visible.filter((i) => i.campaignRequirementId === campaignFilter);
+    }
+    return visible;
+  }, [contentItems, platformFilter, campaignFilter, deletedIds]);
 
   const uniquePlatforms = useMemo(() => {
     const s = new Set(contentItems.map((i) => i.platform.toLowerCase()));
     return Array.from(s).sort();
   }, [contentItems]);
+
+  const uniqueCampaignIds = useMemo(() => {
+    const s = new Set(
+      contentItems.map((i) => i.campaignRequirementId).filter((id): id is string => !!id),
+    );
+    return Array.from(s);
+  }, [contentItems]);
+
+  useEffect(() => {
+    if (uniqueCampaignIds.length === 0) return;
+    apiFetch(`/api/clients/${clientId}/campaign-requirements`)
+      .then(async (r) => {
+        if (!r.ok) return;
+        const data = await r.json();
+        if (!Array.isArray(data)) return;
+        const map: Record<string, string> = {};
+        for (const c of data as { id: string; name: string }[]) {
+          if (c.id && c.name) map[c.id] = c.name;
+        }
+        setCampaignNames(map);
+      })
+      .catch(() => {});
+  }, [apiFetch, clientId, uniqueCampaignIds.length]);
 
   useEffect(() => {
     if (!previewItem) return;
@@ -1450,32 +1481,65 @@ export function ContentCalendar({
       </div>
       )}
 
-      {uniquePlatforms.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 items-center mt-3">
-          <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Filter:</span>
-          <button
-            type="button"
-            onClick={() => setPlatformFilter(null)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-              platformFilter === null ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-800' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-            }`}
-          >
-            All
-          </button>
-          {uniquePlatforms.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPlatformFilter(p)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors ${
-                platformFilter === p
-                  ? `${PLATFORM_COLORS[p] ?? 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100'} ring-1 ring-slate-300 dark:ring-slate-600`
-                  : `${PLATFORM_COLORS[p] ?? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'} opacity-80 hover:opacity-100`
-              }`}
-            >
-              {p}
-            </button>
-          ))}
+      {(uniquePlatforms.length > 1 || uniqueCampaignIds.length > 0) && (
+        <div className="flex flex-col gap-2 mt-3">
+          {uniquePlatforms.length > 1 && (
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Platform:</span>
+              <button
+                type="button"
+                onClick={() => setPlatformFilter(null)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  platformFilter === null ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-800' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                All
+              </button>
+              {uniquePlatforms.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPlatformFilter(p)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors ${
+                    platformFilter === p
+                      ? `${PLATFORM_COLORS[p] ?? 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100'} ring-1 ring-slate-300 dark:ring-slate-600`
+                      : `${PLATFORM_COLORS[p] ?? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-200'} opacity-80 hover:opacity-100`
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+          {uniqueCampaignIds.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className="text-xs font-medium text-gray-500 dark:text-slate-400">Campaign:</span>
+              <button
+                type="button"
+                onClick={() => setCampaignFilter(null)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  campaignFilter === null ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-800' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                All
+              </button>
+              {uniqueCampaignIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCampaignFilter(id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors max-w-[200px] truncate ${
+                    campaignFilter === id
+                      ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-800'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                  title={campaignNames[id] ?? id}
+                >
+                  {campaignNames[id] ?? 'Campaign'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

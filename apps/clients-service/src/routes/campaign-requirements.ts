@@ -245,6 +245,7 @@ router.post("/:requirementId/activate", ensureWrite, async (req: any, res) => {
       await prisma.contentItem.create({
         data: {
           clientId: req.params.clientId,
+          campaignRequirementId: existing.id,
           contentType: post.contentType ?? "image_post",
           platform: post.platform ?? "instagram",
           title: `${existing.name} - ${post.contentType ?? "Post"}`,

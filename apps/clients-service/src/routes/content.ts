@@ -472,7 +472,13 @@ router.get("/", async (req: any, res) => {
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50));
   const skip = (page - 1) * limit;
-  const baseWhere = trash ? { clientId, deletedAt: { not: null as any } } : { clientId, deletedAt: null };
+  const campaignRequirementId =
+    typeof req.query.campaignRequirementId === "string" && req.query.campaignRequirementId.trim()
+      ? req.query.campaignRequirementId.trim()
+      : undefined;
+  const baseWhere = trash
+    ? { clientId, deletedAt: { not: null as any }, ...(campaignRequirementId ? { campaignRequirementId } : {}) }
+    : { clientId, deletedAt: null, ...(campaignRequirementId ? { campaignRequirementId } : {}) };
   const [items, total] = await Promise.all([
     prisma.contentItem.findMany({
       where: baseWhere,
