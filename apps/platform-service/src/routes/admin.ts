@@ -1056,7 +1056,7 @@ router.get("/integrations", async (_req, res) => {
 
   const platform = {
     plunk: { configured: has("PLUNK_API_KEY"), label: "Email (Plunk)" },
-    stripe: { configured: has("STRIPE_SECRET_KEY") && has("STRIPE_PUBLISHABLE_KEY"), label: "Billing (Stripe)" },
+    stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
     googleSignIn: {
       configured: has("GOOGLE_CLIENT_ID") && has("GOOGLE_CLIENT_SECRET"),

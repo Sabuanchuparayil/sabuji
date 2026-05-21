@@ -1,11 +1,20 @@
 'use client';
 
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
+import { queryKeys } from '@/lib/query-client';
 import type { ContentItem } from '@/components/content/ContentCalendar';
 
-export type OutboxItem = ContentItem & { status?: string; publishError?: string | null };
+export type OutboxItem = ContentItem & {
+  status?: string;
+  publishError?: string | null;
+  posted?: boolean;
+  postedAt?: string | null;
+  connectionId?: string | null;
+};
 
 export function PublishOutbox({
   clientId,
@@ -18,6 +27,18 @@ export function PublishOutbox({
 }) {
   const apiFetch = useDashboardFetch();
 
+  const { data: connections = [] } = useQuery<Array<{ id: string; platform: string; accountName?: string }>>({
+    queryKey: queryKeys.socialConnections(clientId),
+    queryFn: async () => {
+      const r = await apiFetch(`/api/social/connections?clientId=${encodeURIComponent(clientId)}`);
+      if (!r.ok) return [];
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
+    staleTime: 60_000,
+  });
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+
   const out = items.filter((i) => {
     const st = (i.status ?? 'draft').toLowerCase();
     return (
@@ -26,6 +47,9 @@ export function PublishOutbox({
       st === 'failed' ||
       st === 'in_review' ||
       st === 'approved' ||
+      st === 'posted' ||
+      st === 'published' ||
+      i.posted === true ||
       !!(i.publishError && i.publishError.trim())
     );
   });
@@ -49,10 +73,50 @@ export function PublishOutbox({
     }
   };
 
+  const republish = async (item: OutboxItem) => {
+    const connId = item.connectionId || connections?.find((c) => c.platform === item.platform)?.id;
+    if (!connId) {
+      notify.error(`No ${item.platform} connection found. Reconnect the channel first.`);
+      return;
+    }
+    setBusyIds((s) => new Set(s).add(item.id));
+    try {
+      const resetRes = await apiFetch(`/api/clients/${clientId}/content/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'scheduled', posted: false, publishError: null }),
+      });
+      if (!resetRes.ok) {
+        const data = await resetRes.json().catch(() => ({}));
+        notify.error(parseApiError(resetRes, data));
+        return;
+      }
+      const res = await apiFetch('/api/social/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentItemId: item.id, connectionId: connId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify.success('Republish queued');
+        onRefresh();
+      } else {
+        notify.error(parseApiError(res, data));
+      }
+    } catch {
+      notify.error('Could not republish');
+    } finally {
+      setBusyIds((s) => { const n = new Set(s); n.delete(item.id); return n; });
+    }
+  };
+
+  const isPosted = (st: string, item: OutboxItem) =>
+    st === 'posted' || st === 'published' || item.posted === true;
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-[var(--text-secondary)]">
-        Pipeline view for scheduled, in-review, publishing, and failed posts. Use the calendar to edit captions and reschedule.
+        Pipeline view for scheduled, in-review, publishing, published, and failed posts. Use the calendar to edit captions and reschedule.
       </p>
       <ul className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
         {out.length === 0 ? (
@@ -60,8 +124,10 @@ export function PublishOutbox({
         ) : (
           out.map((it) => {
             const st = (it.status ?? 'draft').toLowerCase();
-            const pill =
-              st === 'failed'
+            const posted = isPosted(st, it);
+            const pill = posted
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+              : st === 'failed'
                 ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300'
                 : st === 'publishing'
                   ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
@@ -73,10 +139,15 @@ export function PublishOutbox({
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${pill}`}>
-                      {st}
+                      {posted ? 'published' : st}
                     </span>
                     <span className="text-xs font-medium capitalize text-slate-700 dark:text-slate-200">{it.platform}</span>
-                    {it.scheduledFor && (
+                    {posted && it.postedAt && (
+                      <span className="text-xs text-[var(--text-secondary)]">
+                        Published {new Date(it.postedAt).toLocaleString()}
+                      </span>
+                    )}
+                    {!posted && it.scheduledFor && (
                       <span className="text-xs text-[var(--text-secondary)]">
                         {new Date(it.scheduledFor).toLocaleString()}
                       </span>
@@ -89,7 +160,26 @@ export function PublishOutbox({
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
-                  {(st === 'failed' || it.publishError) && (
+                  {posted && (
+                    <button
+                      type="button"
+                      disabled={busyIds.has(it.id)}
+                      onClick={() => void republish(it)}
+                      className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {busyIds.has(it.id) ? 'Republishing...' : 'Republish'}
+                    </button>
+                  )}
+                  {posted && (
+                    <button
+                      type="button"
+                      onClick={() => void setDraft(it.id)}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      Back to draft
+                    </button>
+                  )}
+                  {(st === 'failed' || it.publishError) && !posted && (
                     <button
                       type="button"
                       onClick={() => void setDraft(it.id)}
