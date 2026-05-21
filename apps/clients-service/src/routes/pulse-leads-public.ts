@@ -90,7 +90,12 @@ router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) =
     return res.status(400).json({ error: "Invalid email" });
   }
   const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
-  if (!lead || lead.email !== email) {
+  if (!lead) {
+    svcLog.warn("[pulse-lead otp] no lead for sessionId", { sessionId: sessionId.slice(0, 8) });
+    return res.status(404).json({ error: "Lead not found" });
+  }
+  if (lead.email !== email) {
+    svcLog.warn("[pulse-lead otp] email mismatch", { expected: lead.email, got: email });
     return res.status(404).json({ error: "Lead not found" });
   }
   const otp = generatePulseLeadOtp();
@@ -100,6 +105,7 @@ router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) =
   }
   const sent = await sendPulseLeadOtpEmail({ email: lead.email, name: lead.name, otp });
   if (!sent) {
+    svcLog.error("[pulse-lead otp] email send failed", { email: lead.email });
     return res.status(500).json({ error: "Could not send verification email. Try again later." });
   }
   return res.json({ success: true });

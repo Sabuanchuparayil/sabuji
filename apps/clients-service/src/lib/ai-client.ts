@@ -71,13 +71,13 @@ function openAiMessageContentToString(content: unknown): string {
 }
 
 const GEMINI_MODEL_MAP: Record<string, string> = {
-  "claude-sonnet-4-6": "gemini-1.5-flash",
-  "claude-sonnet-4-20250514": "gemini-1.5-flash",
-  "claude-3-5-sonnet-20241022": "gemini-1.5-flash",
-  "claude-3-haiku-20240307": "gemini-1.5-flash",
-  "claude-3-opus-20240229": "gemini-1.5-pro",
-  "gpt-4o": "gemini-1.5-flash",
-  "gpt-4o-mini": "gemini-1.5-flash",
+  "claude-sonnet-4-6": "gemini-2.5-flash",
+  "claude-sonnet-4-20250514": "gemini-2.5-flash",
+  "claude-3-5-sonnet-20241022": "gemini-2.5-flash",
+  "claude-3-haiku-20240307": "gemini-2.5-flash",
+  "claude-3-opus-20240229": "gemini-2.5-pro",
+  "gpt-4o": "gemini-2.5-flash",
+  "gpt-4o-mini": "gemini-2.5-flash",
 };
 
 function mapModelToGemini(model: string): string {
