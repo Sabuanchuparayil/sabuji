@@ -7,13 +7,19 @@ import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { queryKeys } from '@/lib/query-client';
 import type { Client } from '@/types/client-detail';
 
-type Step = { id: string; label: string; description: string; done: boolean };
+type Step = {
+  id: string;
+  label: string;
+  description: string;
+  done: boolean;
+  href: string;
+};
 
 export function ActivationChecklist({ clientId, client }: { clientId: string; client: Client }) {
   const apiFetch = useDashboardFetch();
   const [hasBrandVoice, setHasBrandVoice] = useState<boolean | null>(null);
+  const [dismissed, setDismissed] = useState(false);
 
-  // Fetch actual social connections from Social service (not legacy connectedPlatforms)
   const { data: socialConnections = [], isLoading: connectionsLoading } = useQuery<Array<{ id: string; platform: string }>>({
     queryKey: queryKeys.socialConnections(clientId),
     queryFn: async () => {
@@ -42,7 +48,6 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
   }, [apiFetch, clientId]);
 
   const steps: Step[] = useMemo(() => {
-    // Use actual social connections, not legacy connectedPlatforms (which is never updated)
     const connected = socialConnections.length;
     const channelsDone = connected > 0;
     const voiceDone = hasBrandVoice === true;
@@ -50,83 +55,123 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
     const cal = client.contentCalendar ?? [];
     const batchDone = cal.length >= 1;
     const scheduledDone = cal.some((it) => !!it.scheduledFor && !it.posted);
+    const base = `/dashboard/${clientId}`;
     return [
       {
         id: 'channel',
         label: 'Connect a channel',
-        description: 'Link at least one social account or handle for this brand.',
+        description: 'Link at least one social account for publishing.',
         done: channelsDone,
+        href: `${base}/channels`,
       },
       {
         id: 'voice',
         label: 'Set brand voice',
         description: 'Generate Brand Voice DNA so AI matches your tone.',
         done: voiceDone,
+        href: `${base}/strategy/voice`,
       },
       {
         id: 'strategy',
         label: 'Confirm strategy',
         description: 'Approve or refine the 90-day marketing strategy.',
         done: strategyDone,
+        href: `${base}/strategy`,
       },
       {
         id: 'batch',
         label: 'Generate first batch',
         description: 'Create your first AI content drafts in Studio.',
         done: batchDone,
+        href: `${base}/studio`,
       },
       {
         id: 'schedule',
         label: 'Schedule a post',
-        description: 'Put at least one item on the calendar.',
+        description: 'Put at least one item on the calendar with a date & time.',
         done: scheduledDone,
+        href: `${base}/studio`,
       },
     ];
-  }, [client, hasBrandVoice, socialConnections]);
+  }, [client, clientId, hasBrandVoice, socialConnections]);
 
   const doneCount = steps.filter((s) => s.done).length;
-  const onboardingComplete = (client.onboardingStatus ?? '').toLowerCase() === 'complete';
-  const showGuide = !onboardingComplete || doneCount < 3;
+  const allDone = doneCount >= 5;
 
-  // Wait for both brand voice and connections to load to avoid hydration mismatch
-  if (hasBrandVoice === null || connectionsLoading) return null;
-  if (!showGuide || doneCount >= 5) return null;
+  if (hasBrandVoice === null || connectionsLoading || dismissed) return null;
+  if (allDone) {
+    return (
+      <section className="mb-8 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/80 bg-gradient-to-br from-emerald-50/90 to-white dark:from-emerald-950/40 dark:to-slate-900 p-6 shadow-sm">
+        <h2 className="text-base font-semibold text-emerald-900 dark:text-emerald-100">Brand activated</h2>
+        <p className="text-sm text-emerald-800/90 dark:text-emerald-300/90 mt-1">
+          You&apos;re ready to publish. Try a{' '}
+          <Link href={`/dashboard/${clientId}/channels/campaign-planner`} className="font-medium underline hover:no-underline">
+            campaign
+          </Link>{' '}
+          or keep scheduling in{' '}
+          <Link href={`/dashboard/${clientId}/studio`} className="font-medium underline hover:no-underline">
+            Studio
+          </Link>
+          .
+        </p>
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          className="mt-3 text-xs text-emerald-700 dark:text-emerald-400 hover:underline"
+        >
+          Dismiss
+        </button>
+      </section>
+    );
+  }
 
-  const progressLabel = !onboardingComplete ? 'Finish activating this brand' : 'Almost there';
+  const progressPct = Math.round((doneCount / steps.length) * 100);
 
   return (
     <section className="mb-8 rounded-2xl border border-indigo-200/80 dark:border-indigo-800/80 bg-gradient-to-br from-indigo-50/90 to-white dark:from-indigo-950/40 dark:to-slate-900 p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{progressLabel}</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{doneCount}/5 checklist items complete.</p>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Activate this brand</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{doneCount}/{steps.length} steps complete</p>
+          <div className="mt-2 h-2 w-full max-w-xs rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+            <div
+              className="h-full bg-indigo-500 rounded-full transition-all duration-500"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         </div>
-        <Link href={`/dashboard/${clientId}/channels`} className="text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:underline">
-          Channels
-        </Link>
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+        >
+          Dismiss
+        </button>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {steps.map((s) => (
-          <li
-            key={s.id}
-            className={`rounded-xl border px-3 py-2.5 text-sm ${
-              s.done
-                ? 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30'
-                : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950/60'
-            }`}
-          >
-            <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
-              <span
-                className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                  s.done ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                }`}
-                aria-hidden
-              >
-                {s.done ? '✓' : '·'}
-              </span>
-              {s.label}
-            </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-snug">{s.description}</p>
+          <li key={s.id}>
+            <Link
+              href={s.href}
+              className={`block rounded-xl border px-3 py-2.5 text-sm transition hover:shadow-md ${
+                s.done
+                  ? 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30'
+                  : 'border-slate-200 bg-white hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-indigo-600'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
+                    s.done ? 'bg-emerald-500 text-white' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200'
+                  }`}
+                  aria-hidden
+                >
+                  {s.done ? '✓' : '→'}
+                </span>
+                {s.label}
+              </div>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-snug">{s.description}</p>
+            </Link>
           </li>
         ))}
       </ul>

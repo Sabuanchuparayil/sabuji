@@ -38,12 +38,14 @@ function GenerateContentButton({
   languages,
   defaultLanguage,
   platformStrategies,
+  initialPrompt,
 }: {
   clientId: string;
   onCreated: () => void;
   languages?: string[];
   defaultLanguage?: string;
   platformStrategies?: Record<string, PlatformStrategy> | null;
+  initialPrompt?: string;
 }) {
   const apiFetch = useDashboardFetch();
   const [loading, setLoading] = useState(false);
@@ -213,6 +215,7 @@ function GenerateContentButton({
           clientId={clientId}
           languages={languages}
           defaultLanguage={defaultLanguage}
+          initialPrompt={initialPrompt}
           onCreated={onCreated}
         />
       ) : mode === 'recommended' && slots.length > 0 ? (
@@ -665,27 +668,69 @@ function formatDayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Send full ISO timestamps; date-only calendar keys use **local noon** (matches clients-service scheduling parse). */
-function toScheduledForApi(value: string | null | undefined): string | null {
-  if (!value?.trim()) return null;
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATETIME_LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+/**
+ * Parse schedule input for API storage.
+ * - YYYY-MM-DD → local noon (calendar drag/drop day keys)
+ * - YYYY-MM-DDTHH:mm → local wall time (datetime-local; never UTC)
+ * - otherwise → ISO string with offset/Z
+ */
+function parseScheduleInputToDate(value: string): Date | null {
   const v = value.trim();
-  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!v) return null;
+
+  const ymd = DATE_ONLY_RE.exec(v);
   if (ymd) {
     const y = parseInt(ymd[1]!, 10);
     const mo = parseInt(ymd[2]!, 10) - 1;
     const day = parseInt(ymd[3]!, 10);
     if (!y || mo < 0 || day < 1) return null;
-    return new Date(y, mo, day, 12, 0, 0, 0).toISOString();
+    return new Date(y, mo, day, 12, 0, 0, 0);
   }
+
+  const dtl = DATETIME_LOCAL_RE.exec(v);
+  if (dtl) {
+    const y = parseInt(dtl[1]!, 10);
+    const mo = parseInt(dtl[2]!, 10) - 1;
+    const day = parseInt(dtl[3]!, 10);
+    const h = parseInt(dtl[4]!, 10);
+    const min = parseInt(dtl[5]!, 10);
+    const sec = dtl[6] != null ? parseInt(dtl[6], 10) : 0;
+    if (!y || mo < 0 || day < 1 || h > 23 || min > 59 || sec > 59) return null;
+    const d = new Date(y, mo, day, h, min, sec, 0);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
   const parsed = new Date(v);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Convert ISO or datetime-local value to API ISO string. Date-only keys use local noon. */
+function toScheduledForApi(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  const d = parseScheduleInputToDate(value);
+  return d ? d.toISOString() : null;
+}
+
+/** Format stored ISO for datetime-local input (YYYY-MM-DDTHH:mm). */
+function toDatetimeLocalInputValue(iso: string | null | undefined): string {
+  if (!iso?.trim()) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const h = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day}T${h}:${min}`;
 }
 
 function normalizeDatetimeLocalOrIso(scheduledFor: string | undefined): string | undefined {
+  const iso = toScheduledForApi(scheduledFor);
+  if (iso) return iso;
   if (!scheduledFor?.trim()) return undefined;
-  const d = new Date(scheduledFor);
-  if (!Number.isNaN(d.getTime())) return d.toISOString();
   return scheduledFor.trim();
 }
 
@@ -730,6 +775,7 @@ export function ContentCalendar({
   const apiFetch = useDashboardFetch();
   const searchParams = useSearchParams();
   const highlightParam = searchParams.get('highlight');
+  const campaignParam = searchParams.get('campaign');
   const openedHighlightRef = useRef<string | null>(null);
   const narrowDefault = useDefaultAgendaOnMobile();
   // todayKey is undefined until after hydration to prevent SSR/client date mismatch.
@@ -759,7 +805,6 @@ export function ContentCalendar({
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [connectionsLoading, setConnectionsLoading] = useState(false);
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
-  const [schedulePlatformDate, setSchedulePlatformDate] = useState('');
   const [needsApproval, setNeedsApproval] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<string | null>(null);
@@ -774,6 +819,7 @@ export function ContentCalendar({
   const [repurposeTargets, setRepurposeTargets] = useState<string[]>(['linkedin', 'twitter']);
   const [versionSummaries, setVersionSummaries] = useState<{ version: number; caption: string }[]>([]);
   const [scheduleRecurrence, setScheduleRecurrence] = useState<string>('none');
+  const [studioPrefillPrompt, setStudioPrefillPrompt] = useState<string | undefined>(undefined);
 
   const { data: brandVaultDefaults = [] } = useQuery<BrandVaultDefaultRow[]>({
     queryKey: queryKeys.brandAssetDefaults(clientId),
@@ -819,6 +865,22 @@ export function ContentCalendar({
     );
     return Array.from(s);
   }, [contentItems]);
+
+  useEffect(() => {
+    if (campaignParam) setCampaignFilter(campaignParam);
+  }, [campaignParam]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prefill =
+      sessionStorage.getItem('sabuji_studio_prefill_prompt') ??
+      sessionStorage.getItem('sabuji_studio_prefill_prompt_active');
+    if (prefill) {
+      sessionStorage.removeItem('sabuji_studio_prefill_prompt');
+      sessionStorage.removeItem('sabuji_studio_prefill_prompt_active');
+      setStudioPrefillPrompt(prefill);
+    }
+  }, []);
 
   useEffect(() => {
     if (uniqueCampaignIds.length === 0) return;
@@ -873,7 +935,7 @@ export function ContentCalendar({
     setEditTitle(item.title);
     setEditImageUrl(item.imageUrl || '');
     setEditVideoUrl(item.videoUrl || '');
-    setScheduleDate(item.scheduledFor ? item.scheduledFor.slice(0, 10) : '');
+    setScheduleDate(toDatetimeLocalInputValue(item.scheduledFor));
     const rr = item.recurrenceRule?.trim();
     setScheduleRecurrence(rr === 'weekly' || rr === 'biweekly' || rr === 'monthly' ? rr : 'none');
   };
@@ -889,7 +951,7 @@ export function ContentCalendar({
       setEditTitle(found.title);
       setEditImageUrl(found.imageUrl || '');
       setEditVideoUrl(found.videoUrl || '');
-      setScheduleDate(found.scheduledFor ? found.scheduledFor.slice(0, 10) : '');
+      setScheduleDate(toDatetimeLocalInputValue(found.scheduledFor));
       const rr = found.recurrenceRule?.trim();
       setScheduleRecurrence(rr === 'weekly' || rr === 'biweekly' || rr === 'monthly' ? rr : 'none');
     }
@@ -1161,6 +1223,8 @@ export function ContentCalendar({
     if (!previewItem || !selectedConnectionId) return;
     setPublishing(true);
     setPublishStatus(null);
+    const isFutureSchedule =
+      !!scheduledFor && new Date(normalizeDatetimeLocalOrIso(scheduledFor) ?? scheduledFor).getTime() > Date.now() + 60_000;
     try {
       const body: { contentItemId: string; connectionId: string; scheduledFor?: string; needsApproval?: boolean } = {
         contentItemId: previewItem.id,
@@ -1175,8 +1239,21 @@ export function ContentCalendar({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const st = data.status ?? (scheduledFor ? 'scheduled' : 'queued');
-        setPublishStatus(st === 'awaiting_approval' ? 'Awaiting client approval' : scheduledFor ? 'Scheduled' : 'Queued for publish');
+        const st = data.status ?? (isFutureSchedule ? 'scheduled' : 'queued');
+        if (st !== 'awaiting_approval' && !isFutureSchedule) {
+          await apiFetch(`/api/clients/${clientId}/content/${previewItem.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'publishing', publishError: null }),
+          }).catch(() => {});
+        }
+        setPublishStatus(
+          st === 'awaiting_approval'
+            ? 'Awaiting client approval'
+            : isFutureSchedule
+              ? 'Scheduled for publish'
+              : 'Publishing… check the outbox',
+        );
         if (st !== 'awaiting_approval') setTimeout(() => onContentUpdated?.(), 1500);
       } else {
         setPublishStatus(parseApiError(res, data));
@@ -1600,6 +1677,7 @@ export function ContentCalendar({
                 languages={languages}
                 defaultLanguage={defaultLanguage}
                 platformStrategies={platformStrategies}
+                initialPrompt={studioPrefillPrompt}
               />
             </div>
           )}
@@ -1616,6 +1694,7 @@ export function ContentCalendar({
               languages={languages}
               defaultLanguage={defaultLanguage}
               platformStrategies={platformStrategies}
+              initialPrompt={studioPrefillPrompt}
             />
           )}
         </div>
@@ -1803,27 +1882,16 @@ export function ContentCalendar({
                 postPlatform={previewItem.platform}
               />
             </div>
-            <div className="mb-4 md:hidden">
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Move to date</label>
-              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">Saves immediately (mobile-friendly alternative to drag-and-drop).</p>
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Schedule date &amp; time</label>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
+                Calendar placement and platform publish time use this single datetime.
+              </p>
               <input
-                type="date"
-                value={scheduleDate}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setScheduleDate(v);
-                  void handleMoveToDate(previewItem.id, v);
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
-              />
-            </div>
-            <div className="hidden md:block">
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mt-2">Schedule for</label>
-              <input
-                type="date"
+                type="datetime-local"
                 value={scheduleDate}
                 onChange={(e) => setScheduleDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded mb-2 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
               />
             </div>
             <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mt-1">Repeat (optional)</label>
@@ -1887,19 +1955,13 @@ export function ContentCalendar({
                   >
                     {publishing ? 'Queuing...' : 'Publish now'}
                   </button>
-                  <input
-                    type="datetime-local"
-                    value={schedulePlatformDate}
-                    onChange={(e) => setSchedulePlatformDate(e.target.value)}
-                    className="px-2 py-1.5 border border-gray-300 dark:border-slate-600 rounded text-sm bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100"
-                  />
                   <button
                     type="button"
-                    onClick={() => schedulePlatformDate && publishToPlatform(schedulePlatformDate)}
-                    disabled={publishing || !schedulePlatformDate}
+                    onClick={() => scheduleDate && publishToPlatform(scheduleDate)}
+                    disabled={publishing || !scheduleDate}
                     className="px-3 py-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50 text-gray-900 dark:text-slate-100"
                   >
-                    Schedule
+                    Schedule publish
                   </button>
                 </div>
                 {publishStatus && <p className="text-sm text-gray-600 dark:text-slate-400">{publishStatus}</p>}

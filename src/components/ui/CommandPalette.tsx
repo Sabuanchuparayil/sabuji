@@ -109,6 +109,11 @@ function CommandPaletteDialog({
         { id: "p-listen", label: "Social listening", href: "/dashboard/listening" },
         { id: "p-ads", label: "Ad manager", href: "/dashboard/ads" },
         { id: "p-team", label: "Team hub", href: "/dashboard/team" },
+        { id: "p-billing", label: "Billing & plans", href: "/dashboard/usage" },
+        { id: "p-leaderboard", label: "Pulse leaderboard", href: "/dashboard/intelligence/leaderboard" },
+        { id: "p-referrals", label: "Referrals", href: "/dashboard/referrals" },
+        { id: "p-webhooks", label: "Webhooks", href: "/dashboard/webhooks" },
+        { id: "p-notifications", label: "Notifications", href: "/dashboard/notifications" },
         { id: "p-settings", label: "Settings", href: "/dashboard/settings" },
         { id: "p-support", label: "Support", href: "/dashboard/support" },
       ] as const,
@@ -235,6 +240,36 @@ function CommandPaletteDialog({
                 <span className="font-medium">Media library</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">Upload and manage creatives</span>
               </Command.Item>
+              {firstBrandId ? (
+                <>
+                  <Command.Item
+                    value="content studio calendar"
+                    onSelect={() => run(() => router.push(`/dashboard/${encodeURIComponent(firstBrandId)}/studio`))}
+                    className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+                  >
+                    <span className="font-medium">Content studio</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">Calendar and publish outbox</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="connect channel oauth"
+                    onSelect={() => run(() => router.push(`/dashboard/${encodeURIComponent(firstBrandId)}/channels`))}
+                    className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+                  >
+                    <span className="font-medium">Connect channel</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">Link social accounts for publishing</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="campaign planner"
+                    onSelect={() =>
+                      run(() => router.push(`/dashboard/${encodeURIComponent(firstBrandId)}/channels/campaign-planner`))
+                    }
+                    className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+                  >
+                    <span className="font-medium">Campaign planner</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">AI campaign content plans</span>
+                  </Command.Item>
+                </>
+              ) : null}
             </>
           )}
         </Command.Group>
@@ -246,13 +281,24 @@ function CommandPaletteDialog({
           {brands.map((b) => (
             <Command.Item
               key={b.id}
-              value={`${b.businessName} ${b.industry}`}
-              keywords={[b.businessName, b.industry].filter(Boolean)}
+              value={`${b.businessName} ${b.industry} studio competitors`}
+              keywords={[b.businessName, b.industry, "studio", "pulse", "competitors"].filter(Boolean)}
               onSelect={() => run(() => router.push(`/dashboard/${encodeURIComponent(b.id)}/pulse`))}
               className="flex cursor-pointer flex-col rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
             >
               <span className="font-medium">{b.businessName}</span>
               {b.industry ? <span className="text-xs text-slate-500 dark:text-slate-400">{b.industry}</span> : null}
+            </Command.Item>
+          ))}
+          {brands.map((b) => (
+            <Command.Item
+              key={`${b.id}-studio`}
+              value={`${b.businessName} content studio`}
+              keywords={[b.businessName, "studio", "calendar"]}
+              onSelect={() => run(() => router.push(`/dashboard/${encodeURIComponent(b.id)}/studio`))}
+              className="cursor-pointer rounded-lg px-3 py-2 text-sm text-slate-600 dark:text-slate-400 aria-selected:bg-indigo-50 dark:aria-selected:bg-indigo-950/50"
+            >
+              {b.businessName} → Studio
             </Command.Item>
           ))}
         </Command.Group>

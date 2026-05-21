@@ -11,6 +11,7 @@ import { useFeatures } from '@/app/dashboard/FeaturesProvider';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { useAgencyMe } from '@/hooks/useAgencyMe';
+import { useClientsList } from '@/hooks/use-clients-list';
 import { DashboardTourTrigger } from '@/components/tours/DashboardTourTrigger';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { CommandPaletteTrigger } from '@/hooks/use-command-palette';
@@ -100,6 +101,7 @@ export function DashboardSidebar({
   const features = useFeatures();
   const upgrade = useUpgradeDrawer();
   const { data: agencyMe } = useAgencyMe();
+  const { data: brandsList = [] } = useClientsList(false, { enabled: features.loaded });
   const [inboxUnread, setInboxUnread] = useState(0);
 
   const m = pathname?.match(/^\/dashboard\/([^/]+)/);
@@ -196,7 +198,9 @@ export function DashboardSidebar({
   const adsLocked = features.loaded && !features.ad_management;
   const multiClient = !features.loaded || features.maxClients === null || features.maxClients > 1;
 
-  const canTeam = isPlatformAdmin || agencyRole != null;
+  const canTeam = isPlatformAdmin || (agencyRole != null && agencyRole !== 'AGENCY_VIEWER');
+  const singleBrandId = !multiClient && brandsList[0]?.id ? brandsList[0].id : null;
+  const brandPath = singleBrandId ? `/dashboard/${encodeURIComponent(singleBrandId)}` : null;
   const canBilling = isPlatformAdmin || hasUiPermission(permissions, 'settings.billing');
   const canApiInterface = isPlatformAdmin || hasUiPermission(permissions, 'settings.api_keys');
 
@@ -257,16 +261,39 @@ export function DashboardSidebar({
                 // Also active when inside a brand workspace (/dashboard/[clientId]/*)
                 matchFn: (p: string) =>
                   p.startsWith('/dashboard/clients') ||
-                  /^\/dashboard\/[^/]+/.test(p) && !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome','marketplace'].some(s => p.startsWith(`/dashboard/${s}`)),
+                  /^\/dashboard\/[^/]+/.test(p) &&
+                    !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome'].some((s) =>
+                      p.startsWith(`/dashboard/${s}`),
+                    ),
               },
             ]
           : []),
       ],
     },
     {
-      label: 'Tools',
+      label: 'Create',
       collapsible: true,
       items: [
+        ...(brandPath
+          ? [
+              {
+                href: `${brandPath}/studio`,
+                label: 'Content Studio',
+                tooltip: 'Content calendar, AI generation, and publish outbox',
+                iconPath:
+                  'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
+                matchPrefix: true,
+              },
+              {
+                href: `${brandPath}/channels/campaign-planner`,
+                label: 'Campaign Planner',
+                tooltip: 'AI campaign plans and scheduled post batches',
+                iconPath:
+                  'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+                matchPrefix: true,
+              },
+            ]
+          : []),
         {
           href: '/dashboard/channels',
           label: 'Channels',
@@ -283,6 +310,12 @@ export function DashboardSidebar({
           iconPath: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z',
           matchPrefix: true,
         },
+      ],
+    },
+    {
+      label: 'Intelligence',
+      collapsible: true,
+      items: [
         {
           href: '/dashboard/intelligence',
           label: 'Market Intelligence',
@@ -329,7 +362,7 @@ export function DashboardSidebar({
       ],
     },
     {
-      label: 'Settings',
+      label: 'Account',
       collapsible: true,
       items: [
         ...(canTeam
@@ -348,9 +381,10 @@ export function DashboardSidebar({
           ? [
               {
                 href: '/dashboard/usage',
-                label: 'Billing',
-                tooltip: 'Credits, plans, and usage',
-                iconPath: 'M3 3v18h18M7 16V9m5 7V6m5 10v-4',
+                label: 'Billing & Plans',
+                tooltip: 'Subscription, credits, plans, and add-ons',
+                iconPath:
+                  'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
               },
             ]
           : []),
@@ -442,7 +476,10 @@ export function DashboardSidebar({
             matchPrefix: true,
             matchFn: (p: string) =>
               p.startsWith('/dashboard/clients') ||
-              /^\/dashboard\/[^/]+/.test(p) && !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome','marketplace'].some(s => p.startsWith(`/dashboard/${s}`)),
+              /^\/dashboard\/[^/]+/.test(p) &&
+                !['inbox','channels','library','intelligence','listening','ads','team','usage','notifications','api-settings','webhooks','referrals','support','settings','welcome'].some((s) =>
+                  p.startsWith(`/dashboard/${s}`),
+                ),
           },
         ]
       : []),

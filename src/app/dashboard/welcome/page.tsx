@@ -93,14 +93,12 @@ export default function WelcomePage() {
   const hasPulse =
     hasBrand &&
     clients.some((c) => (c.presenceScore != null && c.presenceScore > 0) || false);
-  const hasStrategy = hasBrand && clients.some((c) => c.marketingStrategy != null);
-
   useEffect(() => {
     if (loading) return;
-    if (hasBrand && hasPulse && hasStrategy) {
-      routerRef.current.replace("/dashboard");
+    if (hasBrand && hasPulse) {
+      routerRef.current.replace(first ? `/dashboard/${first.id}` : "/dashboard");
     }
-  }, [loading, hasBrand, hasPulse, hasStrategy]);
+  }, [loading, hasBrand, hasPulse, first]);
 
   useEffect(() => {
     if (loading || typeof window === "undefined") return;
@@ -143,16 +141,8 @@ export default function WelcomePage() {
       label: "Run your first Pulse scan",
       description: "See digital health across web, social, and brand signals.",
       done: hasPulse,
-      href: first ? `/dashboard/${first.id}` : "/dashboard/clients/new",
-      action: "Open Pulse",
-    },
-    {
-      id: "strategy",
-      label: "Review your strategy",
-      description: "Generate a 90-day plan from your brand data.",
-      done: hasStrategy,
-      href: first ? `/dashboard/${first.id}/strategy` : "/dashboard/clients/new",
-      action: "View strategy",
+      href: first ? `/dashboard/${first.id}/pulse` : "/dashboard/clients/new",
+      action: "Run Pulse",
     },
   ];
 

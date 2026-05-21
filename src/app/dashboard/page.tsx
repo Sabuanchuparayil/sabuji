@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from './DashboardTokenProvider';
 import { useClientsList } from '@/hooks/use-clients-list';
+import { CrisisDashboardBanner } from '@/components/dashboard/CrisisDashboardBanner';
 
 interface ClientSummary {
   id: string;
@@ -59,9 +60,10 @@ function GettingStartedCard({
       action: "Create",
     },
   ];
+  const phase1Done = clients.some((c) => (c.presenceScore ?? c.healthScore ?? 0) > 0);
   const allDone = steps.every((s) => s.done);
   const progress = steps.filter((s) => s.done).length;
-  if (allDone) return null;
+  if (phase1Done || allDone) return null;
   return (
     <div className="mb-8 rounded-2xl border border-indigo-100 bg-white/90 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -246,6 +248,7 @@ export default function DashboardPage() {
           ))}
         </div>
 
+        <CrisisDashboardBanner clients={clients.map((c) => ({ id: c.id, businessName: c.businessName }))} />
         <GettingStartedCard clients={clients} totalContent={totalContent} />
 
         {/* Quick Actions */}

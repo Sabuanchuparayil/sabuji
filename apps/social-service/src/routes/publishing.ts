@@ -81,6 +81,13 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
     return res.status(201).json({ jobId: job.id, status: "awaiting_approval", scheduledFor: job.scheduledFor });
   }
   const delay = scheduledFor ? Math.max(0, new Date(scheduledFor).getTime() - Date.now()) : 0;
+  const contentStatus = delay > 0 ? "scheduled" : "publishing";
+  await iFetch(`${clientsUrlPersist}/internal/content/${encodeURIComponent(contentItemId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: conn.clientId, status: contentStatus, publishError: null }),
+  }).catch(() => {});
+
   await addPublishJob(job.id, delay > 0 ? { delay } : undefined);
   res.status(201).json({ jobId: job.id, status: "queued", scheduledFor: job.scheduledFor });
 });

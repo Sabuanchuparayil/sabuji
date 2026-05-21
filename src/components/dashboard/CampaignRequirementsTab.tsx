@@ -166,9 +166,29 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
     } catch { notify.error("Request failed"); } finally { setGenerating(null); }
   };
 
-  const handleActivate = async (id: string) => {
+  const handleActivate = async (id: string, campaignName?: string) => {
     const res = await apiFetch(`${base}/${id}/activate`, { method: "POST" });
-    if (res.ok) { notify.success("Campaign activated"); fetchAll(); } else { notify.error("Activation failed"); }
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const n = typeof data.contentItemsCreated === "number" ? data.contentItemsCreated : 0;
+      notify.success(
+        n > 0
+          ? `${n} post${n === 1 ? "" : "s"} created for ${campaignName ?? "campaign"}. Open the calendar to review.`
+          : "Campaign activated",
+        {
+          duration: 8000,
+          action: {
+            label: "View in calendar",
+            onClick: () => {
+              window.location.href = `/dashboard/${clientId}/studio?campaign=${encodeURIComponent(id)}`;
+            },
+          },
+        },
+      );
+      fetchAll();
+    } else {
+      notify.error("Activation failed");
+    }
   };
 
   const togglePlatform = (p: string) => setForm((f) => ({
@@ -343,7 +363,7 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
                           className="px-3 py-1.5 bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition">
                           Regenerate
                         </button>
-                        <button onClick={() => handleActivate(c.id)}
+                        <button onClick={() => handleActivate(c.id, c.name)}
                           className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition">
                           Activate
                         </button>
@@ -356,12 +376,20 @@ export function CampaignRequirementsTab({ clientId, canEdit = true }: { clientId
                       </button>
                     )}
                     {(c.status === "active" || c.status === "generated") && (
-                      <button
-                        onClick={() => setViewCollaterals(viewCollaterals === c.id ? null : c.id)}
-                        className="px-3 py-1.5 bg-violet-50 text-violet-700 rounded-lg text-xs font-medium hover:bg-violet-100 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/40 transition"
-                      >
-                        {viewCollaterals === c.id ? "Hide Collaterals" : "View Collaterals"}
-                      </button>
+                      <>
+                        <a
+                          href={`/dashboard/${clientId}/studio?campaign=${encodeURIComponent(c.id)}`}
+                          className="px-3 py-1.5 bg-sky-50 text-sky-800 rounded-lg text-xs font-medium hover:bg-sky-100 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-900/40 transition inline-flex items-center"
+                        >
+                          View in calendar
+                        </a>
+                        <button
+                          onClick={() => setViewCollaterals(viewCollaterals === c.id ? null : c.id)}
+                          className="px-3 py-1.5 bg-violet-50 text-violet-700 rounded-lg text-xs font-medium hover:bg-violet-100 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900/40 transition"
+                        >
+                          {viewCollaterals === c.id ? "Hide Collaterals" : "View Collaterals"}
+                        </button>
+                      </>
                     )}
                     {canEdit && (
                       <>

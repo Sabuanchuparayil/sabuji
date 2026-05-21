@@ -21,6 +21,8 @@ const PUBLIC_PATHS = [
   "/pulse-scan",
   "/strategy",
   "/onboard",
+  "/data-deletion",
+  "/ref",
 ];
 
 function isPublicPath(pathname: string): boolean {

@@ -469,7 +469,23 @@ function OnboardingWizardContent() {
           <div className="bg-white rounded-2xl shadow-md shadow-slate-200/60 border border-slate-200/80 overflow-hidden">
             <div className="p-6 sm:p-8">
             <h2 className="text-lg font-bold text-slate-900 mb-5">What&apos;s next?</h2>
+            <p className="text-sm text-slate-600 mb-4">
+              Social handles were saved for scanning. To publish posts, connect your accounts with OAuth in Channels.
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => clientId && router.push(`/dashboard/${clientId}/channels`)}
+                className="group flex items-center gap-4 p-5 rounded-2xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/50 hover:border-emerald-300 hover:shadow-md transition-all text-left sm:col-span-2"
+              >
+                <div className="w-11 h-11 bg-gradient-to-br from-emerald-500 to-teal-500 rounded-xl flex items-center justify-center text-white shrink-0 shadow-md group-hover:scale-105 transition-transform">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-900 text-sm">Connect accounts to publish</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Link Facebook, Instagram, and other channels — required before scheduling posts</p>
+                </div>
+              </button>
               <button
                 type="button"
                 onClick={() => clientId && router.push(`/dashboard/${clientId}`)}

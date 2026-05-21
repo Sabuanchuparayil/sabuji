@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -73,7 +74,7 @@ export function PublishOutbox({
     }
   };
 
-  const republish = async (item: OutboxItem) => {
+  const queuePublish = async (item: OutboxItem, opts?: { resetFirst?: boolean }) => {
     const connId = item.connectionId || connections?.find((c) => c.platform === item.platform)?.id;
     if (!connId) {
       notify.error(`No ${item.platform} connection found. Reconnect the channel first.`);
@@ -81,15 +82,23 @@ export function PublishOutbox({
     }
     setBusyIds((s) => new Set(s).add(item.id));
     try {
-      const resetRes = await apiFetch(`/api/clients/${clientId}/content/${item.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'scheduled', posted: false, publishError: null }),
-      });
-      if (!resetRes.ok) {
-        const data = await resetRes.json().catch(() => ({}));
-        notify.error(parseApiError(resetRes, data));
-        return;
+      if (opts?.resetFirst) {
+        const resetRes = await apiFetch(`/api/clients/${clientId}/content/${item.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'scheduled', posted: false, publishError: null }),
+        });
+        if (!resetRes.ok) {
+          const data = await resetRes.json().catch(() => ({}));
+          notify.error(parseApiError(resetRes, data));
+          return;
+        }
+      } else {
+        await apiFetch(`/api/clients/${clientId}/content/${item.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'publishing', publishError: null }),
+        }).catch(() => {});
       }
       const res = await apiFetch('/api/social/publish', {
         method: 'POST',
@@ -98,13 +107,13 @@ export function PublishOutbox({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        notify.success('Republish queued');
+        notify.success(opts?.resetFirst ? 'Republish queued' : 'Retry queued');
         onRefresh();
       } else {
         notify.error(parseApiError(res, data));
       }
     } catch {
-      notify.error('Could not republish');
+      notify.error('Could not queue publish');
     } finally {
       setBusyIds((s) => { const n = new Set(s); n.delete(item.id); return n; });
     }
@@ -116,11 +125,21 @@ export function PublishOutbox({
   return (
     <div className="space-y-4">
       <p className="text-sm text-[var(--text-secondary)]">
-        Pipeline view for scheduled, in-review, publishing, published, and failed posts. Use the calendar to edit captions and reschedule.
+        Pipeline view for scheduled, in-review, publishing, published, and failed posts.{' '}
+        <Link href={`/dashboard/${clientId}/studio`} className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+          Open calendar
+        </Link>{' '}
+        to edit captions and reschedule.
       </p>
       <ul className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
         {out.length === 0 ? (
-          <li className="p-8 text-center text-slate-500 dark:text-slate-400">Nothing in the outbox right now.</li>
+          <li className="p-8 text-center text-slate-500 dark:text-slate-400">
+            Nothing in the outbox right now.{' '}
+            <Link href={`/dashboard/${clientId}/studio`} className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+              Create or schedule posts in the calendar
+            </Link>
+            .
+          </li>
         ) : (
           out.map((it) => {
             const st = (it.status ?? 'draft').toLowerCase();
@@ -130,7 +149,7 @@ export function PublishOutbox({
               : st === 'failed'
                 ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300'
                 : st === 'publishing'
-                  ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
+                  ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 animate-pulse'
                   : st === 'scheduled'
                     ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200'
                     : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200';
@@ -164,22 +183,31 @@ export function PublishOutbox({
                     <button
                       type="button"
                       disabled={busyIds.has(it.id)}
-                      onClick={() => void republish(it)}
+                      onClick={() => void queuePublish(it, { resetFirst: true })}
                       className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {busyIds.has(it.id) ? 'Republishing...' : 'Republish'}
                     </button>
                   )}
-                  {posted && (
-                    <button
-                      type="button"
-                      onClick={() => void setDraft(it.id)}
-                      className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      Back to draft
-                    </button>
-                  )}
                   {(st === 'failed' || it.publishError) && !posted && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyIds.has(it.id)}
+                        onClick={() => void queuePublish(it)}
+                        className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        {busyIds.has(it.id) ? 'Retrying...' : 'Retry'}
+                      </button>
+                      <Link
+                        href={`/dashboard/${clientId}/studio?highlight=${encodeURIComponent(it.id)}`}
+                        className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center"
+                      >
+                        Edit in calendar
+                      </Link>
+                    </>
+                  )}
+                  {(posted || st === 'failed' || it.publishError) && (
                     <button
                       type="button"
                       onClick={() => void setDraft(it.id)}

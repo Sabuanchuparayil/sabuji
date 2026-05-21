@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -82,12 +82,31 @@ function SourceIcon({ source }: { source: string }) {
 
 export default function ClientListeningPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const clientId = params.clientId as string;
   const apiFetch = useDashboardFetch();
   const features = useFeatures();
   const locked = features.loaded && !features.social_listening;
 
-  const [tab, setTab] = useState<TabId>("overview");
+  const tabParam = searchParams.get("tab");
+  const initialTab: TabId =
+    tabParam === "crisis" || tabParam === "feed" || tabParam === "competitors" || tabParam === "keywords"
+      ? tabParam
+      : "overview";
+
+  const [tab, setTab] = useState<TabId>(initialTab);
+
+  useEffect(() => {
+    if (
+      tabParam === "crisis" ||
+      tabParam === "feed" ||
+      tabParam === "competitors" ||
+      tabParam === "keywords" ||
+      tabParam === "overview"
+    ) {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
   const [stats, setStats] = useState<{
     totalMentions: number;
     sentimentBreakdown: { positive: number; neutral: number; negative: number };

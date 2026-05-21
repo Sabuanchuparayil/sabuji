@@ -18,15 +18,17 @@ export function LeanPromptPanel({
   clientId,
   languages,
   defaultLanguage,
+  initialPrompt,
   onCreated,
 }: {
   clientId: string;
   languages?: string[];
   defaultLanguage?: string;
+  initialPrompt?: string;
   onCreated: () => void;
 }) {
   const apiFetch = useDashboardFetch();
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [platform, setPlatform] = useState("instagram");
   const languageOptions = useMemo(() => resolveLanguageOptions(languages), [languages]);
   const [language, setLanguage] = useState(
@@ -35,6 +37,10 @@ export function LeanPromptPanel({
   useEffect(() => {
     setLanguage(normalizeLanguageCode(defaultLanguage ?? languages?.[0] ?? languageOptions[0]?.code ?? "en"));
   }, [defaultLanguage, languages, languageOptions]);
+
+  useEffect(() => {
+    if (initialPrompt?.trim()) setPrompt(initialPrompt.trim());
+  }, [initialPrompt]);
   const [autoMedia, setAutoMedia] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

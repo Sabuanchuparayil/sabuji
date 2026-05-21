@@ -2,6 +2,7 @@
 
 import type { Dispatch, SetStateAction } from 'react';
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   Bar,
   BarChart,
@@ -1182,6 +1183,25 @@ export function CompetitiveLandscapeSection({
                           ))}
                         </ul>
                       )}
+                      <Link
+                        href={`/dashboard/${clientId}/studio`}
+                        onClick={() => {
+                          const delta = c.vsYourWebsite?.delta ?? 0;
+                          const prompt = `Create a social post that highlights our strengths vs competitor ${c.host}. ${
+                            delta < 0
+                              ? `They lead on SEO by ${Math.abs(delta)} points — address the gap with value-focused messaging.`
+                              : 'Emphasize what sets us apart in our market.'
+                          }`;
+                          try {
+                            sessionStorage.setItem('sabuji_studio_prefill_prompt', prompt);
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
+                        className="inline-flex mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition"
+                      >
+                        Create response post
+                      </Link>
                     </div>
                   )}
                 </div>
