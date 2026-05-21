@@ -1318,4 +1318,32 @@ router.post("/credit-allocations/monthly-reset", async (_req, res) => {
   }
 });
 
+/** POST /internal/backfill-campaign-content — link existing ContentItems to CampaignRequirements by title prefix.
+ *  Body: { clientId } (required). Safe to run repeatedly; only touches rows with null campaignRequirementId. */
+router.post("/backfill-campaign-content", async (req, res) => {
+  const { clientId } = req.body ?? {};
+  if (!clientId) return res.status(400).json({ error: "clientId required" });
+  const campaigns = await prisma.campaignRequirement.findMany({
+    where: { clientId, status: { in: ["active", "generated", "completed"] } },
+    select: { id: true, name: true },
+  });
+  if (campaigns.length === 0) return res.json({ updated: 0, detail: "No active campaigns" });
+  const unlinked = await prisma.contentItem.findMany({
+    where: { clientId, campaignRequirementId: null, deletedAt: null },
+    select: { id: true, title: true },
+  });
+  let updated = 0;
+  for (const item of unlinked) {
+    const match = campaigns.find((c) => item.title.startsWith(c.name));
+    if (match) {
+      await prisma.contentItem.update({
+        where: { id: item.id },
+        data: { campaignRequirementId: match.id },
+      });
+      updated++;
+    }
+  }
+  return res.json({ updated, total: unlinked.length, campaigns: campaigns.length });
+});
+
 export { router as internalRoutes };
