@@ -312,12 +312,22 @@ export async function runPublishJob(jobId: string, options?: RunPublishJobOption
         platform: conn.platform,
         contentItemId: publishJob.contentItemId,
         deferRetry: defer,
+        rawError: raw,
       });
     } else if (code === "AUTH") {
       svcLog.warn("[publish-job] publish failed (auth)", {
         connectionId: conn.id,
         platform: conn.platform,
         contentItemId: publishJob.contentItemId,
+        rawError: raw,
+      });
+    } else {
+      svcLog.warn("[publish-job] publish failed", {
+        code,
+        connectionId: conn.id,
+        platform: conn.platform,
+        contentItemId: publishJob.contentItemId,
+        rawError: raw,
       });
     }
     await prisma.publishJob.update({
