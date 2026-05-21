@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
+    "@google/generative-ai": "^0.24.1",
     "@sabuji/regional-data": "workspace:*",
     "@sabuji/shared": "workspace:*",
+    "openai": "^6.31.0",
     "@types/jsonwebtoken": "^9.0.5",
     "cors": "^2.8.5",
     "dotenv": "^17.3.1",

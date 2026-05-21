@@ -63,6 +63,7 @@ echo ""
 if [[ -n "$CLAUDE_API_KEY" ]]; then
   set_var "clients-service" "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
   set_var "social-service"  "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
+  set_var "intelligence-service" "CLAUDE_API_KEY" "$CLAUDE_API_KEY"
 else
   echo "  Skip: CLAUDE_API_KEY not set (AI features will return 503 until set)"
 fi
@@ -91,14 +92,17 @@ fi
 # --- OpenAI (optional: creatives in clients-service) ---
 if [[ -n "$OPENAI_API_KEY" ]]; then
   set_var "clients-service" "OPENAI_API_KEY" "$OPENAI_API_KEY"
+  set_var "intelligence-service" "OPENAI_API_KEY" "$OPENAI_API_KEY"
 fi
 
 # --- Google AI (optional: clients-service when AI_PROVIDER=google) ---
 if [[ -n "$GOOGLE_AI_KEY" ]]; then
   set_var "clients-service" "GOOGLE_AI_KEY" "$GOOGLE_AI_KEY"
+  set_var "intelligence-service" "GOOGLE_AI_KEY" "$GOOGLE_AI_KEY"
 fi
 if [[ -n "$GEMINI_API_KEY" ]]; then
   set_var "clients-service" "GEMINI_API_KEY" "$GEMINI_API_KEY"
+  set_var "intelligence-service" "GEMINI_API_KEY" "$GEMINI_API_KEY"
 fi
 
 # --- Pulse online footprint (optional: clients-service only; not stored in Admin UI) ---

@@ -350,14 +350,18 @@ describe("intelligence routes", () => {
   // --- POST /analyze ---
 
   describe("POST /analyze", () => {
-    it("returns 503 when CLAUDE_API_KEY is not set", async () => {
+    it("returns 503 when AI is not configured", async () => {
       delete process.env.CLAUDE_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+      delete process.env.GOOGLE_AI_KEY;
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.PLATFORM_SERVICE_URL;
       const handler = getRouteHandler("POST", "/analyze");
       const req = mockReq({ body: { market: "UAE", industry: "retail" } });
       const res = mockRes();
       await handler(req, res);
       expect(res.statusCode).toBe(503);
-      expect(res._body.error).toContain("CLAUDE_API_KEY");
+      expect(res._body.code).toBe("AI_NOT_CONFIGURED");
     });
 
     it("returns 400 when market or industry is missing", async () => {

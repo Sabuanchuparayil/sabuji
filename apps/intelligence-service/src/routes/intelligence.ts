@@ -1,7 +1,7 @@
 import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
-import { getAnthropicKeyAndModel } from "../lib/platform-ai";
+import { createAiClient } from "../lib/ai-client";
+import { resolveIntelligenceAi } from "../lib/platform-ai";
 import {
   getCalendarEntries,
   getMarketData,
@@ -174,10 +174,15 @@ router.get("/industry-report/:market/:industry", (req, res) => {
 });
 
 /** POST /intelligence/analyze — AI-powered market analysis */
-router.post("/analyze", async (req, res) => {
-  const ai = await getAnthropicKeyAndModel();
+router.post("/analyze", async (req: any, res) => {
+  const agencyId: string | null = req.user?.agencyId ?? null;
+  const ai = await resolveIntelligenceAi(agencyId, "intelligence");
   if (!ai) {
-    return res.status(503).json({ error: "CLAUDE_API_KEY is not configured" });
+    return res.status(503).json({
+      error:
+        "AI not configured. Add API keys under Dashboard → API Interface (or set CLAUDE_API_KEY on the server).",
+      code: "AI_NOT_CONFIGURED",
+    });
   }
 
   const { market, industry, competitors, currentMetrics, brandContext } = req.body ?? {};
@@ -237,14 +242,15 @@ Provide a JSON response with EXACTLY this structure:
 }`;
 
   try {
-    const anthropic = new Anthropic({ apiKey: ai.apiKey, timeout: 90_000 });
-    const response = await anthropic.messages.create({
+    const client = createAiClient(ai.apiKey, ai.provider);
+    const response = await client.messages.create({
       model: ai.model,
       max_tokens: 2000,
       messages: [{ role: "user", content: prompt }],
     });
 
-    const text = response.content?.[0]?.type === "text" ? response.content[0].text : "";
+    const text =
+      response.content?.[0]?.type === "text" ? (response.content[0].text ?? "") : "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return res.status(502).json({ error: "Failed to parse AI response" });

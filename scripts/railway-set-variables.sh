@@ -152,6 +152,7 @@ set_var "social-service" "${social_vars[@]}"
 
 # --- Intelligence service (optional) ---
 intel_vars=("NODE_ENV=production" "PORT=4007" "JWT_SECRET=$JWT_SECRET" "INTERNAL_SERVICE_TOKEN=$INTERNAL_TOKEN")
+[[ -n "$PLATFORM_URL" ]] && intel_vars+=("PLATFORM_SERVICE_URL=$PLATFORM_URL")
 set_var "intelligence-service" "${intel_vars[@]}"
 
 echo ""

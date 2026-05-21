@@ -1223,8 +1223,10 @@ export function ContentCalendar({
     if (!previewItem || !selectedConnectionId) return;
     setPublishing(true);
     setPublishStatus(null);
-    const isFutureSchedule =
-      !!scheduledFor && new Date(normalizeDatetimeLocalOrIso(scheduledFor) ?? scheduledFor).getTime() > Date.now() + 60_000;
+    const scheduleMs = scheduledFor
+      ? new Date(normalizeDatetimeLocalOrIso(scheduledFor) ?? scheduledFor).getTime()
+      : 0;
+    const isFutureSchedule = !!scheduledFor && scheduleMs > Date.now();
     try {
       const body: { contentItemId: string; connectionId: string; scheduledFor?: string; needsApproval?: boolean } = {
         contentItemId: previewItem.id,
@@ -1239,8 +1241,12 @@ export function ContentCalendar({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const st = data.status ?? (isFutureSchedule ? 'scheduled' : 'queued');
-        if (st !== 'awaiting_approval' && !isFutureSchedule) {
+        const contentStatus =
+          typeof data.contentStatus === 'string' ? data.contentStatus.toLowerCase() : null;
+        const scheduled =
+          contentStatus === 'scheduled' || (contentStatus !== 'publishing' && isFutureSchedule);
+        const st = data.status ?? (scheduled ? 'scheduled' : 'queued');
+        if (st !== 'awaiting_approval' && !scheduled) {
           await apiFetch(`/api/clients/${clientId}/content/${previewItem.id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -1250,7 +1256,7 @@ export function ContentCalendar({
         setPublishStatus(
           st === 'awaiting_approval'
             ? 'Awaiting client approval'
-            : isFutureSchedule
+            : scheduled
               ? 'Scheduled for publish'
               : 'Publishing… check the outbox',
         );

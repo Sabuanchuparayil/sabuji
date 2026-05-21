@@ -89,7 +89,12 @@ router.post("/", requireWriteAccess, requirePermission("content.publish"), async
   }).catch(() => {});
 
   await addPublishJob(job.id, delay > 0 ? { delay } : undefined);
-  res.status(201).json({ jobId: job.id, status: "queued", scheduledFor: job.scheduledFor });
+  res.status(201).json({
+    jobId: job.id,
+    status: "queued",
+    scheduledFor: job.scheduledFor,
+    contentStatus,
+  });
 });
 
 /** GET /publish/:jobId — job status */
