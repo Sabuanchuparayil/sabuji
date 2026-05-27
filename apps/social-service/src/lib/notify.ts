@@ -3,6 +3,7 @@
  */
 import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailAlertBox } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
+import { sendActionEmail } from "./send-action-email";
 
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
@@ -12,10 +13,25 @@ export async function notifyPublishFailed(params: {
   clientId: string;
   contentItemId: string;
   connectionId: string;
+  platform?: string;
   error: string;
   recipientEmails?: string[];
 }): Promise<void> {
   console.error("[notify] Publish failed:", params);
+  if (!params.recipientEmails?.length) return;
+
+  const sent = await sendActionEmail({
+    slug: "publish_failed",
+    to: params.recipientEmails,
+    variables: {
+      clientName: params.clientId,
+      platform: params.platform || "unknown",
+      error: params.error,
+      dashboardUrl: "#",
+    },
+  }).catch(() => false);
+  if (sent) return;
+
   const [plunkKey, plunkBaseUrl, emailFrom, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
@@ -30,7 +46,7 @@ export async function notifyPublishFailed(params: {
     process.env.EMAIL_FROM?.trim() ||
     NEUTRAL_DEFAULT_FROM;
   const brand = platformName || NEUTRAL_DEFAULT_BRAND;
-  if (!key || !from || !params.recipientEmails?.length) return;
+  if (!key || !from) return;
 
   const safeError = params.error.replace(/[<>&]/g, (c) =>
     c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"

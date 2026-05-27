@@ -1,5 +1,6 @@
 import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailMutedText, ctaButton } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
+import { sendActionEmail } from "./send-action-email";
 
 const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
 const NEUTRAL_DEFAULT_BRAND =
@@ -13,16 +14,6 @@ async function loadEmailConfig() {
     resolveSetting("PLATFORM_NAME"),
   ]);
 
-  if (!plunkKey) {
-    console.warn("[email] PLUNK_API_KEY not found. Set it in Admin → API Settings or as an environment variable.");
-  }
-  if (!fromEmail && !process.env.EMAIL_FROM) {
-    console.warn("[email] EMAIL_FROM not configured. Set it in Admin → API Settings or as an environment variable.");
-  }
-  if (plunkKey && process.env.NODE_ENV !== "production") {
-    console.log(`[email] Config loaded: key=set, from=${fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM}, baseUrl=${plunkBaseUrl || "default (api.useplunk.com)"}`);
-  }
-
   return {
     key: plunkKey?.trim() ?? null,
     baseUrl: plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined,
@@ -32,6 +23,13 @@ async function loadEmailConfig() {
 }
 
 export async function sendMagicLinkEmail(to: string, loginLink: string): Promise<boolean> {
+  const sent = await sendActionEmail({
+    slug: "magic_link",
+    to,
+    variables: { loginUrl: loginLink },
+  }).catch(() => false);
+  if (sent) return true;
+
   const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
     console.error("[email] Cannot send magic link: PLUNK_API_KEY not set. Configure in Admin → API Settings.");
@@ -65,6 +63,13 @@ export async function sendMagicLinkEmail(to: string, loginLink: string): Promise
 }
 
 export async function sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
+  const sent = await sendActionEmail({
+    slug: "password_reset",
+    to,
+    variables: { resetUrl: resetLink },
+  }).catch(() => false);
+  if (sent) return true;
+
   const { key, baseUrl, from, brand } = await loadEmailConfig();
   if (!key) {
     console.error("[email] Cannot send password reset: PLUNK_API_KEY not set. Configure in Admin → API Settings.");

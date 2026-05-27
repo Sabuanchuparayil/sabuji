@@ -1,5 +1,6 @@
 import { defaultTransactionalFromHeader, publicAppOrigin, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailMutedText, emailStatsTable, emailDivider, ctaButton } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
+import { sendActionEmail } from "./send-action-email";
 
 function escHtml(s: string): string {
   return s
@@ -86,13 +87,23 @@ async function sendVia(
 }
 
 export async function sendApprovalRequestEmail(to: string[], clientName: string, contentType: string): Promise<boolean> {
-  const { key, baseUrl, from, brand, appBase } = await emailContext();
-  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
+  if (to.length === 0) return false;
+  const { appBase } = await emailContext();
+  const portalUrl = buildAppLink(appBase, "/portal");
+  const sent = await sendActionEmail({
+    slug: "approval_request",
+    to,
+    variables: { clientName, contentType, portalUrl },
+  }).catch(() => false);
+  if (sent) return true;
+
+  const { key, baseUrl, from, brand } = await emailContext();
+  if (!canSendTransactionalEmail(key, from)) return false;
 
   const content = [
     emailHeading("Approval requested"),
     emailParagraph(`Your team has requested approval for <strong>${escHtml(contentType)}</strong> for <strong>${escHtml(clientName)}</strong>. Please log in to the portal to review and approve.`),
-    `<div style="margin:24px 0;">${ctaButton(buildAppLink(appBase, "/portal"), "Review in portal")}</div>`,
+    `<div style="margin:24px 0;">${ctaButton(portalUrl, "Review in portal")}</div>`,
   ].join("");
 
   return sendVia(key!, baseUrl, from, brand, to, `${brand}: Approval requested for ${clientName}`, emailWrapper(content, { brand, appUrl: appBase, preheader: `Approval needed for ${clientName}` }));
@@ -146,14 +157,24 @@ export async function sendContentScheduledEmail(to: string[], clientName: string
 }
 
 export async function sendApprovalDecisionEmail(to: string[], clientName: string, decision: "approved" | "rejected", contentType: string): Promise<boolean> {
-  const { key, baseUrl, from, brand, appBase } = await emailContext();
-  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
+  if (to.length === 0) return false;
+  const { appBase } = await emailContext();
+  const portalUrl = buildAppLink(appBase, "/portal");
+  const sent = await sendActionEmail({
+    slug: "approval_decision",
+    to,
+    variables: { clientName, contentType, decision, portalUrl },
+  }).catch(() => false);
+  if (sent) return true;
+
+  const { key, baseUrl, from, brand } = await emailContext();
+  if (!canSendTransactionalEmail(key, from)) return false;
   const label = decision === "approved" ? "Approved" : "Rejected";
 
   const content = [
     emailHeading(`${escHtml(contentType)} ${label}`),
     emailParagraph(`The <strong>${escHtml(contentType)}</strong> for <strong>${escHtml(clientName)}</strong> has been <strong>${decision}</strong>.`),
-    `<div style="margin:24px 0;">${ctaButton(buildAppLink(appBase, "/portal"), "View in portal")}</div>`,
+    `<div style="margin:24px 0;">${ctaButton(portalUrl, "View in portal")}</div>`,
   ].join("");
 
   return sendVia(key!, baseUrl, from, brand, to, `${brand}: ${contentType} ${decision} for ${clientName}`, emailWrapper(content, { brand, appUrl: appBase, preheader: `${contentType} ${decision}` }));
@@ -186,14 +207,24 @@ export async function sendCreditLowEmail(to: string[], agencyName: string, credi
 }
 
 export async function sendPublishFailedEmail(to: string[], clientName: string, platform: string, error: string): Promise<boolean> {
-  const { key, baseUrl, from, brand, appBase } = await emailContext();
-  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
+  if (to.length === 0) return false;
+  const { appBase } = await emailContext();
+  const dashboardUrl = buildAppLink(appBase, "/portal");
+  const sent = await sendActionEmail({
+    slug: "publish_failed",
+    to,
+    variables: { clientName, platform, error, dashboardUrl },
+  }).catch(() => false);
+  if (sent) return true;
+
+  const { key, baseUrl, from, brand } = await emailContext();
+  if (!canSendTransactionalEmail(key, from)) return false;
 
   const content = [
     emailHeading("Publish failed"),
     emailParagraph(`A post for <strong>${escHtml(clientName)}</strong> failed to publish on <strong>${escHtml(platform)}</strong>.`),
     emailParagraph(`Error: <em>${escHtml(error)}</em>`),
-    `<div style="margin:24px 0;">${ctaButton(buildAppLink(appBase, "/portal"), "View details")}</div>`,
+    `<div style="margin:24px 0;">${ctaButton(dashboardUrl, "View details")}</div>`,
   ].join("");
 
   return sendVia(key!, baseUrl, from, brand, to, `${brand}: Publish failed on ${platform}`, emailWrapper(content, { brand, appUrl: appBase, preheader: `Publish failed on ${platform}` }));
@@ -229,14 +260,26 @@ export async function sendScheduledReportEmail(
   periodStart: Date,
   periodEnd: Date
 ): Promise<boolean> {
-  const { key, baseUrl, from, brand, appBase } = await emailContext();
-  if (!canSendTransactionalEmail(key, from) || to.length === 0) return false;
+  if (to.length === 0) return false;
   const startStr = periodStart.toLocaleDateString("en-US", { dateStyle: "medium" });
   const endStr = periodEnd.toLocaleDateString("en-US", { dateStyle: "medium" });
+  const period = `${startStr} – ${endStr}`;
+  const { appBase } = await emailContext();
+  const dashboardUrl = buildAppLink(appBase, "/dashboard");
+
+  const sent = await sendActionEmail({
+    slug: "scheduled_report",
+    to,
+    variables: { clientName, period, reportHtml, dashboardUrl },
+  }).catch(() => false);
+  if (sent) return true;
+
+  const { key, baseUrl, from, brand } = await emailContext();
+  if (!canSendTransactionalEmail(key, from)) return false;
 
   const intro = [
     emailParagraph(`Your scheduled performance report for <strong>${escHtml(clientName)}</strong> (${escHtml(startStr)} – ${escHtml(endStr)}) is below.`),
-    `<div style="margin:24px 0;">${ctaButton(buildAppLink(appBase, "/dashboard"), "Open dashboard")}</div>`,
+    `<div style="margin:24px 0;">${ctaButton(dashboardUrl, "Open dashboard")}</div>`,
     emailDivider(),
   ].join("");
 

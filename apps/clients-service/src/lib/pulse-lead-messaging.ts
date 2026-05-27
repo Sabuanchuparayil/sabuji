@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
 import { getServiceUrl } from "./env";
+import { sendActionEmail } from "./send-action-email";
 
 type PulseLeadTemplates = {
   emailVerifySubject: string;
@@ -92,6 +93,13 @@ async function emailSendContext(): Promise<{
 
 /** 6-digit OTP after chatbot lead capture. */
 export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
+  const sent = await sendActionEmail({
+    slug: "pulse_lead_otp",
+    to: lead.email,
+    variables: { otp: lead.otp, name: lead.name },
+  }).catch(() => false);
+  if (sent) return true;
+
   const { key, baseUrl, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {

@@ -1,7 +1,15 @@
 import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailCodeBlock, emailMutedText } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
+import { sendActionEmail } from "./send-action-email";
 
 export async function sendSignupOtpEmail(to: string, otp: string): Promise<boolean> {
+  const sent = await sendActionEmail({
+    slug: "signup_otp",
+    to,
+    variables: { otp },
+  }).catch(() => false);
+  if (sent) return true;
+
   const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
     resolveSetting("PLUNK_API_KEY"),
     resolveSetting("PLUNK_API_BASE_URL"),
