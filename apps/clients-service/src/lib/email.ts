@@ -45,7 +45,9 @@ async function emailContext(): Promise<{
       process.env.PORTAL_BASE_URL ||
       process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
-    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+    configured && !configured.includes("railway.app") && !configured.includes("railway.internal")
+      ? configured
+      : publicAppOrigin();
   return {
     key,
     baseUrl: plunkBaseUrl?.trim() || undefined,

@@ -71,5 +71,7 @@ export async function sendActionEmail(input: SendActionEmailInput): Promise<bool
 export function appBaseUrl(): string {
   const configured =
     (process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL || publicAppOrigin())?.replace(/\/$/, "") || "";
-  return configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+  return configured && !configured.includes("railway.app") && !configured.includes("railway.internal")
+    ? configured
+    : publicAppOrigin();
 }

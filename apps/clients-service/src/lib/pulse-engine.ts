@@ -18,6 +18,8 @@ import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
 import { getPulseCoveragePlatformIds, getRegionalStrategyComplianceAppendix, excludedSocialPlatformsForMarket } from "@sabuji/regional-data";
+import { getServiceUrl } from "./env";
+import { internalFetch } from "./internal-fetch";
 
 const MARKET_KEYWORDS: Array<{ market: string; keywords: string[] }> = [
   {
@@ -94,11 +96,11 @@ async function getRegionalContext(market: string, industry: string): Promise<{
   benchmark?: unknown;
   upcomingEvents?: unknown;
 }> {
-  const base = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+  const base = getServiceUrl("INTELLIGENCE_SERVICE_URL", "http://localhost:4007");
   const [marketRes, benchmarkRes, calendarRes] = await Promise.allSettled([
-    fetch(`${base}/intelligence/market/${market}`, { signal: AbortSignal.timeout(6000) }),
-    fetch(`${base}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(industry)}`, { signal: AbortSignal.timeout(6000) }),
-    fetch(`${base}/intelligence/calendar?market=${encodeURIComponent(market)}`, { signal: AbortSignal.timeout(6000) }),
+    internalFetch(`${base}/intelligence/market/${market}`, { signal: AbortSignal.timeout(6000) }),
+    internalFetch(`${base}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(industry)}`, { signal: AbortSignal.timeout(6000) }),
+    internalFetch(`${base}/intelligence/calendar?market=${encodeURIComponent(market)}`, { signal: AbortSignal.timeout(6000) }),
   ]);
 
   const out: { marketData?: unknown; benchmark?: unknown; upcomingEvents?: unknown } = {};
@@ -849,9 +851,9 @@ Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prio
 /** Check if the agency uses own API keys (exempts from pulse rate limit) */
 async function hasOwnApiKeys(agencyId: string | null): Promise<boolean> {
   if (!agencyId) return false;
-  const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
+  const platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   try {
-    const res = await fetch(`${platformUrl}/internal/agency/${agencyId}/features`, { signal: AbortSignal.timeout(5000) });
+    const res = await internalFetch(`${platformUrl}/internal/agency/${agencyId}/features`, { signal: AbortSignal.timeout(5000) });
     if (res.ok) {
       const data = await res.json();
       return data?.own_api === true;
@@ -1681,9 +1683,9 @@ export async function executePulseScan(
   // Benchmark median: platform-service first, then intelligence, then default 58
   let benchmarkMedian = 58;
   let benchmarkFromPlatform = false;
-  const platformBase = process.env.PLATFORM_SERVICE_URL?.trim() || "http://localhost:4002";
+  const platformBase = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   try {
-    const bmRes = await fetch(
+    const bmRes = await internalFetch(
       `${platformBase}/benchmarks?industry=${encodeURIComponent(client.industry)}&market=${encodeURIComponent(market)}`,
       { signal: AbortSignal.timeout(4000) }
     );
@@ -1704,9 +1706,9 @@ export async function executePulseScan(
     /* use fallback */
   }
   if (!benchmarkFromPlatform) {
-    const intelligenceBase = process.env.INTELLIGENCE_SERVICE_URL?.trim() || "http://localhost:4007";
+    const intelligenceBase = getServiceUrl("INTELLIGENCE_SERVICE_URL", "http://localhost:4007");
     try {
-      const bmRes = await fetch(
+      const bmRes = await internalFetch(
         `${intelligenceBase}/intelligence/benchmarks?market=${encodeURIComponent(market)}&industry=${encodeURIComponent(client.industry)}`,
         { signal: AbortSignal.timeout(4000) }
       );

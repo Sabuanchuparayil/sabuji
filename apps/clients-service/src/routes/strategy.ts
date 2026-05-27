@@ -95,7 +95,7 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
     const agencyId = req.user.agencyId ?? client.agencyId ?? null;
 
     const body = req.body ?? {};
-    const socialUrl = process.env.SOCIAL_SERVICE_URL?.trim() || (process.env.NODE_ENV !== "production" ? "http://localhost:4004" : undefined);
+    const socialUrl = getServiceUrl("SOCIAL_SERVICE_URL", "http://localhost:4004");
     const tStart = Date.now();
 
     // Fire credit check and trends fetch in parallel for speed.

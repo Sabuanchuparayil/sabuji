@@ -101,7 +101,7 @@ router.post("/:clientId/hashtag-analysis", async (req: any, res) => {
     .filter(Boolean);
 
   // Fetch client context for better analysis
-  const clientsServiceUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4001");
+  const clientsServiceUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
   let clientContext = { industry: "general", businessName: "business", targetAudience: "" };
   try {
     const clientRes = await internalFetch(`${clientsServiceUrl}/internal/clients/${clientId}/summary`);

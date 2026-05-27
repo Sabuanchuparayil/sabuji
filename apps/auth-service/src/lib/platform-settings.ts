@@ -1,8 +1,10 @@
 import { internalFetch } from "./internal-fetch";
+import { baseLogger } from "@sabuji/shared";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let cache: { data: Record<string, string | null>; ts: number } | null = null;
+let lastWarnTs = 0;
 
 const KEYS = [
   "PLUNK_API_KEY",
@@ -24,7 +26,13 @@ async function fetchAll(): Promise<Record<string, string | null>> {
   if (cache && Date.now() - cache.ts < CACHE_TTL_MS) return cache.data;
 
   const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim();
-  if (!platformUrl) return {};
+  if (!platformUrl) {
+    if (Date.now() - lastWarnTs > 60_000) {
+      baseLogger.warn("[platform-settings] PLATFORM_SERVICE_URL not set — OAuth settings unavailable from platform");
+      lastWarnTs = Date.now();
+    }
+    return {};
+  }
 
   try {
     const res = await internalFetch(
@@ -35,7 +43,16 @@ async function fetchAll(): Promise<Record<string, string | null>> {
       cache = { data, ts: Date.now() };
       return data;
     }
-  } catch { /* fall through */ }
+    if (Date.now() - lastWarnTs > 60_000) {
+      baseLogger.warn({ status: res.status, url: platformUrl }, "[platform-settings] failed to fetch settings from platform-service");
+      lastWarnTs = Date.now();
+    }
+  } catch (err) {
+    if (Date.now() - lastWarnTs > 60_000) {
+      baseLogger.warn({ err: err instanceof Error ? err.message : err, url: platformUrl }, "[platform-settings] platform-service unreachable");
+      lastWarnTs = Date.now();
+    }
+  }
   return {};
 }
 

@@ -31,7 +31,7 @@ export function publicAppOrigin(): string {
   ].filter((o): o is string => Boolean(o));
 
   for (const o of candidates) {
-    if (!o.includes("railway.app")) return o;
+    if (!o.includes("railway.app") && !o.includes("railway.internal")) return o;
   }
 
   if (isProd) return CANONICAL_SITE_ORIGIN;

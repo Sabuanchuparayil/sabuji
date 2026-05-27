@@ -75,7 +75,9 @@ async function pulseLeadAppBase(): Promise<string> {
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
     process.env.BASE_URL?.replace(/\/$/, "") ||
     "";
-  return configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+  return configured && !configured.includes("railway.app") && !configured.includes("railway.internal")
+    ? configured
+    : publicAppOrigin();
 }
 
 /** POST /public/pulse-leads/send-email-otp — 6-digit code after lead created */

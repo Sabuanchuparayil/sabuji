@@ -90,7 +90,8 @@ export async function persistPublicMediaBuffer(
   const fileKey = `${randomUUID()}${ext}`;
   await mkdir(baseDir, { recursive: true });
   await writeFile(path.join(baseDir, fileKey), buffer);
-  const appUrl = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  const { publicAppOrigin } = await import("@sabuji/shared");
+  const appUrl = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || publicAppOrigin();
   return { url: `${appUrl.replace(/\/$/, "")}/uploads/${fileKey}`, fileKey };
 }
 

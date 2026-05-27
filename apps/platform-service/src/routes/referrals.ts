@@ -2,6 +2,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import { requireAuth } from "../middleware/tenant";
 import { prisma } from "../lib/db";
+import { publicAppOrigin } from "@sabuji/shared";
 
 const router = Router();
 router.use(requireAuth);
@@ -17,7 +18,7 @@ router.get("/code", async (req: any, res) => {
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
 
-  const baseUrl = process.env.BASE_URL?.trim() || "http://localhost:3000";
+  const baseUrl = publicAppOrigin();
   return res.json({
     referralCode: agency.slug,
     referralUrl: `${baseUrl}/ref/${agency.slug}`,

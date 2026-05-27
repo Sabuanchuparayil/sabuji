@@ -3,6 +3,7 @@ import { defaultTransactionalFromHeader, publicAppOrigin, sendPlunkTransactional
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
+import { getServiceUrl } from "./env";
 
 type PulseLeadTemplates = {
   emailVerifySubject: string;
@@ -39,8 +40,12 @@ function interpolate(template: string, vars: Record<string, string>): string {
 }
 
 async function fetchTemplates(): Promise<PulseLeadTemplates> {
-  const platformUrl = process.env.PLATFORM_SERVICE_URL?.trim()?.replace(/\/$/, "");
-  if (!platformUrl) return DEFAULT_TEMPLATES;
+  let platformUrl: string;
+  try {
+    platformUrl = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  } catch {
+    return DEFAULT_TEMPLATES;
+  }
   try {
     const res = await internalFetch(`${platformUrl}/internal/pulse-lead-message-templates`, {
       signal: AbortSignal.timeout(8000),
@@ -71,7 +76,9 @@ async function emailSendContext(): Promise<{
   const configured =
     (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
-    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+    configured && !configured.includes("railway.app") && !configured.includes("railway.internal")
+      ? configured
+      : publicAppOrigin();
   const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
   const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {
