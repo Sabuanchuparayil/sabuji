@@ -42,7 +42,12 @@ export async function GET(request: NextRequest) {
     Accept: "text/event-stream",
   };
   const ist = bffInternalServiceToken();
-  if (ist) headers["x-internal-token"] = ist;
+  if (ist && payload.sub) {
+    headers["x-internal-token"] = ist;
+    headers["x-user-id"] = payload.sub;
+    headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
+    if (payload.agencyId) headers["x-agency-id"] = payload.agencyId;
+  }
 
   let upstream: Response;
   try {

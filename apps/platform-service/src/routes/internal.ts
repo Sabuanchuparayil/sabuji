@@ -805,6 +805,10 @@ const SETTINGS_ALLOWLIST = new Set([
   "PLUNK_API_BASE_URL",
   "EMAIL_FROM",
   "PLATFORM_NAME",
+  "PLATFORM_LOGO_URL",
+  "PLATFORM_FAVICON_URL",
+  "PLATFORM_PRIMARY_COLOR",
+  "PLATFORM_TAGLINE",
   /** Social listening (social-service mention poller) */
   "TWITTER_BEARER_TOKEN",
   /** Pulse footprint — clients-service online footprint & social-service mention poller */
