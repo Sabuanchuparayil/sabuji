@@ -392,7 +392,7 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { competitorWebsites: true, agencyId: true, industry: true },
+    select: { competitorWebsites: true, agencyId: true, industry: true, businessName: true, presenceScore: true },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
 
@@ -485,6 +485,17 @@ router.post("/scan", ensureAgencyWrite, async (req: any, res) => {
       });
     } catch {
       // Non-fatal — scan will be picked up by next scheduled trend run
+    }
+
+    if (client.agencyId) {
+      const { notifyCompetitorPulseCompleteEmails } = await import("../lib/send-action-email");
+      await notifyCompetitorPulseCompleteEmails({
+        clientId,
+        agencyId: client.agencyId,
+        businessName: client.businessName ?? "Brand",
+        score: String(client.presenceScore ?? "—"),
+        competitorCount: String(targets.length),
+      }).catch(() => {});
     }
   })().catch((err) => {
     svcLog.error(`[competitor-scan] Background scan failed for client ${clientId}:`, err);

@@ -223,6 +223,16 @@ Return JSON with:
 
     if (agencyId) recordUsage(agencyId, "intelligence");
     incrementClientSpent(clientId, creditCost);
+    void import("../lib/send-action-email").then(async ({ notifyStrategyReadyEmails, getAppBase, buildAppLink }) => {
+      const appBase = await getAppBase();
+      return notifyStrategyReadyEmails({
+        clientId,
+        businessName: client.businessName ?? "Client",
+        type: "Brand Intelligence Brief",
+        creatorUserId: req.user?.sub,
+        viewUrl: buildAppLink(appBase, `/dashboard/${clientId}/intelligence`),
+      });
+    }).catch(() => {});
     return res.json({ brief });
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);

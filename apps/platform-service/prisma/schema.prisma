@@ -608,4 +608,21 @@ model SettingValidationRule {
   @@schema("platform")
 }
 
+/// Admin-editable transactional email templates for action triggers.
+model EmailTemplate {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?
+  subject     String
+  htmlBody    String   @db.Text
+  enabled     Boolean  @default(true)
+  variables   Json?
+  category    String   @default("transactional")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@schema("platform")
+}
+
 // Note: Relationship fields for Agency model added above

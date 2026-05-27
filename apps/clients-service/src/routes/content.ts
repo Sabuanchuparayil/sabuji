@@ -707,6 +707,25 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
       if (agencyId) recordUsage(agencyId, "content");
       incrementClientSpent(clientId, 1);
+      void (async () => {
+        const { sendActionEmail, fetchUserById, getAppBase, buildAppLink, shouldSendContentGeneratedEmail } =
+          await import("../lib/send-action-email");
+        if (!shouldSendContentGeneratedEmail(req.user.sub, clientId, 1)) return;
+        const creator = await fetchUserById(req.user.sub);
+        if (!creator?.email) return;
+        const appBase = await getAppBase();
+        await sendActionEmail({
+          slug: "content_generated",
+          to: creator.email,
+          variables: {
+            name: creator.name || "there",
+            brandName: client.businessName ?? "Brand",
+            platform: platform,
+            postCount: "1",
+            studioUrl: buildAppLink(appBase, `/dashboard/${clientId}/studio`),
+          },
+        });
+      })().catch(() => {});
       return res.status(201).json({
         ...item,
         ...(voiceScore !== undefined ? { voiceScore, voiceNotes } : {}),
@@ -995,6 +1014,26 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
 
     if (agencyId) recordUsage(agencyId, "content_batch", created.length);
     incrementClientSpent(clientId, created.length);
+    void (async () => {
+      const { sendActionEmail, fetchUserById, getAppBase, buildAppLink, shouldSendContentGeneratedEmail } =
+        await import("../lib/send-action-email");
+      if (!shouldSendContentGeneratedEmail(req.user.sub, clientId, created.length)) return;
+      const creator = await fetchUserById(req.user.sub);
+      if (!creator?.email) return;
+      const appBase = await getAppBase();
+      const platforms = [...new Set(created.map((c) => c.platform))].join(", ");
+      await sendActionEmail({
+        slug: "content_generated",
+        to: creator.email,
+        variables: {
+          name: creator.name || "there",
+          brandName: client.businessName ?? "Brand",
+          platform: platforms || "social",
+          postCount: String(created.length),
+          studioUrl: buildAppLink(appBase, `/dashboard/${clientId}/studio`),
+        },
+      });
+    })().catch(() => {});
     return res.status(201).json(created);
   } catch (e) {
     svcLog.error("Batch content error:", e);

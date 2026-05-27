@@ -179,6 +179,22 @@ router.post("/", async (req: any, res) => {
         await prisma.clientSocialHandle.createMany({ data: handleData });
       }
     }
+    void (async () => {
+      const { sendActionEmail, fetchUserById, getAppBase, buildAppLink } = await import("../lib/send-action-email");
+      const creator = await fetchUserById(req.user.sub);
+      if (!creator?.email) return;
+      const appBase = await getAppBase();
+      await sendActionEmail({
+        slug: "brand_created",
+        to: creator.email,
+        variables: {
+          name: creator.name || "there",
+          brandName: safeBusinessName,
+          industry: safeIndustry,
+          dashboardUrl: buildAppLink(appBase, `/dashboard/${client.id}`),
+        },
+      });
+    })().catch(() => {});
     return res.status(201).json(client);
   } catch (createErr) {
     throw createErr;

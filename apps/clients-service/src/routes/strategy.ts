@@ -361,19 +361,6 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
 
     const admins = await prisma.clientStakeholder.findMany({ where: { clientId, role: "CLIENT_ADMIN" }, select: { userId: true } });
     if (admins.length > 0) {
-      const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
-      const ids = admins.map((a) => a.userId).join(",");
-      internalFetch(`${authUrl}/internal/users?ids=${ids}`)
-        .then((uRes) => uRes.ok ? uRes.json() : [])
-        .then((users: { id: string; email?: string }[]) => {
-          const emails = users.map((u) => u.email).filter(Boolean) as string[];
-          if (emails.length) {
-            import("../lib/email").then(({ sendStrategyReadyEmail }) =>
-              sendStrategyReadyEmail(emails, client.businessName ?? "Client").catch(() => {})
-            ).catch(() => {});
-          }
-        })
-        .catch(() => {});
       import("../lib/notify-in-app").then(({ createNotifications }) =>
         createNotifications({
           userIds: admins.map((a) => a.userId),
@@ -386,6 +373,14 @@ router.post("/", aiRateLimit("strategy"), async (req: any, res) => {
         }).catch(() => {})
       ).catch(() => {});
     }
+    void import("../lib/send-action-email").then(({ notifyStrategyReadyEmails }) =>
+      notifyStrategyReadyEmails({
+        clientId,
+        businessName: client.businessName ?? "Client",
+        type: "Marketing Strategy",
+        creatorUserId: req.user?.sub,
+      })
+    ).catch(() => {});
     dispatchWebhook(clientId, "strategy.generated", {
       strategyId: saved.id, clientId, title: saved.strategyTitle,
     }).catch(() => {});

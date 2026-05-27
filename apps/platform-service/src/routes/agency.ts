@@ -6,7 +6,6 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
-import { sendAgencyInviteEmail } from "../lib/email";
 import { getPlanLimitsForAgency } from "../lib/plan-limits";
 import { hasClientPortalAccess } from "../lib/client-portal-access";
 import { testProviderConnection } from "../lib/test-provider";
@@ -455,7 +454,31 @@ router.post("/invites", async (req: any, res) => {
   });
   const baseUrl = publicAppOrigin();
   const inviteLink = `${baseUrl}/auth/accept-agency-invite?token=${token}`;
-  await sendAgencyInviteEmail(invite.email, inviteLink, agency?.name ?? "Agency").catch(() => {});
+  void (async () => {
+    const { sendActionEmail } = await import("../lib/send-action-email");
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+    let inviterName = "A team member";
+    try {
+      const uRes = await internalFetch(`${authUrl}/internal/users?ids=${encodeURIComponent(req.user.sub)}`);
+      if (uRes.ok) {
+        const users = (await uRes.json()) as { name?: string }[];
+        if (users[0]?.name) inviterName = users[0].name;
+      }
+    } catch {
+      /* ignore */
+    }
+    await sendActionEmail({
+      slug: "team_member_invited",
+      to: invite.email,
+      variables: {
+        inviteeName: invite.email.split("@")[0],
+        inviterName,
+        teamName: agency?.name ?? "Agency",
+        role: invite.agencyRole.replace(/_/g, " "),
+        acceptUrl: inviteLink,
+      },
+    });
+  })().catch(() => {});
   return res.status(201).json({
     invite: { id: invite.id, email: invite.email, agencyRole: invite.agencyRole, expiresAt: invite.expiresAt },
     inviteLink,

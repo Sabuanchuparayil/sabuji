@@ -289,15 +289,12 @@ router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
     await autoApproveVerifiedPulseLead(row.id);
   } catch (err) {
     svcLog.error("[pulse-lead verify-email] auto-approve failed:", err instanceof Error ? err.message : err);
+    return res
+      .status(500)
+      .send("Verification succeeded but setup failed. Please contact support.");
   }
 
-  const configured =
-    (await resolveSetting("APP_URL"))?.replace(/\/$/, "") ||
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    process.env.BASE_URL?.replace(/\/$/, "") ||
-    "";
-  const base =
-    configured && !configured.includes("railway.app") ? configured : publicAppOrigin();
+  const base = await pulseLeadAppBase();
   return res.redirect(302, `${base}/pulse-scan?emailVerified=1`);
 });
 

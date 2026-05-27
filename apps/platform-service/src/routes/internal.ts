@@ -481,6 +481,22 @@ router.post("/create-agency-with-user", async (req, res) => {
         body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
       }).catch((e: unknown) => svcLog.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
     }
+    void (async () => {
+      const { sendActionEmail, appBaseUrl } = await import("../lib/send-action-email");
+      const base = appBaseUrl();
+      await sendActionEmail({
+        slug: "welcome_onboarding",
+        to: normalizedEmail,
+        variables: {
+          name: String(name).trim(),
+          email: normalizedEmail,
+          agencyName: agency.name,
+          loginUrl: `${base}/dashboard`,
+          helpUrl: `${base}/help`,
+          featuresUrl: `${base}/features`,
+        },
+      });
+    })().catch((e: unknown) => svcLog.warn("[create-agency-with-user] welcome email failed:", e));
     return res.status(201).json({ agency: { id: agency.id, name: agency.name }, user: userData });
   } catch (e) {
     svcLog.error("[create-agency-with-user] error:", e);
@@ -704,6 +720,20 @@ router.get("/pulse-chatbot-public", async (_req, res) => {
     /* fall through */
   }
   return res.json({ agentNames: DEFAULT_PULSE_AGENT_NAMES });
+});
+
+/** GET /internal/email-template/:slug — action email template for other services */
+router.get("/email-template/:slug", async (req, res) => {
+  const { slug } = req.params;
+  const row = await prisma.emailTemplate.findUnique({ where: { slug } });
+  if (!row) return res.status(404).json({ error: "Template not found" });
+  return res.json({
+    slug: row.slug,
+    subject: row.subject,
+    htmlBody: row.htmlBody,
+    enabled: row.enabled,
+    variables: row.variables,
+  });
 });
 
 /** GET /internal/agency/:agencyId/ai-config - for AI key resolution. Query: ?action=strategy|content|discovery|trend_analysis */

@@ -166,6 +166,16 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
     if (agencyId) recordUsage(agencyId, "brand_voice");
     incrementClientSpent(clientId, creditCost);
+    void import("../lib/send-action-email").then(async ({ notifyStrategyReadyEmails, getAppBase, buildAppLink }) => {
+      const appBase = await getAppBase();
+      return notifyStrategyReadyEmails({
+        clientId,
+        businessName: client.businessName ?? "Client",
+        type: "Brand Voice DNA",
+        creatorUserId: req.user?.sub,
+        viewUrl: buildAppLink(appBase, `/dashboard/${clientId}/brand-voice`),
+      });
+    }).catch(() => {});
     return res.json({ voiceDna, language });
   } catch (e) {
     if (agencyId) await refundCredits(agencyId, creditCost);

@@ -3,7 +3,6 @@ import crypto from "crypto";
 import { prisma } from "../lib/db";
 import { canAccessClient, canManageStakeholders } from "../lib/access";
 import { internalFetch } from "../lib/internal-fetch";
-import { sendClientInviteEmail } from "../lib/email";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { getServiceUrl } from "../lib/env";
 import { clientPortalEnabledForAgencyId } from "../lib/client-portal";
@@ -106,7 +105,21 @@ router.post("/", async (req: any, res) => {
   });
   const inviteLink = `${getBaseUrl()}/auth/accept-invite?token=${token}`;
   const client = await prisma.client.findUnique({ where: { id: clientId }, select: { businessName: true } });
-  await sendClientInviteEmail(invite.email, inviteLink, client?.businessName ?? "the client").catch(() => {});
+  void (async () => {
+    const { sendActionEmail, fetchUserById } = await import("../lib/send-action-email");
+    const inviter = await fetchUserById(req.user.sub);
+    await sendActionEmail({
+      slug: "team_member_invited",
+      to: invite.email,
+      variables: {
+        inviteeName: invite.email.split("@")[0],
+        inviterName: inviter?.name || "A team member",
+        teamName: client?.businessName ?? "Brand portal",
+        role: invite.role.replace(/_/g, " "),
+        acceptUrl: inviteLink,
+      },
+    });
+  })().catch(() => {});
   return res.status(201).json({
     invite: { id: invite.id, email: invite.email, role: invite.role, expiresAt: invite.expiresAt },
     inviteLink,

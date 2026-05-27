@@ -35,6 +35,8 @@ export { normalizeGeminiModelId, DEFAULT_GEMINI_API_MODEL } from "./gemini-model
 export { baseLogger, svcLog, childLogger, correlationIdMiddleware, requestLogMiddleware, reportError, type Logger } from "./logger";
 export { isValidEmail, isValidUrl, isValidTimezone, isValidCurrency, sanitizeString, parsePaginationParams } from "./validation";
 export { validatePassword, PASSWORD_REQUIREMENTS_SUMMARY, type PasswordValidation } from "./password-policy";
+export { renderActionEmail } from "./render-action-email";
+export { ACTION_EMAIL_SLUGS, type ActionEmailSlug } from "./action-email-slugs";
 export { ErrorCodes, createAppError, sendError, type AppError, type ErrorCode } from "./errors";
 export { validateRequired, validateEmail, validateLength, validatePagination, validateEnum, sanitize, checkTenantIsolation } from "./schemas";
 export { enableGracefulShutdown } from "./graceful-shutdown";

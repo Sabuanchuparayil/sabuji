@@ -936,6 +936,99 @@ router.put("/pulse-lead-templates", async (req: any, res) => {
   return res.json(merged);
 });
 
+/** GET /admin/email-templates — list action email templates */
+router.get("/email-templates", async (_req, res) => {
+  const rows = await prisma.emailTemplate.findMany({
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+  });
+  return res.json(
+    rows.map((r: (typeof rows)[number]) => ({
+      id: r.id,
+      slug: r.slug,
+      name: r.name,
+      description: r.description,
+      subject: r.subject,
+      htmlBody: r.htmlBody,
+      enabled: r.enabled,
+      variables: r.variables,
+      category: r.category,
+      updatedAt: r.updatedAt,
+    }))
+  );
+});
+
+/** GET /admin/email-templates/:slug */
+router.get("/email-templates/:slug", async (req, res) => {
+  const row = await prisma.emailTemplate.findUnique({ where: { slug: req.params.slug } });
+  if (!row) return res.status(404).json({ error: "Template not found" });
+  return res.json(row);
+});
+
+/** PUT /admin/email-templates/:slug */
+router.put("/email-templates/:slug", async (req: any, res) => {
+  const { slug } = req.params;
+  const existing = await prisma.emailTemplate.findUnique({ where: { slug } });
+  if (!existing) return res.status(404).json({ error: "Template not found" });
+
+  const { subject, htmlBody, enabled, description } = req.body ?? {};
+  const data: Record<string, unknown> = {};
+  if (typeof subject === "string" && subject.trim()) data.subject = subject.trim();
+  if (typeof htmlBody === "string") data.htmlBody = htmlBody;
+  if (typeof enabled === "boolean") data.enabled = enabled;
+  if (typeof description === "string") data.description = description.trim() || null;
+
+  if (Object.keys(data).length === 0) {
+    return res.status(400).json({ error: "No valid fields to update" });
+  }
+
+  const updated = await prisma.emailTemplate.update({
+    where: { slug },
+    data: data as any,
+  });
+  await logAdminAction(req.user.sub, "email_template.update", "EmailTemplate", slug, { enabled: updated.enabled });
+  return res.json(updated);
+});
+
+/** POST /admin/email-templates/:slug/test — send test email to admin */
+router.post("/email-templates/:slug/test", async (req: any, res) => {
+  const { slug } = req.params;
+  const to = typeof req.body?.to === "string" && req.body.to.includes("@")
+    ? req.body.to.trim().toLowerCase()
+    : req.user?.email;
+  if (!to) return res.status(400).json({ error: "Recipient email required" });
+
+  const { sendActionEmail } = await import("../lib/send-action-email");
+  const sampleVars: Record<string, string> = {
+    name: "Alex",
+    brandName: "Sample Brand Co.",
+    industry: "Technology",
+    dashboardUrl: "https://www.sabujipro.com/dashboard/sample",
+    email: to,
+    agencyName: "Alex's Workspace",
+    loginUrl: "https://www.sabujipro.com/dashboard",
+    helpUrl: "https://www.sabujipro.com/help",
+    featuresUrl: "https://www.sabujipro.com/features",
+    type: "Marketing Strategy",
+    viewUrl: "https://www.sabujipro.com/dashboard/sample/strategy",
+    platform: "Instagram",
+    postCount: "5",
+    studioUrl: "https://www.sabujipro.com/dashboard/sample/studio",
+    inviteeName: "Alex",
+    inviterName: "Jordan",
+    teamName: "Sample Agency",
+    role: "Editor",
+    acceptUrl: "https://www.sabujipro.com/auth/accept-agency-invite?token=test",
+    score: "72",
+    competitorCount: "3",
+    reportUrl: "https://www.sabujipro.com/dashboard/sample/competitors",
+    brand: "Sabuji",
+  };
+
+  const ok = await sendActionEmail({ slug, to, variables: sampleVars });
+  if (!ok) return res.status(503).json({ error: "Failed to send test email. Check Plunk configuration." });
+  return res.json({ ok: true, to });
+});
+
 /** GET /admin/roles - list custom roles */
 router.get("/roles", async (_req, res) => {
   const roles = await prisma.customRole.findMany({
