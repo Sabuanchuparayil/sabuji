@@ -28,11 +28,30 @@ if [[ -z "$STATUS_JSON" ]]; then
 fi
 
 # Generate secrets (same across services where needed)
+# IMPORTANT: ENCRYPTION_KEY encrypts admin panel settings in the DB. Changing it makes
+# all stored settings unreadable. Always export the EXISTING key before re-running.
 JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
 NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(openssl rand -hex 32)}"
 INTERNAL_TOKEN="${INTERNAL_SERVICE_TOKEN:-$(openssl rand -hex 32)}"
-ENCRYPTION_KEY="${ENCRYPTION_KEY:-$(openssl rand -hex 32)}"
-ENCRYPTION_SALT="${ENCRYPTION_SALT:-$(openssl rand -hex 16)}"
+if [[ -z "${ENCRYPTION_KEY:-}" ]]; then
+  # Try to read existing key from Railway to avoid generating a new one that orphans DB data
+  EXISTING_ENC=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_KEY=' | cut -d= -f2-)
+  if [[ -n "$EXISTING_ENC" ]]; then
+    ENCRYPTION_KEY="$EXISTING_ENC"
+    echo "  (reusing existing ENCRYPTION_KEY from platform-service)"
+  else
+    ENCRYPTION_KEY="$(openssl rand -hex 32)"
+    echo "  (generated NEW ENCRYPTION_KEY — save it securely)"
+  fi
+fi
+if [[ -z "${ENCRYPTION_SALT:-}" ]]; then
+  EXISTING_SALT=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_SALT=' | cut -d= -f2-)
+  if [[ -n "$EXISTING_SALT" ]]; then
+    ENCRYPTION_SALT="$EXISTING_SALT"
+  else
+    ENCRYPTION_SALT="$(openssl rand -hex 16)"
+  fi
+fi
 
 # URLs from env or try to fetch via CLI (railway domain -s <service>)
 # Optional: set CANONICAL_PUBLIC_URL=https://www.sabujipro.com so NEXTAUTH_URL / BASE_URL use your
