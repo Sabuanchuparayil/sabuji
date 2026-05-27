@@ -35,7 +35,7 @@ NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(openssl rand -hex 32)}"
 INTERNAL_TOKEN="${INTERNAL_SERVICE_TOKEN:-$(openssl rand -hex 32)}"
 if [[ -z "${ENCRYPTION_KEY:-}" ]]; then
   # Try to read existing key from Railway to avoid generating a new one that orphans DB data
-  EXISTING_ENC=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_KEY=' | cut -d= -f2-)
+  EXISTING_ENC=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_KEY=' | cut -d= -f2- || true)
   if [[ -n "$EXISTING_ENC" ]]; then
     ENCRYPTION_KEY="$EXISTING_ENC"
     echo "  (reusing existing ENCRYPTION_KEY from platform-service)"
@@ -45,7 +45,7 @@ if [[ -z "${ENCRYPTION_KEY:-}" ]]; then
   fi
 fi
 if [[ -z "${ENCRYPTION_SALT:-}" ]]; then
-  EXISTING_SALT=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_SALT=' | cut -d= -f2-)
+  EXISTING_SALT=$(railway variable list -s platform-service --kv 2>/dev/null | grep '^ENCRYPTION_SALT=' | cut -d= -f2- || true)
   if [[ -n "$EXISTING_SALT" ]]; then
     ENCRYPTION_SALT="$EXISTING_SALT"
   else
