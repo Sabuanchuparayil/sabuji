@@ -474,12 +474,28 @@ router.post("/create-agency-with-user", async (req, res) => {
     }
 
     const userData = await createUserRes.json();
+    const createdUserId = userData?.user?.id as string | undefined;
+    let pulseClientId: string | null = null;
     if (pulseToken) {
-      await internalFetch(`${clientsUrl}/internal/pulse-leads/complete-signup`, {
+      const completeRes = await internalFetch(`${clientsUrl}/internal/pulse-leads/complete-signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: pulseToken, email: normalizedEmail }),
-      }).catch((e: unknown) => svcLog.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e));
+        body: JSON.stringify({
+          token: pulseToken,
+          email: normalizedEmail,
+          agencyId: agency.id,
+          ...(createdUserId ? { userId: createdUserId } : {}),
+        }),
+      }).catch((e: unknown) => {
+        svcLog.warn("[create-agency-with-user] pulse-lead complete-signup failed:", e);
+        return null;
+      });
+      if (completeRes?.ok) {
+        const completeData = (await completeRes.json().catch(() => ({}))) as { clientId?: string };
+        if (typeof completeData.clientId === "string") pulseClientId = completeData.clientId;
+      } else if (completeRes) {
+        svcLog.warn("[create-agency-with-user] pulse-lead complete-signup non-OK:", completeRes.status);
+      }
     }
     void (async () => {
       const { sendActionEmail, appBaseUrl } = await import("../lib/send-action-email");
@@ -497,7 +513,11 @@ router.post("/create-agency-with-user", async (req, res) => {
         },
       });
     })().catch((e: unknown) => svcLog.warn("[create-agency-with-user] welcome email failed:", e));
-    return res.status(201).json({ agency: { id: agency.id, name: agency.name }, user: userData });
+    return res.status(201).json({
+      agency: { id: agency.id, name: agency.name },
+      user: userData,
+      ...(pulseClientId ? { pulseClientId } : {}),
+    });
   } catch (e) {
     svcLog.error("[create-agency-with-user] error:", e);
     return res.status(500).json({ error: "Failed to create account" });
@@ -868,6 +888,10 @@ const SETTINGS_ALLOWLIST = new Set([
   "TWITTER_CLIENT_SECRET",
   "LINKEDIN_CLIENT_ID",
   "LINKEDIN_CLIENT_SECRET",
+  /** Billing (Stripe) — Next.js BFF checkout + webhooks */
+  "STRIPE_SECRET_KEY",
+  "STRIPE_PUBLISHABLE_KEY",
+  "STRIPE_WEBHOOK_SECRET",
 ]);
 
 router.get("/settings/:keys", async (req, res) => {

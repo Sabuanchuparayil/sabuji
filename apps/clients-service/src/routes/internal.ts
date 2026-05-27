@@ -1071,6 +1071,8 @@ router.post("/pulse-leads/assert-valid-signup-token", async (req, res) => {
 router.post("/pulse-leads/complete-signup", async (req, res) => {
   const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const agencyId = typeof req.body?.agencyId === "string" ? req.body.agencyId.trim() : "";
+  const userId = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
   if (!token || !email) return res.status(400).json({ error: "token and email required" });
   const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
   const validStatuses = new Set(["approved", "link_sent"]);
@@ -1087,7 +1089,19 @@ router.post("/pulse-leads/complete-signup", async (req, res) => {
     where: { id: row.id },
     data: { status: "registered", magicToken: null, registeredAt: new Date() },
   });
-  return res.json({ ok: true });
+
+  let clientId: string | null = null;
+  if (agencyId && userId) {
+    try {
+      const { provisionBrandFromPulseLead } = await import("../lib/pulse-lead-provision-brand");
+      const provisioned = await provisionBrandFromPulseLead({ lead: row, agencyId, userId });
+      clientId = provisioned?.clientId ?? null;
+    } catch (err) {
+      svcLog.warn("[pulse-leads/complete-signup] brand provision failed:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  return res.json({ ok: true, ...(clientId ? { clientId } : {}) });
 });
 
 /** GET /internal/listening/active-keywords — for mention poll (social-service / cron) */

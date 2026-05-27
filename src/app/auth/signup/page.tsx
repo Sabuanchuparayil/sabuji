@@ -213,13 +213,17 @@ function SignupForm() {
       return false;
     }
 
+    const signupData = (await response.json().catch(() => ({}))) as { pulseClientId?: string };
+    const pulseClientId =
+      typeof signupData.pulseClientId === "string" ? signupData.pulseClientId : null;
+
     const loginRes = await fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
     if (loginRes.ok) {
-      router.push('/dashboard/welcome');
+      router.push(pulseClientId ? `/dashboard/${pulseClientId}` : '/dashboard/welcome');
     } else {
       router.push('/auth/login');
     }

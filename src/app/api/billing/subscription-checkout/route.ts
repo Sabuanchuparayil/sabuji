@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
+import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
 
 interface JwtPayload {
   sub: string;
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const stripeSecret = process.env.STRIPE_SECRET_KEY?.trim();
+  const { secretKey: stripeSecret } = await resolveStripeSettings();
   if (!stripeSecret) {
     return NextResponse.json(
       { error: "Billing is not configured. Contact your administrator." },

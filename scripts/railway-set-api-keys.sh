@@ -21,6 +21,10 @@
 #   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET (or GOOGLE_*)
 #   OPENAI_API_KEY (clients-service, for creatives)
 #   GOOGLE_AI_KEY or GEMINI_API_KEY (clients-service, if using Google AI provider)
+#   Stripe billing (required for credit packs / subscriptions on bff):
+#     STRIPE_SECRET_KEY (sk_live_... or sk_test_...)
+#     STRIPE_PUBLISHABLE_KEY (pk_...)
+#     STRIPE_WEBHOOK_SECRET (whsec_... — for /api/billing/webhook credit delivery)
 #   Pulse “online footprint” on clients-service (optional; configure any subset):
 #     SERPER_API_KEY (Serper.dev — web search in Pulse footprint)
 #     NEWS_API_KEY (newsapi.org)
@@ -105,6 +109,22 @@ if [[ -n "$GEMINI_API_KEY" ]]; then
   set_var "intelligence-service" "GEMINI_API_KEY" "$GEMINI_API_KEY"
 fi
 
+# --- Stripe billing (bff + platform-service env fallback for admin resolveSetting) ---
+if [[ -n "$STRIPE_SECRET_KEY" ]]; then
+  set_var "bff" "STRIPE_SECRET_KEY" "$STRIPE_SECRET_KEY"
+  set_var "platform-service" "STRIPE_SECRET_KEY" "$STRIPE_SECRET_KEY"
+else
+  echo "  Skip: STRIPE_SECRET_KEY not set (credit pack checkout returns 503 until set)"
+fi
+if [[ -n "$STRIPE_PUBLISHABLE_KEY" ]]; then
+  set_var "bff" "STRIPE_PUBLISHABLE_KEY" "$STRIPE_PUBLISHABLE_KEY"
+  set_var "platform-service" "STRIPE_PUBLISHABLE_KEY" "$STRIPE_PUBLISHABLE_KEY"
+fi
+if [[ -n "$STRIPE_WEBHOOK_SECRET" ]]; then
+  set_var "bff" "STRIPE_WEBHOOK_SECRET" "$STRIPE_WEBHOOK_SECRET"
+  set_var "platform-service" "STRIPE_WEBHOOK_SECRET" "$STRIPE_WEBHOOK_SECRET"
+fi
+
 # --- Pulse online footprint (optional: clients-service only; not stored in Admin UI) ---
 if [[ -n "$SERPER_API_KEY" ]]; then
   set_var "clients-service" "SERPER_API_KEY" "$SERPER_API_KEY"
@@ -182,4 +202,4 @@ fi
 echo ""
 echo "Done. Verify with: railway variable list -s <service>"
 echo "Required for AI: CLAUDE_API_KEY on clients-service (and optionally social-service)."
-echo "Optional: PLUNK_API_KEY, OPENAI_API_KEY, footprint keys (SERPER_API_KEY, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, NEWS_API_FROM_DAYS), and social OAuth keys as above."
+echo "Optional: PLUNK_API_KEY, STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET, OPENAI_API_KEY, footprint keys (SERPER_API_KEY, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, NEWS_API_FROM_DAYS), and social OAuth keys as above."

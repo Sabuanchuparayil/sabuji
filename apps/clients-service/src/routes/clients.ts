@@ -208,9 +208,15 @@ router.post("/preview-website", async (req: any, res) => {
   if (!raw || typeof raw !== "string" || raw.trim().length < 4) {
     return res.status(400).json({ error: "url is required" });
   }
+  const businessName =
+    typeof req.body?.businessName === "string" && req.body.businessName.trim()
+      ? req.body.businessName.trim()
+      : undefined;
   try {
-    const { handles, byPlatform, followerCounts } = await fetchSocialHandlesFromWebsiteUrl(raw);
-    return res.json({ handles, byPlatform, followerCounts });
+    const { handles, byPlatform, followerCounts, source } = await fetchSocialHandlesFromWebsiteUrl(raw, {
+      businessName,
+    });
+    return res.json({ handles, byPlatform, followerCounts, ...(source ? { source } : {}) });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not fetch website";
     return res.status(422).json({ error: msg });

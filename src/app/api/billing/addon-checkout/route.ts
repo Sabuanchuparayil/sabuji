@@ -6,6 +6,7 @@ import { getBaseUrl } from "@/lib/env";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { FEATURE_ADDONS } from "@/lib/plans-public-fallback";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
+import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
 
 interface JwtPayload {
   sub: string;
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Partner account required" }, { status: 403 });
   }
 
-  const stripeSecret = process.env.STRIPE_SECRET_KEY?.trim();
+  const { secretKey: stripeSecret } = await resolveStripeSettings();
   if (!stripeSecret) {
     return NextResponse.json({ error: "Billing is not configured. Contact your administrator." }, { status: 503 });
   }

@@ -1321,8 +1321,9 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   PLUNK_API_KEY:        { label: "Email Service (Plunk) — secret API key (sk_…)", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
   PLUNK_API_BASE_URL:   { label: "Plunk API base URL — leave blank for legacy https://api.useplunk.com; set to https://next-api.useplunk.com if your account lives on Plunk's new platform", category: "platform", envKey: "PLUNK_API_BASE_URL" },
   NOTIFY_EMAIL_FROM:    { label: "Transactional email sender (e.g. Sabuji <noreply@sabujipro.com>)", category: "platform", envKey: "NOTIFY_EMAIL_FROM" },
-  STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", sensitive: true },
-  STRIPE_PUBLISHABLE_KEY: { label: "Billing (Stripe) Publishable Key", category: "platform", envKey: "STRIPE_PUBLISHABLE_KEY", sensitive: false },
+  STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", service: "bff", sensitive: true },
+  STRIPE_PUBLISHABLE_KEY: { label: "Billing (Stripe) Publishable Key", category: "platform", envKey: "STRIPE_PUBLISHABLE_KEY", service: "bff", sensitive: false },
+  STRIPE_WEBHOOK_SECRET: { label: "Billing (Stripe) Webhook Signing Secret", category: "platform", envKey: "STRIPE_WEBHOOK_SECRET", service: "bff", sensitive: true },
   EMAIL_FROM:           { label: "Email Sender Address", category: "branding", envKey: "EMAIL_FROM" },
   PLATFORM_NAME:        { label: "Platform Name", category: "branding", envKey: "PLATFORM_NAME" },
   APP_URL:              { label: "App / Portal Base URL", category: "branding", envKey: "APP_URL" },
@@ -1500,7 +1501,16 @@ router.get("/settings", async (_req, res) => {
         try {
           maskedValue = maskKey(decrypt(row.value));
           source = "database";
-        } catch { maskedValue = "(decryption failed)"; source = "database"; }
+        } catch {
+          // Row exists but was encrypted with a previous ENCRYPTION_KEY — fall back to env for display.
+          if (def.envKey && process.env[def.envKey]?.trim()) {
+            maskedValue = maskKey(process.env[def.envKey]!.trim());
+            source = "environment";
+          } else {
+            maskedValue = "(decryption failed — re-save this key in admin)";
+            source = "database";
+          }
+        }
       } else if (def.envKey && process.env[def.envKey]?.trim()) {
         maskedValue = maskKey(process.env[def.envKey]!.trim());
         source = "environment";

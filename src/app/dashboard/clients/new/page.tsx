@@ -69,7 +69,7 @@ function OnboardingWizardContent() {
   const [fetchingSocial, setFetchingSocial] = useState(false);
   const [socialFetchNote, setSocialFetchNote] = useState<string | null>(null);
   const [discoveryComplete, setDiscoveryComplete] = useState(false);
-  const discoveryTriggered = useRef(false);
+  const lastDiscoveryKey = useRef('');
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -88,12 +88,14 @@ function OnboardingWizardContent() {
   useEffect(() => {
     const url = websiteUrl.trim();
     if (url.length < 8) {
-      discoveryTriggered.current = false;
+      lastDiscoveryKey.current = '';
       return;
     }
+    const businessName = profile.businessName.trim();
+    const discoveryKey = `${url}|${businessName}`;
     const t = setTimeout(async () => {
-      if (discoveryTriggered.current) return;
-      discoveryTriggered.current = true;
+      if (lastDiscoveryKey.current === discoveryKey) return;
+      lastDiscoveryKey.current = discoveryKey;
       setFetchingSocial(true);
       setSocialFetchNote(null);
       setDiscoveryComplete(false);
@@ -101,7 +103,10 @@ function OnboardingWizardContent() {
         const res = await apiFetch('/api/clients/preview-website', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url }),
+          body: JSON.stringify({
+            url,
+            businessName: businessName || undefined,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -110,8 +115,9 @@ function OnboardingWizardContent() {
         }
         const byPlatform = data.byPlatform as Record<string, string> | undefined;
         const fc = data.followerCounts as Record<string, number | null> | undefined;
+        const source = data.source as string | undefined;
         if (fc) setFollowerCounts(fc);
-        if (byPlatform && typeof byPlatform === 'object') {
+        if (byPlatform && typeof byPlatform === 'object' && Object.keys(byPlatform).length > 0) {
           const detected = new Set<string>();
           setHandles((prev) => {
             const next = { ...prev };
@@ -123,10 +129,21 @@ function OnboardingWizardContent() {
                 detected.add(plat);
               }
             }
-            if (n > 0) setSocialFetchNote(`Found ${n} social profile(s) from your website.`);
+            if (n > 0) {
+              setSocialFetchNote(
+                source === 'search'
+                  ? `Found ${n} social profile${n !== 1 ? 's' : ''} via web search.`
+                  : `Found ${n} social profile${n !== 1 ? 's' : ''} from your website.`
+              );
+            }
             return next;
           });
           setAutoDetectedPlatforms(detected);
+          setDiscoveryComplete(true);
+        } else {
+          setSocialFetchNote(
+            'No social profiles found automatically. This site may load social links dynamically — add handles manually below.'
+          );
           setDiscoveryComplete(true);
         }
       } catch {
@@ -136,7 +153,7 @@ function OnboardingWizardContent() {
       }
     }, 1200);
     return () => clearTimeout(t);
-  }, [websiteUrl, apiFetch]);
+  }, [websiteUrl, profile.businessName, apiFetch]);
 
   const handleCreateClient = async () => {
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }

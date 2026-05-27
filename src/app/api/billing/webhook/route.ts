@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getServiceBaseUrl } from "@/lib/env";
 import { PLAN_MONTHLY_CREDITS } from "@/lib/plans-public-fallback";
+import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
 
 export const runtime = "nodejs";
 
@@ -41,7 +42,7 @@ async function unclaimIdempotency(eventId: string): Promise<void> {
 }
 
 export async function POST(req: NextRequest) {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  const { secretKey: stripeKey, webhookSecret } = await resolveStripeSettings();
   if (!webhookSecret) {
     console.error("STRIPE_WEBHOOK_SECRET not set");
     return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
@@ -53,7 +54,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing stripe-signature" }, { status: 400 });
   }
 
-  const stripeKey = process.env.STRIPE_SECRET_KEY?.trim();
   if (!stripeKey) {
     console.error("STRIPE_SECRET_KEY not set");
     return NextResponse.json({ error: "Billing not configured" }, { status: 503 });

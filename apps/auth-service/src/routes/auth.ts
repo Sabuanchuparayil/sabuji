@@ -302,7 +302,10 @@ router.post("/signup", loginRateLimit, async (req, res) => {
         data: { userId, action: "signup_gdpr_terms", ip: consentIp, userAgent: consentUa },
       }).catch(() => {});
     }
-    return res.status(201).json({ user: result.user });
+    return res.status(201).json({
+      user: result.user,
+      ...(typeof result.pulseClientId === "string" ? { pulseClientId: result.pulseClientId } : {}),
+    });
   } catch (e) {
     baseLogger.error({ err: e instanceof Error ? e.message : e }, "signup_error");
     return res.status(500).json({ error: "Internal server error" });

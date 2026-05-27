@@ -2,7 +2,7 @@
 
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { normalizeMarketingWebsiteUrl, normalizeMarketingSocialProfileUrl } from '@/lib/public-url-validation';
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 
@@ -121,6 +121,30 @@ function formatPulseScanMessage(name: string, scan: PulseScanResult): string {
     lines.push("Strong foundation — register free to unlock deeper competitive insights.");
   }
   return lines.join("\n");
+}
+
+/** Render bot chat text with clickable https links and safe word breaking for long URLs. */
+function renderChatText(text: string, linkify: boolean): ReactNode {
+  if (!linkify) return text;
+  const urlRe = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRe);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) => {
+    if (/^https?:\/\//.test(part)) {
+      return (
+        <a
+          key={i}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sky-400 underline underline-offset-2 break-all hover:text-sky-300"
+        >
+          {part}
+        </a>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
 
 export function PulseChatbot() {
@@ -416,7 +440,7 @@ export function PulseChatbot() {
         message += `\n\nRegister free to unlock your full Pulse report and dashboard.`;
       }
       if (safePath) {
-        message += `\n\nCreate your account: ${CANONICAL_SITE_ORIGIN.replace(/\/$/, "")}${safePath}`;
+        message += `\n\nWhen you're ready to register, tap the button below.`;
       } else {
         message += `\n\nVisit ${siteHost} to get started.`;
       }
@@ -567,9 +591,9 @@ export function PulseChatbot() {
         {chatMessages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
-              className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-100"}`}
+              className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap break-words ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-100"}`}
             >
-              {m.text}
+              {renderChatText(m.text, m.role === "bot")}
             </div>
           </div>
         ))}
@@ -862,6 +886,14 @@ export function PulseChatbot() {
 
         {step === "done" && pulseChatEnabled && (
           <div className="mt-2 space-y-3 border-t border-slate-700 pt-3">
+            {registrationPath && (
+              <a
+                href={registrationPath}
+                className="block w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold text-center hover:bg-indigo-500 transition-colors"
+              >
+                Create your free account →
+              </a>
+            )}
             {scanRunning && (
               <p className="text-xs text-slate-400 animate-pulse">Running your Pulse Check…</p>
             )}
@@ -897,14 +929,6 @@ export function PulseChatbot() {
                   View full report →
                 </a>
               </div>
-            )}
-            {registrationPath && (
-              <a
-                href={registrationPath}
-                className="block w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold text-center hover:bg-indigo-500 transition-colors"
-              >
-                Create your free account →
-              </a>
             )}
             <div className="space-y-2">
               <p className="text-xs text-slate-400">Have questions? Ask anything about Sabuji.</p>

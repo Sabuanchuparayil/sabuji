@@ -132,26 +132,61 @@ export function extractHeadingsFromHtml(html: string): string[] {
 
 /** Extract social profile URLs from raw HTML (mirrors pulse website crawl patterns). */
 export function extractSocialLinksFromHtml(html: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const add = (raw: string) => {
+    let u = raw.trim();
+    if (!u) return;
+    if (u.startsWith("//")) u = `https:${u}`;
+    if (!/^https?:\/\//i.test(u)) return;
+    if (/facebook\.com\/(?:share|sharer|login|dialog|plugins)/i.test(u)) return;
+    if (/instagram\.com\/(?:p|reel|stories|explore|accounts)\//i.test(u)) return;
+    const normalized = u.split("?")[0].replace(/\/+$/, "").toLowerCase();
+    if (seen.has(normalized)) return;
+    seen.add(normalized);
+    out.push(u.split("?")[0].replace(/\/+$/, "") || u);
+  };
+
   const socialPatterns = [
-    /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+/gi,
-    /https?:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9_.]+/gi,
+    /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+(?:\/[a-zA-Z0-9_.]+)?/gi,
+    /https?:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9_.]+(?:\/[a-zA-Z0-9_.]+)?/gi,
     /https?:\/\/(?:www\.)?linkedin\.com\/(?:company|in)\/[a-zA-Z0-9_-]+/gi,
     /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[a-zA-Z0-9_]+/gi,
     /https?:\/\/(?:www\.)?tiktok\.com\/@[a-zA-Z0-9_.]+/gi,
     /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[a-zA-Z0-9_-]+/gi,
   ];
-  const seen = new Set<string>();
-  const out: string[] = [];
   for (const pat of socialPatterns) {
-    const matches = html.match(pat) || [];
-    for (const m of matches) {
-      const lower = m.toLowerCase();
-      if (!seen.has(lower)) {
-        seen.add(lower);
-        out.push(m);
+    for (const m of html.match(pat) || []) add(m);
+  }
+
+  const hrefRe = /href=["']([^"']+)["']/gi;
+  let hrefMatch: RegExpExecArray | null;
+  while ((hrefMatch = hrefRe.exec(html)) !== null) {
+    const href = hrefMatch[1];
+    if (/instagram|facebook|linkedin|twitter|x\.com|tiktok|youtube/i.test(href)) add(href);
+  }
+
+  const ldBlocks =
+    html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
+  for (const block of ldBlocks) {
+    const inner = block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "");
+    try {
+      const parsed = JSON.parse(inner) as unknown;
+      const nodes = Array.isArray(parsed) ? parsed : [parsed];
+      for (const node of nodes) {
+        if (!node || typeof node !== "object") continue;
+        const sameAs = (node as { sameAs?: unknown }).sameAs;
+        const list = Array.isArray(sameAs) ? sameAs : sameAs ? [sameAs] : [];
+        for (const entry of list) {
+          if (typeof entry === "string") add(entry);
+        }
       }
+    } catch {
+      /* ignore malformed JSON-LD */
     }
   }
+
   return out;
 }
 
