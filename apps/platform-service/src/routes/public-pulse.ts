@@ -1,70 +1,10 @@
 import { Router } from "express";
-import { CANONICAL_SITE_ORIGIN, svcLog } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
-
-const PROSPECT_UA = `SabujiPulseProspect/1.0 (+${CANONICAL_SITE_ORIGIN})`;
+import { runProspectScan } from "../lib/prospect-scan";
 
 const router = Router();
-
-function extractMeta(html: string): { title?: string; metaDescription?: string; ogImage?: string } {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, "").trim().slice(0, 500) : undefined;
-  const metaDesc =
-    html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) ||
-    html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i);
-  const metaDescription = metaDesc ? metaDesc[1].trim().slice(0, 1000) : undefined;
-  const ogImage =
-    html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i) ||
-    html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+property=["']og:image["']/i);
-  const ogImageVal = ogImage ? ogImage[1].trim().slice(0, 2048) : undefined;
-  return { title, metaDescription, ogImage: ogImageVal };
-}
-
-function computeSeoScore(meta: { title?: string; metaDescription?: string; ogImage?: string }): number {
-  let score = 0;
-  if (meta.title) {
-    score += 25;
-    if (meta.title.length >= 30 && meta.title.length <= 60) score += 15;
-    else score += 5;
-  }
-  if (meta.metaDescription) {
-    score += 25;
-    if (meta.metaDescription.length >= 120 && meta.metaDescription.length <= 160) score += 20;
-    else score += 5;
-  }
-  if (meta.ogImage) score += 15;
-  return Math.min(100, score);
-}
-
-function countSocialHandles(html: string): number {
-  const patterns = [
-    /https?:\/\/(?:www\.)?instagram\.com\/[a-zA-Z0-9_.]+/gi,
-    /https?:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9_.]+/gi,
-    /https?:\/\/(?:www\.)?linkedin\.com\/(?:company|in)\/[a-zA-Z0-9_-]+/gi,
-    /https?:\/\/(?:www\.)?(?:twitter|x)\.com\/[a-zA-Z0-9_]+/gi,
-    /https?:\/\/(?:www\.)?tiktok\.com\/@[a-zA-Z0-9_.]+/gi,
-    /https?:\/\/(?:www\.)?youtube\.com\/(?:@|channel\/|c\/)[a-zA-Z0-9_-]+/gi,
-  ];
-  const seen = new Set<string>();
-  for (const pat of patterns) {
-    const matches = html.match(pat) || [];
-    for (const m of matches) {
-      const lower = m.toLowerCase();
-      if (!seen.has(lower)) seen.add(lower);
-    }
-  }
-  return seen.size;
-}
-
-function brandCompleteness(meta: { title?: string; metaDescription?: string; ogImage?: string }): number {
-  let pts = 0;
-  if (meta.title) pts += 40;
-  if (meta.metaDescription) pts += 35;
-  if (meta.ogImage) pts += 25;
-  return Math.min(100, pts);
-}
 
 router.get("/pulse-badge/:clientId", async (req, res) => {
   const { clientId } = req.params;
@@ -116,78 +56,28 @@ router.post("/prospect-scan", async (req, res) => {
         "Free scan limit reached (3 per 24 hours per IP). Try again tomorrow or sign up for unlimited scans.",
     });
   }
-  const url = websiteUrl.trim().startsWith("http") ? websiteUrl.trim() : `https://${websiteUrl.trim()}`;
 
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return res.status(400).json({ error: "Invalid URL" });
-  }
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    return res.status(400).json({ error: "Only http/https URLs are allowed" });
-  }
-  const hostname = parsed.hostname.toLowerCase();
-  if (
-    hostname === "localhost" ||
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal") ||
-    /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.|0\.|169\.254\.)/.test(hostname) ||
-    hostname === "[::1]" ||
-    hostname.startsWith("[::ffff:") ||
-    hostname.startsWith("[fc") ||
-    hostname.startsWith("[fd") ||
-    hostname.startsWith("[fe80:")
-  ) {
-    return res.status(400).json({ error: "Private/internal URLs are not allowed" });
-  }
-
-  const scan = await prisma.prospectScan.create({
-    data: {
-      websiteUrl: url,
-      email: typeof email === "string" ? email : null,
-      status: "scanning",
-      ipAddress: ip,
-    },
+  const result = await runProspectScan({
+    websiteUrl,
+    email: typeof email === "string" ? email : null,
+    ipAddress: ip,
+    linkLeadEmail: true,
   });
-  try {
-    const pageRes = await fetch(url, {
-      signal: AbortSignal.timeout(15000),
-      headers: { "User-Agent": PROSPECT_UA },
+
+  if (!result.ok) {
+    const status = result.error === "Scan failed" ? 500 : 400;
+    return res.status(status).json({
+      error: result.error,
+      ...(result.id ? { id: result.id, status: result.status ?? "failed" } : {}),
     });
-    const html = await pageRes.text();
-    const meta = extractMeta(html);
-    const seo = computeSeoScore(meta);
-    const social = countSocialHandles(html);
-    const socialCoverage = Math.min(100, Math.round((social / 6) * 100));
-    const brand = brandCompleteness(meta);
-    const composite = Math.round(seo * 0.4 + socialCoverage * 0.3 + brand * 0.3);
-    const breakdown = { seoScore: seo, socialCoverage, brandCompleteness: brand };
-    await prisma.prospectScan.update({
-      where: { id: scan.id },
-      data: {
-        pulseScore: composite,
-        breakdown,
-        status: "complete",
-      },
-    });
-    if (email && typeof email === "string" && email.includes("@")) {
-      const clientsUrl = getServiceUrl("CLIENTS_SERVICE_URL", "http://localhost:4003");
-      await internalFetch(`${clientsUrl}/internal/pulse-leads/from-prospect-scan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ websiteUrl: url, email, prospectScanId: scan.id }),
-      }).catch(() => {});
-    }
-    return res.json({ id: scan.id, score: composite, breakdown, status: "complete" });
-  } catch (e) {
-    svcLog.error("[public/prospect-scan]", e);
-    await prisma.prospectScan.update({
-      where: { id: scan.id },
-      data: { status: "failed" },
-    });
-    return res.status(500).json({ error: "Scan failed", id: scan.id, status: "failed" });
   }
+
+  return res.json({
+    id: result.id,
+    score: result.score,
+    breakdown: result.breakdown,
+    status: "complete",
+  });
 });
 
 router.get("/prospect-scan/:id", async (req, res) => {

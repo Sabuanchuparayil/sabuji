@@ -20,9 +20,13 @@ import {
 } from "../lib/pulse-lead-validation";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { internalFetch } from "../lib/internal-fetch";
-import { generateEmailVerifyToken, tryDeliverPulseLeadRegistrationEmail, sendPulseLeadOtpEmail } from "../lib/pulse-lead-messaging";
+import { generateEmailVerifyToken, sendPulseLeadOtpEmail } from "../lib/pulse-lead-messaging";
 import { resolveSetting } from "../lib/platform-settings";
 import { generatePulseLeadOtp, issuePulseLeadOtp, verifyPulseLeadOtp } from "../lib/pulse-lead-email-otp";
+import {
+  autoApproveVerifiedPulseLead,
+  runProspectScanForLead,
+} from "../lib/pulse-lead-after-verify";
 
 const router = Router();
 
@@ -133,15 +137,31 @@ router.post("/pulse-leads/verify-email-otp", async (req: Request, res: Response)
     return res.status(verified.status ?? 400).json({ error: verified.error });
   }
 
-  const reloaded = await prisma.pulseLead.findUnique({ where: { id: lead.id } });
-  void tryDeliverPulseLeadRegistrationEmail(lead.id).catch(() => {});
-
-  const base = await pulseLeadAppBase();
-  let registrationUrl: string | null = null;
-  if (reloaded?.status === "approved" && reloaded.magicToken) {
-    registrationUrl = `${base}/auth/signup?pulseLead=${encodeURIComponent(reloaded.magicToken)}`;
+  let magicToken: string;
+  try {
+    ({ magicToken } = await autoApproveVerifiedPulseLead(lead.id));
+  } catch (err) {
+    svcLog.error("[pulse-lead verify-email-otp] auto-approve failed:", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Verification succeeded but setup failed. Please contact support." });
   }
-  return res.json({ verified: true, ...(registrationUrl ? { registrationUrl } : {}) });
+
+  const reloaded = await prisma.pulseLead.findUnique({ where: { id: lead.id } });
+  const base = await pulseLeadAppBase();
+  const registrationUrl = `${base}/auth/signup?pulseLead=${encodeURIComponent(magicToken)}`;
+
+  let pulseScan: Awaited<ReturnType<typeof runProspectScanForLead>> = null;
+  if (reloaded?.websiteUrl?.trim()) {
+    pulseScan = await runProspectScanForLead({
+      websiteUrl: reloaded.websiteUrl.trim(),
+      email: reloaded.email,
+    });
+  }
+
+  return res.json({
+    verified: true,
+    registrationUrl,
+    ...(pulseScan ? { pulseScan } : {}),
+  });
 });
 
 /** POST /public/pulse-leads — create lead (rate-limited) */
@@ -265,7 +285,11 @@ router.get("/pulse-leads/verify-email", async (req: Request, res: Response) => {
     data: { emailVerifiedAt: new Date(), emailVerifyToken: null },
   });
 
-  await tryDeliverPulseLeadRegistrationEmail(row.id).catch(() => {});
+  try {
+    await autoApproveVerifiedPulseLead(row.id);
+  } catch (err) {
+    svcLog.error("[pulse-lead verify-email] auto-approve failed:", err instanceof Error ? err.message : err);
+  }
 
   const configured =
     (await resolveSetting("APP_URL"))?.replace(/\/$/, "") ||
@@ -288,7 +312,8 @@ router.get("/pulse-leads/registration-preview", async (req: Request, res: Respon
     return res.status(400).json({ error: "Invalid token" });
   }
   const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
-  if (!row || row.status !== "approved") {
+  const validStatuses = new Set(["approved", "link_sent"]);
+  if (!row || !validStatuses.has(row.status)) {
     return res.status(404).json({ error: "Invalid or expired invitation" });
   }
   if (!row.emailVerifiedAt) {

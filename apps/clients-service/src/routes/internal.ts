@@ -1055,7 +1055,8 @@ router.post("/pulse-leads/assert-valid-signup-token", async (req, res) => {
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   if (!token || !email) return res.status(400).json({ error: "token and email required" });
   const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
-  if (!row || row.status !== "approved") {
+  const validStatuses = new Set(["approved", "link_sent"]);
+  if (!row || !validStatuses.has(row.status)) {
     return res.status(400).json({ error: "Invalid invitation" });
   }
   if (row.email.toLowerCase() !== email) {
@@ -1072,7 +1073,8 @@ router.post("/pulse-leads/complete-signup", async (req, res) => {
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   if (!token || !email) return res.status(400).json({ error: "token and email required" });
   const row = await prisma.pulseLead.findUnique({ where: { magicToken: token } });
-  if (!row || row.status !== "approved") {
+  const validStatuses = new Set(["approved", "link_sent"]);
+  if (!row || !validStatuses.has(row.status)) {
     return res.status(400).json({ error: "Invalid invitation" });
   }
   if (row.email.toLowerCase() !== email) {

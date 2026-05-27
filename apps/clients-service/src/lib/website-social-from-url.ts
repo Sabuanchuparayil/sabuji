@@ -85,7 +85,16 @@ export async function fetchSocialHandlesFromWebsiteUrl(rawUrl: string): Promise<
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
-    throw new Error(`Website returned HTTP ${response.status}`);
+    if (response.status === 403) {
+      throw new Error("This website blocks automated access. Please proceed to manually enter social handles.");
+    }
+    if (response.status === 404) {
+      throw new Error("Website page not found. Please check the URL and try again.");
+    }
+    if (response.status >= 500) {
+      throw new Error("Website is temporarily unavailable. Please try again later or enter social handles manually.");
+    }
+    throw new Error(`Website returned HTTP ${response.status}. Please proceed to manually enter social handles.`);
   }
   const html = await response.text();
   const meta = extractSocialLinksFromHtml(html);

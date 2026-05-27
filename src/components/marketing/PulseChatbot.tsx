@@ -94,6 +94,35 @@ function trustedRegistrationPath(canonicalOrigin: string, candidate: unknown): s
   return pathQuery.length ? pathQuery : "/";
 }
 
+type PulseScanResult = {
+  id: string;
+  score: number;
+  breakdown: { seoScore: number; socialCoverage: number; brandCompleteness: number };
+  websiteUrl?: string;
+};
+
+function pulseScoreColor(score: number): string {
+  if (score >= 70) return "text-emerald-400";
+  if (score >= 40) return "text-amber-400";
+  return "text-rose-400";
+}
+
+function formatPulseScanMessage(name: string, scan: PulseScanResult): string {
+  const b = scan.breakdown;
+  const lines = [
+    `Your Pulse Score for ${scan.websiteUrl ?? "your site"} is ${scan.score}/100.`,
+    `• SEO: ${b.seoScore}/100`,
+    `• Social presence: ${b.socialCoverage}/100`,
+    `• Brand completeness: ${b.brandCompleteness}/100`,
+  ];
+  if (scan.score < 70) {
+    lines.push("There's room to improve — register free to unlock the full report and action plan.");
+  } else {
+    lines.push("Strong foundation — register free to unlock deeper competitive insights.");
+  }
+  return lines.join("\n");
+}
+
 export function PulseChatbot() {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("closed");
@@ -132,6 +161,9 @@ export function PulseChatbot() {
   const [chatBusy, setChatBusy] = useState(false);
   /** True after email is verified (6-digit OTP or legacy flows). */
   const [pulseChatEnabled, setPulseChatEnabled] = useState(false);
+  const [registrationPath, setRegistrationPath] = useState<string | null>(null);
+  const [pulseScanResult, setPulseScanResult] = useState<PulseScanResult | null>(null);
+  const [scanRunning, setScanRunning] = useState(false);
   const confirmHandled = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -158,6 +190,9 @@ export function PulseChatbot() {
     setError("");
     confirmHandled.current = false;
     setPulseChatEnabled(false);
+    setRegistrationPath(null);
+    setPulseScanResult(null);
+    setScanRunning(false);
     setEmailOtpInput("");
     setOtpResendSeconds(0);
   }, [agentPool]);
@@ -339,15 +374,95 @@ export function PulseChatbot() {
       }
       confirmHandled.current = true;
       setPulseChatEnabled(true);
-      let extra = "";
       const safePath = trustedRegistrationPath(CANONICAL_SITE_ORIGIN, d.registrationUrl);
-      if (safePath) {
-        extra = `\n\nWhen you're ready to register, open: ${CANONICAL_SITE_ORIGIN.replace(/\/$/, "")}${safePath}`;
+      setRegistrationPath(safePath);
+
+      let scan: PulseScanResult | null = null;
+      if (d.pulseScan && typeof d.pulseScan === "object") {
+        const ps = d.pulseScan as Record<string, unknown>;
+        const breakdown = ps.breakdown as Record<string, unknown> | undefined;
+        if (
+          typeof ps.id === "string" &&
+          typeof ps.score === "number" &&
+          breakdown &&
+          typeof breakdown.seoScore === "number" &&
+          typeof breakdown.socialCoverage === "number" &&
+          typeof breakdown.brandCompleteness === "number"
+        ) {
+          scan = {
+            id: ps.id,
+            score: Math.round(ps.score),
+            breakdown: {
+              seoScore: breakdown.seoScore,
+              socialCoverage: breakdown.socialCoverage,
+              brandCompleteness: breakdown.brandCompleteness,
+            },
+            websiteUrl: typeof ps.websiteUrl === "string" ? ps.websiteUrl : undefined,
+          };
+        }
       }
-      pushBot(
-        `You're verified, ${name.trim()}! Ask me anything about Sabuji, or visit ${CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "")} for more.${extra}\n\n— ${agentName}, Sabuji`
-      );
+      setPulseScanResult(scan);
+      setScanRunning(!scan && !skippedSite && !!websiteUrl.trim());
+
+      const siteHost = CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "");
+      let message = `You're verified, ${name.trim()}!`;
+      if (scan) {
+        message += `\n\n${formatPulseScanMessage(name.trim(), scan)}`;
+      } else if (!skippedSite && websiteUrl.trim()) {
+        message += `\n\nWe're running your Pulse Check now — results will appear below.`;
+      } else if (skippedSite) {
+        message += `\n\nWe saved your social profile. Register free to unlock your full Pulse report.`;
+      } else {
+        message += `\n\nRegister free to unlock your full Pulse report and dashboard.`;
+      }
+      if (safePath) {
+        message += `\n\nCreate your account: ${CANONICAL_SITE_ORIGIN.replace(/\/$/, "")}${safePath}`;
+      } else {
+        message += `\n\nVisit ${siteHost} to get started.`;
+      }
+      message += `\n\n— ${agentName}, Sabuji`;
+      pushBot(message);
       setStep("done");
+
+      if (!scan && !skippedSite && websiteUrl.trim()) {
+        const wn = normalizeMarketingWebsiteUrl(websiteUrl);
+        if (wn.ok) {
+          void fetch("/api/public/prospect-scan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              websiteUrl: wn.url,
+              email: email.trim().toLowerCase(),
+            }),
+          })
+            .then((r) => r.json().catch(() => ({})))
+            .then((scanData: Record<string, unknown>) => {
+              if (
+                typeof scanData.id === "string" &&
+                typeof scanData.score === "number" &&
+                scanData.breakdown &&
+                typeof scanData.breakdown === "object"
+              ) {
+                const b = scanData.breakdown as Record<string, number>;
+                const result: PulseScanResult = {
+                  id: scanData.id,
+                  score: Math.round(scanData.score),
+                  breakdown: {
+                    seoScore: b.seoScore ?? 0,
+                    socialCoverage: b.socialCoverage ?? 0,
+                    brandCompleteness: b.brandCompleteness ?? 0,
+                  },
+                  websiteUrl: wn.url,
+                };
+                setPulseScanResult(result);
+                pushBot(formatPulseScanMessage(name.trim(), result));
+              }
+            })
+            .finally(() => setScanRunning(false));
+        } else {
+          setScanRunning(false);
+        }
+      }
     } catch {
       setError("Network error. Try again.");
     } finally {
@@ -438,6 +553,9 @@ export function PulseChatbot() {
             setChatMessages([]);
             confirmHandled.current = false;
             setPulseChatEnabled(false);
+            setRegistrationPath(null);
+            setPulseScanResult(null);
+            setScanRunning(false);
           }}
           className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg px-2"
         >
@@ -743,19 +861,65 @@ export function PulseChatbot() {
         )}
 
         {step === "done" && pulseChatEnabled && (
-          <div className="mt-2 space-y-2 border-t border-slate-700 pt-2">
-            <p className="text-xs text-slate-400">Ask anything about Sabuji.</p>
-            <div className="flex gap-2">
-              <input
-                className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-sm"
-                placeholder="Ask a question…"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void sendChat()}
-              />
-              <button type="button" className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm" disabled={chatBusy} onClick={() => void sendChat()}>
-                Send
-              </button>
+          <div className="mt-2 space-y-3 border-t border-slate-700 pt-3">
+            {scanRunning && (
+              <p className="text-xs text-slate-400 animate-pulse">Running your Pulse Check…</p>
+            )}
+            {pulseScanResult && (
+              <div className="rounded-xl border border-slate-600 bg-slate-900/60 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-slate-300 uppercase tracking-wide">Pulse Score</p>
+                  <p className={`text-2xl font-bold ${pulseScoreColor(pulseScanResult.score)}`}>
+                    {pulseScanResult.score}
+                    <span className="text-sm text-slate-500 font-normal">/100</span>
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center text-[10px] text-slate-400">
+                  <div>
+                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.seoScore}</p>
+                    <p>SEO</p>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.socialCoverage}</p>
+                    <p>Social</p>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.brandCompleteness}</p>
+                    <p>Brand</p>
+                  </div>
+                </div>
+                <a
+                  href={`/pulse-scan?scanId=${encodeURIComponent(pulseScanResult.id)}`}
+                  className="block text-center text-xs text-sky-400 underline hover:text-sky-300"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View full report →
+                </a>
+              </div>
+            )}
+            {registrationPath && (
+              <a
+                href={registrationPath}
+                className="block w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold text-center hover:bg-indigo-500 transition-colors"
+              >
+                Create your free account →
+              </a>
+            )}
+            <div className="space-y-2">
+              <p className="text-xs text-slate-400">Have questions? Ask anything about Sabuji.</p>
+              <div className="flex gap-2">
+                <input
+                  className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-sm"
+                  placeholder="Ask a question…"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && void sendChat()}
+                />
+                <button type="button" className="px-3 py-2 rounded-lg bg-slate-700 text-white text-sm" disabled={chatBusy} onClick={() => void sendChat()}>
+                  Send
+                </button>
+              </div>
             </div>
           </div>
         )}

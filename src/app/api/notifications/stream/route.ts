@@ -24,9 +24,20 @@ export async function GET(request: NextRequest) {
   const secret = bffJwtSecret();
   if (!secret) return new Response("BFF secret missing", { status: 500 });
 
-  let payload: jwt.JwtPayload;
+  type PayloadShape = {
+    sub?: string;
+    email?: string;
+    name?: string;
+    agencyId?: string | null;
+    agencyRole?: string;
+    isPlatformAdmin?: boolean;
+    permissions?: string[];
+    stakeholderClients?: unknown[];
+  };
+
+  let payload: PayloadShape;
   try {
-    payload = jwt.verify(rawToken, secret, { algorithms: ["HS256"] }) as jwt.JwtPayload;
+    payload = jwt.verify(rawToken, secret, { algorithms: ["HS256"] }) as PayloadShape;
   } catch {
     return new Response("Invalid token", { status: 401 });
   }
@@ -45,8 +56,17 @@ export async function GET(request: NextRequest) {
   if (ist && payload.sub) {
     headers["x-internal-token"] = ist;
     headers["x-user-id"] = payload.sub;
+    headers["x-user-email"] = payload.email ?? "";
+    headers["x-user-name"] = payload.name ?? "";
     headers["x-is-platform-admin"] = payload.isPlatformAdmin ? "true" : "false";
-    if (payload.agencyId) headers["x-agency-id"] = payload.agencyId;
+    headers["x-agency-id"] = payload.agencyId ?? "";
+    headers["x-agency-role"] = payload.agencyRole ?? "";
+    if (payload.stakeholderClients && Array.isArray(payload.stakeholderClients)) {
+      headers["x-stakeholder-clients"] = JSON.stringify(payload.stakeholderClients);
+    }
+    if (payload.permissions && Array.isArray(payload.permissions)) {
+      headers["x-user-permissions"] = JSON.stringify(payload.permissions);
+    }
   }
 
   let upstream: Response;

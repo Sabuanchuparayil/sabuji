@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
 export default function PulseScanPage() {
+  const searchParams = useSearchParams();
   const [url, setUrl] = useState("");
   const [email, setEmail] = useState("");
   const [stage, setStage] = useState<ScanStage>("idle");
@@ -23,6 +25,32 @@ export default function PulseScanPage() {
       delete (window as unknown as { turnstile?: unknown }).turnstile;
     }
   }, []);
+
+  useEffect(() => {
+    const scanId = searchParams.get("scanId")?.trim();
+    if (!scanId || !/^[a-zA-Z0-9_-]+$/.test(scanId)) return;
+    let cancelled = false;
+    void fetch(`/api/public/prospect-scan?id=${encodeURIComponent(scanId)}`)
+      .then((r) => r.json().catch(() => ({})))
+      .then((data: Record<string, unknown>) => {
+        if (cancelled) return;
+        if (typeof data.score !== "number" || typeof data.id !== "string") return;
+        setResult({
+          id: data.id,
+          score: Math.round(data.score),
+          breakdown:
+            typeof data.breakdown === "object" && data.breakdown !== null
+              ? (data.breakdown as Record<string, number>)
+              : undefined,
+        });
+        if (typeof data.websiteUrl === "string") setUrl(data.websiteUrl);
+        setStage("done");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
 
   const runScan = async () => {
     setError(null);

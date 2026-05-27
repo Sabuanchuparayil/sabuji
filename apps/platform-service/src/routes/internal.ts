@@ -950,6 +950,35 @@ router.post("/credits/monthly-reset-single", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** POST /internal/prospect-scan — verified pulse-lead scan (no public IP rate limit). */
+router.post("/prospect-scan", async (req, res) => {
+  const { websiteUrl, email, linkLeadEmail } = req.body ?? {};
+  if (!websiteUrl || typeof websiteUrl !== "string") {
+    return res.status(400).json({ error: "websiteUrl required" });
+  }
+  const { runProspectScan } = await import("../lib/prospect-scan");
+  const result = await runProspectScan({
+    websiteUrl,
+    email: typeof email === "string" ? email : null,
+    ipAddress: "pulse-lead-verify",
+    linkLeadEmail: linkLeadEmail === true,
+  });
+  if (!result.ok) {
+    const status = result.error === "Scan failed" ? 500 : 400;
+    return res.status(status).json({
+      error: result.error,
+      ...(result.id ? { id: result.id, status: result.status ?? "failed" } : {}),
+    });
+  }
+  return res.json({
+    id: result.id,
+    score: result.score,
+    breakdown: result.breakdown,
+    websiteUrl: result.websiteUrl,
+    status: "complete",
+  });
+});
+
 /** POST /internal/data-retention/run - Prune stale audit logs, webhook events, notifications. */
 router.post("/data-retention/run", async (_req, res) => {
   try {
