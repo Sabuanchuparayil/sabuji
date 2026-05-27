@@ -19,7 +19,7 @@ export async function sendSignupOtpEmail(to: string, otp: string): Promise<boole
   const key = plunkKey?.trim() ?? null;
   const baseUrl = plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined;
   const from = fromEmail || process.env.EMAIL_FROM || defaultTransactionalFromHeader();
-  const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
+  const brand = platformName || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
 
   if (!key) {
     if (process.env.NODE_ENV === "production") console.error("PLUNK_API_KEY not set; cannot send OTP email");

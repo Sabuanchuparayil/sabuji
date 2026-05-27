@@ -55,7 +55,7 @@ export async function sendActionEmail(input: SendActionEmailInput): Promise<bool
   const key = plunkKey?.trim() ?? null;
   const baseUrl = plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined;
   const from = fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM;
-  const brand = platformName?.trim() || NEUTRAL_DEFAULT_BRAND;
+  const brand = platformName || NEUTRAL_DEFAULT_BRAND;
 
   if (!key || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
