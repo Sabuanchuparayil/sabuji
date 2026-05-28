@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
 export default function PulseScanPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[80vh] flex items-center justify-center"><div className="w-8 h-8 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" /></div>}>
+      <PulseScanContent />
+    </Suspense>
+  );
+}
+
+function PulseScanContent() {
   const searchParams = useSearchParams();
   const [url, setUrl] = useState("");
   const [email, setEmail] = useState("");
