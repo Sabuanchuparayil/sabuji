@@ -2,13 +2,11 @@ export { CANONICAL_SITE_ORIGIN, publicAppOrigin } from "./site";
 export { getServiceUrl, getRequiredEnv } from "./env";
 export { defaultTransactionalFromHeader } from "./transactional-email-from";
 export {
-  sendPlunkTransactional,
-  probePlunkBaseUrl,
-  DEFAULT_PLUNK_BASE_URL,
-  NEXT_PLUNK_BASE_URL,
-  type PlunkSendInput,
-  type PlunkSendResult,
-} from "./plunk-email";
+  sendBrevoTransactional,
+  probeBrevoApiKey,
+  type BrevoSendInput,
+  type BrevoSendResult,
+} from "./brevo-email";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
 export {
   emailWrapper,

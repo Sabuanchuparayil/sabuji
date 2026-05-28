@@ -7,8 +7,7 @@ let cache: { data: Record<string, string | null>; ts: number } | null = null;
 let lastWarnTs = 0;
 
 const KEYS = [
-  "PLUNK_API_KEY",
-  "PLUNK_API_BASE_URL",
+  "BREVO_API_KEY",
   "EMAIL_FROM",
   "PLATFORM_NAME",
   "GOOGLE_CLIENT_ID",

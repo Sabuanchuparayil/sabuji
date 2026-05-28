@@ -1,63 +1,36 @@
 # Pulse Check OTP Email - SOLUTION
 
 ## Problem
-Email OTP was returning 500 error because Plunk API was returning 401 Unauthorized.
+Email OTP was returning 500 error because the transactional email provider was misconfigured or missing.
 
 ## Root Cause
-Your Plunk API key is for the **NEW Plunk platform** (`https://next-api.useplunk.com`), but the code was trying to use the **legacy platform** (`https://api.useplunk.com`) by default.
+The platform previously used Plunk with separate legacy/new API hosts. The app now uses **Brevo** (`https://api.brevo.com/v3/smtp/email`) with a single endpoint and `BREVO_API_KEY`.
 
-## Solution Applied
+## Solution
 
-Added to `.env`:
+1. Create a Brevo account and verify your sending domain.
+2. Copy your API key from **SMTP & API → API Keys** in Brevo.
+3. In **Admin → API Settings**, set:
+   - **`BREVO_API_KEY`** — your Brevo API key
+   - **`EMAIL_FROM`** — verified sender (e.g. `Sabuji <noreply@sabujipro.com>`)
+4. Click **Test** next to the Brevo key to verify connectivity.
+
+## Test the OTP flow
+
+1. Open homepage Pulse Check chat
+2. Submit your details
+3. Click "Send OTP"
+4. You should receive the verification email
+
+## Optional env fallback
+
 ```bash
-PLUNK_API_BASE_URL="https://next-api.useplunk.com"
+BREVO_API_KEY="xkeysib-..."
+EMAIL_FROM="Sabuji <noreply@sabujipro.com>"
 ```
 
-## Test Results
-
-**Before (Legacy Platform):**
-```
-Status: 401
-Error: "Incorrect Bearer token specified"
-```
-
-**After (New Platform):**
-```
-Status: 200
-Success: Email sent successfully
-```
-
-## Next Steps
-
-1. **Restart services** to pick up the new environment variable:
-   ```bash
-   # Stop the current dev server (Ctrl+C in terminal)
-   rm -rf .next
-   pnpm dev
-   ```
-
-2. **Test the OTP flow**:
-   - Open homepage Pulse Check chat
-   - Submit your details
-   - Click "Send OTP"
-   - Should now receive email successfully ✅
-
-3. **Optional**: Fix the `www.` in email address:
-   - Current: `noreply@www.sabujipro.com`
-   - Better: `noreply@sabujipro.com` (remove www.)
-   - Make sure domain is verified in Plunk Dashboard
-
-## Why Other Emails Worked
-
-If other emails were working, they might be:
-- Using cached tokens/connections
-- Going through a different code path
-- Or they weren't actually working either
-
-## Files Changed
-
-- `.env` - Added `PLUNK_API_BASE_URL="https://next-api.useplunk.com"`
+Admin panel values override environment variables.
 
 ## Verification
 
-After restart, the logs should show successful email sending instead of 401 errors.
+After saving settings, auth/clients logs should show successful Brevo sends instead of missing-key warnings or 401 errors.

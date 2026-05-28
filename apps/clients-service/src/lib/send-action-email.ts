@@ -2,7 +2,7 @@ import {
   defaultTransactionalFromHeader,
   publicAppOrigin,
   renderActionEmail,
-  sendPlunkTransactional,
+  sendBrevoTransactional,
   type ActionEmailSlug,
 } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
@@ -15,14 +15,12 @@ const NEUTRAL_DEFAULT_BRAND =
 
 async function emailContext(): Promise<{
   key: string | null;
-  baseUrl: string | undefined;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [plunkKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
-    resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("PLUNK_API_BASE_URL"),
+  const [brevoKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+    resolveSetting("BREVO_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
@@ -37,8 +35,7 @@ async function emailContext(): Promise<{
       ? configured
       : publicAppOrigin();
   return {
-    key: plunkKey?.trim() ?? null,
-    baseUrl: plunkBaseUrl?.trim() || undefined,
+    key: brevoKey?.trim() ?? null,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
     appBase,
@@ -68,15 +65,15 @@ async function fetchEmailTemplate(slug: string): Promise<EmailTemplateRow | null
   }
 }
 
-/** Fetch template from platform-service, render placeholders, send via Plunk. */
+/** Fetch template from platform-service, render placeholders, send via Brevo. */
 export async function sendActionEmail(input: SendActionEmailInput): Promise<boolean> {
   const template = await fetchEmailTemplate(input.slug);
   if (!template || !template.enabled) return false;
 
-  const { key, baseUrl, from, brand } = await emailContext();
+  const { key, from, brand } = await emailContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[send-action-email] PLUNK_API_KEY or EMAIL_FROM missing");
+      console.warn("[send-action-email] BREVO_API_KEY or EMAIL_FROM missing");
     }
     return false;
   }
@@ -85,16 +82,15 @@ export async function sendActionEmail(input: SendActionEmailInput): Promise<bool
   const subject = renderActionEmail(template.subject, vars);
   const html = renderActionEmail(template.htmlBody, vars);
 
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: input.to,
     subject,
     html,
   });
-  if (!result.ok) console.error("[send-action-email] Plunk error:", result.error);
+  if (!result.ok) console.error("[send-action-email] Brevo error:", result.error);
   return result.ok;
 }
 

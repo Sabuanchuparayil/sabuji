@@ -17,10 +17,10 @@ POST /api/public/pulse-leads/send-email-otp 500 (Internal Server Error)
 
 ## Root Cause
 
-The email service (Plunk) is **not configured**. The OTP email function requires two settings:
+The email service (Brevo) is **not configured**. The OTP email function requires two settings:
 
-1. **`PLUNK_API_KEY`** - API key for sending transactional emails
-2. **`EMAIL_FROM`** - Sender email address (must be verified in Plunk)
+1. **`BREVO_API_KEY`** - API key for sending transactional emails
+2. **`EMAIL_FROM`** - Sender email address (must be verified in Brevo)
 
 When either of these is missing, the system saves the user's request but cannot send the verification email, resulting in the 500 error.
 
@@ -30,10 +30,10 @@ From `apps/clients-service/src/lib/pulse-lead-messaging.ts`:
 
 ```typescript
 export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
-  const { key, baseUrl, from, brand } = await emailSendContext();
+  const { key, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] OTP email not sent: PLUNK_API_KEY or EMAIL_FROM missing");
+      console.warn("[pulse-lead] OTP email not sent: BREVO_API_KEY or EMAIL_FROM missing");
     }
     return false;  // ← This causes the 500 error
   }
@@ -41,19 +41,18 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
 }
 ```
 
-## How to Fix - Configure Plunk Email Service
+## How to Fix - Configure Brevo Email Service
 
-### Step 1: Create a Plunk Account
+### Step 1: Create a Brevo Account
 
-1. Go to [useplunk.com](https://useplunk.com) and sign up
+1. Go to [brevo.com](https://brevo.com) and sign up
 2. Complete the account setup
 3. Verify your sending domain (e.g., `yourdomain.com`)
 
-### Step 2: Get Your Plunk API Key
+### Step 2: Get Your Brevo API Key
 
-1. In Plunk Dashboard, go to **Settings → API Keys**
-2. Copy your **Secret API Key** (starts with `sk_`)
-3. ⚠️ **Important**: Use the **Secret key** (sk_), NOT the Public key (pk_)
+1. In Brevo Dashboard, go to **SMTP & API → API Keys**
+2. Create or copy your API key (typically starts with `xkeysib-`)
 
 ### Step 3: Configure in Admin Panel
 
@@ -62,53 +61,46 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
 1. Log in as Platform Admin
 2. Go to **Admin → API Settings**
 3. Scroll to **Platform Integrations → Platform Services** section
-4. Find **`PLUNK_API_KEY`**:
+4. Find **`BREVO_API_KEY`**:
    - Click "Set key"
-   - Paste your Plunk Secret API key (sk_...)
+   - Paste your Brevo Secret API key (xkeysib-...)
    - Click "Save"
-5. Find **`EMAIL_FROM`** (below Plunk API Key):
+5. Find **`EMAIL_FROM`** (below Brevo API Key):
    - Click "Set"
    - Enter sender email in format: `Your Brand <noreply@yourdomain.com>`
    - Example: `Sabuji <noreply@sabujipro.com>`
-   - ⚠️ **Must match a verified domain in Plunk!**
+   - ⚠️ **Must match a verified domain in Brevo!**
    - Click "Save"
-6. **(Optional)** **`PLUNK_API_BASE_URL`**:
-   - Leave blank for default (`https://api.useplunk.com`)
-   - OR set to `https://next-api.useplunk.com` if your Plunk account is on the new platform
-   - The admin panel has a "Test" button that will tell you which host your key matches
 
 #### Option B: Via Environment Variables
 
 Add to your environment (Railway, .env, etc.):
 
 ```bash
-# Plunk Email Service
-PLUNK_API_KEY="sk_your_secret_key_here"
+# Brevo Email Service
+BREVO_API_KEY="xkeysib_your_api_key_here"
 EMAIL_FROM="Your Brand <noreply@yourdomain.com>"
-
-# Optional: Only set if your Plunk account is on the new platform
-# PLUNK_API_BASE_URL="https://next-api.useplunk.com"
 ```
 
 **Note:** Admin panel values override environment variables.
 
-### Step 4: Verify Domain in Plunk
+### Step 4: Verify Domain in Brevo
 
-1. In Plunk Dashboard, go to **Settings → Domains**
+1. In Brevo Dashboard, go to **Settings → Domains**
 2. Add your domain (e.g., `yourdomain.com`)
-3. Follow Plunk's instructions to add DNS records (SPF, DKIM, etc.)
+3. Follow Brevo's instructions to add DNS records (SPF, DKIM, etc.)
 4. Wait for verification (usually takes a few minutes)
 5. ✅ Your domain should show as "Verified"
 
 ### Step 5: Test the Configuration
 
 1. Go to **Admin → API Settings → Platform Services**
-2. Find **`PLUNK_API_KEY`**
+2. Find **`BREVO_API_KEY`**
 3. Click the **"Test"** button
 4. Should show: ✅ "Connection OK"
 5. If it fails, check:
-   - API key is correct (starts with `sk_`)
-   - Base URL matches your Plunk platform (legacy vs new)
+   - API key is correct (from Brevo → SMTP & API → API Keys)
+   - `EMAIL_FROM` uses a verified sender in Brevo
 
 ### Step 6: Test the Pulse Check Flow
 
@@ -134,54 +126,35 @@ EMAIL_FROM="Your Brand <noreply@yourdomain.com>"
 - **Subject**: `Complete your {Brand} registration`
 - **Content**: Link to create account after admin approval
 
-## Plunk Platform Detection
-
-Plunk has **two API hosts**:
-- **Legacy**: `https://api.useplunk.com` (default)
-- **New Platform**: `https://next-api.useplunk.com`
-
-Your API key **only works on the platform that issued it**. If you get 401 errors despite having the correct key, you're using the wrong base URL.
-
-### How to Check Which Platform You're On:
-
-1. Try the default (leave `PLUNK_API_BASE_URL` blank)
-2. If emails fail with 401 errors, set `PLUNK_API_BASE_URL="https://next-api.useplunk.com"`
-3. Or use the **Test** button in Admin Settings - it will tell you which host your key matches
-
-## Related Settings
-
-All these can be configured in **Admin → API Settings → Platform Services**:
-
 | Setting | Required | Purpose |
 |---------|----------|---------|
-| `PLUNK_API_KEY` | ✅ Yes | Plunk Secret API key (sk_...) |
-| `EMAIL_FROM` | ✅ Yes | Sender email (must be verified in Plunk) |
-| `PLUNK_API_BASE_URL` | ⚠️ Optional | Only if on Plunk's new platform |
+| `BREVO_API_KEY` | ✅ Yes | Brevo API key |
+| `EMAIL_FROM` | ✅ Yes | Sender email (must be verified in Brevo) |
 
 ## Common Issues & Solutions
 
 ### Issue 1: "Could not send verification email"
-**Cause**: `PLUNK_API_KEY` or `EMAIL_FROM` not configured  
+**Cause**: `BREVO_API_KEY` or `EMAIL_FROM` not configured  
 **Solution**: Follow Step 3 above
 
-### Issue 2: 401 Unauthorized from Plunk
-**Cause**: API key is for a different Plunk platform (legacy vs new)  
-**Solution**: Set `PLUNK_API_BASE_URL` to the correct host
+### Issue 2: 401 Unauthorized from Brevo
+**Cause**: Invalid or revoked API key  
+**Solution**: Regenerate the key in Brevo and update Admin → API Settings
 
 ### Issue 3: Emails not delivered
-**Cause**: Sender domain not verified in Plunk  
+**Cause**: Sender domain not verified in Brevo  
 **Solution**: Complete Step 4 (domain verification)
 
 ### Issue 4: "From" email address rejected
-**Cause**: Email domain doesn't match verified domain in Plunk  
+**Cause**: Email domain doesn't match verified domain in Brevo  
 **Solution**: Use an email address from your verified domain
 
 ### Issue 5: Test button shows "Failed"
 **Possible causes**:
 - Invalid API key
-- Wrong base URL for your Plunk platform
-- Network/firewall blocking Plunk API
-- Plunk service temporarily down
+- Unverified sender domain
+- Network/firewall blocking Brevo API
+- Brevo service temporarily down
 
 ## After Configuration
 
@@ -197,8 +170,8 @@ Once email is properly configured, the Pulse Check flow will work:
 
 ## Testing Checklist
 
-- [ ] Plunk account created and domain verified
-- [ ] `PLUNK_API_KEY` configured in Admin Settings
+- [ ] Brevo account created and domain verified
+- [ ] `BREVO_API_KEY` configured in Admin Settings
 - [ ] `EMAIL_FROM` configured in Admin Settings
 - [ ] Test button shows "Connection OK"
 - [ ] Pulse Check form submits successfully
@@ -208,7 +181,7 @@ Once email is properly configured, the Pulse Check flow will work:
 
 ## Additional Email Features
 
-The same Plunk configuration is used for:
+The same Brevo configuration is used for:
 
 1. **Pulse Lead OTP** (6-digit verification codes)
 2. **Email verification links** (alternative to OTP)
@@ -250,15 +223,15 @@ The same Plunk configuration is used for:
 
 If emails still don't work:
 
-1. Check Plunk Dashboard → Logs for delivery status
+1. Check Brevo Dashboard → Logs for delivery status
 2. Verify sender domain DNS records are correct
 3. Check spam/junk folder
-4. Ensure firewall allows connections to Plunk API
+4. Ensure firewall allows connections to Brevo API
 5. Check server logs for detailed error messages
 6. Try the alternative email verification flow (link instead of OTP)
 
 ## Related Documentation
 
 - `BILLING_STRIPE_FIX.md` - Stripe configuration (similar process)
-- Plunk Docs: https://docs.useplunk.com
+- Brevo Docs: https://developers.brevo.com
 - Admin Settings: `/admin/api-settings`

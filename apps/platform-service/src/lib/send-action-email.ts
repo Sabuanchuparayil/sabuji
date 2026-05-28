@@ -2,7 +2,7 @@ import {
   defaultTransactionalFromHeader,
   publicAppOrigin,
   renderActionEmail,
-  sendPlunkTransactional,
+  sendBrevoTransactional,
   type ActionEmailSlug,
 } from "@sabuji/shared";
 import { resolveSetting } from "./resolve-setting";
@@ -14,19 +14,16 @@ const NEUTRAL_DEFAULT_BRAND =
 
 async function emailContext(): Promise<{
   key: string | null;
-  baseUrl: string | undefined;
   from: string;
   brand: string;
 }> {
-  const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
-    resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("PLUNK_API_BASE_URL"),
+  const [brevoKey, fromEmail, platformName] = await Promise.all([
+    resolveSetting("BREVO_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
   return {
-    key: plunkKey?.trim() ?? null,
-    baseUrl: plunkBaseUrl?.trim() || undefined,
+    key: brevoKey?.trim() ?? null,
     from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
     brand: platformName || NEUTRAL_DEFAULT_BRAND,
   };
@@ -38,15 +35,15 @@ export type SendActionEmailInput = {
   variables: Record<string, string>;
 };
 
-/** Fetch template from DB, render placeholders, send via Plunk. */
+/** Fetch template from DB, render placeholders, send via Brevo. */
 export async function sendActionEmail(input: SendActionEmailInput): Promise<boolean> {
   const row = await prisma.emailTemplate.findUnique({ where: { slug: input.slug } });
   if (!row || !row.enabled) return false;
 
-  const { key, baseUrl, from, brand } = await emailContext();
+  const { key, from, brand } = await emailContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[send-action-email] PLUNK_API_KEY or EMAIL_FROM missing");
+      console.warn("[send-action-email] BREVO_API_KEY or EMAIL_FROM missing");
     }
     return false;
   }
@@ -55,16 +52,15 @@ export async function sendActionEmail(input: SendActionEmailInput): Promise<bool
   const subject = renderActionEmail(row.subject, vars);
   const html = renderActionEmail(row.htmlBody, vars);
 
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: input.to,
     subject,
     html,
   });
-  if (!result.ok) console.error("[send-action-email] Plunk error:", result.error);
+  if (!result.ok) console.error("[send-action-email] Brevo error:", result.error);
   return result.ok;
 }
 

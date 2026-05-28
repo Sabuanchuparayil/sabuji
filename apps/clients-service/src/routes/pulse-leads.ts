@@ -99,7 +99,7 @@ router.patch("/:id", async (req: Request & { user?: JwtPayload }, res: Response)
         return false;
       });
       if (!sent) {
-        return res.status(502).json({ error: "Email delivery failed. Check Plunk API key and settings." });
+        return res.status(502).json({ error: "Email delivery failed. Check Brevo API key and settings." });
       }
       const fresh = await prisma.pulseLead.findUnique({ where: { id } });
       return res.json({ ...fresh, emailResent: true });

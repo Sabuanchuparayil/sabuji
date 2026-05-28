@@ -6,14 +6,14 @@
 # Usage:
 #   Export your API keys, then run:
 #     export CLAUDE_API_KEY="sk-ant-..."
-#     export PLUNK_API_KEY="sk_..."
+#     export BREVO_API_KEY="xkeysib-..."
 #     ./scripts/railway-set-api-keys.sh
 #
 #   Or inline (keys not stored in shell history if you avoid leading space):
-#     CLAUDE_API_KEY="sk-ant-..." PLUNK_API_KEY="sk_..." ./scripts/railway-set-api-keys.sh
+#     CLAUDE_API_KEY="sk-ant-..." BREVO_API_KEY="xkeysib-..." ./scripts/railway-set-api-keys.sh
 #
 # Optional (for full functionality):
-#   PLUNK_API_KEY (Plunk SECRET key, sk_…), EMAIL_FROM, NOTIFY_EMAIL_FROM, BASE_URL
+#   BREVO_API_KEY (Brevo API key), EMAIL_FROM, NOTIFY_EMAIL_FROM, BASE_URL
 #   META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN
 #   TWITTER_CLIENT_ID, TWITTER_CONSUMER_SECRET
 #   LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET
@@ -72,13 +72,12 @@ else
   echo "  Skip: CLAUDE_API_KEY not set (AI features will return 503 until set)"
 fi
 
-# --- Plunk (email) ---
-# Replaces Resend. Use a Plunk SECRET API key (sk_…). Admin panel can also store it.
-if [[ -n "$PLUNK_API_KEY" ]]; then
-  set_var "auth-service"      "PLUNK_API_KEY" "$PLUNK_API_KEY"
-  set_var "platform-service"  "PLUNK_API_KEY" "$PLUNK_API_KEY"
-  set_var "clients-service"   "PLUNK_API_KEY" "$PLUNK_API_KEY"
-  set_var "social-service"    "PLUNK_API_KEY" "$PLUNK_API_KEY"
+# --- Brevo (email) ---
+if [[ -n "$BREVO_API_KEY" ]]; then
+  set_var "auth-service"      "BREVO_API_KEY" "$BREVO_API_KEY"
+  set_var "platform-service"  "BREVO_API_KEY" "$BREVO_API_KEY"
+  set_var "clients-service"   "BREVO_API_KEY" "$BREVO_API_KEY"
+  set_var "social-service"    "BREVO_API_KEY" "$BREVO_API_KEY"
   if [[ -n "$EMAIL_FROM" ]]; then
     set_var "auth-service"     "EMAIL_FROM" "$EMAIL_FROM"
     set_var "platform-service" "EMAIL_FROM" "$EMAIL_FROM"
@@ -87,10 +86,8 @@ if [[ -n "$PLUNK_API_KEY" ]]; then
   if [[ -n "$NOTIFY_EMAIL_FROM" ]]; then
     set_var "social-service" "NOTIFY_EMAIL_FROM" "$NOTIFY_EMAIL_FROM"
   fi
-elif [[ -n "$RESEND_API_KEY" ]]; then
-  echo "  Warning: RESEND_API_KEY is set but Plunk replaced Resend — set PLUNK_API_KEY (sk_…) and re-run."
 else
-  echo "  Skip: PLUNK_API_KEY not set (password reset and invite emails disabled)"
+  echo "  Skip: BREVO_API_KEY not set (password reset and invite emails disabled)"
 fi
 
 # --- OpenAI (optional: creatives in clients-service) ---
@@ -202,4 +199,4 @@ fi
 echo ""
 echo "Done. Verify with: railway variable list -s <service>"
 echo "Required for AI: CLAUDE_API_KEY on clients-service (and optionally social-service)."
-echo "Optional: PLUNK_API_KEY, STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET, OPENAI_API_KEY, footprint keys (SERPER_API_KEY, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, NEWS_API_FROM_DAYS), and social OAuth keys as above."
+echo "Optional: BREVO_API_KEY, STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET, OPENAI_API_KEY, footprint keys (SERPER_API_KEY, NEWS_API_KEY, YOUTUBE_DATA_API_KEY, NEWS_API_FROM_DAYS), and social OAuth keys as above."

@@ -61,7 +61,7 @@ stripe: { configured: has("STRIPE_SECRET_KEY") && has("STRIPE_PUBLISHABLE_KEY"),
 3. Scroll to **Platform Integrations → Platform Services** section
 4. Find **Billing (Stripe) Secret Key**:
    - Click "Set key" (or "Update" if already set)
-   - Paste your Secret key (sk_...)
+   - Paste your Secret key (xkeysib-...)
    - Click "Save"
 5. Find **Billing (Stripe) Publishable Key** (new field below Secret Key):
    - Click "Set key"
@@ -137,12 +137,12 @@ For handling subscription events (renewals, cancellations, etc.):
 ## Related Issues
 
 If you're also experiencing email issues (Pulse Check OTP not sending), see:
-- **`PULSE_EMAIL_OTP_FIX.md`** - How to configure Plunk email service
+- **`PULSE_EMAIL_OTP_FIX.md`** - How to configure Brevo email service
 
 Both issues stem from the same root cause: **missing configuration in Admin API Settings**.
 
 The platform requires these core services to be configured:
-1. ✅ **Email (Plunk)** - For OTP codes, password resets, invitations
+1. ✅ **Email (Brevo)** - For OTP codes, password resets, invitations
 2. ✅ **Billing (Stripe)** - For subscriptions and payments
 3. ⚠️ **AI Providers** - For content generation and strategy (separate configuration)
 

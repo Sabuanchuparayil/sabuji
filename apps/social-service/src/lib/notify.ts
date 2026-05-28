@@ -1,7 +1,7 @@
 /**
- * Notification helpers (email via Plunk when configured).
+ * Notification helpers (email via Brevo when configured).
  */
-import { defaultTransactionalFromHeader, sendPlunkTransactional, emailWrapper, emailHeading, emailParagraph, emailAlertBox } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, sendBrevoTransactional, emailWrapper, emailHeading, emailParagraph, emailAlertBox } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 import { sendActionEmail } from "./send-action-email";
 
@@ -32,14 +32,12 @@ export async function notifyPublishFailed(params: {
   }).catch(() => false);
   if (sent) return;
 
-  const [plunkKey, plunkBaseUrl, emailFrom, platformName] = await Promise.all([
-    resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("PLUNK_API_BASE_URL"),
+  const [brevoKey, emailFrom, platformName] = await Promise.all([
+    resolveSetting("BREVO_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
-  const key = plunkKey?.trim() ?? null;
-  const baseUrl = plunkBaseUrl?.trim() || undefined;
+  const key = brevoKey?.trim() ?? null;
   const from =
     process.env.NOTIFY_EMAIL_FROM?.trim() ||
     emailFrom ||
@@ -59,14 +57,13 @@ export async function notifyPublishFailed(params: {
     emailParagraph(`<strong>Content ID:</strong> ${params.contentItemId}<br/><strong>Connection:</strong> ${params.connectionId}`),
   ].join("");
 
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: params.recipientEmails,
     subject: `${brand}: Publish failed`,
     html: emailWrapper(content, { brand, preheader: "A post failed to publish" }),
   });
-  if (!result.ok) console.error("[notify] Plunk error:", result.error);
+  if (!result.ok) console.error("[notify] Brevo error:", result.error);
 }

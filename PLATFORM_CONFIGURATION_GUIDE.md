@@ -5,7 +5,7 @@ This guide covers the essential configuration needed to make all platform featur
 ## Issues Fixed
 
 1. ✅ **Billing 503 Error** - Added missing `STRIPE_PUBLISHABLE_KEY` field
-2. ✅ **Email OTP 500 Error** - Documented Plunk email configuration
+2. ✅ **Email OTP 500 Error** - Documented Brevo email configuration
 3. ✅ **Turnstile Error** - Fixed Cloudflare cache issue in Pulse Scan
 
 ## Configuration Priority
@@ -18,7 +18,7 @@ Configure in this order:
 **Quick Setup**:
 ```bash
 # In Admin → API Settings → Platform Services
-PLUNK_API_KEY="sk_..."
+BREVO_API_KEY="xkeysib-..."
 EMAIL_FROM="Your Brand <noreply@yourdomain.com>"
 ```
 
@@ -43,7 +43,7 @@ API Key: sk-ant-...
 **Quick Setup**:
 ```bash
 # In Admin → API Settings → Platform Services
-STRIPE_SECRET_KEY="sk_..."
+STRIPE_SECRET_KEY="xkeysib-..."
 STRIPE_PUBLISHABLE_KEY="pk_..."
 ```
 
@@ -77,7 +77,7 @@ Go to: **Admin → API Settings**
 
 ### Platform Services ✅
 
-- [ ] **`PLUNK_API_KEY`** (secret key, starts with `sk_`)
+- [ ] **`BREVO_API_KEY`** (secret key, from Brevo SMTP & API)
 - [ ] **`EMAIL_FROM`** (verified sender domain)
 - [ ] **`STRIPE_SECRET_KEY`** (if billing needed)
 - [ ] **`STRIPE_PUBLISHABLE_KEY`** (NEW - if billing needed)
@@ -99,7 +99,7 @@ After configuration:
 
 1. **Email Test**: 
    - Admin → API Settings → Platform Services
-   - Click "Test" next to Plunk API Key
+   - Click "Test" next to Brevo API Key
    - Should show "Connection OK"
 
 2. **Billing Test**:
@@ -126,8 +126,8 @@ After configuration:
 **Guide**: `BILLING_STRIPE_FIX.md`
 
 ### Issue: "Could not send verification email"
-**Cause**: Missing Plunk configuration  
-**Fix**: Add `PLUNK_API_KEY` and `EMAIL_FROM`  
+**Cause**: Missing Brevo configuration  
+**Fix**: Add `BREVO_API_KEY` and `EMAIL_FROM`  
 **Guide**: `PULSE_EMAIL_OTP_FIX.md`
 
 ### Issue: "AI is not configured" (503)
@@ -211,20 +211,20 @@ Before going live:
 - [ ] File uploads work (S3 or local storage configured)
 
 ### DNS & Domain ✅
-- [ ] Domain verified in Plunk (for email sending)
+- [ ] Domain verified in Brevo (for email sending)
 - [ ] SSL certificate installed
 - [ ] OAuth redirect URIs updated with production domain
 - [ ] Stripe webhook endpoint configured with production URL
 
 ### Monitoring ✅
 - [ ] Check server logs for errors
-- [ ] Monitor email delivery in Plunk dashboard
+- [ ] Monitor email delivery in Brevo dashboard
 - [ ] Monitor Stripe dashboard for payment issues
 - [ ] Set up error tracking (Sentry if configured)
 
 ## Support Resources
 
-- **Plunk Docs**: https://docs.useplunk.com
+- **Brevo Docs**: https://docs.brevo.com
 - **Stripe Docs**: https://stripe.com/docs
 - **Admin Settings**: `/admin/api-settings`
 - **Integration Status**: `/admin/api-settings` → Platform Integrations
@@ -237,7 +237,7 @@ If something doesn't work:
 2. Check server logs for error messages
 3. Use the "Test" buttons in Admin Settings
 4. Verify environment variables are set correctly
-5. Check third-party service dashboards (Plunk, Stripe) for issues
+5. Check third-party service dashboards (Brevo, Stripe) for issues
 
 ## Next Steps
 

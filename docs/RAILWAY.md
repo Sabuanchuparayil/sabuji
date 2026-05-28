@@ -78,7 +78,7 @@ This sets `JWT_SECRET`, `NEXTAUTH_SECRET`, `INTERNAL_SERVICE_TOKEN`, `ENCRYPTION
 
 - **Database URLs**: Add Postgres, then in each service reference `${{Postgres.DATABASE_URL}}` (or create separate DBs: `AUTH_DATABASE_URL`, `PLATFORM_DATABASE_URL`, etc.)
 - **CLAUDE_API_KEY**: For clients and social services
-- **RESEND_API_KEY**: For auth, platform, clients (emails)
+- **BREVO_API_KEY**: For auth, platform, clients (emails)
 - **REDIS_URL**: For social service (if using Redis)
 
 ## Note

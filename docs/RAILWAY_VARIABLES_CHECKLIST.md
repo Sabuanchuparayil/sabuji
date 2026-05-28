@@ -20,9 +20,9 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | **bff** | `SOCIAL_SERVICE_URL` uses internal URL | Use public: `https://<your-social-service>.up.railway.app` |
 | **clients-service** | `SOCIAL_SERVICE_URL` is placeholder | Set to `https://<your-social-service>.up.railway.app` |
 | **clients-service** | Missing `CLAUDE_API_KEY` | Add Anthropic API key for AI content generation |
-| **auth-service** | Missing `RESEND_API_KEY` | Optional: for password reset emails |
-| **platform-service** | Missing `RESEND_API_KEY` | Optional: for agency invite emails |
-| **clients-service** | Missing `RESEND_API_KEY` | Optional: for client invite emails |
+| **auth-service** | Missing `BREVO_API_KEY` | Optional: for password reset emails |
+| **platform-service** | Missing `BREVO_API_KEY` | Optional: for agency invite emails |
+| **clients-service** | Missing `BREVO_API_KEY` | Optional: for client invite emails |
 
 ---
 
@@ -60,7 +60,7 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
 
-**Optional:** `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` (password reset emails). Self-serve signup only creates the first (platform) account; additional users must use invites.
+**Optional:** `BREVO_API_KEY`, `NOTIFY_EMAIL_FROM` (password reset emails). Self-serve signup only creates the first (platform) account; additional users must use invites.
 
 ---
 
@@ -79,7 +79,7 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | `INTERNAL_SERVICE_TOKEN` | ✅ Yes | Same as BFF |
 | `NODE_ENV` | ✅ Yes | `production` |
 
-**Optional:** `RESEND_API_KEY`, `EMAIL_FROM` (agency invites)
+**Optional:** `BREVO_API_KEY`, `EMAIL_FROM` (agency invites)
 
 ---
 
@@ -97,11 +97,11 @@ Ran `railway variable list -s <service> -e production` (keys only). **bff** has 
 | `NODE_ENV` | ✅ Yes | `production` |
 
 **Required for AI:** `CLAUDE_API_KEY` (Anthropic)  
-**Optional:** `RESEND_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`, `GOOGLE_AI_KEY` / `GEMINI_API_KEY` (if using Google as AI provider), `INTELLIGENCE_SERVICE_URL` (Pulse / ROI features that call intelligence; also set on BFF)
+**Optional:** `BREVO_API_KEY`, `BASE_URL`, `OPENAI_API_KEY`, `GOOGLE_AI_KEY` / `GEMINI_API_KEY` (if using Google as AI provider), `INTELLIGENCE_SERVICE_URL` (Pulse / ROI features that call intelligence; also set on BFF)
 
 **Google Gemini:** When `AI_PROVIDER=google` (or agencies use Google in API settings), set `AI_MODEL` to a current id such as **`gemini-2.5-flash`**. Older names (`gemini-1.5-flash`, `gemini-2.0-flash`, etc.) are rewritten at runtime by `@sabuji/shared`, but new configs should use 2.5.
 
-**Scheduled executive report emails:** The analytics UI stores `reportSchedule` on each client. **clients-service** sends mail when you hit **`POST /internal/cron/scheduled-reports`** once per day (UTC) with header **`x-internal-token: INTERNAL_SERVICE_TOKEN`**. Configure **`RESEND_API_KEY`** and platform **`EMAIL_FROM`** (or env). **Weekly** schedules use the chosen weekday in **UTC**; **monthly** runs on the **1st** of each month **UTC**. Helper: `./scripts/trigger-scheduled-reports-cron.sh`.
+**Scheduled executive report emails:** The analytics UI stores `reportSchedule` on each client. **clients-service** sends mail when you hit **`POST /internal/cron/scheduled-reports`** once per day (UTC) with header **`x-internal-token: INTERNAL_SERVICE_TOKEN`**. Configure **`BREVO_API_KEY`** and platform **`EMAIL_FROM`** (or env). **Weekly** schedules use the chosen weekday in **UTC**; **monthly** runs on the **1st** of each month **UTC**. Helper: `./scripts/trigger-scheduled-reports-cron.sh`.
 
 **Trend intelligence (AI) auto-refresh:** **`POST /internal/cron/trend-refresh`** on **clients-service** (same `x-internal-token`) enqueues trend jobs on **social-service** for brands whose agency has **`trend_intelligence`** enabled. Requires **`SOCIAL_SERVICE_URL`** and **`PLATFORM_SERVICE_URL`** on clients-service. Optional **`TREND_CRON_MAX_CLIENTS`** (default 50). Use **`REDIS_URL`** on social-service so BullMQ dedupes one job per brand/platform/day. Helper: `./scripts/trigger-trend-refresh-cron.sh`. See **`docs/MARKET_INTELLIGENCE_AUTOMATION.md`**.
 
@@ -146,7 +146,7 @@ A valid key returns JSON with `items` or a structured `error` (e.g. quota exceed
 | `META_APP_SECRET` | ✅ Yes (production) | **Required** for WhatsApp webhooks (`POST /webhooks/whatsapp` signature verification). Without it, Pulse lead WhatsApp confirmation never completes. |
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | ✅ Yes (production) | Must match Meta’s webhook verify token for `GET/POST …/webhooks/whatsapp`. If unset, `META_WEBHOOK_VERIFY_TOKEN` is used. |
 
-**Optional:** `CLAUDE_API_KEY`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+**Optional:** `CLAUDE_API_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
 
 **Pulse marketing chatbot:** See [WHATSAPP_PULSE_LEADS_WEBHOOK.md](./WHATSAPP_PULSE_LEADS_WEBHOOK.md) for the full WhatsApp → social-service → clients-service flow.
 
@@ -189,7 +189,7 @@ INTELLIGENCE_URL=https://intelligence-xxx.up.railway.app \
 ./scripts/railway-set-variables.sh
 ```
 
-Database URLs (AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc.) must be added in the Railway dashboard as variable references, e.g. `AUTH_DATABASE_URL = ${{Postgres.DATABASE_URL}}`. Then run `./scripts/railway-set-api-keys.sh` for CLAUDE_API_KEY, RESEND_API_KEY, etc. Verify with `./scripts/railway-verify-config.sh`.
+Database URLs (AUTH_DATABASE_URL, PLATFORM_DATABASE_URL, etc.) must be added in the Railway dashboard as variable references, e.g. `AUTH_DATABASE_URL = ${{Postgres.DATABASE_URL}}`. Then run `./scripts/railway-set-api-keys.sh` for CLAUDE_API_KEY, BREVO_API_KEY, etc. Verify with `./scripts/railway-verify-config.sh`.
 
 ## Quick Fix Commands
 
@@ -207,7 +207,7 @@ railway variable set -s clients-service SOCIAL_SERVICE_URL="https://<your-social
 
 # Configure all API keys at once (set env vars then run):
 export CLAUDE_API_KEY="sk-ant-..."
-export RESEND_API_KEY="re_..."
+export BREVO_API_KEY="xkeysib-..."
 ./scripts/railway-set-api-keys.sh
 ```
 
@@ -223,7 +223,7 @@ railway link
 export CLAUDE_API_KEY="sk-ant-..."
 
 # Optional: email (password reset, invites)
-export RESEND_API_KEY="re_..."
+export BREVO_API_KEY="xkeysib-..."
 export EMAIL_FROM="Sabuji <noreply@sabujipro.com>"
 
 # Optional: OpenAI for creatives

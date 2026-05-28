@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { defaultTransactionalFromHeader, publicAppOrigin, sendPlunkTransactional } from "@sabuji/shared";
+import { defaultTransactionalFromHeader, publicAppOrigin, sendBrevoTransactional } from "@sabuji/shared";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
@@ -61,19 +61,17 @@ async function fetchTemplates(): Promise<PulseLeadTemplates> {
 
 async function emailSendContext(): Promise<{
   key: string | null;
-  baseUrl: string | undefined;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [plunkKey, plunkBaseUrl, fromEmail, platformName, appUrlSetting] = await Promise.all([
-    resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("PLUNK_API_BASE_URL"),
+  const [brevoKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
+    resolveSetting("BREVO_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
     resolveSetting("APP_URL"),
   ]);
-  const key = plunkKey?.trim() ?? null;
+  const key = brevoKey?.trim() ?? null;
   const configured =
     (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
@@ -84,7 +82,6 @@ async function emailSendContext(): Promise<{
   const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {
     key,
-    baseUrl: plunkBaseUrl?.trim() || undefined,
     from,
     brand,
     appBase,
@@ -100,16 +97,15 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
   }).catch(() => false);
   if (sent) return true;
 
-  const { key, baseUrl, from, brand } = await emailSendContext();
+  const { key, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] OTP email not sent: PLUNK_API_KEY or EMAIL_FROM missing");
+      console.warn("[pulse-lead] OTP email not sent: BREVO_API_KEY or EMAIL_FROM missing");
     }
     return false;
   }
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: lead.email,
@@ -133,10 +129,10 @@ export async function sendPulseLeadEmailVerification(lead: {
   name: string;
   emailVerifyToken: string;
 }): Promise<boolean> {
-  const { key, baseUrl, from, brand, appBase } = await emailSendContext();
+  const { key, from, brand, appBase } = await emailSendContext();
   if (!key?.trim() || !from?.trim() || !appBase) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] Email not sent: PLUNK_API_KEY, EMAIL_FROM, or APP_URL missing");
+      console.warn("[pulse-lead] Email not sent: BREVO_API_KEY, EMAIL_FROM, or APP_URL missing");
     }
     return false;
   }
@@ -145,9 +141,8 @@ export async function sendPulseLeadEmailVerification(lead: {
   const vars = { name: lead.name, brand, verifyUrl, email: lead.email };
   const subject = interpolate(tpl.emailVerifySubject, vars);
   const html = interpolate(tpl.emailVerifyHtml, vars);
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: lead.email,
@@ -168,7 +163,7 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string, force
     return true;
   }
 
-  const { key, baseUrl, from, brand, appBase } = await emailSendContext();
+  const { key, from, brand, appBase } = await emailSendContext();
   if (!key?.trim() || !from?.trim() || !appBase) {
     return false;
   }
@@ -185,9 +180,8 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string, force
   const subject = interpolate(tpl.registrationSubject, vars);
   const html = interpolate(tpl.registrationHtml, vars);
 
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: lead.email,

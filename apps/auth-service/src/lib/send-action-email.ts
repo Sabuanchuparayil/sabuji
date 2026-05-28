@@ -1,7 +1,7 @@
 import {
   defaultTransactionalFromHeader,
   renderActionEmail,
-  sendPlunkTransactional,
+  sendBrevoTransactional,
   type ActionEmailSlug,
 } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
@@ -38,28 +38,26 @@ export type SendActionEmailInput = {
 };
 
 /**
- * Fetch template from platform-service DB, render placeholders, send via Plunk.
+ * Fetch template from platform-service DB, render placeholders, send via Brevo.
  * Returns true if sent, false if template missing/disabled or send config missing.
  */
 export async function sendActionEmail(input: SendActionEmailInput): Promise<boolean> {
   const template = await fetchEmailTemplate(input.slug);
   if (!template || !template.enabled) return false;
 
-  const [plunkKey, plunkBaseUrl, fromEmail, platformName] = await Promise.all([
-    resolveSetting("PLUNK_API_KEY"),
-    resolveSetting("PLUNK_API_BASE_URL"),
+  const [brevoKey, fromEmail, platformName] = await Promise.all([
+    resolveSetting("BREVO_API_KEY"),
     resolveSetting("EMAIL_FROM"),
     resolveSetting("PLATFORM_NAME"),
   ]);
 
-  const key = plunkKey?.trim() ?? null;
-  const baseUrl = plunkBaseUrl?.trim()?.startsWith("http") ? plunkBaseUrl.trim() : undefined;
+  const key = brevoKey?.trim() ?? null;
   const from = fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM;
   const brand = platformName || NEUTRAL_DEFAULT_BRAND;
 
   if (!key || !from?.trim()) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[send-action-email] PLUNK_API_KEY or EMAIL_FROM missing");
+      console.warn("[send-action-email] BREVO_API_KEY or EMAIL_FROM missing");
     }
     return false;
   }
@@ -68,15 +66,14 @@ export async function sendActionEmail(input: SendActionEmailInput): Promise<bool
   const subject = renderActionEmail(template.subject, vars);
   const html = renderActionEmail(template.htmlBody, vars);
 
-  const result = await sendPlunkTransactional({
+  const result = await sendBrevoTransactional({
     apiKey: key,
-    baseUrl,
     from,
     fromName: brand,
     to: input.to,
     subject,
     html,
   });
-  if (!result.ok) console.error("[send-action-email] Plunk error:", result.error);
+  if (!result.ok) console.error("[send-action-email] Brevo error:", result.error);
   return result.ok;
 }

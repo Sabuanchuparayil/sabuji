@@ -133,7 +133,7 @@ export async function runScheduledReportEmails(now = new Date()): Promise<{
       const ok = await sendScheduledReportEmail(sched.recipients, c.businessName, html, startDate, endDate);
       if (!ok) {
         skippedNoEmail++;
-        errors.push(`${c.id}: email not sent (configure PLUNK_API_KEY / EMAIL_FROM)`);
+        errors.push(`${c.id}: email not sent (configure BREVO_API_KEY / EMAIL_FROM)`);
         continue;
       }
       sent++;
