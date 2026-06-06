@@ -1,11 +1,15 @@
 /**
  * Next.js instrumentation (Node server runtime).
  * Optional error monitoring: set SENTRY_DSN to enable @sentry/node for API routes / SSR.
+ *
+ * All Node.js-only imports use dynamic import() so the Edge Instrumentation
+ * bundle never pulls in modules that reference process.exit / dns / etc.
  */
-import { validateProductionConfig } from "@sabuji/shared";
-
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NODE_ENV === "production") {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  if (process.env.NODE_ENV === "production") {
+    const { validateProductionConfig } = await import("@sabuji/shared");
     const config = validateProductionConfig("bff");
     for (const w of config.warnings) {
       console.warn(`[production-config] bff: recommended env var missing: ${w}`);
@@ -19,7 +23,7 @@ export async function register(): Promise<void> {
   }
 
   const dsn = process.env.SENTRY_DSN?.trim();
-  if (!dsn || process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (!dsn) return;
 
   const Sentry = await import("@sentry/node");
   Sentry.init({
