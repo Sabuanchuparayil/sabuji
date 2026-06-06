@@ -73,7 +73,7 @@ export default function TeamPage() {
 
     const usersPromise = apiFetch("/api/agency/users")
       .then((r) => {
-        if (r.status === 401 || r.status === 403) {
+        if (r.status === 400 || r.status === 401 || r.status === 403) {
           return { failed: r.status };
         }
         return r.json();

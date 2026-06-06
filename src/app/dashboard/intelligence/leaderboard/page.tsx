@@ -27,7 +27,7 @@ export default function LeaderboardPage() {
   const [industries, setIndustries] = useState<Array<{ industry: string; sampleSize: number; latestMonth: string }>>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [totalEntries, setTotalEntries] = useState(0);
-  const [myAgencyId, setMyAgencyId] = useState<string | null>(null);
+  const [myAgencyId, setMyAgencyId] = useState<string | null | undefined>(undefined);
   const [optedIn, setOptedIn] = useState(false);
   const [myRank, setMyRank] = useState<
     Array<{ clientId: string; businessName: string; score: number; industryRank: number; industryTotal: number }>
@@ -84,11 +84,11 @@ export default function LeaderboardPage() {
   }, [apiFetch]);
 
   useEffect(() => {
-    if (locked) return;
+    if (locked || myAgencyId === undefined) return;
     let cancelled = false;
     (async () => {
       setLoading(true);
-      await loadOptIn();
+      if (myAgencyId) await loadOptIn();
       const q = new URLSearchParams();
       q.set("limit", "100");
       const r = await apiFetch(`/api/admin/leaderboard?${q.toString()}`);
@@ -99,13 +99,13 @@ export default function LeaderboardPage() {
           setTotalEntries(typeof d.totalEntries === "number" ? d.totalEntries : 0);
         }
       }
-      await loadMyRank();
+      if (myAgencyId) await loadMyRank();
       if (!cancelled) setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [locked, apiFetch, loadOptIn, loadMyRank]);
+  }, [locked, myAgencyId, apiFetch, loadOptIn, loadMyRank]);
 
   const toggleOpt = async () => {
     setSavingOpt(true);
@@ -165,16 +165,18 @@ export default function LeaderboardPage() {
           <p className="text-sm text-slate-500 mt-1">Opted-in agencies · anonymized display names</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleOpt}
-            disabled={savingOpt}
-            className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-              optedIn ? "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50" : "bg-indigo-600 text-white hover:bg-indigo-700"
-            }`}
-          >
-            {savingOpt ? "…" : optedIn ? "Opt out" : "Opt in"}
-          </button>
+          {myAgencyId && (
+            <button
+              type="button"
+              onClick={toggleOpt}
+              disabled={savingOpt}
+              className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                optedIn ? "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50" : "bg-indigo-600 text-white hover:bg-indigo-700"
+              }`}
+            >
+              {savingOpt ? "…" : optedIn ? "Opt out" : "Opt in"}
+            </button>
+          )}
           <Link href="/dashboard/intelligence" className="text-sm text-indigo-600 hover:underline">
             ← Market Intelligence
           </Link>
