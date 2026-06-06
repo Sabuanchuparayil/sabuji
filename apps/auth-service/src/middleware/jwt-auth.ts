@@ -50,7 +50,9 @@ export function requireAuth(
       }
     })
     .catch(() => {
-      res.status(401).json({ error: "Unauthorized" });
+      // Fail open: if the denylist is unreachable/missing, allow the request
+      req.user = decoded;
+      next();
     });
 }
 

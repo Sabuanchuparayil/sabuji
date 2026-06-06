@@ -163,8 +163,12 @@ router.get("/platform-admin-ids", async (_req, res) => {
 router.get("/tokens/:jti/denied", async (req, res) => {
   const { jti } = req.params;
   if (!jti) return res.status(400).json({ error: "jti required" });
-  const denied = await isTokenDenied(jti);
-  return res.json({ denied });
+  try {
+    const denied = await isTokenDenied(jti);
+    return res.json({ denied });
+  } catch {
+    return res.json({ denied: false });
+  }
 });
 
 /** GET /internal/stats/user-counts-by-agency — { [agencyId]: count } for admin dashboard */
