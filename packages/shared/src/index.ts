@@ -44,7 +44,10 @@ export { requestTimeout, extendRequestTimeout } from "./request-timeout";
 export { assertProductionConfig, validateProductionConfig, type ProductionConfigResult, type ServiceScope } from "./production-config";
 export { internalFetch, type InternalFetchOptions } from "./internal-fetch";
 export { DEFAULT_PULSE_AGENT_NAMES } from "./pulse-defaults";
-export { safeFetch, type SafeFetchInit } from "./safe-fetch";
+
+// NOTE: safeFetch is NOT exported here because it depends on ssrf-guard which
+// uses Node.js 'dns' module — incompatible with Next.js Edge/Turbopack bundling.
+// Backend services should import via the subpath: "@sabuji/shared/safe-fetch"
 
 // NOTE: ssrf-guard and tracing are NOT exported here because they use Node.js-only
 // modules (dns, @opentelemetry/*) that cannot be bundled by Next.js/Turbopack.

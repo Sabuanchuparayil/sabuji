@@ -4,7 +4,7 @@
  */
 
 import { validateExternalUrl, validateExternalUrlWithDns } from "./url-validator";
-import { safeFetch } from "@sabuji/shared";
+import { safeFetch } from "@sabuji/shared/safe-fetch";
 
 export interface CompetitorChange {
   type: "new_content" | "seo_change" | "social_growth" | "tech_change" | "price_change";

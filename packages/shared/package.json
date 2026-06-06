@@ -12,11 +12,16 @@
     "./server": {
       "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
+    },
+    "./safe-fetch": {
+      "types": "./dist/safe-fetch.d.ts",
+      "default": "./dist/safe-fetch.js"
     }
   },
   "typesVersions": {
     "*": {
-      "server": ["dist/server.d.ts"]
+      "server": ["dist/server.d.ts"],
+      "safe-fetch": ["dist/safe-fetch.d.ts"]
     }
   },
   "scripts": {
