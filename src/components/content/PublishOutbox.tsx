@@ -1,5 +1,7 @@
 'use client';
 
+import { logBackgroundError } from '@/lib/log-background-error';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -98,7 +100,7 @@ export function PublishOutbox({
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'publishing', publishError: null }),
-        }).catch(() => {});
+        }).catch((e) => logBackgroundError("background", e));
       }
       const res = await apiFetch('/api/social/publish', {
         method: 'POST',

@@ -35,9 +35,6 @@ vi.mock("../lib/env", () => ({
   getServiceUrl: vi.fn((_k: string, fallback: string) => fallback),
 }));
 
-vi.mock("../lib/email", () => ({
-  sendAgencyInviteEmail: vi.fn().mockResolvedValue(true),
-}));
 
 vi.mock("../lib/plan-limits", () => ({
   getPlanLimitsForAgency: vi.fn().mockResolvedValue({ maxClients: 10, maxContentPerMonth: 50 }),
@@ -78,14 +75,22 @@ function mockRes() {
   return res;
 }
 
+function findRouteLayer(stack: any[], method: string, pathPattern: string): any {
+  for (const layer of stack) {
+    if (layer.route?.path === pathPattern && layer.route.methods[method.toLowerCase()]) {
+      return layer;
+    }
+    if (layer.name === "router" && layer.handle?.stack) {
+      const nested = findRouteLayer(layer.handle.stack, method, pathPattern);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
 async function getRouteHandler(method: string, pathPattern: string) {
   const { agencyRoutes } = await import("./agency");
-  const layer = (agencyRoutes as any).stack.find(
-    (l: any) =>
-      l.route &&
-      l.route.path === pathPattern &&
-      l.route.methods[method.toLowerCase()],
-  );
+  const layer = findRouteLayer((agencyRoutes as any).stack, method, pathPattern);
   if (!layer) throw new Error(`No route found: ${method} ${pathPattern}`);
   const handlers = layer.route.stack
     .filter((s: any) => s.name !== "requireAuth")

@@ -498,7 +498,7 @@ router.post("/create-onboarding-client", async (req, res) => {
   if (withHandles && canRunPulseCheck(withHandles).ok) {
     setImmediate(async () => {
       try {
-        const pulseUrl = `http://127.0.0.1:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
+        const pulseUrl = `http://localhost:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
         await internalFetch(pulseUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1186,7 +1186,7 @@ router.post("/mentions/ingest", async (req, res) => {
   }));
 
   const toClassify = normalized.filter((m) => m.sentiment == null || m.sentimentScore == null);
-  let classifiedMap = new Map<number, { sentiment: string; sentimentScore: number }>();
+  const classifiedMap = new Map<number, { sentiment: string; sentimentScore: number }>();
   if (toClassify.length > 0) {
     const indices: number[] = [];
     const payloads: Array<{ title?: string; snippet: string }> = [];

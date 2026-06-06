@@ -421,6 +421,18 @@ router.post("/invites", async (req: any, res) => {
   if (pendingCount >= MAX_PENDING_INVITES) {
     return res.status(400).json({ error: `Maximum ${MAX_PENDING_INVITES} pending invites. Some invites may have expired; remove old ones before adding more.` });
   }
+  const planLimits = await getPlanLimitsForAgency(agencyId);
+  const maxTeam = planLimits.maxTeamMembers;
+  if (maxTeam != null && maxTeam > 0) {
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001");
+    const countRes = await internalFetch(`${authUrl}/internal/agency/${agencyId}/user-count`);
+    const userCount = countRes.ok ? ((await countRes.json()) as { count?: number }).count ?? 0 : 0;
+    if (userCount + pendingCount + 1 > maxTeam) {
+      return res.status(403).json({
+        error: `Team member limit reached (${maxTeam} per plan). Upgrade your plan to invite more users.`,
+      });
+    }
+  }
   if (
     typeof agencyRole === "string" &&
     (agencyRole.startsWith("CLIENT_") ||

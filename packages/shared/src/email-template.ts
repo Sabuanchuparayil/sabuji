@@ -7,7 +7,6 @@
  */
 
 const BRAND_COLOR = "#4f46e5";
-const BRAND_GRADIENT = "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)";
 const TEXT_PRIMARY = "#1e293b";
 const TEXT_SECONDARY = "#475569";
 const TEXT_MUTED = "#94a3b8";

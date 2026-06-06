@@ -1,15 +1,16 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { Prisma } from "../generated/social-client/client";
-import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
+import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { encrypt, decrypt } from "../lib/encryption";
 import { getAdapter, getConnectionUiPlatformStatuses } from "../platforms";
 import jwt from "jsonwebtoken";
 import { addInsightsJob } from "../lib/queue";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
-import { getServiceUrl } from "../lib/env";
+
 import { verifyClientAccess } from "../lib/verify-client-access";
 import { syncClientPlatformConnections } from "../lib/sync-client-platform-connections";
+import { checkPlatformConnectionLimit } from "../lib/plan-limits-check";
 
 const router = Router();
 
@@ -139,6 +140,43 @@ function callbackRedirect(clientId: string | undefined, params: string): string 
   return `${getBaseUrl()}/dashboard/settings?${params}`;
 }
 
+async function guardNewPlatformConnection(
+  agencyId: string,
+  clientId: string,
+  platform: string,
+  platformUserId: string,
+  pendingNew: number,
+  activeAgencyCount: number
+): Promise<string | null> {
+  const existing = await prisma.platformConnection.findUnique({
+    where: { clientId_platform_platformUserId: { clientId, platform, platformUserId } },
+    select: { id: true },
+  });
+  if (existing) return null;
+  const check = await checkPlatformConnectionLimit(agencyId, activeAgencyCount + pendingNew);
+  return check.allowed ? null : check.reason ?? "Platform connection limit reached";
+}
+
+async function redirectIfConnectionLimit(
+  res: Response,
+  agencyId: string,
+  clientId: string,
+  platform: string,
+  platformUserId: string,
+  activeAgencyCount?: number,
+  pendingNew = 1
+): Promise<boolean> {
+  const activeCount =
+    activeAgencyCount ??
+    (await prisma.platformConnection.count({ where: { agencyId, isActive: true } }));
+  const limitErr = await guardNewPlatformConnection(agencyId, clientId, platform, platformUserId, pendingNew, activeCount);
+  if (limitErr) {
+    res.redirect(callbackRedirect(clientId, "error=connection_limit"));
+    return true;
+  }
+  return false;
+}
+
 /** GET /connections/callback — OAuth callback (public; redirect from provider) */
 router.get("/callback", async (req, res) => {
   const code = req.query.code as string;
@@ -184,7 +222,26 @@ router.get("/callback", async (req, res) => {
     }
     const accountsData = (await accountsRes.json()) as { data?: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string } }> };
     const accounts = accountsData.data ?? [];
+    const activeAgencyCount = await prisma.platformConnection.count({
+      where: { agencyId: payload.agencyId, isActive: true },
+    });
+    let pendingNew = 0;
     for (const page of accounts) {
+      if (!(await prisma.platformConnection.findUnique({
+        where: { clientId_platform_platformUserId: { clientId: payload.clientId, platform: "facebook", platformUserId: page.id } },
+        select: { id: true },
+      }))) {
+        pendingNew++;
+        const limitErr = await guardNewPlatformConnection(
+          payload.agencyId,
+          payload.clientId,
+          "facebook",
+          page.id,
+          pendingNew,
+          activeAgencyCount
+        );
+        if (limitErr) return res.redirect(callbackRedirect(payload.clientId, "error=connection_limit"));
+      }
       const existingFb = await prisma.platformConnection.findUnique({
         where: {
           clientId_platform_platformUserId: {
@@ -230,6 +287,21 @@ router.get("/callback", async (req, res) => {
     for (const page of accounts) {
       if (page.instagram_business_account?.id) {
         const igId = page.instagram_business_account.id;
+        if (!(await prisma.platformConnection.findUnique({
+          where: { clientId_platform_platformUserId: { clientId: payload.clientId, platform: "instagram", platformUserId: igId } },
+          select: { id: true },
+        }))) {
+          pendingNew++;
+          const limitErr = await guardNewPlatformConnection(
+            payload.agencyId,
+            payload.clientId,
+            "instagram",
+            igId,
+            pendingNew,
+            activeAgencyCount
+          );
+          if (limitErr) return res.redirect(callbackRedirect(payload.clientId, "error=connection_limit"));
+        }
         const igRes = await fetch(`${META_GRAPH}/${igId}?fields=username,name&access_token=${encodeURIComponent(tokens.accessToken)}`);
         const ig = igRes.ok ? ((await igRes.json()) as { username: string; name: string }) : { username: igId, name: "Instagram" };
         const igConn = await prisma.platformConnection.upsert({
@@ -275,6 +347,9 @@ router.get("/callback", async (req, res) => {
       }
     }
     if (accounts.length === 0) {
+      if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "facebook", me.id, activeAgencyCount, pendingNew + 1)) {
+        return;
+      }
       await prisma.platformConnection.upsert({
         where: {
           clientId_platform_platformUserId: {
@@ -337,6 +412,7 @@ router.get("/callback", async (req, res) => {
     if (!meRes.ok) return res.redirect(callbackRedirect(payload.clientId, "error=me_failed"));
     const me = (await meRes.json()) as { data?: { id: string; username?: string; name?: string } };
     const userId = me.data?.id ?? "unknown";
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "twitter", userId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -398,6 +474,7 @@ router.get("/callback", async (req, res) => {
       ...prevMeta,
       linkedinEligibleOrganizations: orgs,
     };
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "linkedin", userId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -440,6 +517,7 @@ router.get("/callback", async (req, res) => {
     const userData = (await userRes.json()) as { data?: { user?: { open_id?: string; display_name?: string } } };
     const userId = userData.data?.user?.open_id ?? "unknown";
     const displayName = userData.data?.user?.display_name ?? "TikTok";
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "tiktok", userId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -497,6 +575,7 @@ router.get("/callback", async (req, res) => {
         }
       }
     } catch { /* best-effort WABA discovery */ }
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "whatsapp", phoneNumberId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -558,6 +637,7 @@ router.get("/callback", async (req, res) => {
     if (locationId === "unknown" && accountId !== "unknown") {
       locationId = accountId;
     }
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "google_business", locationId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -599,6 +679,7 @@ router.get("/callback", async (req, res) => {
     const userId = channel?.id ?? "unknown";
     const title = channel?.snippet?.title ?? "YouTube";
     const handle = channel?.snippet?.customUrl ?? userId;
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "youtube", userId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -655,6 +736,7 @@ router.get("/callback", async (req, res) => {
         platformUserId: "pending",
       },
     });
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, "threads", userId)) return;
     const conn = await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -687,6 +769,7 @@ router.get("/callback", async (req, res) => {
     });
     addInsightsJob(conn.id, payload.clientId).catch((e) => svcLog.error("Insights job enqueue failed:", e?.message));
   } else {
+    if (await redirectIfConnectionLimit(res, payload.agencyId, payload.clientId, platform, "pending")) return;
     await prisma.platformConnection.upsert({
       where: {
         clientId_platform_platformUserId: {
@@ -918,6 +1001,10 @@ router.post("/bluesky", requireWriteAccess, async (req, res) => {
   const refreshEnc = tokens.refreshToken ? encrypt(tokens.refreshToken) : null;
   const did = tokens.platformUserId ?? "unknown";
   const handle = tokens.accountHandle ?? identifier;
+
+  const activeCount = await prisma.platformConnection.count({ where: { agencyId, isActive: true } });
+  const limitErr = await guardNewPlatformConnection(agencyId, clientId, "bluesky", did, 1, activeCount);
+  if (limitErr) return res.status(403).json({ error: limitErr });
 
   const conn = await prisma.platformConnection.upsert({
     where: {

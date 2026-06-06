@@ -53,7 +53,7 @@ export async function fetchGoogleTrends(params: { region?: string } = {}): Promi
     );
     if (!res.ok) return { queries: [], error: String(res.status) };
     const raw = await res.text();
-    const jsonSlice = raw.replace(/^\)\]\}\',\n?/, "").trim();
+    const jsonSlice = raw.replace(/^\)\]}'?,\n?/, "").trim();
     const j = JSON.parse(jsonSlice) as {
       default?: { trendingSearchesDays?: Array<{ trendingSearches?: Array<{ title?: { query?: string } }> }> };
     };

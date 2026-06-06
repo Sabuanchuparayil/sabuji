@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
 import { getServiceBaseUrl } from "@/lib/bff-proxy";
+
+const FALLBACK = { agentNames: [...DEFAULT_PULSE_AGENT_NAMES] };
 
 /** Public: agent names for marketing Pulse chatbot (from platform via clients). */
 export async function GET(request: NextRequest) {
@@ -8,7 +11,7 @@ export async function GET(request: NextRequest) {
     base = getServiceBaseUrl("clients");
   } catch {
     return NextResponse.json(
-      { agentNames: ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"] },
+      FALLBACK,
       { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
     );
   }
@@ -26,7 +29,7 @@ export async function GET(request: NextRequest) {
     });
   } catch {
     return NextResponse.json(
-      { agentNames: ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"] },
+      FALLBACK,
       { headers: { "Cache-Control": "public, s-maxage=60" } }
     );
   }

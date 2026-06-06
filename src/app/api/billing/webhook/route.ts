@@ -3,43 +3,13 @@ import Stripe from "stripe";
 import { getServiceBaseUrl } from "@/lib/env";
 import { PLAN_MONTHLY_CREDITS } from "@/lib/plans-public-fallback";
 import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
+import {
+  checkStripeWebhookIdempotency,
+  markStripeWebhookProcessed,
+  type IdempotencyStatus,
+} from "@/lib/billing-webhook-idempotency";
 
 export const runtime = "nodejs";
-
-async function checkIdempotency(eventId: string, eventType: string): Promise<boolean> {
-  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (internalToken) headers["x-internal-token"] = internalToken;
-  try {
-    const res = await fetch(`${platformUrl}/internal/webhook-event/check`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ eventId, eventType }),
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    return data.duplicate === true;
-  } catch {
-    return false;
-  }
-}
-
-async function unclaimIdempotency(eventId: string): Promise<void> {
-  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (internalToken) headers["x-internal-token"] = internalToken;
-  try {
-    await fetch(`${platformUrl}/internal/webhook-event/unclaim`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ eventId }),
-    });
-  } catch {
-    console.warn(`[stripe-webhook] Failed to unclaim event ${eventId} for retry`);
-  }
-}
 
 export async function POST(req: NextRequest) {
   const { secretKey: stripeKey, webhookSecret } = await resolveStripeSettings();
@@ -69,13 +39,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  const isDuplicate = await checkIdempotency(event.id, event.type);
-  if (isDuplicate) {
+  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  const idempotencyStatus: IdempotencyStatus = await checkStripeWebhookIdempotency(event.id, {
+    platformUrl,
+    internalToken,
+  });
+  if (idempotencyStatus === "error") {
+    console.error("[stripe-webhook] Idempotency check failed for event", event.id);
+    return NextResponse.json({ error: "Idempotency check failed" }, { status: 500 });
+  }
+  if (idempotencyStatus === "duplicate") {
     return NextResponse.json({ received: true, duplicate: true });
   }
 
-  const platformUrl = getServiceBaseUrl("platform").replace(/\/$/, "");
-  const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (internalToken) headers["x-internal-token"] = internalToken;
 
@@ -90,6 +67,18 @@ export async function POST(req: NextRequest) {
       console.error("Platform call failed:", path, res.status, text);
       throw new Error(`Platform ${path} failed: ${res.status}`);
     }
+  };
+
+  const finishEvent = async (): Promise<NextResponse> => {
+    const marked = await markStripeWebhookProcessed(event.id, event.type, {
+      platformUrl,
+      internalToken,
+    });
+    if (!marked) {
+      console.error("[stripe-webhook] Failed to mark event processed:", event.id);
+      return NextResponse.json({ error: "Failed to record idempotency" }, { status: 500 });
+    }
+    return NextResponse.json({ received: true });
   };
 
   if (event.type === "checkout.session.completed") {
@@ -164,10 +153,9 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) {
       console.error("checkout.session.completed processing failed:", e instanceof Error ? e.message : e);
-      await unclaimIdempotency(event.id);
       return NextResponse.json({ error: "Processing failed" }, { status: 502 });
     }
-    return NextResponse.json({ received: true });
+    return finishEvent();
   }
 
   if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
@@ -175,7 +163,7 @@ export async function POST(req: NextRequest) {
     const agencyId = sub.metadata?.agencyId;
     if (!agencyId) {
       console.warn("Subscription metadata missing agencyId:", sub.metadata);
-      return NextResponse.json({ received: true });
+      return finishEvent();
     }
 
     const isAddonSub = sub.metadata?.type === "addon" && sub.metadata?.addonSlug;
@@ -213,11 +201,10 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) {
       console.error("Subscription sync failed:", e instanceof Error ? e.message : e);
-      await unclaimIdempotency(event.id);
       return NextResponse.json({ error: "Subscription sync failed" }, { status: 502 });
     }
-    return NextResponse.json({ received: true });
+    return finishEvent();
   }
 
-  return NextResponse.json({ received: true });
+  return finishEvent();
 }

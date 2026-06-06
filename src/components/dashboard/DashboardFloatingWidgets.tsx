@@ -8,9 +8,13 @@ export function DashboardFloatingWidgets() {
   useNotificationStream();
 
   return (
-    <>
-      <NpsPrompt />
-      <HelpButton />
-    </>
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 pointer-events-none">
+      <div className="pointer-events-auto">
+        <NpsPrompt embedded />
+      </div>
+      <div className="pointer-events-auto">
+        <HelpButton embedded />
+      </div>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 import { useConfirm } from "@/hooks/use-confirm";
+import { notify } from "@/lib/notify";
 
 interface AgencyMe {
   email: string;
@@ -37,27 +38,9 @@ interface AgencyApiConfigItem {
   apiKey?: string;
 }
 
-interface ApiUsageRow {
-  action: string;
-  count: number;
-  month: string;
-}
-
-const PROVIDERS: Record<string, { displayName: string; defaultModel: string; models: string[] }> = {
-  anthropic: { displayName: "Anthropic (Claude)", defaultModel: "claude-sonnet-4-6", models: ["claude-sonnet-4-6", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"] },
-  openai: { displayName: "OpenAI (GPT)", defaultModel: "gpt-4o-mini", models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"] },
-  google: {
-    displayName: "Google (Gemini)",
-    defaultModel: "gemini-2.5-flash",
-    models: ["gemini-2.5-flash", "gemini-2.5-pro"],
-  },
-  groq: { displayName: "Groq", defaultModel: "llama-3.3-70b-versatile", models: ["llama-3.3-70b-versatile", "mixtral-8x7b-32768"] },
-  deepseek: { displayName: "DeepSeek", defaultModel: "deepseek-chat", models: ["deepseek-chat", "deepseek-reasoner"] },
-};
-
 export default function SettingsPage() {
   const searchParams = useSearchParams();
-  const { requestConfirm, dialog } = useConfirm();
+  const { dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
   const { brandLabel } = useWhiteLabel();
   const exportSlug =
@@ -76,16 +59,6 @@ export default function SettingsPage() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState(false);
-  const [apiForm, setApiForm] = useState({ provider: "anthropic", displayName: "Anthropic (Claude)", apiKey: "", model: "claude-sonnet-4-6", isActive: true, maxTokens: 4000 });
-  const [apiSaving, setApiSaving] = useState(false);
-  const [apiError, setApiError] = useState("");
-  const [apiSuccess, setApiSuccess] = useState("");
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<Record<string, { status: string; message?: string }>>({});
-  const [testingNew, setTestingNew] = useState(false);
-  const [testNewResult, setTestNewResult] = useState<{ status: string; message?: string } | null>(null);
-  const [apiUsage, setApiUsage] = useState<ApiUsageRow[]>([]);
-  const [usageTotal, setUsageTotal] = useState(0);
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
@@ -102,7 +75,9 @@ export default function SettingsPage() {
       .then((data) => {
         if (data?.needsPasswordSetup) setNeedsPasswordSetup(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error("Could not load account settings");
+      });
     apiFetch("/api/agency/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -122,7 +97,9 @@ export default function SettingsPage() {
           setSingleClientId(items[0].id);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error("Could not load brand shortcuts");
+      });
   }, [apiFetch]);
 
   useEffect(() => {
@@ -131,13 +108,6 @@ export default function SettingsPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((list: AgencyApiConfigItem[]) => setApiConfigs(Array.isArray(list) ? list : []))
       .catch(() => setApiConfigs([]));
-    apiFetch("/api/agency/api-usage")
-      .then((r) => (r.ok ? r.json() : { rows: [], total: 0 }))
-      .then((data) => {
-        setApiUsage(Array.isArray(data.rows) ? data.rows : []);
-        setUsageTotal(data.total ?? 0);
-      })
-      .catch(() => {});
   }, [features?.own_api, apiFetch]);
 
   useEffect(() => {
@@ -219,96 +189,6 @@ export default function SettingsPage() {
     } finally {
       setPasswordSaving(false);
     }
-  };
-
-  const handleProviderChange = (provider: string) => {
-    const p = PROVIDERS[provider];
-    if (p) setApiForm((f) => ({ ...f, provider, displayName: p.displayName, model: p.defaultModel }));
-    else setApiForm((f) => ({ ...f, provider }));
-    setTestNewResult(null);
-  };
-
-  const handleSaveApiConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!apiForm.apiKey.trim()) {
-      setApiError("API key is required");
-      return;
-    }
-    setApiSaving(true);
-    setApiError("");
-    setApiSuccess("");
-    try {
-      const res = await apiFetch("/api/agency/api-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(apiForm),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setApiError((data.error as string) || "Failed to save");
-        return;
-      }
-      setApiConfigs((prev) => [...prev.filter((c) => !(c.provider === data.provider)), { ...data, apiKey: undefined }]);
-      setApiForm((f) => ({ ...f, apiKey: "" }));
-      setApiSuccess("API configuration saved successfully");
-      setTestNewResult(null);
-      setTimeout(() => setApiSuccess(""), 3000);
-    } finally {
-      setApiSaving(false);
-    }
-  };
-
-  const handleTestSaved = async (id: string) => {
-    setTestingId(id);
-    try {
-      const res = await apiFetch("/api/agency/api-settings/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      });
-      const data = await res.json().catch(() => ({ status: "error", message: "Request failed" }));
-      setTestResult((prev) => ({ ...prev, [id]: data }));
-    } catch {
-      setTestResult((prev) => ({ ...prev, [id]: { status: "error", message: "Network error" } }));
-    } finally {
-      setTestingId(null);
-    }
-  };
-
-  const handleTestNew = async () => {
-    if (!apiForm.apiKey.trim() || !apiForm.provider) return;
-    setTestingNew(true);
-    setTestNewResult(null);
-    try {
-      const res = await apiFetch("/api/agency/api-settings/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: apiForm.provider, apiKey: apiForm.apiKey, model: apiForm.model }),
-      });
-      const data = await res.json().catch(() => ({ status: "error", message: "Request failed" }));
-      setTestNewResult(data);
-    } catch {
-      setTestNewResult({ status: "error", message: "Network error" });
-    } finally {
-      setTestingNew(false);
-    }
-  };
-
-  const handleDeleteApiConfig = async (id: string) => {
-    const ok = await requestConfirm({
-      title: "Remove API configuration",
-      description: "Remove this API config? AI will use platform default for your partner account.",
-      confirmLabel: "Remove",
-      confirmVariant: "destructive",
-    });
-    if (!ok) return;
-    const res = await apiFetch(`/api/agency/api-settings/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setApiError(messageFromApi(res.status, data?.error));
-      return;
-    }
-    setApiConfigs((prev) => prev.filter((c) => c.id !== id));
   };
 
   const SETTINGS_SECTIONS = [

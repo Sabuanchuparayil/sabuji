@@ -1,11 +1,11 @@
-import { getAiConfig as sharedGetAiConfig, getServiceUrl } from "@sabuji/shared";
+import { getAiConfig as sharedGetAiConfig, getServiceUrl, filterValidProviders, type AiAction, type AiConfig } from "@sabuji/shared";
 import { internalFetch } from "./internal-fetch";
 import { createAiClient, type UnifiedAiClient } from "./ai-client";
 
-export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis" | "pulse_chat" | "intelligence" | "image_generation" | "video_generation";
+export type { AiAction };
 
 export type AiConfigProvider = { apiKey: string; model: string; provider: string };
-export type AiResolvedConfig = { apiKey: string; model: string; provider?: string };
+export type AiResolvedConfig = AiConfig;
 
 /** Thrown when no AI provider is configured (e.g. no API key). Use to return 503 in routes. */
 export class AiConfigError extends Error {
@@ -34,7 +34,12 @@ export async function getAiConfigProviders(
     const res = await internalFetch(`${platformUrl}${path}`);
     const data = (await res.json()) as { useSystemApi?: boolean; providers?: AiConfigProvider[] };
     if (data.useSystemApi && Array.isArray(data.providers) && data.providers.length > 0) {
-      return data.providers;
+      const valid = filterValidProviders(data.providers);
+      if (valid.length === 0) {
+        console.warn("[getAiConfigProviders] platform returned providers but all have empty API keys");
+        return null;
+      }
+      return valid;
     }
   } catch (err) {
     console.warn("[getAiConfigProviders] fetch failed:", err);
@@ -60,10 +65,12 @@ export async function getAiConfigChain(
 ): Promise<AiResolvedConfig[]> {
   const providers = await getAiConfigProviders(agencyId, action);
   if (Array.isArray(providers) && providers.length > 0) {
-    return providers.map((p) => ({ apiKey: p.apiKey, model: p.model, provider: p.provider }));
+    const valid = filterValidProviders(providers);
+    if (valid.length > 0) return valid.map((p) => ({ apiKey: p.apiKey, model: p.model, provider: p.provider }));
   }
   try {
     const primary = await getAiConfig(agencyId, action);
+    if (!primary.apiKey?.trim()) throw new Error("AI API key is empty");
     return [{ apiKey: primary.apiKey, model: primary.model, provider: primary.provider }];
   } catch (err) {
     throw new AiConfigError(err instanceof Error ? err.message : "AI not configured");

@@ -1,5 +1,6 @@
 "use client";
 
+import { logBackgroundError } from "@/lib/log-background-error";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
@@ -28,7 +29,7 @@ export function AnalyticsInsightSections({
         const pts = data.timeSeries.flatMap((t) => t.dataPoints ?? []);
         setGrowthSeries(pts);
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
     return () => {
       cancel = true;
     };

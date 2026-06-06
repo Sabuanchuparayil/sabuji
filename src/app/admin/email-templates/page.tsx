@@ -90,29 +90,30 @@ export default function EmailTemplatesPage() {
   const previewHtml = useMemo(() => {
     if (!draft) return "";
     let html = draft.htmlBody;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://www.sabujipro.com";
     const samples: Record<string, string> = {
       name: "Alex",
       brandName: "Sample Brand Co.",
       industry: "Technology",
-      dashboardUrl: "#",
+      dashboardUrl: `${origin}/dashboard/sample`,
       email: "alex@example.com",
       agencyName: "Alex's Workspace",
-      loginUrl: "#",
-      helpUrl: "#",
-      featuresUrl: "#",
+      loginUrl: `${origin}/auth/login`,
+      helpUrl: `${origin}/help`,
+      featuresUrl: `${origin}/features`,
       type: "Marketing Strategy",
-      viewUrl: "#",
+      viewUrl: `${origin}/dashboard/sample/strategy`,
       platform: "Instagram",
       postCount: "5",
-      studioUrl: "#",
+      studioUrl: `${origin}/dashboard/sample/studio`,
       inviteeName: "Alex",
       inviterName: "Jordan",
       teamName: "Sample Agency",
       role: "Editor",
-      acceptUrl: "#",
+      acceptUrl: `${origin}/auth/accept-agency-invite?token=preview`,
       score: "72",
       competitorCount: "3",
-      reportUrl: "#",
+      reportUrl: `${origin}/dashboard/sample/competitors`,
       brand: "Sabuji",
     };
     for (const [key, value] of Object.entries(samples)) {

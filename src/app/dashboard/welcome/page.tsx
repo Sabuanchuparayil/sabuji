@@ -7,6 +7,7 @@ import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 import { runAgencyTour } from "@/lib/tours/runAgencyTour";
 import { AGENCY_TOUR_STORAGE_KEY, LEGACY_AGENCY_TOUR_KEY } from "@/lib/tours/agencyTour";
+import { notify } from "@/lib/notify";
 
 interface ClientRow {
   id: string;
@@ -33,7 +34,9 @@ export default function WelcomePage() {
       .then((d: { user?: { name?: string | null } } | null) => {
         if (d?.user?.name) setUserName(d.user.name);
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error("Could not load your profile");
+      });
     apiFetch("/api/clients", { signal: c.signal })
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setClients(Array.isArray(data) ? data : data?.items ?? []))

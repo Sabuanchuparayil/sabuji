@@ -18,6 +18,7 @@ interface Notification {
 
 import { isSafeInternalPath } from "@/lib/safe-callback-url";
 import { notificationCategory, type NotifCat } from "@/lib/notification-utils";
+import { notify } from "@/lib/notify";
 
 const BELL_TABS: { id: NotifCat; label: string }[] = [
   { id: "all", label: "All" },
@@ -125,7 +126,7 @@ export function NotificationBell() {
         Math.max(0, (c ?? count) - 1),
       );
     } catch {
-      // ignore
+      notify.error("Could not mark notification as read");
     }
   };
 
@@ -138,7 +139,7 @@ export function NotificationBell() {
       queryClient.setQueryData(queryKeys.notificationUnread(), 0);
       void queryClient.invalidateQueries({ queryKey: ["notifications", "history"] });
     } catch {
-      // ignore
+      notify.error("Could not mark all as read");
     }
   };
 

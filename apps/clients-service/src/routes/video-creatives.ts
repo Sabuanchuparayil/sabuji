@@ -1,4 +1,3 @@
-import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, canUploadCreatives, isAgencyUser, canEditAsAgency } from "../lib/access";
@@ -13,6 +12,7 @@ import {
 import { getCreditWeight } from "../lib/credit-weights";
 import { generateClientVideo } from "../lib/video-generate";
 import { persistPublicMediaBuffer } from "../lib/storage-public";
+import { enqueueVideoJob } from "../lib/job-queue";
 import { appendVideoStyleToPrompt } from "../lib/style-lock-compiler";
 import { asBrandKit } from "../types/brand-kit";
 
@@ -247,9 +247,7 @@ router.post("/generate-async", aiRateLimit("video_generate"), async (req: any, r
     },
   });
 
-  void runVideoJobWorker(job.id).catch((e) =>
-    svcLog.error("[video-job] worker error:", e instanceof Error ? e.message : e),
-  );
+  void enqueueVideoJob(job.id, () => runVideoJobWorker(job.id));
 
   return res.status(202).json({ jobId: job.id, status: "pending" });
 });
@@ -336,4 +334,4 @@ async function runVideoJobWorker(jobId: string): Promise<void> {
   }
 }
 
-export { router as videoCreativeRoutes };
+export { router as videoCreativeRoutes, runVideoJobWorker };

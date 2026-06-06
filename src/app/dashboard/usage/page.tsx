@@ -9,12 +9,12 @@ import { messageFromApi } from "@/lib/errors";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
 import {
   CREDIT_PACKS,
-  FEATURE_ADDONS,
   CREDIT_WEIGHTS_PUBLIC,
   PLAN_MONTHLY_CREDITS,
   type CreditPack,
 } from "@/lib/plans-public-fallback";
 import { Dialog } from "@/components/ui/Dialog";
+import { notify } from "@/lib/notify";
 
 export type UsageType =
   | "clients"
@@ -113,7 +113,9 @@ export default function UsagePage() {
         setPermissions(Array.isArray(d.permissions) ? d.permissions : []);
         setIsPlatformAdmin(d.isPlatformAdmin === true);
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error("Could not load session permissions");
+      });
   }, [apiFetch]);
 
   const topupParam = searchParams.get("topup");
@@ -125,11 +127,15 @@ export default function UsagePage() {
     if (subscriptionParam === "success") {
       setTopupMessage("Subscription activated! Your plan has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
-      apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {});
+      apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {
+        notify.error("Could not refresh usage data");
+      });
     } else if (topupParam === "success") {
       setTopupMessage("Credits added successfully. Your balance has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
-      apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {});
+      apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {
+        notify.error("Could not refresh usage data");
+      });
     } else if (topupParam === "cancelled") {
       setTopupMessage("Checkout was cancelled.");
       window.history.replaceState({}, "", "/dashboard/usage");

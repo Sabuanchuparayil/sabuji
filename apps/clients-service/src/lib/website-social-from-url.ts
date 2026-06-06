@@ -5,6 +5,7 @@
 
 import { fetchFollowerCounts } from "./follower-fetcher";
 import { validateExternalUrlWithDns } from "./url-validator";
+import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
 import { CRAWL_UA } from "./crawl-ua";
 import { extractSocialLinksFromHtml } from "./competitor-scanner";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
@@ -201,10 +202,9 @@ export async function fetchSocialHandlesFromWebsiteUrl(
   if (!urlCheck.valid) {
     throw new Error(urlCheck.error ?? "URL is not reachable or points to a private network");
   }
-  const response = await fetch(url, {
+  const response = await safeFetch(url, {
     method: "GET",
     headers: { "User-Agent": CRAWL_UA },
-    redirect: "follow",
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {

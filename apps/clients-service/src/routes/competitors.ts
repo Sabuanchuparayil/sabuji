@@ -659,18 +659,27 @@ Return ONLY valid JSON: { "competitors": [ { "name": string, "websiteUrl": strin
       return res.status(503).json({ suggestions: [], error: "AI not configured. Set CLAUDE_API_KEY or configure AI providers in API Settings.", code: "AI_NOT_CONFIGURED" });
     }
     const errMsg = e instanceof Error ? e.message : String(e);
+    const errStatus = (e as any)?.status;
     svcLog.error("[competitors/suggest]", e);
     
-    if (errMsg.includes("rate") || errMsg.includes("429")) {
+    if (errMsg.includes("rate") || errMsg.includes("429") || errStatus === 429) {
       return res.status(503).json({ suggestions: [], error: "AI rate limit reached. Please try again in a moment.", code: "RATE_LIMIT" });
     }
-    if (errMsg.includes("invalid") && errMsg.includes("key")) {
-      return res.status(503).json({ suggestions: [], error: "AI API key is invalid. Check your API configuration.", code: "INVALID_KEY" });
+    if (errStatus === 401 || errMsg.includes("authentication") || (errMsg.includes("invalid") && errMsg.includes("key"))) {
+      return res.status(503).json({ suggestions: [], error: "AI API key is invalid or expired. Check your API configuration in API Settings.", code: "INVALID_KEY" });
     }
-    if (errMsg.includes("timeout") || errMsg.includes("ETIMEDOUT") || errMsg.includes("ECONNREFUSED")) {
+    if (errMsg.includes("quota") || errMsg.includes("billing") || errMsg.includes("credit balance") || errStatus === 402) {
+      return res.status(503).json({ suggestions: [], error: "AI provider quota/billing issue. Check your AI provider account.", code: "AI_QUOTA" });
+    }
+    if (errMsg.includes("timeout") || errMsg.includes("ETIMEDOUT") || errMsg.includes("ECONNREFUSED") || errMsg.includes("aborted")) {
       return res.status(503).json({ suggestions: [], error: "AI service temporarily unavailable. Please try again.", code: "AI_UNAVAILABLE" });
     }
-    return res.status(500).json({ error: "Competitor suggestion failed. Please try again.", suggestions: [], code: "SUGGEST_FAILED" });
+    return res.status(503).json({
+      error: "Competitor suggestion failed. Please try again.",
+      hint: errMsg ? errMsg.slice(0, 200) : undefined,
+      suggestions: [],
+      code: "SUGGEST_FAILED",
+    });
   }
 });
 

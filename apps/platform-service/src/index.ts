@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog } from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, svcLog, assertProductionConfig } from "@sabuji/shared";
 import { prisma } from "./lib/db";
 import { internalRoutes } from "./routes/internal";
 import { benchmarksPublicRouter } from "./routes/benchmarks";
@@ -34,6 +34,8 @@ if (!process.env.JWT_SECRET?.trim()) {
   baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
   process.exit(1);
 }
+
+assertProductionConfig("platform", baseLogger);
 
 const sentryDsn = process.env.SENTRY_DSN?.trim();
 if (sentryDsn) {
@@ -139,6 +141,15 @@ const server = app.listen(Number(port), "0.0.0.0", () => {
   import("./lib/ensure-email-templates")
     .then(({ ensureEmailTemplatesSeeded }) => ensureEmailTemplatesSeeded())
     .catch((err) => svcLog.warn("[email-templates] seed failed:", err instanceof Error ? err.message : err));
+
+  const retentionMs = 24 * 60 * 60 * 1000;
+  const runRetention = () => {
+    import("./lib/data-retention")
+      .then(({ runAllRetentionJobs }) => runAllRetentionJobs())
+      .catch((err) => svcLog.warn("[data-retention] scheduled run failed:", err instanceof Error ? err.message : err));
+  };
+  setTimeout(runRetention, 60_000);
+  setInterval(runRetention, retentionMs);
 });
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;

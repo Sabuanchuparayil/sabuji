@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, assertProductionConfig } from "@sabuji/shared";
 import { authRoutes } from "./routes/auth";
 import { adminPlatformUsersRoutes } from "./routes/admin-platform-users";
 import { internalRoutes } from "./routes/internal";
@@ -25,6 +25,8 @@ if (!process.env.JWT_SECRET?.trim()) {
   baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
   process.exit(1);
 }
+
+assertProductionConfig("auth", baseLogger);
 
 const sentryDsn = process.env.SENTRY_DSN?.trim();
 if (sentryDsn) {

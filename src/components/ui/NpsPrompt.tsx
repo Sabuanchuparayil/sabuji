@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 
-export function NpsPrompt() {
+export function NpsPrompt({ embedded = false }: { embedded?: boolean }) {
   const [show, setShow] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -33,7 +33,7 @@ export function NpsPrompt() {
   if (!show || submitted) return null;
 
   return (
-    <div className="fixed bottom-20 right-6 z-40 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-5">
+    <div className={embedded ? "relative w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-5" : "fixed bottom-24 right-6 sm:bottom-28 z-40 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-5"}>
       <button
         type="button"
         onClick={dismiss}

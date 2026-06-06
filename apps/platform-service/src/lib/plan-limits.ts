@@ -8,16 +8,18 @@ import { prisma } from "./db";
 export interface PlanLimits {
   maxClients?: number;
   maxContentPerMonth?: number;
+  maxCampaigns?: number;
+  maxTeamMembers?: number;
+  maxPlatformConnections?: number;
+  maxApiCallsPerMonth?: number;
 }
 
 const DEFAULT_PLAN_LIMITS: Record<string, PlanLimits> = {
-  starter: { maxClients: 1, maxContentPerMonth: 15 },
-  growth: { maxClients: 1, maxContentPerMonth: 60 },
-  business: { maxClients: 3, maxContentPerMonth: 200 },
-  agency_starter: { maxClients: 10, maxContentPerMonth: 50 },
-  agency_scale: { maxClients: 50, maxContentPerMonth: 500 },
-  agency_unlimited: {},
-  free: { maxClients: 1, maxContentPerMonth: 15 },
+  launch:     { maxClients: 1,  maxContentPerMonth: 15,  maxCampaigns: 1,  maxTeamMembers: 1,  maxPlatformConnections: 3,  maxApiCallsPerMonth: 500 },
+  pro:        { maxClients: 5,  maxContentPerMonth: 100, maxCampaigns: 10, maxTeamMembers: 3,  maxPlatformConnections: 10, maxApiCallsPerMonth: 5000 },
+  growth:     { maxClients: 15, maxContentPerMonth: 300, maxCampaigns: 15, maxTeamMembers: 5,  maxPlatformConnections: 25, maxApiCallsPerMonth: 15000 },
+  scale:      { maxClients: 25, maxContentPerMonth: 500, maxCampaigns: 25, maxTeamMembers: 10, maxPlatformConnections: 50, maxApiCallsPerMonth: 50000 },
+  enterprise: {}, // intentionally empty — treated as unlimited (no caps enforced)
 };
 
 function parseEnvLimits(): Record<string, PlanLimits> | null {
@@ -37,6 +39,10 @@ function mergeLimits(base: PlanLimits, override: Partial<PlanLimits>): PlanLimit
   const result = { ...base };
   if (override.maxClients !== undefined) result.maxClients = override.maxClients;
   if (override.maxContentPerMonth !== undefined) result.maxContentPerMonth = override.maxContentPerMonth;
+  if (override.maxCampaigns !== undefined) result.maxCampaigns = override.maxCampaigns;
+  if (override.maxTeamMembers !== undefined) result.maxTeamMembers = override.maxTeamMembers;
+  if (override.maxPlatformConnections !== undefined) result.maxPlatformConnections = override.maxPlatformConnections;
+  if (override.maxApiCallsPerMonth !== undefined) result.maxApiCallsPerMonth = override.maxApiCallsPerMonth;
   return result;
 }
 
@@ -59,16 +65,32 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
     base = {
       maxClients: planRow.maxClients ?? undefined,
       maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
+      maxCampaigns: planRow.maxCampaigns ?? undefined,
+      maxTeamMembers: planRow.maxTeamMembers ?? undefined,
+      maxPlatformConnections: planRow.maxPlatformConnections ?? undefined,
+      maxApiCallsPerMonth: planRow.maxApiCallsPerMonth ?? undefined,
     };
   } else {
-    base = fallbackByPlan[planKey] ?? fallbackByPlan.starter ?? {};
+    base = fallbackByPlan[planKey] ?? fallbackByPlan.launch ?? {};
   }
 
   const override = agency.planOverride;
-  if (override && (override.maxClients != null || override.maxContentPerMonth != null)) {
+  if (
+    override &&
+    (override.maxClients != null ||
+      override.maxContentPerMonth != null ||
+      override.maxCampaigns != null ||
+      override.maxTeamMembers != null ||
+      override.maxPlatformConnections != null ||
+      override.maxApiCallsPerMonth != null)
+  ) {
     return mergeLimits(base, {
       maxClients: override.maxClients ?? undefined,
       maxContentPerMonth: override.maxContentPerMonth ?? undefined,
+      maxCampaigns: override.maxCampaigns ?? undefined,
+      maxTeamMembers: override.maxTeamMembers ?? undefined,
+      maxPlatformConnections: override.maxPlatformConnections ?? undefined,
+      maxApiCallsPerMonth: override.maxApiCallsPerMonth ?? undefined,
     });
   }
   return base;
@@ -87,9 +109,13 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
     return {
       maxClients: planRow.maxClients ?? undefined,
       maxContentPerMonth: planRow.maxContentPerMonth ?? undefined,
+      maxCampaigns: planRow.maxCampaigns ?? undefined,
+      maxTeamMembers: planRow.maxTeamMembers ?? undefined,
+      maxPlatformConnections: planRow.maxPlatformConnections ?? undefined,
+      maxApiCallsPerMonth: planRow.maxApiCallsPerMonth ?? undefined,
     };
   }
-  return fallbackByPlan[planKey] ?? fallbackByPlan.starter ?? {};
+  return fallbackByPlan[planKey] ?? fallbackByPlan.launch ?? {};
 }
 
 export function checkClientLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {

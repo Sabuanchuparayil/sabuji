@@ -1,5 +1,6 @@
 "use client";
 
+import { logBackgroundError } from "@/lib/log-background-error";
 import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -67,7 +68,7 @@ function PortalApprovalsPage() {
         if (!cancelled && Object.keys(map).length > 0)
           setCaptionsByContentId((prev) => ({ ...prev, ...map }));
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
     return () => {
       cancelled = true;
     };

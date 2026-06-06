@@ -72,7 +72,7 @@ export type PulseReportSectionProps = {
 export function PulseReportSection({
   clientId,
   client,
-  brandLabel,
+  brandLabel: _brandLabel,
   isEnterprise = false,
   agencyName,
   canEdit,

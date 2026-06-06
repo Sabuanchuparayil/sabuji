@@ -1,5 +1,7 @@
 'use client';
 
+import { logBackgroundError } from '@/lib/log-background-error';
+
 import type { Dispatch, SetStateAction } from 'react';
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -9,8 +11,6 @@ import {
   CartesianGrid,
   Cell,
   Legend,
-  Line,
-  LineChart,
   PolarAngleAxis,
   PolarGrid,
   PolarRadiusAxis,
@@ -119,7 +119,7 @@ function convLabel(s: string): string {
     'free-trial': 'Free trial',
     'newsletter-form': 'Newsletter',
   };
-  return map[s] ?? s;
+  return (Object.prototype.hasOwnProperty.call(map, s) ? map[s as keyof typeof map] : null) ?? s;
 }
 
 export function CompetitiveLandscapeSection({
@@ -203,7 +203,7 @@ export function CompetitiveLandscapeSection({
           setTrendData(data.trends);
         }
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
   }, [apiFetch, clientId, comp.length]);
 
   const crawled = comp.filter((c) => c.crawlOk && c.seoScore != null);

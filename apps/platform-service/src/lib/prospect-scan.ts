@@ -1,4 +1,5 @@
 import { CANONICAL_SITE_ORIGIN, svcLog } from "@sabuji/shared";
+import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { getServiceUrl } from "./env";
@@ -123,7 +124,7 @@ export async function runProspectScan(opts: {
   });
 
   try {
-    const pageRes = await fetch(normalized.url, {
+    const pageRes = await safeFetch(normalized.url, {
       signal: AbortSignal.timeout(15000),
       headers: { "User-Agent": PROSPECT_UA },
     });

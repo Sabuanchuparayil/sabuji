@@ -9,6 +9,7 @@ import { auth as nextAuth } from "@/lib/auth";
 import { getToken } from "@/lib/bff-token";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import jwt from "jsonwebtoken";
+import { isAccessTokenRevoked } from "@/lib/token-revocation";
 
 interface JwtPayload {
   sub: string;
@@ -19,6 +20,7 @@ interface JwtPayload {
   isPlatformAdmin: boolean;
   permissions?: string[];
   stakeholderClients?: { clientId: string; role: string }[];
+  jti?: string;
 }
 
 export type { Session };
@@ -37,6 +39,9 @@ export async function getSession(): Promise<Session | null> {
     }
     try {
       const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] }) as JwtPayload & { exp?: number };
+      if (decoded.jti && (await isAccessTokenRevoked(decoded.jti))) {
+        return null;
+      }
       const payload = decoded as JwtPayload;
       const expires = decoded.exp ? new Date(decoded.exp * 1000).toISOString() : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       return {

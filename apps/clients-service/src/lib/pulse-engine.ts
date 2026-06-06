@@ -812,8 +812,6 @@ Provide 3-5 areasToStrengthen, each with concrete, brand-specific examples. Prio
     // Remove any areas that primarily recommend banned platforms
     if (bannedLower.length > 0) {
       areas = areas.filter((a: { area: string; description: string; example: string }) => {
-        const _combined = `${a.area} ${a.description} ${a.example}`;
-        // Filter out if the area title explicitly mentions a banned platform
         const areaTitleMentionsBanned = bannedLower.some((b) => a.area.toLowerCase().includes(b));
         if (areaTitleMentionsBanned) return false;
         // Keep if only a minor mention in description/example (might be comparison context)

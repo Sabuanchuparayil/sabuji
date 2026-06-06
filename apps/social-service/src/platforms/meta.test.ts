@@ -92,7 +92,8 @@ describe("Meta Adapter", () => {
   it("publishes Instagram media post", async () => {
     const spy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(okJson({ id: "container-1" }) as any)
-      .mockResolvedValueOnce(okJson({ id: "ig-post-1" }) as any);
+      .mockResolvedValueOnce(okJson({ id: "ig-post-1" }) as any)
+      .mockResolvedValueOnce(okJson({ permalink: "https://www.instagram.com/p/abc/" }) as any);
     const conn = makeConnection({ platform: "instagram" });
     const result = await metaAdapter.publishPost(conn, {
       contentItemId: "content-2",
@@ -101,7 +102,8 @@ describe("Meta Adapter", () => {
       imageUrl: "https://img.com/1.jpg",
     });
     expect(result.platformPostId).toBe("ig-post-1");
-    expect(spy).toHaveBeenCalledTimes(2);
+    expect(result.platformPostUrl).toContain("instagram.com");
+    expect(spy).toHaveBeenCalledTimes(3);
   });
 
   it("throws when Instagram has no image/video", async () => {

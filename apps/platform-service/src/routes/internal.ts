@@ -1,4 +1,4 @@
-import { svcLog} from "@sabuji/shared";
+import { svcLog, DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
 import { Router } from "express";
 import { benchmarksInternalRouter } from "./benchmarks";
 import { prisma } from "../lib/db";
@@ -245,7 +245,7 @@ router.post("/credits/check", async (req, res) => {
 
 /** POST /internal/credits/deduct - body: { agencyId, amount }.
  *  Atomic: single UPDATE with WHERE credits >= amount to prevent race conditions. */
-router.post("/credits/deduct", async (req, res) => {
+async function handleCreditsDeduct(req: import("express").Request, res: import("express").Response) {
   const { agencyId, amount } = req.body ?? {};
   if (!agencyId || typeof amount !== "number" || amount < 0) {
     return res.status(400).json({ error: "agencyId and amount required" });
@@ -266,7 +266,11 @@ router.post("/credits/deduct", async (req, res) => {
     return res.status(402).json({ error: "Insufficient credits", allowed: false });
   }
   return res.json({ ok: true });
-});
+}
+
+router.post("/credits/deduct", handleCreditsDeduct);
+/** Alias: atomic reserve + deduct (no separate check-then-deduct race). */
+router.post("/credits/reserve", handleCreditsDeduct);
 
 /** POST /internal/credits/refund - body: { agencyId, amount }. For rollback when create fails after deduct. */
 router.post("/credits/refund", async (req, res) => {
@@ -711,8 +715,6 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
   return globalProviders;
 }
 
-const DEFAULT_PULSE_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
-
 /** GET /internal/system/ai-config — platform-wide AI chain (no agency). Used by marketing Pulse chatbot. Query: ?action=pulse_chat */
 router.get("/system/ai-config", async (req, res) => {
   const action = (req.query.action as string) || "pulse_chat";
@@ -920,16 +922,27 @@ router.get("/settings/:keys", async (req, res) => {
 /** POST /internal/webhook-event/check - DB-backed idempotency for Stripe webhooks.
  *  Body: { eventId, eventType }. Returns { duplicate: boolean }. */
 router.post("/webhook-event/check", async (req, res) => {
+  const { eventId } = req.body ?? {};
+  if (!eventId) return res.status(400).json({ error: "eventId required" });
+  const existing = await prisma.processedWebhookEvent.findUnique({
+    where: { id: String(eventId) },
+  });
+  return res.json({ duplicate: !!existing });
+});
+
+/** POST /internal/webhook-event/mark - Record a successfully processed Stripe webhook event. */
+router.post("/webhook-event/mark", async (req, res) => {
   const { eventId, eventType } = req.body ?? {};
   if (!eventId) return res.status(400).json({ error: "eventId required" });
   try {
     await prisma.processedWebhookEvent.create({
       data: { id: String(eventId), eventType: String(eventType ?? "unknown") },
     });
-    return res.json({ duplicate: false });
-  } catch (e: any) {
-    if (e?.code === "P2002") {
-      return res.json({ duplicate: true });
+    return res.json({ marked: true });
+  } catch (e: unknown) {
+    const code = (e as { code?: string })?.code;
+    if (code === "P2002") {
+      return res.json({ marked: true, duplicate: true });
     }
     throw e;
   }

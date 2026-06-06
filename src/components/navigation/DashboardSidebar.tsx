@@ -142,7 +142,6 @@ export function DashboardSidebar({
     loadUnread();
 
     let es: EventSource | null = null;
-    let sseOpened = false;
     try {
       es = new EventSource(`/api/social/events/stream${q}`);
     } catch {
@@ -151,7 +150,6 @@ export function DashboardSidebar({
 
     if (es) {
       es.onopen = () => {
-        sseOpened = true;
         clearPoll();
       };
       es.onmessage = (ev) => {

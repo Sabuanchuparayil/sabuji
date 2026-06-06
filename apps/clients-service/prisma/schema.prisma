@@ -85,6 +85,7 @@ model Client {
   brandAssets         ClientBrandAsset[]
   creatives           Creative[]
   videoGenerationJobs VideoGenerationJob[]
+  strategyGenerationJobs StrategyGenerationJob[]
   connectedPlatforms   PlatformConnection[]
   approvalRequests    ApprovalRequest[]
   clientShares        ClientShare[]
@@ -199,6 +200,27 @@ model VideoGenerationJob {
   source             String?  // veo-2 | kling | ...
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+
+  @@index([clientId, status])
+  @@index([agencyId, status])
+  @@schema("clients")
+}
+
+/** Async AI strategy generation; polled until completed or failed. */
+model StrategyGenerationJob {
+  id              String   @id @default(cuid())
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId        String?
+  createdByUserId String?
+  status          String   @default("pending") // pending | processing | completed | failed
+  requestBody     Json?
+  creditCost      Int      @default(0)
+  strategyId      String?
+  errorMessage    String?  @db.Text
+  errorCode       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([clientId, status])
   @@index([agencyId, status])

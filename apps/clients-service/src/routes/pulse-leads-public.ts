@@ -1,10 +1,10 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/db";
 import {
-  isValidEmail,
   getServiceUrl,
   publicAppOrigin,
   svcLog,
+  DEFAULT_PULSE_AGENT_NAMES,
 } from "@sabuji/shared";
 import {
   checkPulseLeadIpRateLimit,
@@ -27,10 +27,15 @@ import {
   autoApproveVerifiedPulseLead,
   runProspectScanForLead,
 } from "../lib/pulse-lead-after-verify";
+import {
+  pulseLeadChatSchema,
+  pulseLeadCreateSchema,
+  pulseLeadOtpSendSchema,
+  pulseLeadOtpVerifySchema,
+  zodErrorMessage,
+} from "../lib/pulse-lead-schemas";
 
 const router = Router();
-
-const DEFAULT_PULSE_AGENTS = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
 
 /** GET /public/pulse-chatbot-config — agent names for UI (proxied from platform). */
 router.get("/pulse-chatbot-config", async (_req: Request, res: Response) => {
@@ -38,11 +43,11 @@ router.get("/pulse-chatbot-config", async (_req: Request, res: Response) => {
   try {
     const r = await internalFetch(`${platformUrl}/internal/pulse-chatbot-public`);
     if (!r.ok) {
-      return res.json({ agentNames: DEFAULT_PULSE_AGENTS });
+      return res.json({ agentNames: [...DEFAULT_PULSE_AGENT_NAMES] });
     }
     return res.json(await r.json());
   } catch {
-    return res.json({ agentNames: DEFAULT_PULSE_AGENTS });
+    return res.json({ agentNames: [...DEFAULT_PULSE_AGENT_NAMES] });
   }
 });
 
@@ -86,14 +91,13 @@ router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) =
   if (!(await checkPulseLeadIpRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Try again later." });
   }
-  const body = req.body ?? {};
-  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!sessionId || !email) {
-    return res.status(400).json({ error: "sessionId and email required" });
+  const parsed = pulseLeadOtpSendSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: zodErrorMessage(parsed.error) });
   }
-  if (!isValidEmail(email)) {
-    return res.status(400).json({ error: "Invalid email" });
+  const { sessionId, email } = parsed.data;
+  if (isDisposableEmailDomain(email)) {
+    return res.status(400).json({ error: "Disposable email addresses are not accepted" });
   }
   const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
   if (!lead) {
@@ -109,9 +113,13 @@ router.post("/pulse-leads/send-email-otp", async (req: Request, res: Response) =
   if (!issued.ok) {
     return res.status(issued.status).json({ error: issued.error });
   }
-  const sent = await sendPulseLeadOtpEmail({ email: lead.email, name: lead.name, otp });
-  if (!sent) {
-    svcLog.error("[pulse-lead otp] email send failed", { email: lead.email });
+  const result = await sendPulseLeadOtpEmail({ email: lead.email, name: lead.name, otp });
+  if (!result.ok) {
+    if (result.code === "NOT_CONFIGURED") {
+      svcLog.error("[pulse-lead otp] email not configured:", result.error);
+      return res.status(503).json({ error: "Email service is not configured. Please contact the site administrator.", code: "EMAIL_NOT_CONFIGURED" });
+    }
+    svcLog.error("[pulse-lead otp] email send failed", { email: lead.email, error: result.error });
     return res.status(500).json({ error: "Could not send verification email. Try again later." });
   }
   return res.json({ success: true });
@@ -123,13 +131,11 @@ router.post("/pulse-leads/verify-email-otp", async (req: Request, res: Response)
   if (!(await checkPulseLeadConfirmRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
-  const body = req.body ?? {};
-  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const otp = typeof body.otp === "string" ? body.otp : "";
-  if (!sessionId || !email || !String(otp).trim()) {
-    return res.status(400).json({ error: "sessionId, email, and otp required" });
+  const parsed = pulseLeadOtpVerifySchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: zodErrorMessage(parsed.error) });
   }
+  const { sessionId, email, otp } = parsed.data;
   const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
   if (!lead || lead.email !== email) {
     return res.status(404).json({ error: "Lead not found" });
@@ -173,33 +179,27 @@ router.post("/pulse-leads", async (req: Request, res: Response) => {
     return res.status(429).json({ error: "Too many requests. Try again later." });
   }
 
-  const body = req.body ?? {};
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-  const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
-  const websiteUrl = typeof body.websiteUrl === "string" ? body.websiteUrl.trim() : "";
-  const socialUrl = typeof body.socialUrl === "string" ? body.socialUrl.trim() : "";
-  const industry = typeof body.industry === "string" ? body.industry.trim() : "";
-  const country = typeof body.country === "string" ? body.country.trim() : "";
-  const countryCode = typeof body.countryCode === "string" ? body.countryCode.trim() : "";
-  const businessTypeRaw = typeof body.businessType === "string" ? body.businessType.trim() : "";
-  let normalizedBusinessType: string;
-  if (businessTypeRaw === "agency" || businessTypeRaw === "business_owner") {
-    normalizedBusinessType = businessTypeRaw;
-  } else if (!businessTypeRaw) {
-    normalizedBusinessType = "business_owner";
-  } else {
-    return res.status(400).json({ error: "Invalid business type" });
+  const parsed = pulseLeadCreateSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: zodErrorMessage(parsed.error) });
   }
-  const agentName = typeof body.agentName === "string" ? body.agentName.trim() : "Assistant";
-  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+  const {
+    name,
+    email,
+    phone,
+    businessName,
+    websiteUrl,
+    socialUrl,
+    industry,
+    country,
+    countryCode,
+    businessType: normalizedBusinessType,
+    agentName,
+    sessionId,
+  } = parsed.data;
 
-  if (!name || !email || !phone || !businessName || !industry || !country || !sessionId) {
+  if (!businessName || !industry || !country) {
     return res.status(400).json({ error: "Missing required fields" });
-  }
-  if (!isValidEmail(email)) {
-    return res.status(400).json({ error: "Invalid email" });
   }
   if (isDisposableEmailDomain(email)) {
     return res.status(400).json({ error: "Disposable email addresses are not accepted" });
@@ -332,10 +332,11 @@ router.post("/pulse-leads/chat", async (req: Request, res: Response) => {
   if (!(await checkPulseLeadChatRateLimit(ip))) {
     return res.status(429).json({ error: "Too many requests. Please slow down." });
   }
-  const body = req.body ?? {};
-  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
-  const message = typeof body.message === "string" ? body.message.trim() : "";
-  if (!sessionId || !message) return res.status(400).json({ error: "sessionId and message required" });
+  const parsed = pulseLeadChatSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: zodErrorMessage(parsed.error) });
+  }
+  const { sessionId, message } = parsed.data;
 
   const lead = await prisma.pulseLead.findUnique({ where: { sessionId } });
   if (!lead) return res.status(404).json({ error: "Not found" });

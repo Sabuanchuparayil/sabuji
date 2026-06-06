@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { notify } from '@/lib/notify';
 import { useDashboardFetch } from './DashboardTokenProvider';
 import { useClientsList } from '@/hooks/use-clients-list';
 import { CrisisDashboardBanner } from '@/components/dashboard/CrisisDashboardBanner';

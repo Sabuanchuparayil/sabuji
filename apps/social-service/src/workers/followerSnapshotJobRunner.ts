@@ -1,6 +1,4 @@
 import { prisma } from "../lib/db";
-import { internalFetch } from "../lib/internal-fetch";
-import { getServiceUrl } from "../lib/env";
 
 const PLATFORM_GRAPH_URLS: Record<string, (token: string, userId: string) => { url: string; parse: (data: any) => { followers: number; following?: number; posts?: number } }> = {
   instagram: (token, userId) => ({

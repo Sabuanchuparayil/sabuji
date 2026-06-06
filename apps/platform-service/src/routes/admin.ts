@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { svcLog, probeBrevoApiKey } from "@sabuji/shared";
+import { svcLog, probeBrevoApiKey, DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -86,7 +86,7 @@ router.get("/agencies", async (req, res) => {
       getUserAndClientCountsByAgency(),
     ]);
     const agencyIds = agencies.map((a) => a.id);
-    let inviteCounts: Record<string, number> = {};
+    const inviteCounts: Record<string, number> = {};
     if (agencyIds.length > 0) {
       try {
         const inviteRows = await prisma.agencyInvite.groupBy({
@@ -134,7 +134,7 @@ router.post("/agencies", async (req: any, res) => {
     data: {
       name: String(name).trim(),
       slug: normalized,
-      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "starter",
+      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "launch",
       credits: typeof credits === "number" && credits >= 0 ? credits : 0,
     },
   });
@@ -538,7 +538,7 @@ router.post("/api-settings", async (req: any, res) => {
     displayName: config.displayName,
     model: config.model,
   });
-  return res.status(201).json(config);
+  return res.status(201).json({ ...config, apiKey: maskKey(String(apiKey)) });
 });
 
 /** PATCH /admin/api-settings - update API provider config */
@@ -564,7 +564,14 @@ router.patch("/api-settings", async (req: any, res) => {
   await logAdminAction(req.user.sub, "api_settings.update", "ApiProviderConfig", String(id), {
     fields: Object.keys(data),
   });
-  return res.json(config);
+  let keyPreview = "";
+  try {
+    const raw = decrypt(config.apiKey);
+    keyPreview = raw.length > 12 ? `${raw.slice(0, 8)}...${raw.slice(-4)}` : "****";
+  } catch {
+    keyPreview = "****";
+  }
+  return res.json({ ...config, apiKey: keyPreview });
 });
 
 /** DELETE /admin/api-settings?id=... */
@@ -659,15 +666,9 @@ router.get("/plans", async (_req, res) => {
 router.post("/plans", async (req: any, res) => {
   const body = req.body ?? {};
   const {
-    plan, displayName, description, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
+    plan, displayName, maxClients, maxContentPerMonth, maxCampaigns, maxTeamMembers,
     maxPlatformConnections, maxApiCallsPerMonth, priceMonthlyCents, priceAnnualCents,
-    stripePriceIdMonthly,
-    stripePriceIdAnnual,
-    adManagement,
-    trendIntelligence,
-    ownApiKeys,
-    socialListening,
-    whiteLabel, prioritySupport, webhooks, clientPortal,
+    clientPortal,
     videoTrialGenerationsPerMonth, videoTrialMaxSeconds, videoGenerationIncluded,
     isActive = true, sortOrder = 0,
   } = body;
@@ -834,8 +835,6 @@ router.put("/ai-actions", async (req: any, res) => {
   await logAdminAction(req.user.sub, "ai_action.update", "AiActionAssignment", null, { action, configIds: ordered });
   return res.json(assignments);
 });
-
-const DEFAULT_PULSE_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
 
 /** GET /admin/pulse-chatbot — display names for marketing Pulse chatbot (editable list) */
 router.get("/pulse-chatbot", async (_req, res) => {

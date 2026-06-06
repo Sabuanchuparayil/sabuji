@@ -9,7 +9,6 @@ import {
   getLanguageConfig,
   getLanguagesForMarket,
   LANGUAGES,
-  type MarketData,
 } from "@sabuji/regional-data";
 
 const router = Router();

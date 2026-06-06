@@ -83,7 +83,7 @@ export async function provisionBrandFromPulseLead(opts: {
   if (withHandles && canRunPulseCheck(withHandles).ok) {
     setImmediate(async () => {
       try {
-        const pulseUrl = `http://127.0.0.1:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
+        const pulseUrl = `http://localhost:${process.env.PORT ?? 4003}/internal/trigger-pulse`;
         await internalFetch(pulseUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

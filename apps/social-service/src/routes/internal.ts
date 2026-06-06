@@ -524,7 +524,6 @@ router.post("/cron/enqueue-client-trends", async (req, res) => {
 
 /** POST /internal/users/:userId/delete — GDPR: revoke and remove OAuth tokens for all connections owned by the user's agency */
 router.post("/users/:userId/delete", async (req, res) => {
-  const { userId } = req.params;
   const agencyId = req.body?.agencyId;
   if (!agencyId) {
     return res.json({ ok: true, message: "No agencyId provided, nothing to clean" });

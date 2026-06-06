@@ -1,4 +1,3 @@
-import { Request } from "express";
 import { prisma } from "./db";
 
 export interface JwtUser {

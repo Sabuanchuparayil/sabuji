@@ -183,7 +183,7 @@ Important:
   // Fallback to improved heuristic analysis if AI is not available
   const analysis = cleaned.map((tag: string) => {
     const len = tag.length;
-    const words = tag.split(/[_\-]/).filter(Boolean);
+    const words = tag.split(/[_-]/).filter(Boolean);
     
     // More nuanced generic detection
     const genericWords = ["love", "life", "happy", "photo", "video", "instagood", "follow", "like", "beautiful", "amazing", "best", "good", "nice", "cool", "fun", "great"];

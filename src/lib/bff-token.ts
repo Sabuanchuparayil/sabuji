@@ -22,7 +22,7 @@ function parseDurationToSeconds(duration: string): number {
 }
 
 function getCookieMaxAge(): number {
-  const jwtExpiry = process.env.JWT_EXPIRY ?? "7d";
+  const jwtExpiry = process.env.JWT_EXPIRY ?? "1h";
   return parseDurationToSeconds(jwtExpiry);
 }
 

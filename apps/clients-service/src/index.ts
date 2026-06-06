@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/node";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, assertProductionConfig } from "@sabuji/shared";
 import { internalRoutes } from "./routes/internal";
 import { clientsRoutes } from "./routes/clients";
 import { portalRoutes } from "./routes/portal";
@@ -20,6 +20,9 @@ import { pulseLeadsRoutes } from "./routes/pulse-leads";
 import { requireInternalToken } from "./middleware/internal";
 import { activityRoutes } from "./routes/activity";
 import { prisma } from "./lib/db";
+import { runVideoJobWorker } from "./routes/video-creatives";
+import { runStrategyJobWorker } from "./routes/strategy";
+import { startVideoJobWorker, startStrategyJobWorker } from "./lib/job-queue";
 
 process.on("unhandledRejection", (reason) => {
   baseLogger.error(
@@ -32,6 +35,8 @@ if (!process.env.JWT_SECRET?.trim()) {
   baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
   process.exit(1);
 }
+
+assertProductionConfig("clients", baseLogger);
 
 const app = express();
 const port = process.env.PORT ?? 4003;
@@ -110,6 +115,8 @@ if (!aiConfigured) {
 
 const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "clients-service", aiConfigured }, "listening");
+  startVideoJobWorker(runVideoJobWorker);
+  startStrategyJobWorker(runStrategyJobWorker);
 });
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 601_000;

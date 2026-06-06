@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parsePaginationParams } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
 
@@ -16,10 +17,16 @@ router.get("/", async (req: any, res) => {
   });
   if (!strategy) return res.status(404).json({ error: "No strategy found — generate a strategy first" });
 
+  const { skip, limit } = parsePaginationParams(req.query as { page?: string; limit?: string }, {
+    limit: 50,
+    maxLimit: 200,
+  });
+
   const milestones = await prisma.milestone.findMany({
     where: { strategyId: strategy.id },
     orderBy: { targetDate: "asc" },
-    take: 200,
+    skip,
+    take: limit,
   });
 
   const now = new Date();

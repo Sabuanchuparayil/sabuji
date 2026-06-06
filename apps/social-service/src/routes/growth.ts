@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parsePaginationParams } from "@sabuji/shared";
 import { requireAuth, requireAgencyOrPortal } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
@@ -77,6 +78,10 @@ router.get("/workspace/summary", async (req: any, res) => {
 
   const days = Math.min(90, Math.max(7, parseInt(req.query.days as string) || 30));
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const { skip, limit } = parsePaginationParams(req.query as { page?: string; limit?: string }, {
+    limit: 100,
+    maxLimit: 1000,
+  });
 
   const where = req.user.isPlatformAdmin ? { snapshotAt: { gte: since } } : { agencyId, snapshotAt: { gte: since } };
 
@@ -84,7 +89,8 @@ router.get("/workspace/summary", async (req: any, res) => {
     where,
     orderBy: { snapshotAt: "desc" },
     select: { clientId: true, platform: true, handle: true, followers: true, snapshotAt: true },
-    take: 1000,
+    skip,
+    take: limit,
   });
 
   const latestPerAccount: Record<string, { clientId: string; platform: string; handle: string; followers: number; snapshotAt: Date }> = {};

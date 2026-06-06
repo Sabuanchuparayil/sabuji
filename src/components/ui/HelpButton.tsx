@@ -11,7 +11,7 @@ const HELP_LINKS: { label: string; href: string }[] = [
   { label: "Credits & plans", href: "/dashboard/usage" },
 ];
 
-export function HelpButton() {
+export function HelpButton({ embedded = false }: { embedded?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -35,7 +35,7 @@ export function HelpButton() {
   }, []);
 
   return (
-    <div ref={ref} className="fixed bottom-6 right-6 z-50">
+    <div ref={ref} className={embedded ? "relative" : "fixed bottom-6 right-6 z-50"}>
       {open && (
         <div className="absolute bottom-14 right-0 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden mb-2">
           <div className="px-4 py-3 border-b border-slate-100">

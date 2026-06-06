@@ -111,7 +111,8 @@ export function Sidebar({
 
   const toggleGroup = (label: string) => {
     setCollapsed((prev) => {
-      const next = { ...prev, [label]: !prev[label] };
+      const isCollapsed = Object.prototype.hasOwnProperty.call(prev, label) ? prev[label as keyof typeof prev] : false;
+      const next = { ...prev, [label]: !isCollapsed };
       try {
         localStorage.setItem(NAV_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
       } catch {
@@ -184,16 +185,19 @@ export function Sidebar({
     }
     if (locked) {
       return (
-        <span
+        <button
           key={item.href}
+          type="button"
           data-tour={item.dataTour}
           className={baseClass}
           title={itemTitle(item, true, false)}
-          role="presentation"
+          aria-label={`${item.label}: upgrade required`}
+          aria-disabled="true"
+          disabled
         >
           {iconEl}
           {labelEl}
-        </span>
+        </button>
       );
     }
     return item.fullPage ? (

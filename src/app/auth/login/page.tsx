@@ -184,10 +184,11 @@ function LoginForm() {
         )}
 
         <div className="mb-4">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+          <label htmlFor="login-email" className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Email
           </label>
           <input
+            id="login-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -197,10 +198,11 @@ function LoginForm() {
         </div>
 
         <div className="mb-6">
-          <label className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
+          <label htmlFor="login-password" className="block text-gray-700 dark:text-slate-300 font-semibold mb-2">
             Password
           </label>
           <PasswordInput
+            id="login-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="dark:bg-slate-800 dark:text-slate-100 dark:border-slate-600 dark:placeholder:text-slate-500 dark:focus:ring-blue-400"

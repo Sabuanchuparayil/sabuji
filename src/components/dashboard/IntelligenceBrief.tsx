@@ -1,5 +1,7 @@
 'use client';
 
+import { logBackgroundError } from '@/lib/log-background-error';
+
 import { useState, useEffect } from 'react';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -35,7 +37,7 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
         if (cancelled || !d?.brief || !isBriefShape(d.brief)) return;
         setBrief(d.brief);
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
     return () => {
       cancelled = true;
     };
@@ -114,19 +116,19 @@ export function IntelligenceBrief({ clientId, canEdit }: { clientId: string; can
       {/* SWOT */}
       {brief.marketPosition && (
         <div className="grid grid-cols-2 gap-3">
-          {(['strengths', 'weaknesses', 'opportunities', 'threats'] as const).map((key) => {
-            const styles = {
-              strengths:  { bg: 'bg-emerald-50', border: 'border-emerald-100', title: 'text-emerald-700', text: 'text-emerald-800' },
-              weaknesses: { bg: 'bg-rose-50',    border: 'border-rose-100',    title: 'text-rose-700',    text: 'text-rose-800'    },
-              opportunities: { bg: 'bg-blue-50', border: 'border-blue-100',    title: 'text-blue-700',    text: 'text-blue-800'    },
-              threats:    { bg: 'bg-amber-50',   border: 'border-amber-100',   title: 'text-amber-700',   text: 'text-amber-800'   },
-            } as const;
-            const s = styles[key];
-            const items = Array.isArray(brief.marketPosition[key]) ? brief.marketPosition[key] : [];
+          {([
+            { key: 'strengths',     bg: 'bg-emerald-50', border: 'border-emerald-100', title: 'text-emerald-700', text: 'text-emerald-800' },
+            { key: 'weaknesses',    bg: 'bg-rose-50',    border: 'border-rose-100',    title: 'text-rose-700',    text: 'text-rose-800'    },
+            { key: 'opportunities', bg: 'bg-blue-50',    border: 'border-blue-100',    title: 'text-blue-700',    text: 'text-blue-800'    },
+            { key: 'threats',       bg: 'bg-amber-50',   border: 'border-amber-100',   title: 'text-amber-700',   text: 'text-amber-800'   },
+          ] as const).map(({ key, bg, border, title: titleCls, text: textCls }) => {
+            const mp = brief.marketPosition as Record<string, string[]> | undefined;
+            const raw = mp && Object.prototype.hasOwnProperty.call(mp, key) ? mp[key as keyof typeof mp] : undefined;
+            const items = Array.isArray(raw) ? raw : [];
             return (
-              <div key={key} className={`${s.bg} rounded-xl p-4 border ${s.border}`}>
-                <p className={`text-xs font-semibold ${s.title} uppercase tracking-wider mb-2`}>{key}</p>
-                <ul className="space-y-1">{items.map((item, i) => <li key={i} className={`text-xs ${s.text}`}>{item}</li>)}</ul>
+              <div key={key} className={`${bg} rounded-xl p-4 border ${border}`}>
+                <p className={`text-xs font-semibold ${titleCls} uppercase tracking-wider mb-2`}>{key}</p>
+                <ul className="space-y-1">{items.map((item, i) => <li key={i} className={`text-xs ${textCls}`}>{item}</li>)}</ul>
               </div>
             );
           })}

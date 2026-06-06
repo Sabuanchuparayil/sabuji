@@ -15,7 +15,7 @@ export function buildPulseReportPrintHtml(
   client: Client,
   score: number,
   breakdown: Record<string, unknown>,
-  opts?: { agencyName?: string },
+  _opts?: { agencyName?: string },
 ): string {
   const r = client.pulseReport!;
   const rd = r.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {} as Record<string, unknown>;

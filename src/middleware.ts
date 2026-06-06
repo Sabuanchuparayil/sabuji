@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { jwtVerify } from "jose";
 import { validateCsrf, ensureCsrfCookie } from "@/lib/csrf";
 
 const TOKEN_COOKIE = "sabuji_token";
@@ -39,7 +40,7 @@ function isApiOrAssetPath(pathname: string): boolean {
   );
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Skip API routes and static assets for auth check (API routes handle their own auth)
@@ -85,18 +86,20 @@ export function middleware(request: NextRequest) {
     // Can't parse — let server-side handle it
   }
 
-  // Admin routes require platform admin
+  // Admin routes require platform admin with verified JWT signature
   if (pathname.startsWith("/admin")) {
+    const secret = process.env.JWT_SECRET?.trim();
+    if (!secret) {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
     try {
-      const parts = token.split(".");
-      if (parts.length === 3) {
-        const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-        if (!payload.isPlatformAdmin) {
-          return NextResponse.redirect(new URL("/dashboard", request.url));
-        }
+      const key = new TextEncoder().encode(secret);
+      const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
+      if (payload.isPlatformAdmin !== true) {
+        return NextResponse.redirect(new URL("/dashboard", request.url));
       }
     } catch {
-      // Fallback to server check
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
 

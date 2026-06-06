@@ -1,7 +1,7 @@
-import { getAiConfig as sharedGetAiConfig, getServiceUrl } from "@sabuji/shared";
+import { getAiConfig as sharedGetAiConfig, getServiceUrl, type AiAction } from "@sabuji/shared";
 import { internalFetch } from "./internal-fetch";
 
-export type AiAction = "strategy" | "content" | "discovery" | "trend_analysis";
+export type { AiAction };
 
 export async function getAiConfig(
   agencyId: string | null,

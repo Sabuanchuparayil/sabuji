@@ -17,10 +17,19 @@ export default function RequirementsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    setLoadError(null);
     apiFetch(`/api/portal/clients/${clientId}/requirements`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) {
+          const data = await r.json().catch(() => ({}));
+          throw new Error(messageFromApi(r.status, data?.error));
+        }
+        return r.json();
+      })
       .then((data) => {
         if (data?.requirementsText) setRequirementsText(data.requirementsText);
         if (data?.timeline) setTimeline(data.timeline);
@@ -28,7 +37,7 @@ export default function RequirementsPage() {
         if (data?.additionalNotes) setAdditionalNotes(data.additionalNotes);
       })
       .catch((err) => {
-        console.error("Failed to load requirements:", err);
+        setLoadError(err instanceof Error ? err.message : "Failed to load requirements.");
       })
       .finally(() => setLoading(false));
   }, [clientId, apiFetch]);
@@ -55,6 +64,8 @@ export default function RequirementsPage() {
         return;
       }
       router.refresh();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
     } catch (err) {
       console.error("Requirements save error:", err);
       setError("Failed to save requirements. Please try again.");
@@ -64,23 +75,31 @@ export default function RequirementsPage() {
   };
 
   if (loading) {
-    return <div className="text-gray-500">Loading…</div>;
+    return <div className="text-slate-500 dark:text-slate-400">Loading…</div>;
+  }
+
+  if (loadError) {
+    return (
+      <div className="max-w-2xl rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-100" role="alert">
+        {loadError}
+      </div>
+    );
   }
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-gray-900 mb-4">Project Brief</h2>
-      <p className="text-gray-600 mb-6">Share your goals and preferences. All fields are optional.</p>
+      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Project Brief</h2>
+      <p className="text-slate-600 dark:text-slate-400 mb-6">Share your goals and preferences. All fields are optional.</p>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Requirements / goals <span className="text-gray-400">(optional)</span>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Requirements / goals <span className="text-slate-400">(optional)</span>
           </label>
           <textarea
             value={requirementsText}
             onChange={(e) => setRequirementsText(e.target.value)}
             rows={5}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500"
             placeholder="What do you want to achieve with your digital presence?"
           />
         </div>
@@ -120,11 +139,16 @@ export default function RequirementsPage() {
             placeholder="Anything else we should know?"
           />
         </div>
-        {error && <p className="text-sm text-red-600" role="alert" aria-live="polite">{error}</p>}
+        {saved ? (
+          <p className="text-sm text-emerald-700 dark:text-emerald-300" role="status" aria-live="polite">
+            Requirements saved.
+          </p>
+        ) : null}
+        {error && <p className="text-sm text-red-600 dark:text-red-400" role="alert" aria-live="polite">{error}</p>}
         <button
           type="submit"
           disabled={saving}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+          className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save"}
         </button>

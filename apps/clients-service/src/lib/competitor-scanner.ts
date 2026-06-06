@@ -4,6 +4,7 @@
  */
 
 import { validateExternalUrl, validateExternalUrlWithDns } from "./url-validator";
+import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
 
 export interface CompetitorChange {
   type: "new_content" | "seo_change" | "social_growth" | "tech_change" | "price_change";
@@ -468,7 +469,7 @@ async function fetchWithRetry(
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const t0 = Date.now();
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         signal: controller.signal,
         headers: {
           "User-Agent": ua,
@@ -479,7 +480,6 @@ async function fetchWithRetry(
           "Sec-Fetch-Dest": "document",
           "Cache-Control": "no-cache",
         },
-        redirect: "follow",
       });
       if (!res.ok) {
         clearTimeout(timer);

@@ -12,7 +12,6 @@ import type {
 const TIKTOK_CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY ?? process.env.TIKTOK_CLIENT_ID ?? "";
 const TIKTOK_CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET ?? "";
 const TIKTOK_API = "https://open.tiktokapis.com";
-const TIKTOK_UPLOAD = "https://open-upload.tiktokapis.com";
 
 function getConfig() {
   if (!TIKTOK_CLIENT_KEY || !TIKTOK_CLIENT_SECRET) {

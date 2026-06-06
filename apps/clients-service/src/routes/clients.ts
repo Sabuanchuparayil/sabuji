@@ -55,7 +55,7 @@ const MAX_LENGTHS = {
   primaryGoal: 500,
 } as const;
 
-function truncateOrValidate(value: unknown, max: number, field: string): string {
+function truncateOrValidate(value: unknown, max: number, _field?: string): string {
   if (value == null) return "";
   const s = String(value).trim();
   if (s.length > max) return s.slice(0, max);
@@ -64,9 +64,6 @@ function truncateOrValidate(value: unknown, max: number, field: string): string 
 
 const CUID_REGEX = /^c[a-z0-9]{24,}$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function isValidCuid(id: unknown): boolean {
-  return typeof id === "string" && CUID_REGEX.test(id);
-}
 function isValidClientOrHandleId(id: string): boolean {
   return CUID_REGEX.test(id) || UUID_RE.test(id);
 }
@@ -143,62 +140,58 @@ router.post("/", async (req: any, res) => {
   const safeBusinessDescription = truncateOrValidate(businessDescription ?? "", MAX_LENGTHS.businessDescription, "businessDescription");
   const safeWebsiteUrl = websiteUrl ? truncateOrValidate(websiteUrl, MAX_LENGTHS.websiteUrl, "websiteUrl") : null;
 
-  try {
-    const client = await prisma.client.create({
-      data: {
-        agencyId,
-        createdById: req.user.sub,
-        businessName: safeBusinessName,
-        businessDescription: safeBusinessDescription,
+  const client = await prisma.client.create({
+    data: {
+      agencyId,
+      createdById: req.user.sub,
+      businessName: safeBusinessName,
+      businessDescription: safeBusinessDescription,
+      industry: safeIndustry,
+      targetAudience: "",
+      websiteUrl: safeWebsiteUrl,
+      competitorWebsites: [],
+      marketingGoals: [],
+      primaryGoal: "",
+      targetMetrics: {},
+      budget: {},
+      onboardingStatus: "kyc",
+      lifecycleStatus: "active",
+      businessLocation: businessLocation ? truncateOrValidate(businessLocation, 255, "businessLocation") : undefined,
+      contactEmail: contactEmail ? truncateOrValidate(contactEmail, 255, "contactEmail") : undefined,
+      contactName: contactName ? truncateOrValidate(contactName, 255, "contactName") : undefined,
+      legalName: legalName ? truncateOrValidate(legalName, 255, "legalName") : undefined,
+      currency: currency ? truncateOrValidate(currency, 8, "currency") : "USD",
+      timezone: timezone ? truncateOrValidate(timezone, 64, "timezone") : "UTC",
+    },
+  });
+  if (Array.isArray(socialHandles) && socialHandles.length > 0) {
+    const handleData = socialHandles.slice(0, 10).filter((h: any) => h?.platform && (h?.handle || h?.profileUrl)).map((h: any) => ({
+      clientId: client.id,
+      platform: String(h.platform).slice(0, 64),
+      handle: h.handle ? String(h.handle).slice(0, 255) : null,
+      profileUrl: h.profileUrl ? String(h.profileUrl).slice(0, 2048) : null,
+    }));
+    if (handleData.length > 0) {
+      await prisma.clientSocialHandle.createMany({ data: handleData });
+    }
+  }
+  void (async () => {
+    const { sendActionEmail, fetchUserById, getAppBase, buildAppLink } = await import("../lib/send-action-email");
+    const creator = await fetchUserById(req.user.sub);
+    if (!creator?.email) return;
+    const appBase = await getAppBase();
+    await sendActionEmail({
+      slug: "brand_created",
+      to: creator.email,
+      variables: {
+        name: creator.name || "there",
+        brandName: safeBusinessName,
         industry: safeIndustry,
-        targetAudience: "",
-        websiteUrl: safeWebsiteUrl,
-        competitorWebsites: [],
-        marketingGoals: [],
-        primaryGoal: "",
-        targetMetrics: {},
-        budget: {},
-        onboardingStatus: "kyc",
-        lifecycleStatus: "active",
-        businessLocation: businessLocation ? truncateOrValidate(businessLocation, 255, "businessLocation") : undefined,
-        contactEmail: contactEmail ? truncateOrValidate(contactEmail, 255, "contactEmail") : undefined,
-        contactName: contactName ? truncateOrValidate(contactName, 255, "contactName") : undefined,
-        legalName: legalName ? truncateOrValidate(legalName, 255, "legalName") : undefined,
-        currency: currency ? truncateOrValidate(currency, 8, "currency") : "USD",
-        timezone: timezone ? truncateOrValidate(timezone, 64, "timezone") : "UTC",
+        dashboardUrl: buildAppLink(appBase, `/dashboard/${client.id}`),
       },
     });
-    if (Array.isArray(socialHandles) && socialHandles.length > 0) {
-      const handleData = socialHandles.slice(0, 10).filter((h: any) => h?.platform && (h?.handle || h?.profileUrl)).map((h: any) => ({
-        clientId: client.id,
-        platform: String(h.platform).slice(0, 64),
-        handle: h.handle ? String(h.handle).slice(0, 255) : null,
-        profileUrl: h.profileUrl ? String(h.profileUrl).slice(0, 2048) : null,
-      }));
-      if (handleData.length > 0) {
-        await prisma.clientSocialHandle.createMany({ data: handleData });
-      }
-    }
-    void (async () => {
-      const { sendActionEmail, fetchUserById, getAppBase, buildAppLink } = await import("../lib/send-action-email");
-      const creator = await fetchUserById(req.user.sub);
-      if (!creator?.email) return;
-      const appBase = await getAppBase();
-      await sendActionEmail({
-        slug: "brand_created",
-        to: creator.email,
-        variables: {
-          name: creator.name || "there",
-          brandName: safeBusinessName,
-          industry: safeIndustry,
-          dashboardUrl: buildAppLink(appBase, `/dashboard/${client.id}`),
-        },
-      });
-    })().catch(() => {});
-    return res.status(201).json(client);
-  } catch (createErr) {
-    throw createErr;
-  }
+  })().catch(() => {});
+  return res.status(201).json(client);
 });
 
 /** POST /clients/preview-website — crawl URL and return social handles found in page (for onboarding; no client yet) */

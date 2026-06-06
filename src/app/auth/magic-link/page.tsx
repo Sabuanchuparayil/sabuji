@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { performLogin, getSession, getPostLoginRedirect } from '@/lib/loginHelper';
+import { getSession, getPostLoginRedirect } from '@/lib/loginHelper';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 

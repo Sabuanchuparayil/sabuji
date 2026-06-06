@@ -22,7 +22,7 @@ Sabuji/
 │   ├── clients-service/   # Clients, strategy, content, discovery (port 4003)
 │   ├── social-service/   # Connections, publish, trends, ads (port 4004)
 │   ├── intelligence-service/ # Regional intelligence APIs (port 4007)
-│   └── web/              # Next.js BFF + UI (port 3000)
+├── src/                  # Next.js BFF (App Router UI + /api routes) — port 3000
 ├── packages/
 │   ├── shared/           # env, encryption, ai-config, logger
 │   ├── types/            # Shared types (JwtPayload, etc.)

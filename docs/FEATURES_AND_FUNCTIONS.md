@@ -230,4 +230,22 @@ For **gaps and requirements**, see [BUSINESS_ANALYSIS.md](./BUSINESS_ANALYSIS.md
 
 ---
 
+## 8. Repository layout (2026)
+
+The **Next.js BFF** (browser-facing API routes, auth session, and React UI) lives at the repository root under `src/`, not under `apps/web`. Microservices run under `apps/`:
+
+| Service | Port (local) | Role |
+|---------|----------------|------|
+| `auth-service` | 4001 | Users, JWT, token denylist |
+| `platform-service` | 4002 | Agencies, billing, plan limits, admin |
+| `clients-service` | 4003 | Clients, strategy, content, Pulse leads |
+| `social-service` | 4004 | OAuth connections, publish, growth |
+| `intelligence-service` | 4005 | Trends, competitive intel |
+
+Shared utilities: `packages/shared`, types in `packages/types`, regional data in `packages/regional-data`.
+
+Plan limits (`maxTeamMembers`, `maxPlatformConnections`, `maxCampaigns`, etc.) are enforced at the service layer via atomic credit reserve and internal plan-limit checks.
+
+---
+
 *This document reflects the current application features and functions. Update it when adding or changing product capabilities.*

@@ -1,4 +1,5 @@
 import { svcLog} from "@sabuji/shared";
+import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
 import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";
@@ -310,10 +311,9 @@ router.post("/crawl", ensureAgencyWrite, async (req: any, res) => {
   let ogImage: string | null = null;
 
   try {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       method: "GET",
       headers: { "User-Agent": CRAWL_UA },
-      redirect: "follow",
       signal: AbortSignal.timeout(15000),
     });
     statusCode = response.status;

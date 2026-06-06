@@ -4,6 +4,10 @@ import { getServiceUrl } from "./env";
 export interface PlanLimits {
   maxClients?: number;
   maxContentPerMonth?: number;
+  maxCampaigns?: number;
+  maxTeamMembers?: number;
+  maxPlatformConnections?: number;
+  maxApiCallsPerMonth?: number;
 }
 
 export async function fetchPlanLimits(agencyId: string): Promise<PlanLimits> {
@@ -30,6 +34,39 @@ export async function checkContentLimit(agencyId: string, projectedCount: number
   if (max == null || max <= 0) return { allowed: true };
   if (projectedCount > max) {
     return { allowed: false, reason: `Monthly content limit reached (${max} per month). Upgrade your plan to create more content.` };
+  }
+  return { allowed: true };
+}
+
+export async function checkCampaignLimit(agencyId: string, projectedActiveCount: number): Promise<{ allowed: boolean; reason?: string }> {
+  const limits = await fetchPlanLimits(agencyId);
+  const max = limits.maxCampaigns;
+  if (max == null || max <= 0) return { allowed: true };
+  if (projectedActiveCount > max) {
+    return { allowed: false, reason: `Active campaign limit reached (${max} per plan). Upgrade your plan or pause a campaign.` };
+  }
+  return { allowed: true };
+}
+
+export async function checkTeamMemberLimit(agencyId: string, projectedCount: number): Promise<{ allowed: boolean; reason?: string }> {
+  const limits = await fetchPlanLimits(agencyId);
+  const max = limits.maxTeamMembers;
+  if (max == null || max <= 0) return { allowed: true };
+  if (projectedCount > max) {
+    return { allowed: false, reason: `Team member limit reached (${max} per plan). Upgrade your plan to invite more users.` };
+  }
+  return { allowed: true };
+}
+
+export async function checkPlatformConnectionLimit(
+  agencyId: string,
+  projectedCount: number
+): Promise<{ allowed: boolean; reason?: string }> {
+  const limits = await fetchPlanLimits(agencyId);
+  const max = limits.maxPlatformConnections;
+  if (max == null || max <= 0) return { allowed: true };
+  if (projectedCount > max) {
+    return { allowed: false, reason: `Platform connection limit reached (${max} per plan). Upgrade your plan to connect more channels.` };
   }
   return { allowed: true };
 }
@@ -84,27 +121,17 @@ const CREDIT_UNREACHABLE = "Unable to verify credits. Try again shortly.";
 export async function checkCreditsAndDeduct(agencyId: string, amount: number): Promise<{ allowed: boolean; reason?: string }> {
   try {
     const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-    const checkRes = await internalFetch(`${url}/internal/credits/check`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agencyId, required: amount }),
-    });
-    if (!checkRes.ok) {
-      return { allowed: false, reason: CREDIT_UNREACHABLE };
-    }
-    const checkData = (await checkRes.json()) as { allowed?: boolean; reason?: string };
-    if (!checkData.allowed) return { allowed: false, reason: checkData.reason ?? "Insufficient credits" };
-
-    const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+    const deductRes = await internalFetch(`${url}/internal/credits/reserve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agencyId, amount }),
     });
-    if (!deductRes.ok) {
+    if (deductRes.ok) return { allowed: true };
+    if (deductRes.status === 402) {
       const errBody = (await deductRes.json().catch(() => ({}))) as { error?: string };
-      return { allowed: false, reason: errBody.error ?? "Could not deduct credits" };
+      return { allowed: false, reason: errBody.error ?? "Insufficient credits" };
     }
-    return { allowed: true };
+    return { allowed: false, reason: CREDIT_UNREACHABLE };
   } catch {
     return { allowed: false, reason: CREDIT_UNREACHABLE };
   }

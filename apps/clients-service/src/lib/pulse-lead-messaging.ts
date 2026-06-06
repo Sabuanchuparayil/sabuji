@@ -88,21 +88,22 @@ async function emailSendContext(): Promise<{
   };
 }
 
+export type OtpEmailResult = { ok: true } | { ok: false; code: "NOT_CONFIGURED" | "SEND_FAILED"; error: string };
+
 /** 6-digit OTP after chatbot lead capture. */
-export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<boolean> {
+export async function sendPulseLeadOtpEmail(lead: { email: string; name: string; otp: string }): Promise<OtpEmailResult> {
   const sent = await sendActionEmail({
     slug: "pulse_lead_otp",
     to: lead.email,
     variables: { otp: lead.otp, name: lead.name },
   }).catch(() => false);
-  if (sent) return true;
+  if (sent) return { ok: true };
 
   const { key, from, brand } = await emailSendContext();
   if (!key?.trim() || !from?.trim()) {
-    if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] OTP email not sent: BREVO_API_KEY or EMAIL_FROM missing");
-    }
-    return false;
+    const missing = [!key?.trim() && "BREVO_API_KEY", !from?.trim() && "EMAIL_FROM"].filter(Boolean).join(", ");
+    console.warn(`[pulse-lead] OTP email not sent: ${missing} missing. Configure in Admin → API Settings.`);
+    return { ok: false, code: "NOT_CONFIGURED", error: `Email service not configured (${missing}). Ask your admin to set up Brevo in API Settings.` };
   }
   const result = await sendBrevoTransactional({
     apiKey: key,
@@ -119,8 +120,11 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
       </div>
     `,
   });
-  if (!result.ok) console.error("[pulse-lead] OTP email:", result.error);
-  return result.ok;
+  if (!result.ok) {
+    console.error("[pulse-lead] OTP email:", result.error);
+    return { ok: false, code: "SEND_FAILED", error: result.error ?? "Email delivery failed" };
+  }
+  return { ok: true };
 }
 
 export async function sendPulseLeadEmailVerification(lead: {

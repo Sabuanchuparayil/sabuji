@@ -1,5 +1,7 @@
 'use client';
 
+import { logBackgroundError } from '@/lib/log-background-error';
+
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -104,7 +106,7 @@ export default function TrendsPage() {
     apiFetch(`/api/clients/${clientId}/hashtag-sets`)
       .then((r) => (r.ok ? r.json() : []))
       .then(setSavedSets)
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
   }, [clientId, apiFetch]);
 
   const analyzeHashtags = async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { logBackgroundError } from "@/lib/log-background-error";
 import { useEffect, useState, useCallback } from "react";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useAdminToken } from "../AdminTokenProvider";
@@ -59,7 +60,7 @@ export default function OnboardingLinksPage() {
     [token]
   );
 
-  const fetchLinks = async () => {
+  const fetchLinks = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiFetch("/api/onboarding/links");
@@ -70,11 +71,11 @@ export default function OnboardingLinksPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [apiFetch]);
 
   useEffect(() => {
     fetchLinks();
-  }, []);
+  }, [fetchLinks]);
 
   useEffect(() => {
     fetch("/api/plans", { credentials: "include" })
@@ -82,14 +83,14 @@ export default function OnboardingLinksPage() {
       .then((plans: PlanOption[]) => {
         if (Array.isArray(plans)) setPlanOptions(plans);
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
     apiFetch("/api/admin/agencies")
       .then((r) => (r.ok ? r.json() : []))
       .then((data: AgencyOption[] | { agencies?: AgencyOption[] }) => {
         const list = Array.isArray(data) ? data : (data as { agencies?: AgencyOption[] }).agencies ?? [];
         setAgencies(list);
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
   }, [apiFetch]);
 
   const createLink = async () => {

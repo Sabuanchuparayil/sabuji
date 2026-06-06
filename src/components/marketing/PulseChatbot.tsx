@@ -1,12 +1,13 @@
 "use client";
 
-import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
+import { CANONICAL_SITE_ORIGIN, DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
 import { normalizeMarketingWebsiteUrl, normalizeMarketingSocialProfileUrl } from '@/lib/public-url-validation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
+import { notify } from "@/lib/notify";
 
-const FALLBACK_AGENT_NAMES = ["Vinod", "Anjana", "Revathy", "Sarah", "Stephen"];
+const FALLBACK_AGENT_NAMES = [...DEFAULT_PULSE_AGENT_NAMES];
 
 const COUNTRIES: { label: string; value: string; code: string }[] = [
   { label: "UAE", value: "UAE", code: "+971" },
@@ -163,7 +164,9 @@ export function PulseChatbot() {
           setAgentPool(names.map((s) => String(s).trim()));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error("Could not load chat assistant settings");
+      });
   }, []);
 
   const [name, setName] = useState("");
@@ -263,7 +266,7 @@ export function PulseChatbot() {
       PAKISTAN: 10,
       BANGLADESH: 10,
     };
-    const n = rule[country] ?? 10;
+    const n = (Object.prototype.hasOwnProperty.call(rule, country) ? rule[country as keyof typeof rule] : null) ?? 10;
     return digits.length === n;
   };
 
@@ -347,7 +350,7 @@ export function PulseChatbot() {
     }
   };
 
-  const sendEmailOtpToLead = async (): Promise<boolean> => {
+  const sendEmailOtpToLead = async (): Promise<{ ok: boolean; errorMsg?: string }> => {
     const r = await fetch("/api/public/pulse-leads/send-email-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -356,7 +359,9 @@ export function PulseChatbot() {
         email: email.trim().toLowerCase(),
       }),
     });
-    return r.ok;
+    if (r.ok) return { ok: true };
+    const d = await r.json().catch(() => ({}));
+    return { ok: false, errorMsg: typeof d.error === "string" ? d.error : undefined };
   };
 
   const skipEmailVerification = useCallback(() => {
@@ -371,7 +376,7 @@ export function PulseChatbot() {
       },
     ]);
     setStep("done");
-  }, [email, agentName, name]);
+  }, [email, agentName]);
 
   const verifyEmailOtp = async () => {
     const otp = emailOtpInput.replace(/\D/g, "");
@@ -531,14 +536,19 @@ export function PulseChatbot() {
     return (
       <>
         <style>{`
-          .float-cta{position:fixed;bottom:28px;right:28px;z-index:990;display:flex;align-items:center;gap:12px;padding:13px 20px 13px 14px;background:var(--background-card);border:1px solid rgba(55,189,248,0.3);border-radius:100px;cursor:pointer;text-decoration:none;box-shadow:0 8px 32px rgba(18,64,171,0.25);transition:all .25s cubic-bezier(.34,1.56,.64,1);opacity:0;transform:translateY(20px);animation:fcta-enter .5s cubic-bezier(.34,1.56,.64,1) 2s forwards}
+          .float-cta{display:flex;align-items:center;gap:12px;padding:13px 20px 13px 14px;background:var(--background-card);border:1px solid rgba(55,189,248,0.3);border-radius:100px;cursor:pointer;text-decoration:none;box-shadow:0 8px 32px rgba(18,64,171,0.25);transition:all .25s cubic-bezier(.34,1.56,.64,1);opacity:0;transform:translateY(20px);animation:fcta-enter .5s cubic-bezier(.34,1.56,.64,1) 2s forwards}
           .float-cta:hover{transform:scale(1.04) translateY(-2px);box-shadow:0 12px 40px rgba(18,64,171,0.35)}
           @keyframes fcta-enter{to{opacity:1;transform:translateY(0)}}
           .fcta-ring{position:absolute;inset:-6px;border-radius:100px;border:1.5px solid rgba(55,189,248,0.25);animation:ring-pulse 2.5s ease-in-out infinite}
           .fcta-ring-2{animation-delay:1.25s}
           @keyframes ring-pulse{0%,100%{opacity:0;transform:scale(1)}40%{opacity:1}70%{opacity:0;transform:scale(1.08)}}
         `}</style>
-        <button type="button" onClick={openChat} className="float-cta">
+        <button
+          type="button"
+          onClick={openChat}
+          className="float-cta fixed bottom-20 right-6 sm:bottom-24 z-[990]"
+          aria-label="Open free Pulse Check chat"
+        >
           <div className="fcta-ring" />
           <div className="fcta-ring fcta-ring-2" />
           <SabujiLogo size={32} id="fcta" />
@@ -582,12 +592,13 @@ export function PulseChatbot() {
             setScanRunning(false);
           }}
           className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg px-2"
+          aria-label="Close chat"
         >
           ×
         </button>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-sm min-h-0">
+      <div ref={scrollRef} role="log" aria-live="polite" className="flex-1 overflow-y-auto p-3 space-y-2 text-sm min-h-0">
         {chatMessages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
@@ -601,6 +612,8 @@ export function PulseChatbot() {
         {step === "name" && (
           <div className="flex gap-2 mt-2">
             <input
+              id="pulse-chat-name"
+              aria-label="Your name"
               className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)]"
               placeholder="Your name"
               value={name}
@@ -735,6 +748,8 @@ export function PulseChatbot() {
         {step === "email" && (
           <div className="flex gap-2 mt-2">
             <input
+              id="pulse-chat-email"
+              aria-label="Email address"
               className="flex-1 rounded-lg border px-3 py-2 bg-white/5"
               type="email"
               placeholder="you@company.com"
@@ -838,6 +853,8 @@ export function PulseChatbot() {
               Code sent to {maskEmailForUi(email)}. Do not forward or share codes from unknown callers—Sabuji will never phone you for this OTP.
             </p>
             <input
+              id="pulse-chat-otp"
+              aria-label="6-digit verification code"
               className="w-full rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)] tracking-widest text-center text-lg"
               placeholder="6-digit code"
               inputMode="numeric"
@@ -861,13 +878,13 @@ export function PulseChatbot() {
               onClick={async () => {
                 setError("");
                 setOtpSending(true);
-                const ok = await sendEmailOtpToLead();
+                const result = await sendEmailOtpToLead();
                 setOtpSending(false);
-                if (ok) {
+                if (result.ok) {
                   setOtpResendSeconds(60);
                   pushBot("We sent a new code to your email.");
                 } else {
-                  setError("Could not resend. Try again shortly.");
+                  setError(result.errorMsg ?? "Could not resend. Try again shortly.");
                 }
               }}
               className="w-full text-center text-xs text-sky-400 hover:underline disabled:opacity-50 disabled:no-underline"

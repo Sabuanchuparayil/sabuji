@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useAdminToken } from "../AdminTokenProvider";
+import { notify } from "@/lib/notify";
 
 interface Coupon {
   id: string;
@@ -124,7 +125,7 @@ export default function AdminCouponsPage() {
         await load();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert((err as Record<string, string>).error || "Failed to create coupon");
+        notify.error((err as Record<string, string>).error || "Failed to create coupon");
       }
     } finally {
       setCreating(false);

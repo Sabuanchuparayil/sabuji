@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GEMINI_API_MODEL, normalizeGeminiModelId } from "./gemini-model";
+import { normalizeGeminiModelId } from "./gemini-model";
 
 describe("normalizeGeminiModelId", () => {
   it("passes through stable 2.5 Flash", () => {

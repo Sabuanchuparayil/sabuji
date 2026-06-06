@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAgencyMe } from '@/hooks/useAgencyMe';
+import { notify } from '@/lib/notify';
 
 type HealthPayload = {
   degraded?: boolean;
@@ -21,7 +22,9 @@ export function AiHealthBanner() {
       .then((j: HealthPayload) => {
         if (alive && j?.degraded) setPlat(j);
       })
-      .catch(() => {});
+      .catch(() => {
+        notify.error('Could not check AI service status');
+      });
     return () => {
       alive = false;
     };

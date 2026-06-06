@@ -3,6 +3,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
+import { checkCampaignLimit } from "../lib/plan-limits-check";
 
 const router = Router({ mergeParams: true });
 
@@ -224,6 +225,20 @@ router.post("/:requirementId/activate", ensureWrite, async (req: any, res) => {
   if (!existing) return res.status(404).json({ error: "Not found" });
   if (existing.status !== "generated" && existing.status !== "paused") {
     return res.status(400).json({ error: "Campaign must be generated or paused to activate" });
+  }
+
+  const client = await prisma.client.findUnique({
+    where: { id: req.params.clientId },
+    select: { agencyId: true },
+  });
+  if (!client?.agencyId) return res.status(404).json({ error: "Client not found" });
+
+  const activeCount = await prisma.campaignRequirement.count({
+    where: { client: { agencyId: client.agencyId }, status: "active" },
+  });
+  const limitCheck = await checkCampaignLimit(client.agencyId, activeCount + 1);
+  if (!limitCheck.allowed) {
+    return res.status(403).json({ error: limitCheck.reason, code: "PLAN_LIMIT" });
   }
 
   const plan = existing.generatedContent as {

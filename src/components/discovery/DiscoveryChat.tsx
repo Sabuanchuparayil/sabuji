@@ -1,5 +1,7 @@
 'use client';
 
+import { logBackgroundError } from '@/lib/log-background-error';
+
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
@@ -9,6 +11,12 @@ import { notify } from '@/lib/notify';
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+}
+
+function profileGet<K extends keyof BusinessProfile>(p: Partial<BusinessProfile>, k: K): BusinessProfile[K] | undefined {
+  if (!Object.prototype.hasOwnProperty.call(p, k)) return undefined;
+  // eslint-disable-next-line security/detect-object-injection -- k is a validated keyof BusinessProfile
+  return p[k];
 }
 
 interface BusinessProfile {
@@ -255,6 +263,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     Array<{ name: string; websiteUrl: string; reasoning: string; market: string; verified: boolean }>
   >([]);
   const [competitorSuggestLoading, setCompetitorSuggestLoading] = useState(false);
+  const [competitorSuggestError, setCompetitorSuggestError] = useState<string | null>(null);
   const [competitorSelected, setCompetitorSelected] = useState<Set<string>>(new Set());
   const [competitorManual, setCompetitorManual] = useState('');
 
@@ -264,8 +273,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const [sampleCaption, setSampleCaption] = useState<string | null>(null);
 
   const inAdaptivePhase = adaptiveQuestions.length > 0;
-  const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions[adaptiveQuestionIndex] : null;
-  const currentQuestion = discoveryQuestions[currentQuestionIndex];
+  const currentAdaptiveQuestion = inAdaptivePhase ? adaptiveQuestions.at(adaptiveQuestionIndex) ?? null : null;
+  const currentQuestion = discoveryQuestions.at(currentQuestionIndex);
   const currentPhase = currentQuestion?.phase ?? 'Brand';
   const isComplete = !inAdaptivePhase && currentQuestionIndex >= discoveryQuestions.length;
 
@@ -290,27 +299,30 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     if (currentQuestion?.id !== 'competitors' || !clientId || competitorSuggestFetchedRef.current) return;
     competitorSuggestFetchedRef.current = true;
     setCompetitorSuggestLoading(true);
+    setCompetitorSuggestError(null);
     apiFetch(`/api/clients/${clientId}/competitors/suggest`, { method: 'POST' })
-      .then((r) => r.json().catch(() => ({})))
-      .then(
-        (data: {
-          suggestions?: Array<{
-            name: string;
-            websiteUrl: string;
-            reasoning: string;
-            market: string;
-            verified: boolean;
-          }>;
-        }) => {
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const errMsg = typeof data.error === 'string' ? data.error : null;
+          setCompetitorSuggestError(errMsg);
+          setCompetitorSuggestions([]);
+          return;
+        }
         const items = Array.isArray(data?.suggestions) ? data.suggestions : [];
         setCompetitorSuggestions(items);
+        if (items.length === 0 && typeof data.error === 'string') {
+          setCompetitorSuggestError(data.error);
+        }
         const sel = new Set<string>();
-        items.slice(0, 5).forEach((it) => {
+        items.slice(0, 5).forEach((it: { websiteUrl?: string }) => {
           if (it.websiteUrl) sel.add(it.websiteUrl);
         });
         setCompetitorSelected(sel);
       })
-      .catch(() => {})
+      .catch(() => {
+        setCompetitorSuggestError('Could not reach the server. Enter competitors manually.');
+      })
       .finally(() => setCompetitorSuggestLoading(false));
   }, [currentQuestion?.id, clientId, apiFetch]);
 
@@ -341,7 +353,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       };
       setMessages([firstMessage]);
     }
-  }, [resumePrompt, discoveryQuestions]);
+  }, [resumePrompt, messages.length, discoveryQuestions]);
 
   useEffect(() => {
     if (!clientId || hasLoadedExisting) return;
@@ -387,14 +399,15 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         const index = firstEmpty >= 0 ? firstEmpty : discoveryQuestions.length;
         const buildMessages: Message[] = [];
         for (let i = 0; i < index; i++) {
-          const q = discoveryQuestions[i];
+          const q = discoveryQuestions.at(i);
+          if (!q) continue;
           buildMessages.push({ role: 'assistant', content: q.question });
-          const val = profile[q.key as keyof BusinessProfile];
+          const val = profileGet(profile, q.key as keyof BusinessProfile);
           const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
           buildMessages.push({ role: 'user', content: display });
         }
         if (index < discoveryQuestions.length) {
-          buildMessages.push({ role: 'assistant', content: discoveryQuestions[index].question });
+          buildMessages.push({ role: 'assistant', content: discoveryQuestions.at(index)!.question });
         }
         setResumePrompt({
           clientName: client.businessName ?? 'this brand',
@@ -404,7 +417,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
         });
         setHasLoadedExisting(true);
       })
-      .catch(() => {})
+      .catch((e) => logBackgroundError("background", e))
       .finally(() => {
         clearTimeout(timeoutId);
         setHasLoadedExisting(true);
@@ -413,7 +426,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [clientId, apiFetch, hasLoadedExisting]);
+  }, [clientId, apiFetch, hasLoadedExisting, discoveryQuestions]);
 
   const saveProgress = (profile: Partial<BusinessProfile>) => {
     if (!clientId || Object.keys(profile).length === 0) return;
@@ -426,7 +439,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-      .catch(() => {})
+      .catch((e) => logBackgroundError("background", e))
       .finally(() => {
         const elapsed = Date.now() - start;
         const remaining = Math.max(0, minDisplayMs - elapsed);
@@ -435,24 +448,21 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   };
 
   const sanitizePayload = useCallback((profile: Partial<BusinessProfile>) => {
-    const out: Record<string, unknown> = {};
+    const out = new Map<string, unknown>();
     for (const [k, v] of Object.entries(profile)) {
       if (v === null || v === undefined) continue;
       if (Array.isArray(v) && v.length === 0 && ['targetGeographies', 'languages'].includes(k)) continue;
-      out[k] = v;
+      out.set(k, v);
     }
-    return out;
+    return Object.fromEntries(out);
   }, []);
 
   const clearProfileFromIndex = useCallback(
     (fromIndex: number) => {
-      const keys = discoveryQuestions.slice(fromIndex).map((q) => q.key);
+      const keysToRemove = new Set<string>(discoveryQuestions.slice(fromIndex).map((q) => q.key));
       setBusinessProfile((prev) => {
-        const next = { ...prev };
-        for (const k of keys) {
-          delete next[k];
-        }
-        return next;
+        const kept = Object.entries(prev).filter(([k]) => !keysToRemove.has(k));
+        return Object.fromEntries(kept) as Partial<BusinessProfile>;
       });
     },
     [discoveryQuestions]
@@ -474,8 +484,9 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       goToSummary();
       return;
     }
-    const next = discoveryQuestions[nextIndex];
-    setMessages((prev) => [...prev, { role: 'assistant', content: next.question }]);
+    const nextQ = discoveryQuestions.at(nextIndex);
+    if (!nextQ) return;
+    setMessages((prev) => [...prev, { role: 'assistant', content: nextQ.question }]);
     setCurrentQuestionIndex(nextIndex);
   };
 
@@ -567,6 +578,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
       return;
     }
 
+    if (!currentQuestion) return;
     const key = currentQuestion.key as keyof BusinessProfile;
     const nextProfile = applyAnswerToProfile(businessProfile, key, inputVal);
     setBusinessProfile(nextProfile);
@@ -661,9 +673,10 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
   const goBack = () => {
     if (inAdaptivePhase || currentQuestionIndex <= 0 || showSummary) return;
     const i = currentQuestionIndex;
-    const prevQ = discoveryQuestions[i - 1];
+    const prevQ = discoveryQuestions.at(i - 1);
+    if (!prevQ) return;
     const k = prevQ.key as keyof BusinessProfile;
-    const v = businessProfile[k];
+    const v = profileGet(businessProfile, k);
     setMessages((prev) => prev.slice(0, -2));
     clearProfileFromIndex(i);
     setUserInput(formatProfileValue(k, v).replace(/^—$/, ''));
@@ -738,16 +751,19 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
     setShowSummary(false);
     const msgs: Message[] = [];
     for (let i = 0; i < qIndex; i++) {
-      const q = discoveryQuestions[i];
+      const q = discoveryQuestions.at(i);
+      if (!q) continue;
       msgs.push({ role: 'assistant', content: q.question });
-      const val = businessProfile[q.key as keyof BusinessProfile];
+      const val = profileGet(businessProfile, q.key as keyof BusinessProfile);
       const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
       msgs.push({ role: 'user', content: display });
     }
-    msgs.push({ role: 'assistant', content: discoveryQuestions[qIndex].question });
+    const qTarget = discoveryQuestions.at(qIndex);
+    if (!qTarget) return;
+    msgs.push({ role: 'assistant', content: qTarget.question });
     setMessages(msgs);
-    const k = discoveryQuestions[qIndex].key as keyof BusinessProfile;
-    const v = businessProfile[k];
+    const k = qTarget.key as keyof BusinessProfile;
+    const v = profileGet(businessProfile, k);
     setUserInput(formatProfileValue(k, v).replace(/^—$/, ''));
     clearProfileFromIndex(qIndex);
     setCurrentQuestionIndex(qIndex);
@@ -1060,14 +1076,14 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
               )}
               {!competitorSuggestLoading && competitorSuggestions.length === 0 && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  AI suggestions are unavailable. Enter competitor website URLs (comma-separated) or use Send.
+                  {competitorSuggestError ?? 'AI suggestions are unavailable.'} Enter competitor website URLs below.
                 </p>
               )}
               <input
                 type="text"
                 value={competitorManual}
                 onChange={(e) => setCompetitorManual(e.target.value)}
-                placeholder="Add more URLs manually (comma-separated)"
+                placeholder={competitorSuggestions.length > 0 ? 'Add more URLs (comma-separated)' : 'Enter competitor URLs (comma-separated)'}
                 className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
               />
               <button
@@ -1087,31 +1103,12 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
                   void submitAnswer(raw);
                   setCompetitorManual('');
                 }}
-                disabled={isLoading}
+                disabled={isLoading || ([...competitorSelected].length === 0 && !competitorManual.trim())}
                 className="w-full px-6 py-2.5 rounded-lg text-white font-medium transition-colors disabled:opacity-50"
                 style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
               >
-                Confirm selection
+                {competitorSuggestions.length > 0 ? 'Confirm selection' : 'Continue'}
               </button>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">Or type URLs below and press Send</p>
-              <div className="flex gap-3 items-end pt-2 border-t border-slate-100 dark:border-slate-800">
-                <input
-                  type="text"
-                  value={userInput}
-                  onChange={(e) => setUserInput(e.target.value)}
-                  placeholder="https://competitor.com, https://…"
-                  className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
-                  disabled={isLoading}
-                />
-                <button
-                  type="submit"
-                  disabled={!userInput.trim() || isLoading}
-                  className="px-6 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-                  style={{ backgroundColor: 'var(--brand-primary, #4f46e5)' }}
-                >
-                  Send
-                </button>
-              </div>
             </div>
           ) : (
             <div className="flex gap-3 items-end">

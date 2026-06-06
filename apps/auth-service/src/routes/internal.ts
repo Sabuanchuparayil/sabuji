@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db";
 import { validatePassword } from "../lib/password-policy";
+import { isTokenDenied } from "../lib/token-denylist";
 
 const router = Router();
 
@@ -71,7 +72,7 @@ router.post("/ensure-user", async (req, res) => {
     return res.status(400).json({ error: pwCheck.message ?? "Invalid password" });
   }
   const normalized = String(email).trim().toLowerCase();
-  let user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, password: true } });
+  const user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, password: true } });
   if (user) {
     const match = await bcrypt.compare(String(password), user.password);
     if (!match) return res.status(400).json({ error: "Existing user: wrong password" });
@@ -86,6 +87,13 @@ router.post("/ensure-user", async (req, res) => {
     },
   });
   return res.status(201).json({ userId: created.id });
+});
+
+/** GET /internal/agency/:agencyId/user-count — active team members for plan limits */
+router.get("/agency/:agencyId/user-count", async (req, res) => {
+  const { agencyId } = req.params;
+  const count = await prisma.user.count({ where: { agencyId } });
+  return res.json({ count });
 });
 
 /** GET /internal/agency/:agencyId/users - list users for agency (Platform admin) */
@@ -149,6 +157,14 @@ router.get("/platform-admin-ids", async (_req, res) => {
     select: { id: true },
   });
   return res.json({ userIds: users.map((u) => u.id) });
+});
+
+/** GET /internal/tokens/:jti/denied — check whether an access token jti is revoked */
+router.get("/tokens/:jti/denied", async (req, res) => {
+  const { jti } = req.params;
+  if (!jti) return res.status(400).json({ error: "jti required" });
+  const denied = await isTokenDenied(jti);
+  return res.json({ denied });
 });
 
 /** GET /internal/stats/user-counts-by-agency — { [agencyId]: count } for admin dashboard */

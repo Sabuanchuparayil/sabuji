@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parsePaginationParams } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 
@@ -10,10 +11,15 @@ router.get("/:contentId/comments", async (req: any, res) => {
   const allowed = await canAccessClient(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
 
+  const { skip, limit } = parsePaginationParams(req.query as { page?: string; limit?: string }, {
+    limit: 100,
+    maxLimit: 500,
+  });
   const comments = await prisma.contentComment.findMany({
     where: { contentItemId: contentId, clientId },
     orderBy: { createdAt: "asc" },
-    take: 500,
+    skip,
+    take: limit,
   });
   return res.json(comments);
 });

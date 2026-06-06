@@ -7,6 +7,7 @@ import { bffInternalServiceToken, bffJwtSecret } from "@/lib/bff-service-secrets
 import { copyIncomingHeadersForUpstream } from "@/lib/proxy-forward-headers";
 import { fetchWithRetry } from "@/lib/fetch-with-retry";
 import { getCircuitBreaker } from "@sabuji/shared";
+import { isAccessTokenRevoked } from "@/lib/token-revocation";
 
 /**
  * Proxy a Next.js request to the Clients service.
@@ -49,11 +50,17 @@ export async function proxyToClients(
 
   const secret = bffJwtSecret();
   const internalToken = bffInternalServiceToken();
-  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[] };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[]; jti?: string };
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
       payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
+      if (payload.jti && (await isAccessTokenRevoked(payload.jti))) {
+        return NextResponse.json(
+          { error: "Session expired. Please sign in again.", code: "TOKEN_REVOKED" },
+          { status: 401, headers: { "x-correlation-id": correlationId } }
+        );
+      }
     } catch {
       return NextResponse.json(
         { error: "Session expired or invalid. Please sign in again.", code: "TOKEN_INVALID" },
@@ -169,12 +176,16 @@ export async function postToClientsService(
   }
   const secret = bffJwtSecret();
   const internalToken = bffInternalServiceToken();
-  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[] };
+  type PayloadShape = { sub?: string; email?: string; name?: string; agencyId?: string | null; agencyRole?: string; isPlatformAdmin?: boolean; stakeholderClients?: unknown[]; permissions?: string[]; jti?: string };
   let payload: PayloadShape | null = null;
   if (secret) {
     try {
       payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as PayloadShape;
-    } catch {
+      if (payload.jti && (await isAccessTokenRevoked(payload.jti))) {
+        throw new Error("TOKEN_REVOKED");
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === "TOKEN_REVOKED") throw err;
       throw new Error("TOKEN_INVALID");
     }
   }

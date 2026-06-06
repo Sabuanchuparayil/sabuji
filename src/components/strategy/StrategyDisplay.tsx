@@ -122,20 +122,65 @@ export function StrategyDisplay({
   const handleRegenerate = useCallback(async () => {
     setRegenerating(true);
     setError('');
+    const pollIntervalMs = 3000;
+    const maxPolls = 200;
     try {
-      const res = await apiFetch(`/api/clients/${clientId}/strategy`, {
+      const res = await apiFetch(`/api/clients/${clientId}/strategy/generate-async`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
+      const enqueue = (await res.json().catch(() => ({}))) as {
+        jobId?: string;
+        status?: string;
+        error?: string;
+        hint?: string;
+      };
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const msg = parseApiError(res, data);
-        setError(msg);
-        notify.error(msg);
+        const msg = parseApiError(res, enqueue);
+        const hint = typeof enqueue?.hint === 'string' ? enqueue.hint : '';
+        const fullMsg = hint ? `${msg} (${hint})` : msg;
+        setError(fullMsg);
+        notify.error(msg, { description: hint || undefined });
         return;
       }
-      onRegenerate?.();
+      if (!enqueue.jobId) {
+        setError('Could not queue strategy generation. Please try again.');
+        notify.error('Could not queue strategy generation');
+        return;
+      }
+
+      for (let polls = 0; polls < maxPolls; polls += 1) {
+        const jobRes = await apiFetch(`/api/clients/${clientId}/strategy/jobs/${enqueue.jobId}`);
+        const job = (await jobRes.json().catch(() => ({}))) as {
+          status?: string;
+          errorMessage?: string | null;
+          errorCode?: string | null;
+        };
+        if (!jobRes.ok) {
+          const msg = parseApiError(jobRes, job as { error?: string });
+          setError(msg);
+          notify.error(msg);
+          return;
+        }
+        const st = job.status ?? '';
+        if (st === 'failed') {
+          const msg = job.errorMessage?.trim() || 'Strategy generation failed';
+          setError(msg);
+          notify.error(msg);
+          return;
+        }
+        if (st === 'completed') {
+          onRegenerate?.();
+          notify.success('Strategy ready');
+          return;
+        }
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
+      }
+      setError('Strategy generation is taking longer than expected. Refresh this page in a minute.');
+      notify.error('Strategy generation is still running', {
+        description: 'Refresh the page shortly to see your strategy.',
+      });
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to regenerate strategy';
       setError(msg);

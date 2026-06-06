@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parsePaginationParams } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 
@@ -16,10 +17,15 @@ async function ensureAccess(req: any, res: any, next: () => void) {
 router.get("/", ensureAccess, async (req: any, res) => {
   const { clientId } = req.params;
   const forStakeholder = req.query.forStakeholder === "true" || !isAgencyUser(req.user);
+  const { skip, limit } = parsePaginationParams(req.query as { page?: string; limit?: string }, {
+    limit: 50,
+    maxLimit: 200,
+  });
   const shares = await prisma.clientShare.findMany({
     where: { clientId },
     orderBy: { sharedAt: "desc" },
-    take: 200,
+    skip,
+    take: limit,
   });
   if (!forStakeholder) return res.json(shares);
 

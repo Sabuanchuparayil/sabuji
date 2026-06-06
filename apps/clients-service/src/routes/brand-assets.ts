@@ -1,7 +1,7 @@
 import { Router } from "express";
+import { parsePaginationParams, svcLog } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { canAccessClient, canEditAsAgency } from "../lib/access";
-import { svcLog } from "@sabuji/shared";
 
 const router = Router({ mergeParams: true });
 
@@ -74,10 +74,15 @@ router.get("/", ensureAccess, async (req: any, res) => {
   const statusMode = parseBrandAssetStatusFilter(req.query.status);
   const where: { clientId: string; status?: string } = { clientId: req.params.clientId };
   if (statusMode !== "all") where.status = statusMode;
+  const { skip, limit } = parsePaginationParams(req.query as { page?: string; limit?: string }, {
+    limit: 50,
+    maxLimit: 500,
+  });
   const list = await prisma.clientBrandAsset.findMany({
     where,
     orderBy: { createdAt: "asc" },
-    take: 500,
+    skip,
+    take: limit,
   });
   return res.json(list);
 });

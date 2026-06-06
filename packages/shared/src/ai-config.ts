@@ -58,17 +58,19 @@ export function parseAiConfigResponse(data: {
   provider?: string;
   providers?: { apiKey: string; model: string; provider: string }[];
 }): AiConfig | null {
-  if (!data.useSystemApi && data.apiKey) {
+  if (!data.useSystemApi && data.apiKey?.trim()) {
     return {
-      apiKey: data.apiKey,
+      apiKey: data.apiKey.trim(),
       model: data.model || DEFAULT_MODEL,
       provider: data.provider,
     };
   }
   if (data.useSystemApi && Array.isArray(data.providers) && data.providers.length > 0) {
-    const primary = data.providers[0];
+    const validProviders = filterValidProviders(data.providers);
+    if (validProviders.length === 0) return null;
+    const primary = validProviders[0];
     return {
-      apiKey: primary.apiKey,
+      apiKey: primary.apiKey.trim(),
       model: primary.model || DEFAULT_MODEL,
       provider: primary.provider,
     };
@@ -94,4 +96,12 @@ export async function getAiConfig(
     console.warn("Failed to fetch AI config:", err);
   }
   return getSystemAiConfig();
+}
+
+/**
+ * Filter a list of provider configs to only include those with non-empty API keys.
+ * Returns the filtered list (may be empty).
+ */
+export function filterValidProviders<T extends { apiKey: string }>(providers: T[]): T[] {
+  return providers.filter((p) => p.apiKey?.trim());
 }

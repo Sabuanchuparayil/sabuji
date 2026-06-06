@@ -359,12 +359,10 @@ function OnboardingWizardContent() {
     const gaps = insights.filter((i) => ['seo_gap', 'social_gap', 'brand_gap'].includes(i.insightType));
     const wins = insights.filter((i) => ['brand_asset_found', 'social_discovered'].includes(i.insightType));
 
-    let scoreColor = 'text-rose-500';
-    let scoreBg = 'from-rose-500 to-orange-500';
     let scoreLabel = 'Critical';
-    if (score >= 90) { scoreColor = 'text-emerald-500'; scoreBg = 'from-emerald-500 to-teal-500'; scoreLabel = 'Excellent'; }
-    else if (score >= 70) { scoreColor = 'text-indigo-500'; scoreBg = 'from-indigo-500 to-violet-500'; scoreLabel = 'Strong'; }
-    else if (score >= 50) { scoreColor = 'text-amber-500'; scoreBg = 'from-amber-500 to-orange-500'; scoreLabel = 'Needs work'; }
+    if (score >= 90) { scoreLabel = 'Excellent'; }
+    else if (score >= 70) { scoreLabel = 'Strong'; }
+    else if (score >= 50) { scoreLabel = 'Needs work'; }
 
     const scoreGradFrom = score >= 90 ? '#10b981' : score >= 70 ? '#6366f1' : score >= 50 ? '#f59e0b' : '#f43f5e';
     const scoreGradTo = score >= 90 ? '#14b8a6' : score >= 70 ? '#8b5cf6' : score >= 50 ? '#f97316' : '#fb923c';

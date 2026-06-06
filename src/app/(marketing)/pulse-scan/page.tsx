@@ -1,5 +1,6 @@
 "use client";
 
+import { logBackgroundError } from "@/lib/log-background-error";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useEffect } from "react";
@@ -54,7 +55,7 @@ function PulseScanContent() {
         if (typeof data.websiteUrl === "string") setUrl(data.websiteUrl);
         setStage("done");
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
     return () => {
       cancelled = true;
     };

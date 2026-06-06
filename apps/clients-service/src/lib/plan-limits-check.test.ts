@@ -9,7 +9,7 @@ vi.mock("./env", () => ({
 }));
 
 import { internalFetch } from "./internal-fetch";
-import { checkCreditsAndDeduct, checkAddonEnabled } from "./plan-limits-check";
+import { checkCreditsAndDeduct, checkAddonEnabled, checkCampaignLimit } from "./plan-limits-check";
 
 const mockFetch = vi.mocked(internalFetch);
 
@@ -18,21 +18,19 @@ describe("checkCreditsAndDeduct", () => {
     vi.clearAllMocks();
   });
 
-  it("returns allowed when check and deduct succeed", async () => {
-    mockFetch
-      .mockResolvedValueOnce(new Response(JSON.stringify({ allowed: true }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  it("returns allowed when atomic reserve succeeds", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     const r = await checkCreditsAndDeduct("a1", 5);
     expect(r).toEqual({ allowed: true });
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][0]).toContain("/internal/credits/reserve");
   });
 
-  it("fails closed when credits check HTTP is not ok", async () => {
+  it("fails closed when reserve HTTP is not ok", async () => {
     mockFetch.mockResolvedValueOnce(new Response("", { status: 503 }));
     const r = await checkCreditsAndDeduct("a1", 5);
     expect(r.allowed).toBe(false);
     expect(r.reason).toMatch(/verify credits/i);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed on network error", async () => {
@@ -42,21 +40,12 @@ describe("checkCreditsAndDeduct", () => {
     expect(r.reason).toMatch(/verify credits/i);
   });
 
-  it("returns not allowed when check says insufficient", async () => {
+  it("returns not allowed when reserve returns 402", async () => {
     mockFetch.mockResolvedValueOnce(
-      new Response(JSON.stringify({ allowed: false, reason: "Insufficient credits. Upgrade." }), { status: 200 })
+      new Response(JSON.stringify({ error: "Insufficient credits" }), { status: 402 })
     );
     const r = await checkCreditsAndDeduct("a1", 5);
-    expect(r).toEqual({ allowed: false, reason: "Insufficient credits. Upgrade." });
-  });
-
-  it("fails when deduct returns 402", async () => {
-    mockFetch
-      .mockResolvedValueOnce(new Response(JSON.stringify({ allowed: true }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Insufficient credits" }), { status: 402 }));
-    const r = await checkCreditsAndDeduct("a1", 5);
-    expect(r.allowed).toBe(false);
-    expect(r.reason).toBe("Insufficient credits");
+    expect(r).toEqual({ allowed: false, reason: "Insufficient credits" });
   });
 });
 
@@ -76,5 +65,22 @@ describe("checkAddonEnabled", () => {
   it("returns false on fetch error", async () => {
     mockFetch.mockRejectedValueOnce(new Error("network"));
     expect(await checkAddonEnabled("a1", "google_integration")).toBe(false);
+  });
+});
+
+describe("checkCampaignLimit", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("allows when maxCampaigns is unset", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    const r = await checkCampaignLimit("a1", 5);
+    expect(r.allowed).toBe(true);
+  });
+
+  it("blocks when projected count exceeds plan max", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ maxCampaigns: 2 }), { status: 200 }));
+    const r = await checkCampaignLimit("a1", 3);
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toMatch(/campaign limit/i);
   });
 });

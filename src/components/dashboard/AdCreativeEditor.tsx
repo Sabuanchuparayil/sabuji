@@ -22,12 +22,6 @@ const CTA_OPTIONS = [
 
 const MAX_IMAGE_SIZE_MB = 30;
 const VALID_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif"];
-const VALID_VIDEO_TYPES = ["video/mp4", "video/quicktime"];
-const META_ASPECT_RATIOS = {
-  feed: { min: 1.91, max: 1, label: "Feed (1.91:1 to 1:1)" },
-  story: { min: 0.5625, max: 0.5625, label: "Story/Reels (9:16)" },
-  square: { min: 1, max: 1, label: "Square (1:1)" },
-};
 
 interface ValidationResult {
   valid: boolean;

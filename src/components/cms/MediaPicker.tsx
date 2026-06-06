@@ -1,5 +1,6 @@
 "use client";
 
+import { logBackgroundError } from "@/lib/log-background-error";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { SafeImg } from "@/components/ui/SafeImg";
@@ -208,7 +209,7 @@ export function MediaPicker({
         else if (data && Array.isArray(data.items)) setItems(data.items);
         else setItems([]);
       })
-      .catch(() => {});
+      .catch((e) => logBackgroundError("background", e));
   };
 
   const resolveCreativeUrl = useCallback(

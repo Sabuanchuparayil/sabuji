@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+
 import { notify } from "@/lib/notify";
 import { canManageAgencyUsers, hasUiPermission } from "@/lib/agency-rbac";
 import { useDashboardFetch, useDashboardToken } from "../DashboardTokenProvider";
@@ -47,7 +47,6 @@ export default function TeamPage() {
   const apiFetch = useDashboardFetch();
   const token = useDashboardToken();
   const permissions = parseJwtPermissions(token);
-  const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [agencyRole, setAgencyRole] = useState<string | null>(null);

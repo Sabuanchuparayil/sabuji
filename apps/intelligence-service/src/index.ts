@@ -6,7 +6,7 @@ config({ path: path.resolve(__dirname, "../.env") });
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout } from "@sabuji/shared";
+import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, assertProductionConfig } from "@sabuji/shared";
 import { intelligenceRoutes } from "./routes/intelligence";
 import { requireAuth } from "./middleware/tenant";
 
@@ -16,6 +16,13 @@ process.on("unhandledRejection", (reason) => {
     "unhandled_rejection"
   );
 });
+
+if (!process.env.JWT_SECRET?.trim()) {
+  baseLogger.error({ fatal: true }, "JWT_SECRET environment variable is required");
+  process.exit(1);
+}
+
+assertProductionConfig("intelligence", baseLogger);
 
 const app = express();
 const port = process.env.PORT ?? 4007;
