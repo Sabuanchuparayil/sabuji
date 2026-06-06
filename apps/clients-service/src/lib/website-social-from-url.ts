@@ -5,7 +5,7 @@
 
 import { fetchFollowerCounts } from "./follower-fetcher";
 import { validateExternalUrlWithDns } from "./url-validator";
-import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
+import { safeFetch } from "@sabuji/shared";
 import { CRAWL_UA } from "./crawl-ua";
 import { extractSocialLinksFromHtml } from "./competitor-scanner";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";

@@ -1,5 +1,5 @@
 import { svcLog} from "@sabuji/shared";
-import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
+import { safeFetch } from "@sabuji/shared";
 import { Router } from "express";
 import type { Prisma } from "../generated/clients-client/client";
 import { prisma } from "../lib/db";

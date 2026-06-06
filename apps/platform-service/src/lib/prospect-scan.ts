@@ -1,5 +1,5 @@
 import { CANONICAL_SITE_ORIGIN, svcLog } from "@sabuji/shared";
-import { safeFetch } from "@sabuji/shared/dist/safe-fetch";
+import { safeFetch } from "@sabuji/shared";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { getServiceUrl } from "./env";
