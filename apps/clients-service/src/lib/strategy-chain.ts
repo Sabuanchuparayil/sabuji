@@ -1,7 +1,7 @@
 import { getRegionalStrategyComplianceAppendix } from "@sabuji/regional-data";
 
 interface AnthropicClient {
-  messages: { create: (opts: { model: string; max_tokens: number; messages: { role: string; content: string }[] }) => Promise<{ content: Array<{ type: string; text?: string }> }> };
+  messages: { create: (opts: { model: string; max_tokens: number; system?: string; messages: { role: string; content: string }[] }) => Promise<{ content: Array<{ type: string; text?: string }> }> };
 }
 
 export interface StrategyRequest {
@@ -108,24 +108,44 @@ function extractJson(text: string): string {
   throw new Error("No JSON in response");
 }
 
+function repairJson(raw: string): string {
+  let s = sanitizeJsonString(raw);
+  // Fix missing commas between properties: }" → },"  and ]" → ],"
+  s = s.replace(/([}\]])\s*\n\s*"/g, '$1,\n"');
+  // Fix missing commas between string values: "value"\n"key" → "value",\n"key"
+  s = s.replace(/(")\s*\n(\s*")/g, '$1,\n$2');
+  return s;
+}
+
+function parseJsonRobust<T>(raw: string): T {
+  try { return JSON.parse(raw) as T; } catch { /* fall through */ }
+  try { return JSON.parse(sanitizeJsonString(raw)) as T; } catch { /* fall through */ }
+  return JSON.parse(repairJson(raw)) as T;
+}
+
 async function aiJson<T>(
   anthropic: AnthropicClient,
   model: string,
   prompt: string,
   maxTokens = 2000
 ): Promise<T> {
-  const response = await anthropic.messages.create({
-    model,
-    max_tokens: maxTokens,
-    messages: [{ role: "user", content: prompt }],
-  });
-  const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
-  const raw = extractJson(text);
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return JSON.parse(sanitizeJsonString(raw)) as T;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await anthropic.messages.create({
+      model,
+      max_tokens: maxTokens,
+      system: "You are a JSON API. Respond with ONLY a single valid JSON object. No markdown fences, no explanation, no text before or after the JSON.",
+      messages: [{ role: "user", content: prompt }],
+    });
+    const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
+    try {
+      const raw = extractJson(text);
+      return parseJsonRobust<T>(raw);
+    } catch (e) {
+      if (attempt === 0) continue;
+      throw e;
+    }
   }
+  throw new Error("No JSON in response after retries");
 }
 
 /** Step 1: Market & competitor analysis */
