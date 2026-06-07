@@ -517,7 +517,6 @@ function CampaignCollateralsGallery({
                 disabled={!thumb}
               >
                 {thumb ? (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={thumb} alt="" className="w-full h-full object-cover" />
                 ) : it.videoUrl ? (
                   <span className="text-xs text-slate-500">Video</span>
@@ -552,7 +551,6 @@ function CampaignCollateralsGallery({
           onClick={() => setLightboxUrl(null)}
           role="presentation"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={lightboxUrl}
             alt="Preview"

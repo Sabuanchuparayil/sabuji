@@ -47,6 +47,7 @@ export function validateEnum<T extends string>(value: string, allowed: readonly 
 
 /** Sanitize string: trim, truncate, and remove control characters */
 export function sanitize(input: string, maxLength: number): string {
+  // eslint-disable-next-line no-control-regex
   return input.trim().replace(/[\x00-\x1F\x7F]/g, "").slice(0, maxLength);
 }
 

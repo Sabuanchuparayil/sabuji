@@ -56,6 +56,7 @@ function voiceDnaPrompt(
   let langInstruction = "";
   if (language && language !== "en") {
     try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { getLanguageConfig } = require("@sabuji/regional-data");
       const langCfg = getLanguageConfig(language);
       if (langCfg) {
