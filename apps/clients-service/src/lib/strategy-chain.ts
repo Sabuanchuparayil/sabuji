@@ -75,6 +75,13 @@ const REGIONAL_CTX = (d: StrategyRequest) => {
 const BASE_CTX = (d: StrategyRequest) =>
   `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}${REGIONAL_CTX(d)}`;
 
+function sanitizeJsonString(raw: string): string {
+  return raw
+    .replace(/,\s*([}\]])/g, "$1")       // trailing commas
+    .replace(/\/\/[^\n]*/g, "")           // single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, "");    // block comments
+}
+
 async function aiJson<T>(
   anthropic: AnthropicClient,
   model: string,
@@ -89,7 +96,11 @@ async function aiJson<T>(
   const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("No JSON in response");
-  return JSON.parse(jsonMatch[0]) as T;
+  try {
+    return JSON.parse(jsonMatch[0]) as T;
+  } catch {
+    return JSON.parse(sanitizeJsonString(jsonMatch[0])) as T;
+  }
 }
 
 /** Step 1: Market & competitor analysis */
