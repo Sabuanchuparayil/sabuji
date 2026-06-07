@@ -1,4 +1,5 @@
 import { getRegionalStrategyComplianceAppendix } from "@sabuji/regional-data";
+import { jsonrepair } from "jsonrepair";
 
 interface AnthropicClient {
   messages: { create: (opts: { model: string; max_tokens: number; system?: string; messages: { role: string; content: string }[] }) => Promise<{ content: Array<{ type: string; text?: string }> }> };
@@ -120,7 +121,8 @@ function repairJson(raw: string): string {
 function parseJsonRobust<T>(raw: string): T {
   try { return JSON.parse(raw) as T; } catch { /* fall through */ }
   try { return JSON.parse(sanitizeJsonString(raw)) as T; } catch { /* fall through */ }
-  return JSON.parse(repairJson(raw)) as T;
+  try { return JSON.parse(repairJson(raw)) as T; } catch { /* fall through */ }
+  return JSON.parse(jsonrepair(raw)) as T;
 }
 
 async function aiJson<T>(
