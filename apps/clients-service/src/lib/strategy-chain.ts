@@ -75,6 +75,24 @@ const REGIONAL_CTX = (d: StrategyRequest) => {
 const BASE_CTX = (d: StrategyRequest) =>
   `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}${REGIONAL_CTX(d)}`;
 
+function extractBalancedJson(text: string): string | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (escape) { escape = false; continue; }
+    if (ch === "\\") { escape = true; continue; }
+    if (ch === '"') { inString = !inString; continue; }
+    if (inString) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") { depth--; if (depth === 0) return text.slice(start, i + 1); }
+  }
+  return null;
+}
+
 function sanitizeJsonString(raw: string): string {
   return raw
     .replace(/,\s*([}\]])/g, "$1")       // trailing commas
@@ -94,12 +112,12 @@ async function aiJson<T>(
     messages: [{ role: "user", content: prompt }],
   });
   const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("No JSON in response");
+  const balanced = extractBalancedJson(text);
+  if (!balanced) throw new Error("No JSON in response");
   try {
-    return JSON.parse(jsonMatch[0]) as T;
+    return JSON.parse(balanced) as T;
   } catch {
-    return JSON.parse(sanitizeJsonString(jsonMatch[0])) as T;
+    return JSON.parse(sanitizeJsonString(balanced)) as T;
   }
 }
 
