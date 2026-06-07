@@ -378,6 +378,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           platforms: Array.isArray(client.preferredPlatforms) ? client.preferredPlatforms : [],
           tone: client.brandTone,
           painPoints: Array.isArray(client.painPoints) ? client.painPoints : [],
+          clientNotes: client.clientNotes ?? undefined,
           businessLocation: client.businessLocation,
           serviceArea: client.serviceArea,
           targetGeographies: Array.isArray(client.targetGeographies) ? client.targetGeographies : [],
@@ -393,6 +394,7 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           return;
         }
         const firstEmpty = discoveryQuestions.findIndex((q) => {
+          if (q.optional) return false;
           const v = profile[q.key as keyof BusinessProfile];
           return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
         });
@@ -403,7 +405,8 @@ export default function DiscoveryChat({ clientId, onComplete }: DiscoveryChatPro
           if (!q) continue;
           buildMessages.push({ role: 'assistant', content: q.question });
           const val = profileGet(profile, q.key as keyof BusinessProfile);
-          const display = Array.isArray(val) ? val.join(', ') : String(val ?? '');
+          const isEmpty = val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
+          const display = isEmpty ? 'Skipped' : Array.isArray(val) ? val.join(', ') : String(val ?? '');
           buildMessages.push({ role: 'user', content: display });
         }
         if (index < discoveryQuestions.length) {

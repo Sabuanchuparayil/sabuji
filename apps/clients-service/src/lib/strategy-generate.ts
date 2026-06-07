@@ -231,7 +231,8 @@ export async function executeStrategyGeneration(ctx: StrategyGenContext) {
     else if (is429) hint = "AI provider rate limit exceeded. Wait a moment and try again.";
     else if (isModel) hint = "AI model not found. Check the model name in API Settings.";
     else hint = lastErrMsg ? `AI provider error: ${lastErrMsg.slice(0, 200)}` : "AI provider returned an unexpected error.";
-    throw strategyError("Strategy generation failed. Your discovery data was saved — you can try again from the Strategy tab.", {
+    svcLog.error("[strategy] all providers failed", { hint, lastErrMsg: lastErrMsg?.slice(0, 300), providersAttempted: configsToTry.length });
+    throw strategyError(`Strategy generation failed: ${hint}`, {
       hint,
       code: is401 ? "AI_AUTH_ERROR" : isQuota ? "AI_QUOTA" : is429 ? "AI_RATE_LIMIT" : isModel ? "AI_MODEL_ERROR" : "AI_PROVIDER_ERROR",
     });
@@ -418,11 +419,12 @@ export async function runStrategyJobWorker(jobId: string): Promise<void> {
     if (job.creditCost > 0 && job.agencyId) {
       await refundCredits(job.agencyId, job.creditCost).catch(() => {});
     }
+    const hintSuffix = err.hint ? ` (${err.hint})` : "";
     await prisma.strategyGenerationJob.update({
       where: { id: jobId },
       data: {
         status: "failed",
-        errorMessage: err.message ?? "Strategy generation failed",
+        errorMessage: (err.message ?? "Strategy generation failed") + hintSuffix,
         errorCode: err.code ?? "STRATEGY_ERROR",
       },
     });
