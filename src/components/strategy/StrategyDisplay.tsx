@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { buildStrategyPrintHtml } from '@/lib/strategy-report-print';
 import { escapeHtml } from '@/lib/pulse-report-print';
+import { formatImplementationTimeline, formatStrategyFieldValue } from '@/lib/strategy-field-format';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -278,6 +279,10 @@ export function StrategyDisplay({
     strategy.expectedResults && typeof strategy.expectedResults === 'object'
       ? (strategy.expectedResults as Record<string, unknown>)
       : {};
+  const timelineText = formatImplementationTimeline(
+    strategy.implementationTimeline,
+    strategy.keyMilestones ?? [],
+  );
 
   return (
     <div className="space-y-6">
@@ -562,7 +567,7 @@ export function StrategyDisplay({
                 {Object.entries(budgetAllocation).map(([key, val]) => (
                   <div key={key} className="bg-gray-50 dark:bg-slate-950 rounded-xl p-4 border border-gray-100 dark:border-slate-800">
                     <p className="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 whitespace-pre-wrap">{formatStrategyFieldValue(val)}</p>
                   </div>
                 ))}
               </div>
@@ -574,14 +579,18 @@ export function StrategyDisplay({
                 {Object.entries(expectedResults).map(([key, val]) => (
                   <div key={key} className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
                     <p className="text-xs font-medium text-emerald-700 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{typeof val === 'object' && val !== null ? Object.entries(val as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`).join(', ') : String(val)}</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 whitespace-pre-wrap">{formatStrategyFieldValue(val)}</p>
                   </div>
                 ))}
               </div>
             </CollapsibleSection>
           )}
           <CollapsibleSection title="Implementation Timeline" defaultOpen={false}>
-            <p className="text-sm whitespace-pre-wrap">{strategy.implementationTimeline}</p>
+            {timelineText ? (
+              <p className="text-sm whitespace-pre-wrap">{timelineText}</p>
+            ) : (
+              <p className="text-sm text-gray-500 dark:text-slate-400">No timeline generated yet. Regenerate strategy to refresh this section.</p>
+            )}
           </CollapsibleSection>
           {strategy.keyMilestones && strategy.keyMilestones.length > 0 && (
             <CollapsibleSection title="Key Milestones" defaultOpen={false}>

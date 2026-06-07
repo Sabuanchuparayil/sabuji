@@ -7,6 +7,7 @@ import { messageFromApi, toastApiError } from "@/lib/errors";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AiGenerationErrorPanel, AiGenerationProgress } from "@/components/ui/AiGenerationProgress";
 import { useConfirm } from "@/hooks/use-confirm";
+import { isBrandLogoAsset } from "@/lib/strategy-field-format";
 
 interface Creative {
   id: string;
@@ -240,9 +241,12 @@ export function CreativesTab({
 
   const fetchLogoStatus = async (): Promise<"has-logo" | "no-logo"> => {
     try {
-      const r = await apiFetch(`/api/clients/${clientId}/brand-assets/by-type/logo?status=approved`);
-      const data = await r.json().catch(() => []);
-      return Array.isArray(data) && data.length > 0 ? "has-logo" : "no-logo";
+      const r = await apiFetch(`/api/clients/${clientId}/brand-assets?status=approved`);
+      const data = (await r.json().catch(() => [])) as unknown;
+      const arr = Array.isArray(data) ? data : [];
+      return arr.some((row) => row && typeof row === "object" && isBrandLogoAsset(row as { type?: string; name?: string | null; isDefaultCreative?: boolean }))
+        ? "has-logo"
+        : "no-logo";
     } catch {
       return "no-logo";
     }

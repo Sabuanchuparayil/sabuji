@@ -1,4 +1,5 @@
 import { escapeHtml } from "@/lib/pulse-report-print";
+import { formatImplementationTimeline, formatStrategyFieldValue } from "@/lib/strategy-field-format";
 
 type Strategy = {
   strategyTitle: string;
@@ -42,14 +43,8 @@ export function buildStrategyPrintHtml(
   const fmtKey = (k: string) =>
     k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim();
 
-  const fmtVal = (v: unknown): string => {
-    if (v == null) return "";
-    if (typeof v === "object")
-      return Object.entries(v as Record<string, unknown>)
-        .map(([k, val]) => `${k}: ${val}`)
-        .join(", ");
-    return String(v);
-  };
+  const fmtVal = (v: unknown): string => formatStrategyFieldValue(v);
+  const timelineText = formatImplementationTimeline(strategy.implementationTimeline, strategy.keyMilestones ?? []);
 
   let html = `
     <h1>${esc(strategy.strategyTitle)}</h1>
@@ -150,10 +145,12 @@ export function buildStrategyPrintHtml(
     html += `</div>`;
   }
 
-  html += `
-    <h2>Implementation Timeline</h2>
-    <p style="white-space:pre-wrap;line-height:1.7">${esc(strategy.implementationTimeline)}</p>
-  `;
+  if (timelineText) {
+    html += `
+      <h2>Implementation Timeline</h2>
+      <p style="white-space:pre-wrap;line-height:1.7">${esc(timelineText)}</p>
+    `;
+  }
 
   const milestones = (strategy.keyMilestones ?? []).filter(Boolean);
   if (milestones.length > 0) {

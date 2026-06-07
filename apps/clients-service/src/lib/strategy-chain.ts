@@ -282,9 +282,31 @@ Return ONLY valid JSON (no markdown, no explanation): {
   "implementationTimeline": "Phase 1 (Days 1-30): ... Phase 2 (31-60): ... Phase 3 (61-90): ...",
   "keyMilestones": ["milestone1", "milestone2", ...],
   "expectedResults": { "reach": "description", "engagement": "description" }
-}`,
+}
+IMPORTANT: "implementationTimeline" MUST be a single string (not an object). Include all three 30-day phases in that one string.`,
     1500
   );
+}
+
+function normalizeImplementationTimeline(raw: unknown, milestones: string[] = []): string {
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const lines = Object.entries(raw as Record<string, unknown>).map(([phase, content]) => {
+      const label = phase.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      if (typeof content === "string") return `${label}: ${content}`;
+      if (content && typeof content === "object") {
+        const parts = Object.entries(content as Record<string, unknown>)
+          .map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+          .join("; ");
+        return `${label}: ${parts}`;
+      }
+      return `${label}: ${String(content ?? "")}`;
+    });
+    if (lines.length > 0) return lines.join("\n\n");
+  }
+  if (Array.isArray(raw) && raw.length > 0) return raw.map(String).join("\n");
+  if (milestones.length > 0) return milestones.map((m, i) => `Phase ${i + 1}: ${m}`).join("\n");
+  return "";
 }
 
 /** Run full 5-step chain and merge into final strategy */
@@ -321,7 +343,7 @@ export async function generateStrategyChain(
     platformStrategies: step4.platformStrategies ?? {},
     budgetAllocation: step5.budgetAllocation ?? {},
     expectedResults: step5.expectedResults ?? {},
-    implementationTimeline: step5.implementationTimeline ?? "",
+    implementationTimeline: normalizeImplementationTimeline(step5.implementationTimeline, step5.keyMilestones ?? []),
     keyMilestones: Array.isArray(step5.keyMilestones) ? step5.keyMilestones : [],
   };
 }

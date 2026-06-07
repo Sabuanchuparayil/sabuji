@@ -96,14 +96,20 @@ export function buildEnrichedImagePrompt(
  */
 export async function resolveBrandLogoUrl(clientId: string): Promise<string | null> {
   const approved = await prisma.clientBrandAsset.findMany({
-    where: { clientId, type: "logo", status: "approved" },
+    where: { clientId, status: "approved", type: { in: ["logo", "image"] } },
     orderBy: [{ isDefaultCreative: "desc" }, { createdAt: "desc" }],
-    take: 5,
-    select: { url: true, isDefaultCreative: true },
+    take: 20,
+    select: { url: true, isDefaultCreative: true, type: true, name: true },
   });
 
-  const defaultAsset = approved.find((a) => a.isDefaultCreative);
-  const chosen = defaultAsset ?? approved[0] ?? null;
+  const logoAssets = approved.filter(
+    (a) =>
+      a.type === "logo" ||
+      (a.type === "image" && (/logo/i.test(a.name ?? "") || a.isDefaultCreative)),
+  );
+
+  const defaultAsset = logoAssets.find((a) => a.isDefaultCreative);
+  const chosen = defaultAsset ?? logoAssets[0] ?? null;
   return chosen?.url?.trim() || null;
 }
 
