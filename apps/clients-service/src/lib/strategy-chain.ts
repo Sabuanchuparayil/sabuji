@@ -84,7 +84,7 @@ function extractBalancedJson(text: string): string | null {
   for (let i = start; i < text.length; i++) {
     const ch = text[i];
     if (escape) { escape = false; continue; }
-    if (ch === "\\") { escape = true; continue; }
+    if (ch === "\\" && inString) { escape = true; continue; }
     if (ch === '"') { inString = !inString; continue; }
     if (inString) continue;
     if (ch === "{") depth++;
@@ -100,11 +100,19 @@ function sanitizeJsonString(raw: string): string {
     .replace(/\/\*[\s\S]*?\*\//g, "");    // block comments
 }
 
+function extractJson(text: string): string {
+  const balanced = extractBalancedJson(text);
+  if (balanced) return balanced;
+  const greedy = text.match(/\{[\s\S]*\}/);
+  if (greedy) return greedy[0];
+  throw new Error("No JSON in response");
+}
+
 async function aiJson<T>(
   anthropic: AnthropicClient,
   model: string,
   prompt: string,
-  maxTokens = 1500
+  maxTokens = 2000
 ): Promise<T> {
   const response = await anthropic.messages.create({
     model,
@@ -112,12 +120,11 @@ async function aiJson<T>(
     messages: [{ role: "user", content: prompt }],
   });
   const text = response.content?.[0]?.type === "text" ? (response.content[0] as { text: string }).text : "";
-  const balanced = extractBalancedJson(text);
-  if (!balanced) throw new Error("No JSON in response");
+  const raw = extractJson(text);
   try {
-    return JSON.parse(balanced) as T;
+    return JSON.parse(raw) as T;
   } catch {
-    return JSON.parse(sanitizeJsonString(balanced)) as T;
+    return JSON.parse(sanitizeJsonString(raw)) as T;
   }
 }
 
@@ -135,8 +142,8 @@ async function step1Market(
     anthropic,
     model,
     `You are a digital marketing strategist. Analyze the market for this business. ${BASE_CTX(data)}${trendBlock}
-Return ONLY valid JSON: { "marketOverview": "2-3 sentences", "competitorPositioning": "2-3 sentences on how competitors are positioned", "opportunities": ["opportunity1", "opportunity2", "opportunity3"] }`,
-    600
+Return ONLY valid JSON (no markdown, no explanation): { "marketOverview": "2-3 sentences", "competitorPositioning": "2-3 sentences on how competitors are positioned", "opportunities": ["opportunity1", "opportunity2", "opportunity3"] }`,
+    1200
   );
 }
 
@@ -153,8 +160,8 @@ async function step2Audience(
     `Based on this market analysis, define the target audience in detail.
 Market: ${step1.marketOverview}. Opportunities: ${step1.opportunities.join(", ")}.
 Business: ${data.businessName}. Industry: ${data.industry}. Target audience (brief): ${data.targetAudience}.
-Consider geography and service area when describing demographics and location.${REGIONAL_CTX(data)} Return ONLY valid JSON: { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`,
-    600
+Consider geography and service area when describing demographics and location.${REGIONAL_CTX(data)} Return ONLY valid JSON (no markdown, no explanation): { "audiencePersonas": "2-3 sentences describing ideal customer personas", "demographics": "age, location, interests (include target markets/geography if provided)", "painPoints": ["p1","p2"], "motivations": ["m1","m2"] }`,
+    1200
   );
 }
 
@@ -170,12 +177,12 @@ async function step3ContentPillars(
     model,
     `Define content strategy. Audience: ${step2.audiencePersonas}. Motivations: ${step2.motivations.join(", ")}.
 Business: ${data.businessName}. Goals: ${data.goals.join(", ")}. Tone: ${data.tone}.${REGIONAL_CTX(data)}
-Return ONLY valid JSON: {
+Return ONLY valid JSON (no markdown, no explanation): {
   "contentPillars": [ { "name": "Pillar name", "allocationPercent": 25, "description": "1 sentence" } ],
   "contentThemes": ["theme1", "theme2", "theme3"],
   "keyMessages": ["message1", "message2"]
 }. Have 4-6 content pillars; allocationPercent must sum to 100.`,
-    800
+    1500
   );
 }
 
@@ -216,8 +223,8 @@ Content pillars: ${step3.contentPillars.map((p) => p.name).join(", ")}. Themes: 
 Business: ${data.businessName}. Tone: ${data.tone}.
 ${data.primaryMarket ? `Regional constraints: ${getRegionalStrategyComplianceAppendix(data.primaryMarket)} Only output platformStrategies keys for platforms you actually recommend; omit banned or unavailable channels entirely.` : ""}
 Return ONLY valid JSON: { "platformStrategies": { "instagram": { "tactics": [], "contentTypes": [], "frequency": "3 times per week", "bestTimes": "9am, 12pm", "postsPerWeek": 3 }, ... for each platform } }
-IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform.`,
-    1000
+IMPORTANT: "postsPerWeek" must be a NUMBER (1-7) representing how many posts per week you recommend for this platform. Return ONLY the JSON object, no markdown or explanation.`,
+    2000
   );
 
   for (const [, strat] of Object.entries(raw.platformStrategies ?? {})) {
@@ -248,13 +255,13 @@ async function step5BudgetTimeline(
     model,
     `Create budget allocation and 90-day implementation plan. Budget: ${data.currency ?? "USD"} ${data.budget}/month. Competitor context: ${step1.competitorPositioning}.
 Content pillars: ${step3.contentPillars.map((p) => `${p.name} (${p.allocationPercent}%)`).join(", ")}.
-Return ONLY valid JSON: {
+Return ONLY valid JSON (no markdown, no explanation): {
   "budgetAllocation": { "content": 40, "ads": 30, "tools": 20, "other": 10 },
   "implementationTimeline": "Phase 1 (Days 1-30): ... Phase 2 (31-60): ... Phase 3 (61-90): ...",
   "keyMilestones": ["milestone1", "milestone2", ...],
   "expectedResults": { "reach": "description", "engagement": "description" }
 }`,
-    800
+    1500
   );
 }
 
