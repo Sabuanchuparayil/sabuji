@@ -419,12 +419,11 @@ export async function runStrategyJobWorker(jobId: string): Promise<void> {
     if (job.creditCost > 0 && job.agencyId) {
       await refundCredits(job.agencyId, job.creditCost).catch(() => {});
     }
-    const hintSuffix = err.hint ? ` (${err.hint})` : "";
     await prisma.strategyGenerationJob.update({
       where: { id: jobId },
       data: {
         status: "failed",
-        errorMessage: (err.message ?? "Strategy generation failed") + hintSuffix,
+        errorMessage: err.message ?? "Strategy generation failed",
         errorCode: err.code ?? "STRATEGY_ERROR",
       },
     });
