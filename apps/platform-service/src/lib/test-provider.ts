@@ -10,7 +10,19 @@ export async function testProviderConnection(
   model: string
 ): Promise<{ status: "ok" } | { status: "error"; message: string }> {
   const p = provider.toLowerCase();
+  const modelHint = (model ?? "").toLowerCase();
   try {
+    if (p === "unsplash" || (p === "custom" && modelHint.includes("unsplash"))) {
+      const res = await fetch(`https://api.unsplash.com/photos/random?client_id=${encodeURIComponent(apiKey)}`, {
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
     if (p === "google" || p === "gemini") {
       const modelId = normalizeGeminiModelId(model?.trim() ? model : DEFAULT_GEMINI_API_MODEL);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;

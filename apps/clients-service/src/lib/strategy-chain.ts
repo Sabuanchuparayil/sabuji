@@ -267,12 +267,7 @@ async function step5BudgetTimeline(
   step1: { competitorPositioning: string },
   step3: { contentPillars: ContentPillar[] }
 ) {
-  return aiJson<{
-    budgetAllocation: Record<string, unknown>;
-    implementationTimeline: string;
-    keyMilestones: string[];
-    expectedResults: Record<string, unknown>;
-  }>(
+  const step5 = await aiJson<Record<string, unknown>>(
     anthropic,
     model,
     `Create budget allocation and 90-day implementation plan. Budget: ${data.currency ?? "USD"} ${data.budget}/month. Competitor context: ${step1.competitorPositioning}.
@@ -286,6 +281,49 @@ Return ONLY valid JSON (no markdown, no explanation): {
 IMPORTANT: "implementationTimeline" MUST be a single string (not an object). Include all three 30-day phases in that one string.`,
     1500
   );
+
+  const milestones = extractStringArray(step5.keyMilestones ?? step5.key_milestones);
+  const timelineRaw =
+    step5.implementationTimeline ?? step5.implementation_timeline ?? step5.timeline ?? step5.phases;
+  let implementationTimeline = normalizeImplementationTimeline(timelineRaw, milestones);
+  if (!implementationTimeline) {
+    implementationTimeline = buildFallbackTimeline(data, step3.contentPillars, milestones);
+  }
+
+  return {
+    budgetAllocation: (step5.budgetAllocation ?? step5.budget_allocation ?? {}) as Record<string, unknown>,
+    implementationTimeline,
+    keyMilestones: milestones,
+    expectedResults: (step5.expectedResults ?? step5.expected_results ?? {}) as Record<string, unknown>,
+  };
+}
+
+function extractStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => String(item ?? "").trim()).filter(Boolean);
+}
+
+function buildFallbackTimeline(
+  data: StrategyRequest,
+  pillars: ContentPillar[],
+  milestones: string[],
+): string {
+  if (milestones.length >= 3) {
+    return milestones.slice(0, 3).map((m, i) => {
+      const start = i * 30 + 1;
+      const end = (i + 1) * 30;
+      return `Phase ${i + 1} (Days ${start}-${end}): ${m}`;
+    }).join("\n\n");
+  }
+
+  const pillarNames = pillars.map((p) => p.name).filter(Boolean);
+  const platforms = data.platforms.slice(0, 3).join(", ") || "priority channels";
+
+  return [
+    `Phase 1 (Days 1-30): Foundation — set up ${platforms}, brand voice, and ${pillarNames[0] ?? "core content"} calendar.`,
+    `Phase 2 (Days 31-60): Growth — launch campaigns, scale ${pillarNames[1] ?? pillarNames[0] ?? "engagement"} content, and build community.`,
+    `Phase 3 (Days 61-90): Optimise — analyse performance, refine messaging, and expand reach across ${platforms}.`,
+  ].join("\n\n");
 }
 
 function normalizeImplementationTimeline(raw: unknown, milestones: string[] = []): string {
@@ -343,7 +381,7 @@ export async function generateStrategyChain(
     platformStrategies: step4.platformStrategies ?? {},
     budgetAllocation: step5.budgetAllocation ?? {},
     expectedResults: step5.expectedResults ?? {},
-    implementationTimeline: normalizeImplementationTimeline(step5.implementationTimeline, step5.keyMilestones ?? []),
+    implementationTimeline: step5.implementationTimeline,
     keyMilestones: Array.isArray(step5.keyMilestones) ? step5.keyMilestones : [],
   };
 }

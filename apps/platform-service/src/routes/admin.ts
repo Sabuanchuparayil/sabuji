@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { svcLog, probeBrevoApiKey, DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
+import { svcLog, probeBrevoApiKey, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -478,7 +478,7 @@ router.get("/api-settings", async (_req, res) => {
   const masked = configs.map((c) => {
     let keyPreview = "";
     try {
-      const raw = decrypt(c.apiKey);
+      const { apiKey: raw } = resolveProviderApiKey(c.apiKey, c.provider, { model: c.model, displayName: c.displayName });
       keyPreview = raw.length > 12 ? `${raw.slice(0, 8)}...${raw.slice(-4)}` : "****";
     } catch {
       keyPreview = c.apiKey ? `${c.apiKey.slice(0, 8)}...` : "";
@@ -566,7 +566,10 @@ router.patch("/api-settings", async (req: any, res) => {
   });
   let keyPreview = "";
   try {
-    const raw = decrypt(config.apiKey);
+    const { apiKey: raw } = resolveProviderApiKey(config.apiKey, config.provider, {
+      model: config.model,
+      displayName: config.displayName,
+    });
     keyPreview = raw.length > 12 ? `${raw.slice(0, 8)}...${raw.slice(-4)}` : "****";
   } catch {
     keyPreview = "****";
@@ -592,7 +595,7 @@ router.post("/api-settings/test", async (req: any, res) => {
   for (const c of configs) {
     let apiKey: string;
     try {
-      apiKey = decrypt(c.apiKey);
+      ({ apiKey } = resolveProviderApiKey(c.apiKey, c.provider, { model: c.model, displayName: c.displayName }));
     } catch {
       results.push({ id: c.id, provider: c.provider, displayName: c.displayName, model: c.model, status: "error", message: "Could not decrypt API key (wrong ENCRYPTION_KEY?)" });
       continue;

@@ -1,4 +1,4 @@
-import { svcLog, DEFAULT_PULSE_AGENT_NAMES } from "@sabuji/shared";
+import { svcLog, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
 import { Router } from "express";
 import { benchmarksInternalRouter } from "./benchmarks";
 import { prisma } from "../lib/db";
@@ -685,14 +685,17 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
     where: { action },
     orderBy: { priority: "asc" },
     include: {
-      config: { select: { apiKey: true, model: true, provider: true, isActive: true } },
+      config: { select: { apiKey: true, model: true, provider: true, displayName: true, isActive: true } },
     },
   });
   const providers: { apiKey: string; model: string; provider: string }[] = [];
   for (const a of assignments) {
     if (!a.config || !a.config.isActive) continue;
     try {
-      const apiKey = decrypt(a.config.apiKey);
+      const { apiKey } = resolveProviderApiKey(a.config.apiKey, a.config.provider, {
+        model: a.config.model,
+        displayName: a.config.displayName,
+      });
       providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
     } catch (decErr) {
       svcLog.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
@@ -706,7 +709,7 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
   const globalProviders: { apiKey: string; model: string; provider: string }[] = [];
   for (const c of globalConfigs) {
     try {
-      const apiKey = decrypt(c.apiKey);
+      const { apiKey } = resolveProviderApiKey(c.apiKey, c.provider, { model: c.model, displayName: c.displayName });
       globalProviders.push({ apiKey, model: c.model, provider: c.provider });
     } catch {
       /* skip */

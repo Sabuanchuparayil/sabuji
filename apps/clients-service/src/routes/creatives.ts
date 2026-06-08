@@ -26,6 +26,24 @@ import { asBrandKit } from "../types/brand-kit";
 
 const router = Router({ mergeParams: true });
 
+async function applyBrandLogoOverlay(
+  imageUrl: string,
+  includeBrandLogo: boolean,
+  logoUrl: string | null,
+  logPrefix: string,
+): Promise<string> {
+  if (!includeBrandLogo || !logoUrl) return imageUrl;
+  const tLogo = Date.now();
+  try {
+    const withLogo = await overlayLogoOnImage(imageUrl, logoUrl);
+    svcLog.info(`[creatives/generate] ${logPrefix} logo overlay ${Date.now() - tLogo}ms`);
+    return withLogo;
+  } catch (err) {
+    svcLog.warn(`[creatives/generate] ${logPrefix} logo overlay failed, using image without logo:`, err instanceof Error ? err.message : err);
+    return imageUrl;
+  }
+}
+
 router.use("/video", videoCreativeRoutes);
 
 export const CREATIVE_TEMPLATES = [
@@ -185,15 +203,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     svcLog.info(`[creatives/generate] image gen ${Date.now() - tGen}ms client=${clientId}`);
     if (result) {
       let u = result.url;
-      if (includeBrandLogo && logoUrl && u.startsWith("data:")) {
-        const tLogo = Date.now();
-        try {
-          u = await overlayLogoOnImage(u, logoUrl);
-          svcLog.info(`[creatives/generate] logo overlay ${Date.now() - tLogo}ms`);
-        } catch (err) {
-          svcLog.warn("[creatives/generate] logo overlay failed, using image without logo:", err instanceof Error ? err.message : err);
-        }
-      }
+      u = await applyBrandLogoOverlay(u, includeBrandLogo, logoUrl, "image gen");
       // Convert data: URI to a public URL so external publishers (Facebook,
       // Instagram) can fetch the image. Without this, /photos calls fail
       // because Graph API cannot dereference data URIs.
@@ -216,7 +226,9 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       const query = await extractSearchQuery(enrichedPrompt, agencyId);
       const result = await findUnsplashImage(query, template);
       if (result) {
-        imageUrl = result.url;
+        let u = result.url;
+        u = await applyBrandLogoOverlay(u, includeBrandLogo, logoUrl, "unsplash");
+        imageUrl = u;
         source = "unsplash";
         if (result.downloadUrl) trackDownload(result.downloadUrl).catch(() => {});
       }

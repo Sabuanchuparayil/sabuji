@@ -13,18 +13,23 @@ const LOGO_MIN_PX = 40;
  * Returns a base64 data URI of the composited PNG.
  */
 export async function overlayLogoOnImage(
-  imageDataUri: string,
+  imageUrlOrDataUri: string,
   logoUrl: string,
 ): Promise<string> {
-  const imageBuf = dataUriToBuffer(imageDataUri);
-  if (!imageBuf) return imageDataUri;
+  let imageBuf: Buffer;
+  try {
+    imageBuf = await downloadToBuffer(imageUrlOrDataUri);
+  } catch (err) {
+    console.warn("[logo-overlay] failed to load base image, returning unchanged:", err instanceof Error ? err.message : err);
+    return imageUrlOrDataUri;
+  }
 
   let logoBuf: Buffer;
   try {
     logoBuf = await downloadToBuffer(logoUrl);
   } catch (err) {
     console.warn("[logo-overlay] failed to download logo, returning image without logo:", err instanceof Error ? err.message : err);
-    return imageDataUri;
+    return imageUrlOrDataUri;
   }
 
   try {
@@ -62,7 +67,7 @@ export async function overlayLogoOnImage(
     return `data:image/png;base64,${result.toString("base64")}`;
   } catch (err) {
     console.warn("[logo-overlay] composite failed, returning image without logo:", err instanceof Error ? err.message : err);
-    return imageDataUri;
+    return imageUrlOrDataUri;
   }
 }
 

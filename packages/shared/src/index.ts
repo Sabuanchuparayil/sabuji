@@ -8,6 +8,7 @@ export {
   type BrevoSendResult,
 } from "./brevo-email";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
+export { resolveProviderApiKey, type ApiKeySource, type ResolveProviderApiKeyOptions } from "./api-key-resolver";
 export {
   emailWrapper,
   emailHeading,
