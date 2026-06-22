@@ -1,4 +1,4 @@
-import { getRegionalStrategyComplianceAppendix } from "@sabuji/regional-data";
+import { getRegionalStrategyComplianceAppendix, buildContentPromptPrefix, normalizeLanguageCode } from "@sabuji/regional-data";
 import { jsonrepair } from "jsonrepair";
 
 interface AnthropicClient {
@@ -73,8 +73,17 @@ const REGIONAL_CTX = (d: StrategyRequest) => {
   return ` REGIONAL RULES (mandatory): ${getRegionalStrategyComplianceAppendix(d.primaryMarket)}`;
 };
 
+const LANGUAGE_CTX = (d: StrategyRequest) => {
+  const codes = (d.languages ?? []).map((l) => normalizeLanguageCode(l)).filter(Boolean);
+  const primary = codes[0] ?? "en";
+  const prefix = buildContentPromptPrefix(primary);
+  if (!prefix && codes.length === 0) return "";
+  const list = codes.length ? codes.join(", ") : primary;
+  return ` Content languages: ${list}. ${prefix}`;
+};
+
 const BASE_CTX = (d: StrategyRequest) =>
-  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}${REGIONAL_CTX(d)}`;
+  `Business: ${d.businessName}. Description: ${d.businessDescription}. Industry: ${d.industry}. Target audience: ${d.targetAudience}. Goals: ${d.goals.join(", ")}. Budget: ${d.currency ?? "USD"} ${d.budget}/month. Platforms: ${d.platforms.join(", ")}. Competitors: ${d.competitors.join(", ")}. Tone: ${d.tone}. Pain points: ${d.painPoints.join(", ")}${GEO_CTX(d)}${EXTRA_CTX(d)}${REGIONAL_CTX(d)}${LANGUAGE_CTX(d)}`;
 
 function extractBalancedJson(text: string): string | null {
   const start = text.indexOf("{");

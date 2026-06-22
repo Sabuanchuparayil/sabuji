@@ -6,6 +6,7 @@ import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { aiRateLimit } from "../middleware/ai-rate-limit";
 import { checkCreditsAndDeduct, refundCredits } from "../lib/plan-limits-check";
 import { getCreditWeight } from "../lib/credit-weights";
+import { buildContentPromptPrefix, normalizeLanguageCode } from "@sabuji/regional-data";
 
 const router = Router({ mergeParams: true });
 
@@ -34,9 +35,21 @@ router.post("/generate", ensureWrite, aiRateLimit("content"), async (req: any, r
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { businessName: true, businessDescription: true, industry: true, targetAudience: true, brandTone: true },
+    select: {
+      businessName: true,
+      businessDescription: true,
+      industry: true,
+      targetAudience: true,
+      brandTone: true,
+      languages: true,
+    },
   });
   if (!client) return res.status(404).json({ error: "Client not found" });
+
+  const langCode = normalizeLanguageCode(
+    typeof b.language === "string" ? b.language : client.languages?.[0] ?? "en",
+  );
+  const langPrefix = buildContentPromptPrefix(langCode);
 
   const agencyId: string | null = req.user?.agencyId ?? null;
   const creditCost = getCreditWeight("content");
@@ -45,7 +58,7 @@ router.post("/generate", ensureWrite, aiRateLimit("content"), async (req: any, r
     if (!creditCheck.allowed) return res.status(402).json({ error: creditCheck.reason ?? "Insufficient credits" });
   }
 
-  const prompt = `You are an expert paid advertising copywriter who specializes in high-CTR ad copy.
+  const prompt = `${langPrefix ? `${langPrefix}\n\n` : ""}You are an expert paid advertising copywriter who specializes in high-CTR ad copy.
 
 BRAND: ${client.businessName}
 INDUSTRY: ${client.industry}
@@ -55,6 +68,7 @@ TARGET AUDIENCE: ${targetAudience || client.targetAudience}
 PLATFORM: ${platform}
 AD OBJECTIVE: ${objective.replace(/_/g, " ")}
 TONE: ${tone || client.brandTone || "professional"}
+OUTPUT LANGUAGE: ${langCode}
 ${cta ? `PREFERRED CTA: ${cta}` : ""}
 ${constraints ? `CONSTRAINTS: ${constraints}` : ""}
 

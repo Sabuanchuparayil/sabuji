@@ -36,6 +36,12 @@ import {
 import { asBrandKit } from "../types/brand-kit";
 import { fetchTrendTagsForClient, resolveTrendContext } from "../lib/trend-tags-service";
 import { stripInternalMediaPromptsFromCaption, buildOptimizedImagePromptFromPost } from "../lib/sanitize-calendar-caption";
+import {
+  scanContentCompliance,
+  hasBlockingComplianceFlags,
+  type ComplianceFlag,
+} from "../lib/regulatory-content-scan";
+import { getClientMarket } from "../lib/pulse-engine";
 
 const router = Router({ mergeParams: true });
 
@@ -73,6 +79,51 @@ function parseScheduledForInput(raw: unknown): Date | null {
   }
   const dt = new Date(v);
   return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+type ComplianceClientCtx = {
+  businessLocation?: string | null;
+  targetGeographies?: string[] | null;
+  industry?: string | null;
+  languages?: string[];
+};
+
+/** Pre-publish regulatory scan for scheduled or approved content. */
+function checkPublishCompliance(
+  client: ComplianceClientCtx,
+  caption: string,
+  hashtags: unknown,
+  opts: { scheduledFor?: Date | null; status?: string; language?: string },
+): { blocked: boolean; error?: string; flags: ComplianceFlag[] } {
+  const publishing =
+    !!opts.scheduledFor || opts.status === "scheduled" || opts.status === "approved";
+  if (!publishing) return { blocked: false, flags: [] };
+
+  const market = getClientMarket({
+    businessLocation: client.businessLocation ?? undefined,
+    targetGeographies: client.targetGeographies ?? undefined,
+  });
+  if (market === "GLOBAL") return { blocked: false, flags: [] };
+
+  const tagList = Array.isArray(hashtags)
+    ? (hashtags as string[]).filter((h) => typeof h === "string")
+    : [];
+  const text = [caption, ...tagList.map((h) => (h.startsWith("#") ? h : `#${h}`))].filter(Boolean).join("\n");
+  const lang = normalizeLanguageCode(opts.language ?? client.languages?.[0] ?? "en");
+  const flags = scanContentCompliance(market, text, {
+    language: lang,
+    industry: client.industry ?? undefined,
+  });
+
+  if (hasBlockingComplianceFlags(flags)) {
+    const err = flags.find((f) => f.severity === "error");
+    return {
+      blocked: true,
+      error: err?.message ?? "Content failed regulatory compliance checks",
+      flags,
+    };
+  }
+  return { blocked: false, flags };
 }
 
 function contentAiErrorPayload(e: unknown): { status: number; body: Record<string, string> } {
@@ -527,6 +578,17 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       const title = typeof bodyPre.title === "string" && bodyPre.title.trim() ? bodyPre.title.trim() : "Draft";
       const caption = typeof bodyPre.caption === "string" ? bodyPre.caption : "";
       const contentStatus = scheduledFor ? "scheduled" : "draft";
+      const compliance = checkPublishCompliance(client, caption, bodyPre.hashtags ?? [], {
+        scheduledFor,
+        status: contentStatus,
+      });
+      if (compliance.blocked) {
+        return res.status(400).json({
+          error: compliance.error,
+          code: "COMPLIANCE_BLOCKED",
+          complianceFlags: compliance.flags,
+        });
+      }
       const item = await prisma.contentItem.create({
         data: {
           clientId,
@@ -673,6 +735,25 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
 
       const scheduledFor = body.scheduledFor ? parseScheduledForInput(body.scheduledFor) ?? null : null;
       const contentStatus = scheduledFor ? "scheduled" : "draft";
+      const compliance = checkPublishCompliance(client, generated.caption, generated.hashtags ?? [], {
+        scheduledFor,
+        status: contentStatus,
+        language,
+      });
+      if (compliance.blocked) {
+        if (agencyId) {
+          await internalFetch(`${url}/internal/credits/refund`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ agencyId, amount: 1 }),
+          }).catch(() => {});
+        }
+        return res.status(400).json({
+          error: compliance.error,
+          code: "COMPLIANCE_BLOCKED",
+          complianceFlags: compliance.flags,
+        });
+      }
       const item = await prisma.contentItem.create({
         data: {
           clientId,
@@ -729,6 +810,7 @@ router.post("/", aiRateLimit("content"), async (req: any, res) => {
       return res.status(201).json({
         ...item,
         ...(voiceScore !== undefined ? { voiceScore, voiceNotes } : {}),
+        ...(compliance.flags.length ? { complianceFlags: compliance.flags } : {}),
       });
     } catch (createErr) {
       if (agencyId) {
@@ -1301,7 +1383,7 @@ router.patch("/:contentId", async (req: any, res) => {
 
   const existingForPatch = await prisma.contentItem.findFirst({
     where: where as Record<string, unknown>,
-    select: { platform: true, caption: true, scheduledFor: true, status: true },
+    select: { platform: true, caption: true, scheduledFor: true, status: true, hashtags: true },
   });
   const scheduleConcern =
     (body.scheduledFor !== undefined && body.scheduledFor) ||
@@ -1313,6 +1395,42 @@ router.patch("/:contentId", async (req: any, res) => {
       typeof body.caption === "string" ? body.caption : existingForPatch.caption ?? "";
     const capErr = captionExceedsPlatformLimit(existingForPatch.platform ?? "", captionCheck);
     if (capErr) return res.status(400).json({ error: capErr });
+
+    const clientRow = await prisma.client.findUnique({
+      where: { id: clientId },
+      select: {
+        businessLocation: true,
+        targetGeographies: true,
+        industry: true,
+        languages: true,
+      },
+    });
+    if (clientRow) {
+      const nextSchedule =
+        body.scheduledFor !== undefined
+          ? body.scheduledFor
+            ? parseScheduledForInput(body.scheduledFor)
+            : null
+          : existingForPatch.scheduledFor;
+      const nextStatus =
+        typeof body.status === "string"
+          ? body.status
+          : existingForPatch.status ?? undefined;
+      const nextHashtags =
+        body.hashtags !== undefined ? body.hashtags : existingForPatch.hashtags;
+      const compliance = checkPublishCompliance(clientRow, captionCheck, nextHashtags, {
+        scheduledFor: nextSchedule,
+        status: nextStatus,
+        language: typeof body.language === "string" ? body.language : undefined,
+      });
+      if (compliance.blocked) {
+        return res.status(400).json({
+          error: compliance.error,
+          code: "COMPLIANCE_BLOCKED",
+          complianceFlags: compliance.flags,
+        });
+      }
+    }
   }
 
   const updated = await prisma.contentItem.updateMany({

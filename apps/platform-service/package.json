@@ -25,7 +25,8 @@
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.18.0",
     "@sabuji/shared": "workspace:*",
-    "@sabuji/types": "workspace:*"
+    "@sabuji/types": "workspace:*",
+    "@sabuji/regional-data": "workspace:*"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

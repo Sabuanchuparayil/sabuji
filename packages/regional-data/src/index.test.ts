@@ -8,6 +8,7 @@ import {
   isRtlLanguage,
   getLanguagesForMarket,
   buildContentPromptPrefix,
+  buildCulturalCalendarForYear,
   MARKETS,
   LANGUAGES,
   RTL_LANGUAGES,
@@ -54,8 +55,9 @@ describe("regional-data", () => {
   });
 
   describe("getCalendarEntries", () => {
-    it("returns all entries without filters", () => {
+    it("returns 40+ entries for the current year without filters", () => {
       const entries = getCalendarEntries();
+      expect(entries.length).toBeGreaterThanOrEqual(40);
       expect(entries.length).toBe(CULTURAL_CALENDAR_SEED.length);
     });
 
@@ -65,6 +67,31 @@ describe("regional-data", () => {
       for (const e of entries) {
         expect(e.markets).toContain("INDIA");
       }
+    });
+
+    it("filters by year via calendar instance id", () => {
+      const entries = getCalendarEntries({ year: 2026 });
+      expect(entries.length).toBeGreaterThan(0);
+      for (const e of entries) {
+        expect(e.id.endsWith("-2026")).toBe(true);
+      }
+    });
+  });
+
+  describe("shopping event dates", () => {
+    it("places Black Friday on the Friday after Thanksgiving", () => {
+      const bf = buildCulturalCalendarForYear(2026).find((e) => e.id === "black-friday-2026");
+      expect(bf?.date).toBe("2026-11-27");
+    });
+
+    it("places Cyber Monday on the Monday after Black Friday", () => {
+      const cm = buildCulturalCalendarForYear(2026).find((e) => e.id === "cyber-monday-2026");
+      expect(cm?.date).toBe("2026-11-30");
+    });
+
+    it("places White Friday one week before Black Friday", () => {
+      const wf = buildCulturalCalendarForYear(2026).find((e) => e.id === "white-friday-2026");
+      expect(wf?.date).toBe("2026-11-20");
     });
   });
 

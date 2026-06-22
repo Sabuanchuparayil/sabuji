@@ -7,8 +7,9 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { baseLogger, correlationIdMiddleware, requestLogMiddleware, enableGracefulShutdown, requestTimeout, assertProductionConfig } from "@sabuji/shared";
-import { intelligenceRoutes } from "./routes/intelligence";
+import { intelligenceRoutes, intelligenceInternalRoutes } from "./routes/intelligence";
 import { requireAuth } from "./middleware/tenant";
+import { requireInternalToken } from "./middleware/internal";
 
 process.on("unhandledRejection", (reason) => {
   baseLogger.error(
@@ -53,6 +54,7 @@ app.use(correlationIdMiddleware);
 app.use(requestLogMiddleware);
 
 app.use("/intelligence", requireAuth, intelligenceRoutes);
+app.use("/internal", requireInternalToken, intelligenceInternalRoutes);
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   baseLogger.error({ err: err.message, service: "intelligence-service" }, "unhandled_error");

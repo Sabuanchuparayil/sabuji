@@ -4,6 +4,7 @@ import { prisma } from "../lib/db";
 import { canAccessClient, isAgencyUser, canEditAsAgency } from "../lib/access";
 import { runWithAiFallback, AiConfigError } from "../lib/ai";
 import { checkCampaignLimit } from "../lib/plan-limits-check";
+import { buildContentPromptPrefix, normalizeLanguageCode } from "@sabuji/regional-data";
 
 const router = Router({ mergeParams: true });
 
@@ -132,8 +133,12 @@ router.post("/:requirementId/generate", ensureWrite, async (req: any, res) => {
       preferredPlatforms: true,
       brandTone: true,
       marketingGoals: true,
+      languages: true,
     },
   });
+
+  const langCode = normalizeLanguageCode(client?.languages?.[0] ?? "en");
+  const langPrefix = buildContentPromptPrefix(langCode);
 
   let culturalEvent: { name: string; date: Date; type: string; commercialOpportunity: string | null; hashtags: string[] } | null = null;
   if (requirement.culturalEventId) {
@@ -148,12 +153,13 @@ router.post("/:requirementId/generate", ensureWrite, async (req: any, res) => {
     ? `${requirement.startDate.toISOString().split("T")[0]} to ${requirement.endDate.toISOString().split("T")[0]}`
     : "2 weeks from today";
 
-  const prompt = `You are a social media marketing strategist. Generate a campaign plan.
+  const prompt = `${langPrefix ? `${langPrefix}\n\n` : ""}You are a social media marketing strategist. Generate a campaign plan.
 
 BRAND: ${client?.businessName ?? "Unknown"}
 INDUSTRY: ${client?.industry ?? "General"}
 DESCRIPTION: ${client?.businessDescription ?? "N/A"}
 TARGET AUDIENCE: ${requirement.targetAudience || client?.targetAudience || "General audience"}
+OUTPUT LANGUAGE: ${langCode}
 
 CAMPAIGN: "${requirement.name}"
 OBJECTIVE: ${requirement.objective.replace(/_/g, " ")}

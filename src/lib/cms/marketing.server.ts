@@ -77,9 +77,9 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
       chartSubtitle: "Social + mobile reach",
       cards: [
         { icon: "📅", bg: "rgba(108,71,255,0.12)", title: "Cultural moments engine", desc: "Auto-tracks 40+ cultural moments, festivals, and campaign windows across every market — dates that shift yearly are always accurate." },
-        { icon: "🗣️", bg: "rgba(0,229,160,0.1)", title: "8 native languages", desc: "Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam, English — generated natively, not translated." },
-        { icon: "📊", bg: "rgba(255,179,71,0.1)", title: "Industry benchmarks", desc: "See how your Presence Score compares to others in your industry. Know exactly where you lead and where the gap is." },
-        { icon: "⚠️", bg: "rgba(255,107,107,0.1)", title: "Compliance intelligence", desc: "NMC, ASCI, PMDA and more — market-specific regulatory flags surface automatically, so you never publish blind." },
+        { icon: "🗣️", bg: "rgba(0,229,160,0.1)", title: "8 native languages", desc: "Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam & English — native AI prompts across Content Studio, strategy, ads, and campaigns." },
+        { icon: "📊", bg: "rgba(255,179,71,0.1)", title: "Industry benchmarks", desc: "Compare your Presence Score to category medians with per-dimension references — seed data until live aggregates populate." },
+        { icon: "⚠️", bg: "rgba(255,107,107,0.1)", title: "Compliance intelligence", desc: "NMC, ASCI, and local rules — paid-partnership disclosure, health claims, and halal sensitivity flags run before you schedule." },
       ],
     },
     marketData: [

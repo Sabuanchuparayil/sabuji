@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../lib/db";
+import { getIndustryBenchmark } from "@sabuji/regional-data";
 
 /** Public benchmark stats (no auth). */
 export const benchmarksPublicRouter = Router();
@@ -15,19 +16,26 @@ function normalizeIndustryForBenchmarkQuery(raw: string): string {
   return first || s;
 }
 
-/** When no aggregate rows exist yet, return 200 so BFF/clients don’t surface HTTP 404 in the console. */
-function noBenchmarkPayload(industry: string, market: string | undefined) {
+/** When no aggregate rows exist yet, fall back to regional seed benchmarks. */
+function seedBenchmarkPayload(industry: string, market: string | undefined) {
+  const seed = getIndustryBenchmark(market ?? "UAE", industry);
+  const p25 = seed.percentileBands.find((b) => b.percentile === 25)?.score ?? seed.medianPresenceScore;
+  const p75 = seed.percentileBands.find((b) => b.percentile === 75)?.score ?? seed.topPerformerScore;
   return {
-    noData: true as const,
-    industry,
-    market: market ?? null,
+    noData: false as const,
+    source: "seed" as const,
+    industry: seed.industry,
+    market: seed.market,
     snapshotMonth: null as string | null,
-    median: null as number | null,
-    percentile25: null as number | null,
-    percentile50: null as number | null,
-    percentile75: null as number | null,
-    avgScore: null as number | null,
+    median: seed.medianPresenceScore,
+    percentile25: p25,
+    percentile50: seed.medianPresenceScore,
+    percentile75: p75,
+    avgScore: seed.medianPresenceScore,
     sampleSize: 0,
+    avgEngagementRate: seed.avgEngagementRate,
+    recommendedPostingFrequency: seed.recommendedPostingFrequency,
+    topPerformerScore: seed.topPerformerScore,
   };
 }
 
@@ -104,7 +112,7 @@ benchmarksPublicRouter.get("/", async (req, res) => {
     select: { snapshotMonth: true },
   });
   if (!latestMonthRow?.snapshotMonth) {
-    return res.json(noBenchmarkPayload(industry, market));
+    return res.json(seedBenchmarkPayload(industry, market));
   }
   const snap = latestMonthRow.snapshotMonth;
   const candidates = await prisma.pulseBenchmark.findMany({
@@ -125,11 +133,11 @@ benchmarksPublicRouter.get("/", async (req, res) => {
         median: globalRow.percentile50,
       });
     }
-    return res.json(noBenchmarkPayload(industry, market));
+    return res.json(seedBenchmarkPayload(industry, market));
   }
   const ordered = [...candidates].sort((a, b) => a.market.localeCompare(b.market));
   const row = ordered[0];
-  if (!row) return res.json(noBenchmarkPayload(industry, market));
+  if (!row) return res.json(seedBenchmarkPayload(industry, market));
   return res.json({
     ...row,
     median: row.percentile50,

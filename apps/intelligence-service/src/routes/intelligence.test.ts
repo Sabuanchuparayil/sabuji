@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { intelligenceRoutes } from "./intelligence";
+import { intelligenceRoutes, intelligenceInternalRoutes } from "./intelligence";
 
 function mockReq(overrides: Record<string, any> = {}) {
   return {
@@ -140,7 +140,7 @@ describe("intelligence routes", () => {
       const res = mockRes();
       handler(req, res);
       for (const e of res._body.entries) {
-        expect(new Date(e.date).getUTCFullYear()).toBe(2026);
+        expect(e.id.endsWith("-2026")).toBe(true);
       }
     });
 
@@ -372,6 +372,35 @@ describe("intelligence routes", () => {
       await handler(req, res);
       expect(res.statusCode).toBe(400);
       expect(res._body.error).toContain("required");
+    });
+  });
+
+  // --- Internal cron routes ---
+
+  describe("POST /cron/intelligence-refresh (internal)", () => {
+    function getInternalHandler(method: string, pathPattern: string) {
+      const layer = (intelligenceInternalRoutes as any).stack.find(
+        (l: any) =>
+          l.route &&
+          l.route.path === pathPattern &&
+          l.route.methods[method.toLowerCase()],
+      );
+      if (!layer) throw new Error(`No internal route found: ${method} ${pathPattern}`);
+      const handlers = layer.route.stack.map((s: any) => s.handle);
+      return handlers[handlers.length - 1];
+    }
+
+    it("returns ok with pre-warmed data counts", () => {
+      const handler = getInternalHandler("POST", "/cron/intelligence-refresh");
+      const req = mockReq();
+      const res = mockRes();
+      handler(req, res);
+      expect(res.statusCode).toBe(200);
+      expect(res._body.ok).toBe(true);
+      expect(res._body.trendsCached).toBeGreaterThanOrEqual(5);
+      expect(res._body.calendarEntries).toBeGreaterThanOrEqual(40);
+      expect(res._body.upcomingByMarket).toBeDefined();
+      expect(res._body.dimensionRefsComputed).toBeDefined();
     });
   });
 });

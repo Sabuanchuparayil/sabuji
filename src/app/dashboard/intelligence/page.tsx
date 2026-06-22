@@ -385,9 +385,18 @@ export default function IntelligenceDashboardPage() {
                 <div className="sm:col-span-2 rounded-lg border border-amber-100 bg-amber-50/50 px-3 py-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">Regulatory</p>
                   <ul className="text-xs text-amber-900 mt-1 space-y-0.5 list-disc pl-4">
+                    {(md.regulatory as { registrationBody?: string }).registrationBody ? (
+                      <li>Authority: {(md.regulatory as { registrationBody?: string }).registrationBody}</li>
+                    ) : null}
                     {(md.regulatory as { notes?: string[] }).notes?.map((n, i) => <li key={i}>{n}</li>)}
                     {(md.regulatory as { paidPartnershipDisclosureRequired?: boolean }).paidPartnershipDisclosureRequired ? (
                       <li>Partnership disclosure required</li>
+                    ) : null}
+                    {(md.regulatory as { influencerRegistrationRequired?: boolean }).influencerRegistrationRequired ? (
+                      <li>Influencer registration may be required</li>
+                    ) : null}
+                    {(md.regulatory as { arabicFirstMandate?: boolean }).arabicFirstMandate ? (
+                      <li>Arabic-first content strongly preferred</li>
                     ) : null}
                   </ul>
                 </div>

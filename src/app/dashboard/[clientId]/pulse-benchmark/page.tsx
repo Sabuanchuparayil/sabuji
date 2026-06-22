@@ -9,6 +9,10 @@ import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { inferMarketFromClient, primaryIndustryForBenchmarks } from "@/lib/client-market";
 import { PULSE_DIMENSION_ORDER, labelForPulseDimension } from "@/lib/presence-dimension-copy";
+import {
+  getDimensionIndustryBenchmarks,
+  dimensionGapLabel,
+} from "@sabuji/regional-data";
 
 interface ClientPayload {
   id: string;
@@ -25,6 +29,7 @@ interface BenchmarkPayload {
   percentile50?: number;
   percentile75?: number;
   median?: number;
+  source?: string;
 }
 
 export default function PulseBenchmarkPage() {
@@ -89,15 +94,22 @@ export default function PulseBenchmarkPage() {
   }, [p25, med, p75]);
 
   const dimensionRows = useMemo(() => {
-    const b = client?.presenceBreakdown ?? {};
+    if (!client) return [];
+    const b = client.presenceBreakdown ?? {};
     const ref = typeof med === "number" ? med : 58;
-    return PULSE_DIMENSION_ORDER.map((key) => ({
-      key,
-      label: labelForPulseDimension(key),
-      yours: typeof b[key] === "number" ? Math.round(b[key] as number) : 0,
-      industry: Math.round(ref),
-    }));
-  }, [client?.presenceBreakdown, med]);
+    const industryRefs = getDimensionIndustryBenchmarks(primaryIndustryForBenchmarks(client.industry), ref);
+    return PULSE_DIMENSION_ORDER.map((key) => {
+      const yours = typeof b[key] === "number" ? Math.round(b[key] as number) : 0;
+      const industry = industryRefs[key] ?? Math.round(ref);
+      return {
+        key,
+        label: labelForPulseDimension(key),
+        yours,
+        industry,
+        gap: dimensionGapLabel(yours, industry),
+      };
+    });
+  }, [client, med]);
 
   const badgeUrl = `${CANONICAL_SITE_ORIGIN}/api/public/pulse-badge/${clientId}`;
   const embedCode = `<img src="${badgeUrl}" alt="Pulse Score" width="200" height="28" />`;
@@ -197,7 +209,8 @@ export default function PulseBenchmarkPage() {
           <div>
             <h2 className="text-base font-semibold text-slate-900">Dimension comparison</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Industry reference uses the overall median for your category (same baseline per dimension).
+              Industry reference varies by dimension for your category
+              {benchmark?.source === "seed" ? " (seed benchmarks until live aggregates populate)" : ""}.
             </p>
           </div>
         </div>

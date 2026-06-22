@@ -17,7 +17,7 @@ import { fetchOnlineFootprint } from "./online-footprint";
 import { discoverSocialProfilesViaWebSearch } from "./social-discovery-search";
 import { canRunPulseCheck, isSocialProfileUrl } from "./pulse-prerequisites";
 import { notifyPlatformAdmins } from "./notify-in-app";
-import { getPulseCoveragePlatformIds, getRegionalStrategyComplianceAppendix, excludedSocialPlatformsForMarket } from "@sabuji/regional-data";
+import { getPulseCoveragePlatformIds, getRegionalStrategyComplianceAppendix, excludedSocialPlatformsForMarket, getUpcomingCalendarEntries } from "@sabuji/regional-data";
 import { getServiceUrl } from "./env";
 import { internalFetch } from "./internal-fetch";
 
@@ -711,6 +711,13 @@ async function generatePulseNarrative(
     pulseCoveragePlatforms?: string[];
     /** Explicitly banned platforms for this market (e.g. ["tiktok"] for India) */
     bannedPlatforms?: string[];
+    /** Upcoming cultural moments in the next ~90 days */
+    upcomingEvents?: Array<{
+      name: string;
+      date: string;
+      commercialOpportunity?: string;
+      hashtags?: string[];
+    }>;
   }
 ): Promise<PulseNarrative> {
   const fallback: PulseNarrative = {
@@ -761,6 +768,18 @@ Competitive scan summary (crawled competitor sites from discovery — SEO signal
 Broader online footprint (Wikipedia free lookup; optional Serper web search, NewsAPI, YouTube Data API — only cite numbers present in the digest): ${context.onlineFootprintDigest ?? "Not run."}
 
 Regional / channel expectations: inferred market ${context.primaryMarket ?? "GLOBAL"}. Pulse evaluates presence on: ${(context.pulseCoveragePlatforms ?? []).join(", ") || "standard platforms"}. ${context.primaryMarket ? getRegionalStrategyComplianceAppendix(context.primaryMarket) : "Respect local laws: do not recommend platforms banned in the brand's operating countries."}${context.bannedPlatforms?.length ? ` STRICTLY BANNED PLATFORMS (DO NOT RECOMMEND UNDER ANY CIRCUMSTANCES): ${context.bannedPlatforms.join(", ")}. These are illegal or unavailable in this market.` : ""}
+
+Upcoming cultural moments (next 90 days): ${
+  context.upcomingEvents?.length
+    ? context.upcomingEvents
+        .slice(0, 8)
+        .map(
+          (e) =>
+            `${e.name} (${e.date}${e.commercialOpportunity ? `, ${e.commercialOpportunity} opportunity` : ""})`,
+        )
+        .join("; ")
+    : "None flagged in the current window — still align content with the brand's primary market seasons."
+}
 
 Current Strengths: ${[...context.strengths.website, ...context.strengths.social, ...context.strengths.brand].join("; ") || "None identified"}
 Current Weaknesses: ${[...context.weaknesses.website, ...context.weaknesses.social, ...context.weaknesses.brand].join("; ") || "None identified"}
@@ -1864,6 +1883,15 @@ export async function executePulseScan(
   for (const i of improvements.brand) legacyImprovements.brand.push(i.area);
 
   const regionalContext = await getRegionalContext(market, client.industry).catch(() => ({}));
+  const upcomingEvents =
+    market !== "GLOBAL"
+      ? getUpcomingCalendarEntries({ market, withinDays: 90 }).map((e) => ({
+          name: e.name,
+          date: e.date,
+          commercialOpportunity: e.commercialOpportunity,
+          hashtags: e.hashtags,
+        }))
+      : [];
 
   // --- AI-powered Pulse Narrative ---
   const refreshedHandles = await prisma.clientSocialHandle.findMany({ where: { clientId } });
@@ -1895,6 +1923,7 @@ export async function executePulseScan(
       primaryMarket: market,
       pulseCoveragePlatforms: majorPlatforms,
       bannedPlatforms: excludedSocialPlatformsForMarket(market),
+      upcomingEvents,
     });
   } catch (err) {
     console.warn("[pulse] Narrative generation failed:", err);

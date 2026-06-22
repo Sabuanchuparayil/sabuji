@@ -273,69 +273,27 @@ export function getIndustryBenchmark(market: string, industry: string): Industry
   };
 }
 
-export const CULTURAL_CALENDAR_SEED: CulturalCalendarEntry[] = [
-  {
-    id: "ramadan-2026",
-    date: "2026-02-18",
-    endDate: "2026-03-19",
-    name: "Ramadan",
-    type: "religious",
-    markets: ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"],
-    commercialOpportunity: "very_high",
-    leadTimeDays: 30,
-    hashtags: ["#Ramadan", "#RamadanOffers", "#Iftar"],
-  },
-  {
-    id: "eid-al-fitr-2026",
-    date: "2026-03-20",
-    name: "Eid al-Fitr",
-    type: "religious",
-    markets: ["UAE", "KSA", "INDIA", "PAKISTAN", "BANGLADESH", "UK", "US"],
-    commercialOpportunity: "very_high",
-    leadTimeDays: 14,
-    hashtags: ["#Eid", "#EidMubarak", "#EidOffers"],
-  },
-  {
-    id: "india-independence-day",
-    date: "2026-08-15",
-    name: "India Independence Day",
-    type: "national",
-    markets: ["INDIA"],
-    commercialOpportunity: "high",
-    leadTimeDays: 10,
-    hashtags: ["#IndependenceDay", "#India"],
-  },
-  {
-    id: "pakistan-independence-day",
-    date: "2026-08-14",
-    name: "Pakistan Independence Day",
-    type: "national",
-    markets: ["PAKISTAN"],
-    commercialOpportunity: "high",
-    leadTimeDays: 10,
-    hashtags: ["#Pakistan", "#IndependenceDay"],
-  },
-  {
-    id: "uae-national-day",
-    date: "2026-12-02",
-    name: "UAE National Day",
-    type: "national",
-    markets: ["UAE"],
-    commercialOpportunity: "high",
-    leadTimeDays: 10,
-    hashtags: ["#UAENationalDay", "#UAE"],
-  },
-  {
-    id: "black-friday-2026",
-    date: "2026-11-27",
-    name: "Black Friday",
-    type: "shopping",
-    markets: ["UAE", "KSA", "INDIA", "UK", "US"],
-    commercialOpportunity: "very_high",
-    leadTimeDays: 21,
-    hashtags: ["#BlackFriday", "#Sale", "#Deals"],
-  },
-];
+import {
+  buildCulturalCalendarForYear,
+  getUpcomingCalendarEntries,
+} from "./cultural-calendar";
+
+export {
+  buildCulturalCalendarForYear,
+  getUpcomingCalendarEntries,
+} from "./cultural-calendar";
+
+export {
+  getDimensionIndustryBenchmarks,
+  dimensionGapLabel,
+  PULSE_BENCHMARK_DIMENSIONS,
+} from "./benchmark-dimensions";
+export type { PulseBenchmarkDimension } from "./benchmark-dimensions";
+
+/** Current-year calendar entries (40+ events). Kept for backward compatibility. */
+export const CULTURAL_CALENDAR_SEED: CulturalCalendarEntry[] = buildCulturalCalendarForYear(
+  new Date().getUTCFullYear(),
+);
 
 export function getMarketData(market: string): MarketData | null {
   const key = market.toUpperCase() as MarketCode;
@@ -347,7 +305,8 @@ export function getCalendarEntries(filters?: {
   year?: number;
   month?: number;
 }): CulturalCalendarEntry[] {
-  let entries = CULTURAL_CALENDAR_SEED;
+  const year = typeof filters?.year === "number" ? filters.year : new Date().getUTCFullYear();
+  let entries = buildCulturalCalendarForYear(year);
 
   if (filters?.market) {
     const key = filters.market.toUpperCase() as MarketCode;
@@ -355,7 +314,7 @@ export function getCalendarEntries(filters?: {
   }
 
   if (typeof filters?.year === "number") {
-    entries = entries.filter((entry) => new Date(entry.date).getUTCFullYear() === filters.year);
+    entries = entries.filter((entry) => entry.id.endsWith(`-${filters.year}`));
   }
 
   if (typeof filters?.month === "number") {
@@ -369,8 +328,8 @@ export function getCalendarEntries(filters?: {
  * Returns all religious and cultural calendar events (Ramadan, Eid, Diwali, Christmas, etc.).
  * Used by intelligence service and pulse engine for campaign window detection.
  */
-export function getReligiousAndCulturalEvents(_year: number): CulturalCalendarEntry[] {
-  return CULTURAL_CALENDAR_SEED.filter((entry) => entry.type === "religious");
+export function getReligiousAndCulturalEvents(year: number): CulturalCalendarEntry[] {
+  return buildCulturalCalendarForYear(year).filter((entry) => entry.type === "religious");
 }
 
 // ---------------------------------------------------------------------------
