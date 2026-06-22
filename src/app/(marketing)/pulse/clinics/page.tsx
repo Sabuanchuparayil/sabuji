@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { IndustryPulseLanding, INDUSTRY_PULSE_CONFIGS } from "@/components/marketing/IndustryPulseLanding";
+import { INDUSTRY_PULSE_CONFIGS } from "@/lib/industry-pulse-configs";
+import { IndustryPulseLanding } from "@/components/marketing/IndustryPulseLanding";
 
 const config = INDUSTRY_PULSE_CONFIGS.clinics;
 
