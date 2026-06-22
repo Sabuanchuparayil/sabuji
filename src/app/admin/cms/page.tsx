@@ -265,25 +265,14 @@ export default function WebsiteCmsPage() {
           <AddBtn label="Add region" onClick={() => setH((p) => ({ ...p, regionData: [...p.regionData, { flag: "", name: "", users: "", platforms: [] }] }))} />
         </Card>
 
-        {/* ─── Testimonials ─── */}
-        <Card title="Testimonials">
+        {/* ─── Proof / Why Sabuji Section ─── */}
+        <Card title="Proof Section (Why Sabuji)">
+          <p className="text-xs text-slate-400 mb-3">Edit the section header. The proof-point cards (languages, markets, speed, capabilities) are defined in code and not CMS-editable.</p>
           <Input label="Eyebrow" value={h.proof.eyebrow} onChange={(v) => setH((p) => ({ ...p, proof: { ...p.proof, eyebrow: v } }))} />
           <div className="grid grid-cols-2 gap-3">
             <Input label="Heading line 1" value={h.proof.headingLine1} onChange={(v) => setH((p) => ({ ...p, proof: { ...p.proof, headingLine1: v } }))} />
             <Input label="Heading line 2" value={h.proof.headingLine2} onChange={(v) => setH((p) => ({ ...p, proof: { ...p.proof, headingLine2: v } }))} />
           </div>
-          {h.testimonials.map((t, i) => (
-            <div key={i} className="border-t border-slate-100 pt-3 space-y-2">
-              <Input label="Quote" value={t.text} onChange={(v) => { const arr = [...h.testimonials]; arr[i] = { ...arr[i], text: v }; setH((p) => ({ ...p, testimonials: arr })); }} multiline />
-              <div className="flex gap-2">
-                <div className="flex-1"><Input label="Name" value={t.name} onChange={(v) => { const arr = [...h.testimonials]; arr[i] = { ...arr[i], name: v }; setH((p) => ({ ...p, testimonials: arr })); }} /></div>
-                <div className="flex-1"><Input label="Role" value={t.role} onChange={(v) => { const arr = [...h.testimonials]; arr[i] = { ...arr[i], role: v }; setH((p) => ({ ...p, testimonials: arr })); }} /></div>
-                <div className="w-16"><Input label="Initials" value={t.init} onChange={(v) => { const arr = [...h.testimonials]; arr[i] = { ...arr[i], init: v }; setH((p) => ({ ...p, testimonials: arr })); }} /></div>
-                <RemoveBtn onClick={() => setH((p) => ({ ...p, testimonials: p.testimonials.filter((_, j) => j !== i) }))} />
-              </div>
-            </div>
-          ))}
-          <AddBtn label="Add testimonial" onClick={() => setH((p) => ({ ...p, testimonials: [...p.testimonials, { text: "", name: "", role: "", init: "", grad: "linear-gradient(135deg,#6c47ff,#a896ff)" }] }))} />
         </Card>
 
         {/* ─── Pricing Section Header ─── */}

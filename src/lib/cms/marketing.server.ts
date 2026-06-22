@@ -117,9 +117,9 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
       { flag: "🇧🇩", name: "Bangladesh", users: "60M users", platforms: ["Facebook", "TikTok", "YouTube"] },
     ],
     proof: {
-      eyebrow: "Momentum stories",
-      headingLine1: "Teams that moved",
-      headingLine2: "from chaos to clarity.",
+      eyebrow: "Why Sabuji",
+      headingLine1: "Proof in the product,",
+      headingLine2: "not just promises.",
     },
     testimonials: [
       { text: "We replaced Notion, Hootsuite, and two freelancers with Sabuji. Our agency now delivers strategies in 24 hours instead of two weeks.", name: "Layla Al-Rashidi", role: "Founder, Orbit Digital — Dubai", init: "LA", grad: "linear-gradient(135deg,#6c47ff,#a896ff)" },

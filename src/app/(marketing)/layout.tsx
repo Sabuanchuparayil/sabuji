@@ -54,8 +54,8 @@ const SOFTWARE_JSONLD = {
     "@type": "AggregateOffer",
     priceCurrency: "USD",
     lowPrice: "0",
-    highPrice: "199",
-    offerCount: "4",
+    highPrice: "79",
+    offerCount: "5",
   },
   featureList: [
     "Presence Score (0-100 digital health metric)",
@@ -96,7 +96,7 @@ const FAQ_JSONLD = {
       name: "What does Sabuji cost?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Sabuji offers four plans: Free (1 brand, 10 content items/month), Starter at $39/month (5 brands), Pro at $89/month (20 brands, API access), and Enterprise at $199/month (unlimited brands, white-label, SSO). Annual billing saves 20%. No long-term contracts required.",
+        text: "Sabuji offers five plans: Launch (free forever — 1 brand, 15 content items/month), Pro at $29/month (5 brands, ad management, trend intelligence), Growth at $49/month (15 brands, API access, webhooks), Scale at $79/month (25 brands, white-label, client portals, priority support), and Enterprise (custom pricing — unlimited brands, custom AI quotas, SLA). Annual billing saves up to 20%. No long-term contracts required.",
       },
     },
     {

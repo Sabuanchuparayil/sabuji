@@ -224,10 +224,48 @@ const tagStyleMap: Record<string, React.CSSProperties> = {
   soon: { background: "rgba(255,255,255,0.05)", color: "var(--subtle-foreground)" },
 };
 
+/* Honest, product-grounded proof points (no fabricated customer claims) */
+const proofPoints = [
+  {
+    icon: "🗣️",
+    metric: "8",
+    label: "Native languages",
+    desc: "Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam & English — generated natively with full RTL, not translated.",
+    bg: "rgba(0,229,160,0.12)",
+    color: "#00e5a0",
+  },
+  {
+    icon: "🌍",
+    metric: "5",
+    label: "Markets, deeply mapped",
+    desc: "UAE, Saudi Arabia, India, Pakistan & Bangladesh — cultural calendars, platform behaviour, and compliance built in.",
+    bg: "rgba(108,71,255,0.15)",
+    color: "#a896ff",
+  },
+  {
+    icon: "⚡",
+    metric: "30s",
+    label: "To your first score",
+    desc: "One URL in, a full Presence Score with SWOT, quick wins, and a strategy brief out. No forms, no credit card.",
+    bg: "rgba(255,179,71,0.12)",
+    color: "#ffb347",
+  },
+  {
+    icon: "📈",
+    metric: "83+",
+    label: "Intelligence capabilities",
+    desc: "From Brand Voice DNA to competitor benchmarking and ROI analytics — one platform replacing a whole stack.",
+    bg: "rgba(64,154,255,0.12)",
+    color: "#409aff",
+  },
+];
+
 /* ─── Page ─────────────────────────────────────────────────── */
 
 export function MarketingHomePage({ content }: { content: MarketingHomepageCms }) {
   const [activeStep, setActiveStep] = useState(0);
+  const [ctaUrl, setCtaUrl] = useState("");
+  const [ctaError, setCtaError] = useState("");
   const heroRef = useFadeUp();
   const si1 = useId();
   const si2 = useId();
@@ -247,6 +285,22 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
     { label: "Competitor mapping", target: 72 },
     { label: "Intelligence synthesis", target: 95 },
   ];
+
+  const submitClosingCta = () => {
+    const value = ctaUrl.trim();
+    const looksValid = value.startsWith("@") || /[a-z0-9-]+\.[a-z]{2,}/i.test(value);
+    if (!looksValid) {
+      setCtaError("Enter a website (e.g. yourbrand.com) or a @handle.");
+      return;
+    }
+    setCtaError("");
+    const isHandle = value.startsWith("@");
+    window.dispatchEvent(
+      new CustomEvent("open-pulse-chatbot", {
+        detail: isHandle ? { social: value } : { website: value },
+      }),
+    );
+  };
 
   return (
     <>
@@ -316,11 +370,30 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
                   </span>
                 ))}
               </div>
+
+              {/* Market credibility strip */}
+              <div className="mt-9">
+                <div className="text-[11px] uppercase tracking-[0.14em] mb-3" style={{ color: "var(--subtle-foreground)" }}>
+                  Built for high-growth markets
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {content.regionData.map((r) => (
+                    <span
+                      key={r.name}
+                      className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-[12px] font-medium"
+                      style={{ background: "var(--background-card)", border: "1px solid var(--border)", color: "var(--muted-foreground)" }}
+                    >
+                      <span className="text-[14px] leading-none">{r.flag}</span>
+                      {r.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="hidden lg:flex justify-center items-center">
               <div className="animate-mkt-float-card">
-                <div style={{ width: 320, background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 24, overflow: "hidden", boxShadow: "0 40px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05)" }}>
+                <div className="mkt-elevated" style={{ width: 320, background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 24, overflow: "hidden", boxShadow: "0 40px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05)" }}>
                   <div className="flex items-center justify-between px-[22px] pt-[18px]">
                     <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--subtle-foreground)" }}>
                       <div className="w-[7px] h-[7px] rounded-full animate-mkt-pulse-dot" style={{ background: "var(--primary-alt)", boxShadow: "0 0 10px var(--primary-alt)" }} />
@@ -394,7 +467,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
                 ))}
               </div>
             </div>
-            <div style={{ background: "var(--background-secondary)", border: "1px solid var(--border)", borderRadius: 22, overflow: "hidden", boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
+            <div className="mkt-elevated" style={{ background: "var(--background-secondary)", border: "1px solid var(--border)", borderRadius: 22, overflow: "hidden", boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
               <div className="flex items-center gap-2 px-[18px] py-[13px]" style={{ borderBottom: "1px solid var(--border)", background: "var(--background-tertiary)" }}>
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
@@ -472,7 +545,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
                 ))}
               </div>
             </div>
-            <div style={{ background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 22, padding: 26, boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
+            <div className="mkt-elevated" style={{ background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 22, padding: 26, boxShadow: "0 40px 80px rgba(0,0,0,0.5)" }}>
               <div className="flex items-center justify-between mb-[22px]">
                 <div>
                   <div className="text-[13px] font-medium" style={{ color: "var(--foreground)" }}>{content.intelligence.chartTitle}</div>
@@ -508,7 +581,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
             <p style={{ fontSize: 17, color: "var(--muted-foreground)" }}>{content.preview.description}</p>
           </div>
           <div className="max-w-[960px] mx-auto">
-            <div style={{ background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 22, overflow: "hidden", boxShadow: "0 60px 120px rgba(0,0,0,0.6)" }}>
+            <div className="mkt-elevated" style={{ background: "var(--background-card)", border: "1px solid var(--border)", borderRadius: 22, overflow: "hidden", boxShadow: "0 60px 120px rgba(0,0,0,0.6)" }}>
               <div className="flex items-center gap-2 px-[18px] py-[11px]" style={{ background: "var(--background-tertiary)", borderBottom: "1px solid var(--border)" }}>
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#ff5f57" }} />
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: "#febc2e" }} />
@@ -518,7 +591,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
               <div className="flex h-[360px]">
                 <div className="hidden md:block w-[190px] shrink-0 py-3.5" style={{ borderRight: "1px solid var(--border)", background: "rgba(255,255,255,0.01)" }}>
                   <div className="flex items-center gap-2 px-3.5 pb-3.5 mb-2.5" style={{ borderBottom: "1px solid var(--border)" }}>
-                    <div className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-extrabold text-white" style={{ background: "linear-gradient(135deg,#6c47ff,#00e5a0)" }}>Sj</div>
+                    <SabujiLogo size={22} id={`preview-side`} withHalo={false} />
                     <span className="text-xs font-bold" style={{ fontFamily: "var(--font-display)", color: "var(--foreground)" }}>
                       <SabujiInline id={si2} />Sabuji
                     </span>
@@ -573,7 +646,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {content.regionData.map((r) => (
-              <div key={r.name} className="rounded-[18px] p-[22px_18px] transition-all duration-200 relative overflow-hidden hover:-translate-y-1 hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)]" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
+              <div key={r.name} className="mkt-card rounded-[18px] p-[22px_18px] relative overflow-hidden" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
                 <div className="text-[30px] mb-2.5 leading-none">{r.flag}</div>
                 <div style={{ fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, color: "var(--foreground)", marginBottom: 3, letterSpacing: "-0.3px" }}>{r.name}</div>
                 <div className="text-xs font-medium" style={{ color: "var(--primary-alt)", fontFamily: "var(--font-mono)" }}>{r.users}</div>
@@ -597,18 +670,15 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
               {content.proof.headingLine1}<br />{content.proof.headingLine2}
             </h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
-            {content.testimonials.map((t) => (
-              <div key={t.name} className="rounded-[18px] p-[26px] transition-all duration-200" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
-                <div className="text-4xl leading-none mb-3.5 opacity-60" style={{ color: "var(--primary)", fontFamily: "serif" }}>&ldquo;</div>
-                <p className="text-[15px] leading-[1.7] mb-[18px]" style={{ fontFamily: "var(--font-display)", color: "var(--muted-foreground)" }}>{t.text}</p>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0" style={{ fontFamily: "var(--font-display)", background: t.grad }}>{t.init}</div>
-                  <div>
-                    <div className="text-sm font-medium" style={{ color: "var(--foreground)" }}>{t.name}</div>
-                    <div className="text-xs" style={{ color: "var(--subtle-foreground)" }}>{t.role}</div>
-                  </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[18px]">
+            {proofPoints.map((p) => (
+              <div key={p.label} className="mkt-card rounded-[18px] p-[26px] flex flex-col" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
+                <div className="w-[42px] h-[42px] rounded-[11px] flex items-center justify-center text-[19px] mb-4" style={{ background: p.bg, color: p.color }}>{p.icon}</div>
+                <div style={{ fontFamily: "var(--font-display)", fontSize: 32, fontWeight: 800, letterSpacing: "-1px", lineHeight: 1, color: "var(--foreground)" }}>
+                  {p.metric}
                 </div>
+                <div className="mt-1.5 text-[14px] font-medium" style={{ color: "var(--foreground)" }}>{p.label}</div>
+                <div className="mt-1.5 text-[13px] leading-[1.55]" style={{ fontFamily: "var(--font-display)", color: "var(--muted-foreground)" }}>{p.desc}</div>
               </div>
             ))}
           </div>
@@ -641,17 +711,48 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
             <SabujiInline id={si3} />
             {content.closingCta.subtitleAfterLogo}
           </p>
-          <div className="flex items-center max-w-[520px] mx-auto mb-[22px] rounded-[11px] px-[5px_5px_5px_18px] transition-all duration-200" style={{ background: "var(--background-card)", border: "1px solid var(--border)" }}>
-            <input type="text" placeholder={content.closingCta.inputPlaceholder} className="flex-1 bg-transparent border-none outline-none text-sm py-3 pl-3" style={{ color: "var(--foreground)", fontFamily: "var(--font-body)" }} />
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("open-pulse-chatbot"))}
-              className="py-2.5 px-[18px] rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all duration-200 border-0 cursor-pointer"
-              style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)" }}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitClosingCta();
+            }}
+            className="max-w-[520px] mx-auto mb-[22px]"
+          >
+            <label htmlFor="closing-cta-url" className="sr-only">
+              Your website URL or social handle
+            </label>
+            <div
+              className="flex items-center rounded-[11px] px-[5px_5px_5px_18px] transition-all duration-200"
+              style={{ background: "var(--background-card)", border: `1px solid ${ctaError ? "var(--destructive)" : "var(--border)"}` }}
             >
-              {content.closingCta.buttonLabel}
-            </button>
-          </div>
+              <input
+                id="closing-cta-url"
+                type="text"
+                value={ctaUrl}
+                onChange={(e) => {
+                  setCtaUrl(e.target.value);
+                  if (ctaError) setCtaError("");
+                }}
+                placeholder={content.closingCta.inputPlaceholder}
+                aria-invalid={ctaError ? true : undefined}
+                aria-describedby={ctaError ? "closing-cta-error" : undefined}
+                className="flex-1 bg-transparent border-none outline-none text-sm py-3 pl-3"
+                style={{ color: "var(--foreground)", fontFamily: "var(--font-body)" }}
+              />
+              <button
+                type="submit"
+                className="py-2.5 px-[18px] rounded-lg text-[13px] font-semibold whitespace-nowrap transition-all duration-200 border-0 cursor-pointer"
+                style={{ background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)" }}
+              >
+                {content.closingCta.buttonLabel}
+              </button>
+            </div>
+            {ctaError ? (
+              <p id="closing-cta-error" role="alert" className="text-[13px] mt-2.5 text-left pl-1" style={{ color: "var(--destructive)" }}>
+                {ctaError}
+              </p>
+            ) : null}
+          </form>
           <div className="flex items-center justify-center gap-[22px] text-xs flex-wrap" style={{ color: "var(--subtle-foreground)" }}>
             {content.closingCta.footItems.map((item) => (
               <span key={item} className="flex items-center gap-1.5">

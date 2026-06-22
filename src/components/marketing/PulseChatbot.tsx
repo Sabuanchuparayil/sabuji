@@ -203,7 +203,7 @@ export function PulseChatbot() {
     return () => clearTimeout(t);
   }, [step, otpResendSeconds]);
 
-  const openChat = useCallback(() => {
+  const openChat = useCallback((prefillWebsite?: string, prefillSocial?: string) => {
     const pool = agentPool.length > 0 ? agentPool : FALLBACK_AGENT_NAMES;
     const a = pool[Math.floor(Math.random() * pool.length)]!;
     setAgentName(a);
@@ -223,10 +223,21 @@ export function PulseChatbot() {
     setScanRunning(false);
     setEmailOtpInput("");
     setOtpResendSeconds(0);
+    if (typeof prefillWebsite === "string" && prefillWebsite.trim().length > 0) {
+      setWebsiteUrl(prefillWebsite.trim().slice(0, 200));
+    }
+    if (typeof prefillSocial === "string" && prefillSocial.trim().length > 0) {
+      setSocialUrl(prefillSocial.trim().slice(0, 200));
+    }
   }, [agentPool]);
 
   useEffect(() => {
-    const h = () => openChat();
+    const h = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { website?: unknown; social?: unknown } | undefined;
+      const website = typeof detail?.website === "string" ? detail.website : undefined;
+      const social = typeof detail?.social === "string" ? detail.social : undefined;
+      openChat(website, social);
+    };
     window.addEventListener("open-pulse-chatbot", h);
     return () => window.removeEventListener("open-pulse-chatbot", h);
   }, [openChat]);
@@ -548,7 +559,7 @@ export function PulseChatbot() {
         `}</style>
         <button
           type="button"
-          onClick={openChat}
+          onClick={() => openChat()}
           className="float-cta fixed bottom-20 right-6 sm:bottom-24 z-[990]"
           aria-label="Open free Pulse Check chat"
         >
