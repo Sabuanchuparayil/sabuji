@@ -113,12 +113,13 @@ export default function WelcomePage() {
           } catch {
             /* ignore */
           }
-          const data = await apiFetch("/api/clients", { signal: AbortSignal.timeout(15_000) }).then((r) =>
+          const refreshSignal = AbortSignal.timeout(15_000);
+          const data = await apiFetch("/api/clients", { signal: refreshSignal }).then((r) =>
             r.ok ? r.json() : [],
           );
           if (!cancelled) {
             const list = parseClientList(data);
-            setClients(await enrichFirstClientWithOnboardingStats(list, apiFetch));
+            setClients(await enrichFirstClientWithOnboardingStats(list, apiFetch, refreshSignal));
           }
         } else if (!cancelled) {
           scanImportStarted.current = false;
