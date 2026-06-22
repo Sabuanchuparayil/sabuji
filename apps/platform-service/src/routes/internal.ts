@@ -1079,6 +1079,50 @@ router.post("/lifecycle/launch-start", async (req, res) => {
   return res.json({ ok: true });
 });
 
+/** POST /internal/subscriber/welcome — send welcome email with referral link after first payment. */
+router.post("/subscriber/welcome", async (req, res) => {
+  const { agencyId } = req.body ?? {};
+  if (!agencyId) return res.status(400).json({ error: "agencyId required" });
+  try {
+    const agency = await prisma.agency.findUnique({
+      where: { id: String(agencyId) },
+      select: { name: true, slug: true, plan: true },
+    });
+    if (!agency) return res.status(404).json({ error: "Agency not found" });
+
+    const authUrl = getServiceUrl("AUTH_SERVICE_URL", "http://localhost:4001").replace(/\/$/, "");
+    const usersRes = await internalFetch(`${authUrl}/internal/agency/${agencyId}/users`);
+    if (!usersRes.ok) return res.json({ ok: true, sent: 0 });
+    const users = (await usersRes.json()) as Array<{ email?: string; name?: string; agencyRole?: string }>;
+    const admins = users.filter(
+      (u) => u.email && (u.agencyRole === "AGENCY_SUPER_ADMIN" || u.agencyRole === "AGENCY_ADMIN"),
+    );
+    if (admins.length === 0) return res.json({ ok: true, sent: 0 });
+
+    const { sendActionEmail, appBaseUrl } = await import("../lib/send-action-email");
+    const base = appBaseUrl();
+    let sent = 0;
+    for (const admin of admins) {
+      const ok = await sendActionEmail({
+        slug: "welcome_subscriber",
+        to: String(admin.email),
+        variables: {
+          name: String(admin.name ?? "there"),
+          agencyName: agency.name,
+          plan: agency.plan,
+          referralLink: `${base}/ref/${agency.slug}`,
+          dashboardUrl: `${base}/dashboard`,
+        },
+      });
+      if (ok) sent += 1;
+    }
+    return res.json({ ok: true, sent });
+  } catch (e) {
+    svcLog.warn("[subscriber/welcome]", e);
+    return res.status(500).json({ error: "Welcome email failed" });
+  }
+});
+
 /** POST /internal/cron/lifecycle-emails — onboarding drip + launch price reminders (Day 60/80). */
 router.post("/cron/lifecycle-emails", async (_req, res) => {
   try {

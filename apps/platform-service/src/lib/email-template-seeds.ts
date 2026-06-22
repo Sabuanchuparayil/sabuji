@@ -365,4 +365,26 @@ export const EMAIL_TEMPLATE_SEEDS: EmailTemplateSeed[] = [
       { preheader: "Launch rate ends in {{daysRemaining}}" }
     ),
   },
+  {
+    slug: "welcome_subscriber",
+    name: "Welcome subscriber",
+    description: "Sent to new paying customer after first payment — includes their referral link.",
+    subject: "{{brand}}: Welcome aboard — here's your referral link",
+    category: "onboarding",
+    variables: ["name", "agencyName", "plan", "referralLink", "dashboardUrl", "brand"],
+    htmlBody: emailWrapper(
+      inner(
+        emailHeading("You're all set"),
+        emailParagraph(
+          "Hi {{name}}, welcome to {{brand}}! Your <strong>{{agencyName}}</strong> workspace is now on the <strong>{{plan}}</strong> plan."
+        ),
+        emailParagraph(
+          "Share your personal referral link — friends get Launch pricing and you earn a free month:"
+        ),
+        `<div style="margin:24px 0;">${ctaButton("{{referralLink}}", "Copy your referral link")}</div>`,
+        `<div style="margin:12px 0;">${ctaButton("{{dashboardUrl}}", "Go to your dashboard")}</div>`
+      ),
+      { preheader: "Welcome to {{brand}}, {{name}}" }
+    ),
+  },
 ];

@@ -330,7 +330,7 @@ export function buildLaunchOfferCtaHtml(opts: {
     <div class="section-block" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;padding:2rem;border-radius:0.75rem;margin:2rem 0;text-align:center;page-break-before:always">
       <p style="margin:0;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.15em;opacity:0.9">Exclusive offer</p>
       <h2 style="margin:0.5rem 0;font-size:1.35rem;color:#fff">Exclusive for businesses we've scanned</h2>
-      <p style="margin:1rem 0;font-size:1.1rem">Start improving your score today at <strong>$19/month</strong> for the first 3 months<br/><span style="text-decoration:line-through;opacity:0.75;font-size:0.95rem">normally $39/month</span></p>
+      <p style="margin:1rem 0;font-size:1.1rem">Start improving your score today at <strong>$19/month</strong> for the first 3 months<br/><span style="text-decoration:line-through;opacity:0.75;font-size:0.95rem">normally $29/month</span></p>
       ${qrBlock}
       <p style="margin:0.75rem 0;font-size:0.8rem;opacity:0.9">Valid until ${opts.esc(expiry)} · Pro plan features included</p>
       <p style="margin:1rem 0 0;font-size:0.85rem;opacity:0.95">Or ask your Sabuji advisor to set you up — it takes 2 minutes.</p>

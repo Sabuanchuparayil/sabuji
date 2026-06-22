@@ -12,6 +12,7 @@ type GtmMetrics = {
     converted: number;
     topReferrers: Array<{ agencyId: string; name: string; slug: string; count: number }>;
   };
+  launchCustomers?: { total: number; active: number; expiringSoon: number };
   generatedAt: string;
 };
 
@@ -71,6 +72,14 @@ export default function GtmMetricsPage() {
             <MetricCard label="Paid customers" value={data.paidCustomers.total} sub="Active subscriptions" />
             <MetricCard label="Est. MRR" value={`$${data.mrrUsd}`} sub="From plan list prices" />
           </div>
+
+          {data.launchCustomers && (
+            <div className="grid sm:grid-cols-3 gap-4 mb-8">
+              <MetricCard label="Launch customers" value={data.launchCustomers.total} sub="All time (used LAUNCH19/REFERRAL19)" />
+              <MetricCard label="Active Launch" value={data.launchCustomers.active} sub="Within 90-day offer window" />
+              <MetricCard label="Expiring soon" value={data.launchCustomers.expiringSoon} sub="Day 60–90 — price change pending" />
+            </div>
+          )}
 
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5">

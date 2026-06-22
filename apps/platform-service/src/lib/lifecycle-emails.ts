@@ -143,7 +143,7 @@ export async function runLifecycleEmailsCron(): Promise<Record<string, number>> 
             name: admin.name,
             agencyName: agency.name,
             daysRemaining: "30",
-            newPrice: "$39",
+            newPrice: "$29",
             usageUrl: `${base}/dashboard/usage`,
           },
         });
@@ -162,7 +162,7 @@ export async function runLifecycleEmailsCron(): Promise<Record<string, number>> 
             name: admin.name,
             agencyName: agency.name,
             daysRemaining: "10",
-            newPrice: "$39",
+            newPrice: "$29",
             usageUrl: `${base}/dashboard/usage`,
           },
         });
@@ -185,7 +185,7 @@ async function createLaunchPriceNotification(agencyId: string, remaining: string
       agencyId,
       type: "billing",
       title: "Launch pricing ending soon",
-      body: `Your $19/month Launch rate ends in ${remaining}. After 3 months, billing moves to $39/month.`,
+      body: `Your $19/month Launch rate ends in ${remaining}. After 3 months, billing moves to $29/month.`,
       link: "/dashboard/usage",
     })),
   }).catch(() => {});

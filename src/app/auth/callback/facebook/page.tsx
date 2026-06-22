@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
+import { gtagEvent } from '@/lib/analytics/gtag';
 
 function FacebookCallbackContent() {
   const searchParams = useSearchParams();
@@ -56,6 +57,9 @@ function FacebookCallbackContent() {
           setErrType('generic');
           setErr(typeof data.error === 'string' ? data.error : 'Sign-in failed');
           return;
+        }
+        if (data?.isNewUser) {
+          gtagEvent('registration_complete', { source: 'facebook_oauth' });
         }
         const stored =
           typeof window !== 'undefined' ? sessionStorage.getItem('sabuji_oauth_return') : null;

@@ -14,6 +14,7 @@ export async function getGtmMetrics() {
     referralsConverted,
     topReferrers,
     planLimits,
+    launchStartSettings,
   ] = await Promise.all([
     prisma.prospectScan.count({ where: { status: "complete" } }),
     prisma.prospectScan.count({ where: { status: "complete", createdAt: { gte: monthStart } } }),
@@ -32,7 +33,22 @@ export async function getGtmMetrics() {
       take: 10,
     }),
     prisma.planLimit.findMany({ where: { isActive: true }, select: { plan: true, priceMonthlyCents: true } }),
+    prisma.platformSetting.findMany({
+      where: { key: { startsWith: "lifecycle:launch_start:" }, category: "lifecycle" },
+      select: { key: true, value: true },
+    }),
   ]);
+
+  const launchCustomers = {
+    total: launchStartSettings.length,
+    active: 0,
+    expiringSoon: 0,
+  };
+  for (const row of launchStartSettings) {
+    const elapsed = Math.floor((now.getTime() - new Date(row.value).getTime()) / (24 * 60 * 60 * 1000));
+    if (elapsed >= 0 && elapsed < 90) launchCustomers.active += 1;
+    if (elapsed >= 60 && elapsed < 90) launchCustomers.expiringSoon += 1;
+  }
 
   const priceByPlan = new Map(planLimits.map((p) => [p.plan, p.priceMonthlyCents ?? 0]));
   const paidByPlan: Record<string, number> = {};
@@ -65,6 +81,7 @@ export async function getGtmMetrics() {
         count: r._count.id,
       })),
     },
+    launchCustomers,
     generatedAt: now.toISOString(),
   };
 }

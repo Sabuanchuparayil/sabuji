@@ -623,18 +623,27 @@ export function PulseReportSection({
                       const rd = client.pulseReport.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {};
                       const dims = typeof rd === 'object' && rd ? rd as Record<string, unknown> : {};
                       return [
-                        { label: 'Website', val: typeof dims.website === 'number' ? dims.website : 0, dot: 'bg-emerald-400' },
-                        { label: 'Social', val: typeof dims.social === 'number' ? dims.social : 0, dot: 'bg-sky-400' },
-                        { label: 'Brand', val: typeof dims.brand === 'number' ? dims.brand : 0, dot: 'bg-violet-400' },
+                        { label: 'Website', val: typeof dims.website === 'number' ? dims.website : 0 },
+                        { label: 'Social', val: typeof dims.social === 'number' ? dims.social : 0 },
+                        { label: 'Brand', val: typeof dims.brand === 'number' ? dims.brand : 0 },
                       ];
                     })().map((row) => (
                       <div
                         key={row.label}
-                        className="flex items-center gap-2 rounded-xl bg-white/[0.08] backdrop-blur-sm border border-white/10 px-3.5 py-2"
+                        className={`flex items-center gap-2.5 rounded-xl bg-white/[0.08] backdrop-blur-sm border ${(() => { const v = row.val; return v < 40 ? 'border-rose-400/30' : v < 60 ? 'border-amber-300/30' : 'border-emerald-300/30'; })()} px-3.5 py-2 min-w-[140px]`}
                       >
-                        <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden />
-                        <span className="text-sm font-medium text-white/60">{row.label}</span>
-                        <span className="text-sm font-bold tabular-nums text-white">{row.val}</span>
+                        <div className="flex flex-col gap-1 flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-white/60">{row.label}</span>
+                            <span className="text-sm font-bold tabular-nums text-white">{row.val}</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${row.val < 40 ? 'bg-rose-500' : row.val < 60 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                              style={{ width: `${Math.min(row.val, 100)}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -671,25 +680,46 @@ export function PulseReportSection({
             const br = Array.isArray(imp.brand) ? imp.brand : [];
             const allItems = [...web, ...soc, ...br].slice(0, 3);
             if (allItems.length === 0) return null;
+
+            const featureMap = (text: string): string => {
+              const mappings: Array<{ p: RegExp; f: string }> = [
+                { p: /og:image|open.?graph|share.?image|social.?preview/i, f: "AI Content Studio auto-generates branded social share images optimized for every platform." },
+                { p: /whatsapp|wa\.me/i, f: "Content Studio — generate WhatsApp Business posts and calendars in Arabic and English in under 5 minutes." },
+                { p: /google.?business|gmb|local.?seo|google.?map/i, f: "Local SEO Tools — optimize and automate your Google Business presence." },
+                { p: /instagram|facebook|social.?media|posting|schedule/i, f: "Social Scheduler — plan, create, and auto-publish across all platforms from one calendar." },
+                { p: /seo|meta.?desc|title.?tag|keyword|search.?engine/i, f: "SEO Audit & Tools — fix technical SEO issues and track keyword rankings." },
+                { p: /brand|logo|identity|consistency/i, f: "Brand Vault — store brand assets, tone-of-voice, and ensure consistency across all content." },
+                { p: /content|caption|copy/i, f: "Content Swipe — batch-generate 20 variations and approve the best in seconds." },
+              ];
+              for (const { p, f } of mappings) {
+                if (p.test(text)) return f;
+              }
+              return "Sabuji Pro — run Pulse monthly, generate content, and publish from one workspace.";
+            };
+
             return (
-              <div className="mt-6 p-5 bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl border border-amber-200">
-                <h3 className="text-sm font-semibold text-amber-900 mb-3">Top actions to improve your score</h3>
-                <ol className="space-y-2">
-                  {allItems.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-5 h-5 bg-amber-200 text-amber-800 rounded-full flex items-center justify-center text-sm font-bold mt-0.5">
-                        {i + 1}
-                      </span>
-                      <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                          {typeof item === 'string' ? item : isObj(item) ? item.area ?? '' : ''}
-                        </p>
-                        {typeof item !== 'string' && isObj(item) && item.recommendation && (
-                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">{item.recommendation}</p>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+              <div className="mt-6 p-5 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 rounded-2xl border border-amber-200 dark:border-amber-800/40">
+                <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200 mb-3">Top actions to improve your score</h3>
+                <ol className="space-y-3">
+                  {allItems.map((item, i) => {
+                    const text = typeof item === 'string' ? item : isObj(item) ? (item.recommendation ?? item.area ?? '') : '';
+                    const area = typeof item === 'string' ? item : isObj(item) ? item.area ?? '' : '';
+                    const rec = typeof item !== 'string' && isObj(item) ? item.recommendation : null;
+                    return (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="flex-shrink-0 w-5 h-5 bg-amber-200 dark:bg-amber-800 text-amber-800 dark:text-amber-200 rounded-full flex items-center justify-center text-sm font-bold mt-0.5">
+                          {i + 1}
+                        </span>
+                        <div>
+                          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{area}</p>
+                          {rec && <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">{rec}</p>}
+                          <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-1 pl-2 border-l-2 border-indigo-300 dark:border-indigo-700">
+                            <strong>→ Sabuji Pro fixes this:</strong> {featureMap(text)}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ol>
               </div>
             );

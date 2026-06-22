@@ -153,6 +153,10 @@ export async function POST(req: NextRequest) {
           }).catch((e) => console.warn("Bundle SEO activation failed:", e));
         }
 
+        await callPlatform("/internal/subscriber/welcome", { agencyId }).catch((e) =>
+          console.warn("Welcome subscriber email failed:", e),
+        );
+
         try {
           let referrerAgencyId: string | null = null;
 

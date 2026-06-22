@@ -20,6 +20,8 @@ export async function ensureEmailTemplatesSeeded(): Promise<void> {
       update: {
         name: seed.name,
         description: seed.description,
+        subject: seed.subject,
+        htmlBody: seed.htmlBody,
         variables: seed.variables,
         category: seed.category,
       },

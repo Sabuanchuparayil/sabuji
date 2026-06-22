@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 import { notify } from "@/lib/notify";
+import { gtagEvent } from "@/lib/analytics/gtag";
 
 const FALLBACK_AGENT_NAMES = [...DEFAULT_PULSE_AGENT_NAMES];
 
@@ -297,6 +298,7 @@ export function PulseChatbot() {
     ]);
     setStep("submitting");
     setError("");
+    gtagEvent("pulse_check_start", { source: "chatbot" });
     try {
       const res = await fetch("/api/public/pulse-leads", {
         method: "POST",
@@ -451,6 +453,7 @@ export function PulseChatbot() {
       }
       message += `\n\n— ${agentName}, Sabuji`;
       pushBot(message);
+      gtagEvent("pulse_check_complete", { source: "chatbot" });
       setStep("done");
 
       if (!scan && !skippedSite && websiteUrl.trim()) {
