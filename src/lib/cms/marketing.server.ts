@@ -65,6 +65,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "▶", color: "green", title: "AI video for social", desc: "Short clips from text or a reference image — Google Veo with Kling fallback — plus Launch-plan trials and a paid add-on with credit-based usage.", tag: "New", tagClass: "live" },
         { icon: "◆", color: "purple", title: "ROI & analytics", desc: "Channel performance, attribution-friendly reporting, and exports your clients can trust.", tag: "Live", tagClass: "live" },
         { icon: "◇", color: "orange", title: "Workflow automation", desc: "Approvals, handoffs, and notifications so nothing ships without the right sign-off.", tag: "Live", tagClass: "live" },
+        { icon: "📤", color: "blue", title: "Auto-publish to social", desc: "Schedule and auto-publish to LinkedIn, X, Bluesky, YouTube, Google Business, and Threads. Instagram and Facebook auto-publish coming soon.", tag: "Live · Meta soon", tagClass: "live" },
       ],
     },
     intelligence: {

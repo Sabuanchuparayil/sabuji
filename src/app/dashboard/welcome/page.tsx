@@ -14,6 +14,42 @@ interface ClientRow {
   businessName: string;
   presenceScore?: number | null;
   marketingStrategy?: { id: string } | null;
+  connectionCount?: number;
+  contentCount?: number;
+}
+
+type DashboardFetch = ReturnType<typeof useDashboardFetch>;
+
+function parseClientList(data: unknown): ClientRow[] {
+  if (Array.isArray(data)) return data as ClientRow[];
+  if (data && typeof data === "object" && "items" in data) {
+    const items = (data as { items?: ClientRow[] }).items;
+    return Array.isArray(items) ? items : [];
+  }
+  return [];
+}
+
+/** Enrich the first brand with connection + content counts for onboarding checklist. */
+async function enrichFirstClientWithOnboardingStats(
+  list: ClientRow[],
+  apiFetch: DashboardFetch,
+  signal?: AbortSignal,
+): Promise<ClientRow[]> {
+  if (list.length === 0) return list;
+  const cid = list[0].id;
+  const [connRes, contentRes] = await Promise.all([
+    apiFetch(`/api/social/connections?clientId=${encodeURIComponent(cid)}`, { signal }).catch(() => null),
+    apiFetch(`/api/clients/${encodeURIComponent(cid)}/content?limit=1`, { signal }).catch(() => null),
+  ]);
+  const conns = connRes?.ok ? await connRes.json().catch(() => []) : [];
+  const contentData = contentRes?.ok ? await contentRes.json().catch(() => ({})) : {};
+  const connCount = Array.isArray(conns)
+    ? conns.filter((cx: { isActive?: boolean }) => cx.isActive !== false).length
+    : 0;
+  const contentCount = Array.isArray(contentData)
+    ? contentData.length
+    : (contentData?.items?.length ?? contentData?.total ?? 0);
+  return [{ ...list[0], connectionCount: connCount, contentCount }, ...list.slice(1)];
 }
 
 export default function WelcomePage() {
@@ -39,7 +75,10 @@ export default function WelcomePage() {
       });
     apiFetch("/api/clients", { signal: c.signal })
       .then((r) => (r.ok ? r.json() : []))
-      .then((data) => setClients(Array.isArray(data) ? data : data?.items ?? []))
+      .then(async (data) => {
+        const list = parseClientList(data);
+        setClients(await enrichFirstClientWithOnboardingStats(list, apiFetch, c.signal));
+      })
       .catch(() => setClients([]))
       .finally(() => setLoading(false));
     return () => c.abort();
@@ -75,10 +114,12 @@ export default function WelcomePage() {
             /* ignore */
           }
           const data = await apiFetch("/api/clients", { signal: AbortSignal.timeout(15_000) }).then((r) =>
-            r.ok ? r.json() : []
+            r.ok ? r.json() : [],
           );
-          if (!cancelled)
-            setClients(Array.isArray(data) ? data : data?.items ?? []);
+          if (!cancelled) {
+            const list = parseClientList(data);
+            setClients(await enrichFirstClientWithOnboardingStats(list, apiFetch));
+          }
         } else if (!cancelled) {
           scanImportStarted.current = false;
         }
@@ -96,12 +137,14 @@ export default function WelcomePage() {
   const hasPulse =
     hasBrand &&
     clients.some((c) => (c.presenceScore != null && c.presenceScore > 0) || false);
+  const hasChannel = hasBrand && (first?.connectionCount ?? 0) > 0;
+  const hasContent = hasBrand && (first?.contentCount ?? 0) > 0;
   useEffect(() => {
     if (loading) return;
-    if (hasBrand && hasPulse) {
+    if (hasBrand && hasPulse && hasChannel && hasContent) {
       routerRef.current.replace(first ? `/dashboard/${first.id}` : "/dashboard");
     }
-  }, [loading, hasBrand, hasPulse, first]);
+  }, [loading, hasBrand, hasPulse, hasChannel, hasContent, first]);
 
   useEffect(() => {
     if (loading || typeof window === "undefined") return;
@@ -133,19 +176,35 @@ export default function WelcomePage() {
   const steps = [
     {
       id: "brand",
-      label: "Add your first brand",
-      description: "Create a brand profile — takes about a minute.",
+      label: "Add your brand",
+      description: "Tell us about your business — takes about 30 seconds.",
       done: hasBrand,
       href: "/dashboard/clients/new",
       action: "Add brand",
     },
     {
       id: "pulse",
-      label: "Run your first Pulse scan",
-      description: "See digital health across web, social, and brand signals.",
+      label: "See your health score",
+      description: "We scan your web + social presence and give you a score out of 100.",
       done: hasPulse,
       href: first ? `/dashboard/${first.id}/pulse` : "/dashboard/clients/new",
-      action: "Run Pulse",
+      action: "Run scan",
+    },
+    {
+      id: "channel",
+      label: "Connect a social account",
+      description: "Link one platform so we can post for you (LinkedIn, X, YouTube, or more).",
+      done: hasChannel,
+      href: first ? `/dashboard/${first.id}/channels` : "/dashboard/channels",
+      action: "Connect",
+    },
+    {
+      id: "first-post",
+      label: "Create your first post",
+      description: "Let AI write a post for you — review, edit, and schedule in one click.",
+      done: hasContent,
+      href: first ? `/dashboard/${first.id}/studio` : "/dashboard",
+      action: "Create post",
     },
   ];
 

@@ -76,10 +76,20 @@ export function PublishOutbox({
     }
   };
 
+  const copyForManualPost = async (item: OutboxItem) => {
+    const text = [item.title, item.caption].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      notify.success('Caption copied! Open the app and paste to post manually.');
+    } catch {
+      notify.error('Could not copy to clipboard');
+    }
+  };
+
   const queuePublish = async (item: OutboxItem, opts?: { resetFirst?: boolean }) => {
     const connId = item.connectionId || connections?.find((c) => c.platform === item.platform)?.id;
     if (!connId) {
-      notify.error(`No ${item.platform} connection found. Reconnect the channel first.`);
+      notify.error(`No ${item.platform} connection found. Use "Copy & post" to publish manually, or reconnect the channel.`);
       return;
     }
     setBusyIds((s) => new Set(s).add(item.id));
@@ -208,6 +218,16 @@ export function PublishOutbox({
                         Edit in calendar
                       </Link>
                     </>
+                  )}
+                  {(st === 'scheduled' || st === 'failed' || it.publishError) && !posted && (
+                    <button
+                      type="button"
+                      onClick={() => void copyForManualPost(it)}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-600 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                      title="Copy caption to clipboard and post manually on the platform"
+                    >
+                      Copy &amp; post
+                    </button>
                   )}
                   {(posted || st === 'failed' || it.publishError) && (
                     <button
