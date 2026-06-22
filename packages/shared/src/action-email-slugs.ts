@@ -14,6 +14,10 @@ export const ACTION_EMAIL_SLUGS = [
   "approval_decision",
   "scheduled_report",
   "publish_failed",
+  "referral_converted",
+  "onboarding_day2",
+  "onboarding_day5",
+  "launch_price_reminder",
 ] as const;
 
 export type ActionEmailSlug = (typeof ACTION_EMAIL_SLUGS)[number];

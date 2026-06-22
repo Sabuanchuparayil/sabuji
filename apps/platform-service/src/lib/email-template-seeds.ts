@@ -285,4 +285,84 @@ export const EMAIL_TEMPLATE_SEEDS: EmailTemplateSeed[] = [
       { preheader: "Publish failed on {{platform}}" }
     ),
   },
+  {
+    slug: "referral_converted",
+    name: "Referral converted",
+    description: "Sent to referrer when a referred business completes first payment.",
+    subject: "{{brand}}: Your referral just subscribed!",
+    category: "notification",
+    variables: ["referrerName", "referredName", "convertedCount", "freeMonthsGranted", "referralLink", "dashboardUrl", "brand"],
+    htmlBody: emailWrapper(
+      inner(
+        emailHeading("Referral reward"),
+        emailParagraph(
+          "Hi {{referrerName}}, <strong>{{referredName}}</strong> just subscribed to {{brand}} through your referral link."
+        ),
+        emailStatsTable([
+          { label: "Total conversions", value: "{{convertedCount}}" },
+          { label: "Free months earned this time", value: "{{freeMonthsGranted}}" },
+        ]),
+        emailParagraph("Keep sharing — they get Launch pricing and you earn rewards:"),
+        `<div style="margin:24px 0;">${ctaButton("{{referralLink}}", "Copy referral link")}</div>`,
+        `<div style="margin:12px 0;">${ctaButton("{{dashboardUrl}}", "View referral dashboard")}</div>`
+      ),
+      { preheader: "{{referredName}} subscribed via your link" }
+    ),
+  },
+  {
+    slug: "onboarding_day2",
+    name: "Onboarding day 2",
+    description: "REG-003: Second-day onboarding nudge after signup.",
+    subject: "{{brand}}: Complete your brand setup",
+    category: "onboarding",
+    variables: ["name", "agencyName", "dashboardUrl", "brand"],
+    htmlBody: emailWrapper(
+      inner(
+        emailHeading("You're almost there"),
+        emailParagraph(
+          "Hi {{name}}, your workspace <strong>{{agencyName}}</strong> is waiting. Connect your first brand and run a Pulse Check to see your score."
+        ),
+        `<div style="margin:24px 0;">${ctaButton("{{dashboardUrl}}", "Continue setup")}</div>`
+      ),
+      { preheader: "Finish setting up {{agencyName}}" }
+    ),
+  },
+  {
+    slug: "onboarding_day5",
+    name: "Onboarding day 5",
+    description: "REG-003: Fifth-day onboarding nudge with Pulse scan CTA.",
+    subject: "{{brand}}: See what's holding your score back",
+    category: "onboarding",
+    variables: ["name", "agencyName", "pulseScanUrl", "dashboardUrl", "brand"],
+    htmlBody: emailWrapper(
+      inner(
+        emailHeading("Unlock your full Pulse report"),
+        emailParagraph(
+          "Hi {{name}}, businesses like yours improve fastest when they act on Pulse gaps within the first week."
+        ),
+        `<div style="margin:24px 0;">${ctaButton("{{pulseScanUrl}}", "Run a free Pulse Check")}</div>`,
+        emailMutedText(`Already signed up? <a href="{{dashboardUrl}}">Open your dashboard</a>.`)
+      ),
+      { preheader: "Free Pulse Check for {{agencyName}}" }
+    ),
+  },
+  {
+    slug: "launch_price_reminder",
+    name: "Launch price ending reminder",
+    description: "Day 60/80 warning before Launch offer reverts to standard pricing.",
+    subject: "{{brand}}: Your Launch rate ends in {{daysRemaining}}",
+    category: "notification",
+    variables: ["name", "agencyName", "daysRemaining", "newPrice", "usageUrl", "brand"],
+    htmlBody: emailWrapper(
+      inner(
+        emailHeading("Launch pricing ending soon"),
+        emailParagraph(
+          "Hi {{name}}, your <strong>$19/month</strong> Launch rate for <strong>{{agencyName}}</strong> ends in <strong>{{daysRemaining}}</strong>. After 3 months, billing moves to <strong>{{newPrice}}/month</strong>."
+        ),
+        emailParagraph("No action needed — your plan continues automatically at the standard rate."),
+        `<div style="margin:24px 0;">${ctaButton("{{usageUrl}}", "View billing")}</div>`
+      ),
+      { preheader: "Launch rate ends in {{daysRemaining}}" }
+    ),
+  },
 ];

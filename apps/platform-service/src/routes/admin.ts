@@ -70,6 +70,17 @@ async function logAdminAction(
   });
 }
 
+/** GET /admin/gtm-metrics — AN-002 funnel KPIs */
+router.get("/gtm-metrics", async (_req, res) => {
+  try {
+    const { getGtmMetrics } = await import("../lib/gtm-metrics");
+    return res.json(await getGtmMetrics());
+  } catch (e) {
+    logPrismaError("[admin/gtm-metrics]", e);
+    return res.status(500).json({ error: "Failed to load GTM metrics" });
+  }
+});
+
 /** GET /admin/agencies */
 router.get("/agencies", async (req, res) => {
   try {

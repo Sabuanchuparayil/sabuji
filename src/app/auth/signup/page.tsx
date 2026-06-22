@@ -16,6 +16,7 @@ import {
   LAUNCH_OFFER_COUPON,
   LAUNCH_OFFER_PRICE_USD,
   LAUNCH_OFFER_REGULAR_PRICE_USD,
+  signupCouponForSource,
 } from '@/lib/launch-offer';
 
 function SignupForm() {
@@ -61,9 +62,9 @@ function SignupForm() {
 
   useEffect(() => {
     if (launchOfferActive && !couponCode.trim()) {
-      setCouponCode(LAUNCH_OFFER_COUPON);
+      setCouponCode(signupCouponForSource({ ref, plan: planParam, coupon: couponParam }));
     }
-  }, [launchOfferActive, couponCode]);
+  }, [launchOfferActive, couponCode, ref, planParam, couponParam]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

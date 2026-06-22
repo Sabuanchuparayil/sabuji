@@ -48,7 +48,19 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { plan, interval = "monthly", couponCode } = body as { plan?: string; interval?: "monthly" | "annual"; couponCode?: string };
+  const {
+    plan,
+    interval = "monthly",
+    couponCode,
+    bundleSeo,
+    ref: refFromBody,
+  } = body as {
+    plan?: string;
+    interval?: "monthly" | "annual";
+    couponCode?: string;
+    bundleSeo?: boolean;
+    ref?: string;
+  };
   if (!plan || typeof plan !== "string") {
     return NextResponse.json({ error: "plan required" }, { status: 400 });
   }
@@ -82,12 +94,50 @@ export async function POST(req: NextRequest) {
   const stripe = new Stripe(stripeSecret);
   const baseUrl = getBaseUrl().replace(/\/$/, "");
 
+  let refSlug = typeof refFromBody === "string" ? refFromBody.trim() : "";
+  if (!refSlug) {
+    try {
+      const internalToken = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+      const agencyHeaders: Record<string, string> = {};
+      if (internalToken) agencyHeaders["x-internal-token"] = internalToken;
+      const agencyRes = await fetch(`${platformUrl}/internal/agency/${encodeURIComponent(agencyId)}`, {
+        headers: agencyHeaders,
+        signal: AbortSignal.timeout(8000),
+      });
+      if (agencyRes.ok) {
+        const agencyData = (await agencyRes.json()) as { referredBy?: string | null };
+        if (agencyData.referredBy) {
+          const refAgencyRes = await fetch(
+            `${platformUrl}/internal/agency/${encodeURIComponent(agencyData.referredBy)}`,
+            { headers: agencyHeaders, signal: AbortSignal.timeout(8000) },
+          );
+          if (refAgencyRes.ok) {
+            const refAgency = (await refAgencyRes.json()) as { slug?: string };
+            if (refAgency.slug) refSlug = refAgency.slug;
+          }
+        }
+      }
+    } catch {
+      /* optional attribution metadata */
+    }
+  }
+
+  const isLaunchCoupon = (code: string) =>
+    code.trim().toUpperCase() === "LAUNCH19" || code.trim().toUpperCase() === "REFERRAL19";
+
   try {
     const checkoutParams: Stripe.Checkout.SessionCreateParams = {
       mode: "subscription",
       payment_method_types: ["card"],
       line_items: [{ price: priceId, quantity: 1 }],
-      metadata: { agencyId, plan, interval, ...(couponCode ? { couponCode } : {}) },
+      metadata: {
+        agencyId,
+        plan,
+        interval,
+        ...(couponCode ? { couponCode } : {}),
+        ...(refSlug ? { ref: refSlug } : {}),
+        ...(bundleSeo ? { bundleSeo: "true" } : {}),
+      },
       success_url: `${baseUrl}/dashboard/usage?subscription=success`,
       cancel_url: `${baseUrl}/pricing?cancelled=1`,
       subscription_data: { metadata: { agencyId, plan } },
@@ -122,7 +172,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (couponData.valid && couponData.discountType === "percent") {
-          const isLaunch = couponCode.trim().toUpperCase() === "LAUNCH19";
+          const isLaunch = isLaunchCoupon(couponCode);
           const stripeCoupon = await stripe.coupons.create({
             percent_off: couponData.discountValue,
             duration: isLaunch ? "repeating" : "once",
@@ -132,7 +182,7 @@ export async function POST(req: NextRequest) {
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
           checkoutParams.allow_promotion_codes = false;
         } else if (couponData.valid && couponData.discountType === "fixed_amount") {
-          const isLaunch = couponCode.trim().toUpperCase() === "LAUNCH19";
+          const isLaunch = isLaunchCoupon(couponCode);
           const stripeCoupon = await stripe.coupons.create({
             amount_off: Math.round(couponData.discountValue),
             currency: "usd",
@@ -149,6 +199,27 @@ export async function POST(req: NextRequest) {
         }
       }
     }
+
+    if (bundleSeo && couponCode && isLaunchCoupon(couponCode)) {
+      const platformName =
+        process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
+      checkoutParams.line_items = [
+        ...(checkoutParams.line_items ?? []),
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            product_data: {
+              name: `${platformName} — SEO Tools (Launch bundle)`,
+              description: "SEO Tools add-on at Launch bundle price ($5/mo instead of $9)",
+            },
+            unit_amount: 500,
+            recurring: { interval: "month" },
+          },
+        },
+      ];
+    }
+
     const session = await stripe.checkout.sessions.create(checkoutParams);
     if (!session.url) return NextResponse.json({ error: "Failed to create checkout session" }, { status: 500 });
     return NextResponse.json({ url: session.url });

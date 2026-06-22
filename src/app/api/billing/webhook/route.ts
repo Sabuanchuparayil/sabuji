@@ -69,6 +69,20 @@ export async function POST(req: NextRequest) {
     }
   };
 
+  const callPlatformJson = async (path: string, body: object): Promise<Record<string, unknown>> => {
+    const res = await fetch(`${platformUrl}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.error("Platform call failed:", path, res.status, text);
+      throw new Error(`Platform ${path} failed: ${res.status}`);
+    }
+    return (await res.json()) as Record<string, unknown>;
+  };
+
   const finishEvent = async (): Promise<NextResponse> => {
     const marked = await markStripeWebhookProcessed(event.id, event.type, {
       platformUrl,
@@ -123,41 +137,67 @@ export async function POST(req: NextRequest) {
               appliedTo: `subscription:${plan}`,
             }),
           }).catch((e) => console.warn("Coupon redemption tracking failed:", e));
+
+          const couponUpper = session.metadata.couponCode.trim().toUpperCase();
+          if (couponUpper === "LAUNCH19" || couponUpper === "REFERRAL19") {
+            await callPlatform("/internal/lifecycle/launch-start", { agencyId }).catch((e) =>
+              console.warn("Launch start tracking failed:", e),
+            );
+          }
+        }
+
+        if (session.metadata?.bundleSeo === "true") {
+          await callPlatform("/internal/addon/activate", {
+            agencyId,
+            addonSlug: "seo_tools",
+          }).catch((e) => console.warn("Bundle SEO activation failed:", e));
         }
 
         try {
+          let referrerAgencyId: string | null = null;
+
           const agencyRes = await fetch(`${platformUrl}/internal/agency/${encodeURIComponent(agencyId)}`, { headers });
           if (agencyRes.ok) {
             const agencyData = (await agencyRes.json()) as { referredBy?: string | null };
-            const referrerAgencyId = agencyData.referredBy?.trim();
-            if (referrerAgencyId && referrerAgencyId !== agencyId) {
-              await callPlatform("/internal/referral/reward", {
-                referrerAgencyId,
-                referredAgencyId: agencyId,
-                plan,
+            const fromReferredBy = agencyData.referredBy?.trim();
+            if (fromReferredBy && fromReferredBy !== agencyId) {
+              referrerAgencyId = fromReferredBy;
+            }
+          }
+
+          // Fallback only when agency.referredBy is unset — never reward twice for one subscription.
+          if (!referrerAgencyId && session.metadata?.ref) {
+            const refAgency = await fetch(
+              `${platformUrl}/internal/agency-by-slug/${encodeURIComponent(session.metadata.ref)}`,
+              { headers },
+            );
+            if (refAgency.ok) {
+              const referrer = (await refAgency.json()) as { id?: string };
+              if (referrer?.id && referrer.id !== agencyId) {
+                referrerAgencyId = referrer.id;
+              }
+            }
+          }
+
+          if (referrerAgencyId) {
+            const reward = await callPlatformJson("/internal/referral/reward", {
+              referrerAgencyId,
+              referredAgencyId: agencyId,
+              plan,
+            });
+            const creditCents = typeof reward.stripeCreditCents === "number" ? reward.stripeCreditCents : 0;
+            const stripeCustomerId =
+              typeof reward.stripeCustomerId === "string" ? reward.stripeCustomerId : null;
+            if (creditCents > 0 && stripeCustomerId) {
+              await stripe.customers.createBalanceTransaction(stripeCustomerId, {
+                amount: -creditCents,
+                currency: "usd",
+                description: "Referral reward — free month credit",
               });
             }
           }
         } catch (e) {
           console.warn("Referral reward on subscription failed:", e);
-        }
-
-        if (session.metadata?.ref) {
-          try {
-            const refAgency = await fetch(`${platformUrl}/internal/agency-by-slug/${encodeURIComponent(session.metadata.ref)}`, { headers });
-            if (refAgency.ok) {
-              const referrer = await refAgency.json();
-              if (referrer?.id && referrer.id !== agencyId) {
-                await callPlatform("/internal/referral/reward", {
-                  referrerAgencyId: referrer.id,
-                  referredAgencyId: agencyId,
-                  plan,
-                });
-              }
-            }
-          } catch (e) {
-            console.warn("Referral reward via metadata.ref failed:", e);
-          }
         }
       } else {
         const creditsStr = session.metadata?.credits;

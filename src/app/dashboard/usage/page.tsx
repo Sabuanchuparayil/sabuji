@@ -13,6 +13,11 @@ import {
   PLAN_MONTHLY_CREDITS,
   type CreditPack,
 } from "@/lib/plans-public-fallback";
+import {
+  LAUNCH_BUNDLE_SEO_PRICE_USD,
+  LAUNCH_BUNDLE_TOTAL_USD,
+  LAUNCH_OFFER_COUPON,
+} from "@/lib/launch-offer";
 import { Dialog } from "@/components/ui/Dialog";
 import { notify } from "@/lib/notify";
 import { gtagEvent } from "@/lib/analytics/gtag";
@@ -101,6 +106,7 @@ export default function UsagePage() {
   const [showPackPicker, setShowPackPicker] = useState(false);
   const [changingPlan, setChangingPlan] = useState(false);
   const [planInterval, setPlanInterval] = useState<"monthly" | "annual">("monthly");
+  const [launchBundleSeo, setLaunchBundleSeo] = useState(false);
 
   const [addons, setAddons] = useState<AddonStatus[]>([]);
   const [addonLoading, setAddonLoading] = useState<string | null>(null);
@@ -251,13 +257,19 @@ export default function UsagePage() {
     } catch { setTopupMessage("Failed to change plan."); } finally { setChangingPlan(false); }
   };
 
-  const handleSubscriptionCheckout = async (planSlug: string) => {
+  const handleSubscriptionCheckout = async (planSlug: string, bundleSeo = false) => {
     setChangingPlan(true);
     try {
+      const agencyPlan = data?.agency?.plan ?? "launch";
+      const useLaunchOffer = planSlug === "pro" && agencyPlan === "launch";
       const res = await apiFetch("/api/billing/subscription-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: planSlug, interval: planInterval }),
+        body: JSON.stringify({
+          plan: planSlug,
+          interval: planInterval,
+          ...(useLaunchOffer ? { couponCode: LAUNCH_OFFER_COUPON, bundleSeo: bundleSeo || launchBundleSeo } : {}),
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) window.location.href = json.url;
@@ -450,7 +462,11 @@ export default function UsagePage() {
               interval={planInterval}
               onIntervalChange={setPlanInterval}
               changing={changingPlan}
-              onSelectPlan={(slug) => isPlatformAdmin ? handleAdminPlanChange(slug) : handleSubscriptionCheckout(slug)}
+              launchBundleSeo={launchBundleSeo}
+              onLaunchBundleSeoChange={setLaunchBundleSeo}
+              onSelectPlan={(slug) =>
+                isPlatformAdmin ? handleAdminPlanChange(slug) : handleSubscriptionCheckout(slug, launchBundleSeo)
+              }
               onClose={() => setShowPlanPicker(false)}
             />
           )}
@@ -610,7 +626,7 @@ export default function UsagePage() {
 
 
 function PlanPickerModal({
-  plans, currentPlan, isPlatformAdmin, interval, onIntervalChange, changing, onSelectPlan, onClose,
+  plans, currentPlan, isPlatformAdmin, interval, onIntervalChange, changing, launchBundleSeo, onLaunchBundleSeoChange, onSelectPlan, onClose,
 }: {
   plans: AvailablePlan[];
   currentPlan: string;
@@ -618,6 +634,8 @@ function PlanPickerModal({
   interval: "monthly" | "annual";
   onIntervalChange: (v: "monthly" | "annual") => void;
   changing: boolean;
+  launchBundleSeo: boolean;
+  onLaunchBundleSeoChange: (v: boolean) => void;
   onSelectPlan: (slug: string) => void;
   onClose: () => void;
 }) {
@@ -631,6 +649,20 @@ function PlanPickerModal({
           <button type="button" onClick={() => onIntervalChange("monthly")} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${interval === "monthly" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"}`}>Monthly</button>
           <button type="button" onClick={() => onIntervalChange("annual")} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${interval === "annual" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"}`}>Annual (save ~20%)</button>
         </div>
+      )}
+      {!isPlatformAdmin && currentPlan === "launch" && (
+        <label className="flex items-start gap-3 mb-4 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/40 p-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={launchBundleSeo}
+            onChange={(e) => onLaunchBundleSeoChange(e.target.checked)}
+            className="mt-0.5 rounded border-slate-300"
+          />
+          <span className="text-indigo-900 dark:text-indigo-100">
+            Add SEO Tools for <strong>${LAUNCH_BUNDLE_SEO_PRICE_USD}/mo</strong> (normally $9) — Launch bundle total{" "}
+            <strong>${LAUNCH_BUNDLE_TOTAL_USD}/mo</strong>
+          </span>
+        </label>
       )}
       {plans.length === 0 ? (
         <p className="text-slate-500 dark:text-slate-400 text-sm text-center py-4">Loading plans...</p>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { messageFromApi } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { enterprisePlanMailto } from "@/lib/sales-mailto";
+import { gtagEvent } from "@/lib/analytics/gtag";
 import {
   PUBLIC_PLANS_FALLBACK,
   CREDIT_PACKS,
@@ -446,6 +447,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           <div className="shrink-0 flex flex-col sm:flex-row gap-3 lg:flex-col lg:items-stretch">
             <a
               href={enterprisePlanMailto()}
+              onClick={() => gtagEvent("demo_request", { source: "pricing_enterprise" })}
               className="inline-flex justify-center items-center px-6 py-3 rounded-xl font-semibold text-[15px] no-underline transition hover:opacity-95"
               style={
                 embedded

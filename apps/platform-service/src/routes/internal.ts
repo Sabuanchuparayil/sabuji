@@ -631,10 +631,13 @@ router.post("/referral/reward", async (req, res) => {
   if (!referrerAgencyId || !referredAgencyId) {
     return res.status(400).json({ error: "referrerAgencyId and referredAgencyId required" });
   }
+  if (referrerAgencyId === referredAgencyId) {
+    return res.status(400).json({ error: "Self-referral not allowed" });
+  }
 
   const referrer = await prisma.agency.findUnique({
     where: { id: referrerAgencyId },
-    select: { commissionPercent: true, commissionModel: true },
+    select: { commissionPercent: true, commissionModel: true, stripeCustomerId: true },
   });
 
   const existing = await prisma.referral.findFirst({
@@ -676,7 +679,26 @@ router.post("/referral/reward", async (req, res) => {
       },
     });
   }
-  return res.json({ ok: true });
+
+  const referredAgency = await prisma.agency.findUnique({
+    where: { id: referredAgencyId },
+    select: { name: true },
+  });
+
+  const { fulfilReferrerRewards } = await import("../lib/referral-rewards");
+  const rewards = await fulfilReferrerRewards({
+    referrerAgencyId,
+    referredAgencyId,
+    plan: String(plan ?? "pro"),
+    referredAgencyName: referredAgency?.name,
+  });
+
+  return res.json({
+    ok: true,
+    stripeCustomerId: referrer?.stripeCustomerId ?? null,
+    stripeCreditCents: rewards.stripeCreditCents,
+    rewards,
+  });
 });
 
 /** Admin-level provider chain: action assignments, then global configs (same as agency fallback). */
@@ -1046,6 +1068,27 @@ router.post("/prospect-scan", async (req, res) => {
     websiteUrl: result.websiteUrl,
     status: "complete",
   });
+});
+
+/** POST /internal/lifecycle/launch-start — record Launch offer subscription start for Day 60/80 emails. */
+router.post("/lifecycle/launch-start", async (req, res) => {
+  const { agencyId } = req.body ?? {};
+  if (!agencyId) return res.status(400).json({ error: "agencyId required" });
+  const { recordLaunchSubscriptionStart } = await import("../lib/lifecycle-emails");
+  await recordLaunchSubscriptionStart(String(agencyId));
+  return res.json({ ok: true });
+});
+
+/** POST /internal/cron/lifecycle-emails — onboarding drip + launch price reminders (Day 60/80). */
+router.post("/cron/lifecycle-emails", async (_req, res) => {
+  try {
+    const { runLifecycleEmailsCron } = await import("../lib/lifecycle-emails");
+    const stats = await runLifecycleEmailsCron();
+    return res.json({ ok: true, stats });
+  } catch (e) {
+    svcLog.error("[cron/lifecycle-emails]", e);
+    return res.status(500).json({ error: "Lifecycle emails cron failed" });
+  }
 });
 
 /** POST /internal/data-retention/run - Prune stale audit logs, webhook events, notifications. */
