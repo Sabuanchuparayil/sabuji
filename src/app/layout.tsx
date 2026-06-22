@@ -5,6 +5,7 @@ import { SessionProvider } from "@/components/providers/SessionProvider";
 import { CsrfProvider } from "@/components/providers/CsrfProvider";
 import { LocaleProvider } from "@/components/providers/LocaleProvider";
 import { WebVitalsReporter } from "@/components/analytics/WebVitalsReporter";
+import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { PwaRegister } from "@/components/PwaRegister";
 import { getServerBranding } from "@/lib/server-branding";
 
@@ -95,6 +96,7 @@ export default async function RootLayout({
             </CsrfProvider>
           </LocaleProvider>
           <WebVitalsReporter />
+          <GoogleAnalytics />
           <PwaRegister />
         </SessionProvider>
       </body>

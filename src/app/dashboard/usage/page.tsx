@@ -15,6 +15,7 @@ import {
 } from "@/lib/plans-public-fallback";
 import { Dialog } from "@/components/ui/Dialog";
 import { notify } from "@/lib/notify";
+import { gtagEvent } from "@/lib/analytics/gtag";
 
 export type UsageType =
   | "clients"
@@ -125,6 +126,7 @@ export default function UsagePage() {
 
   useEffect(() => {
     if (subscriptionParam === "success") {
+      gtagEvent("paid_conversion", { source: "stripe_checkout" });
       setTopupMessage("Subscription activated! Your plan has been updated.");
       window.history.replaceState({}, "", "/dashboard/usage");
       apiFetch("/api/agency/usage").then((res) => (res.ok ? res.json() : null)).then((d) => d && setData(d)).catch(() => {

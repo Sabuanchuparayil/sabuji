@@ -149,40 +149,19 @@ export function PulseTeaserView({ data }: { data: PulseTeaserData }) {
           </div>
         </div>
 
-        {/* Breakdown bars */}
-        {bd && (
-          <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6 mb-8">
-            <h2 className="text-sm font-bold text-white mb-5">Score Breakdown</h2>
-            <div className="space-y-4">
-              {Object.entries(bd).map(([key, val]) => {
-                if (val == null) return null;
-                return (
-                  <DimensionBar
-                    key={key}
-                    label={DIMENSION_LABELS[key] ?? key}
-                    value={val}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-4 mb-10">
-          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center">
-            <p className="text-3xl font-extrabold text-emerald-400 tabular-nums">
-              {data.strengthCount}
-            </p>
-            <p className="text-xs font-medium text-emerald-300 mt-1">Strengths found</p>
-          </div>
-          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-5 text-center">
-            <p className="text-3xl font-extrabold text-amber-400 tabular-nums">
-              {data.gapCount}
-            </p>
-            <p className="text-xs font-medium text-amber-300 mt-1">Gaps identified</p>
-          </div>
+        {/* Pre-registration gate: score + one-line severity only (REG-001) */}
+        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6 mb-8 text-center">
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Your score is <strong className="text-white">{data.presenceScore}/100</strong>
+            {" — "}
+            <span className="capitalize">{data.scoreLabel ?? (data.presenceScore < 40 ? "Critical" : data.presenceScore < 60 ? "Needs work" : "Strong")}</span>
+          </p>
+          <p className="text-xs text-slate-500 mt-3">
+            Sign up free to unlock sub-scores, competitor benchmarks, recommendations, and your improvement roadmap.
+          </p>
         </div>
+
+        {/* Full breakdown hidden until registration — see dashboard Pulse Report */}
 
         {/* Trend */}
         {data.trend && (
@@ -198,7 +177,7 @@ export function PulseTeaserView({ data }: { data: PulseTeaserData }) {
         <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-500/15 to-violet-500/10 p-6 sm:p-8 text-center">
           <p className="text-sm text-slate-300 mb-5">{data.cta}</p>
           <Link
-            href="/pulse-scan"
+            href="/auth/signup?plan=launch&coupon=LAUNCH19"
             className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/30 hover:from-indigo-500 hover:to-violet-500 transition-all"
           >
             <svg
@@ -214,7 +193,7 @@ export function PulseTeaserView({ data }: { data: PulseTeaserData }) {
                 d="M13 10V3L4 14h7v7l9-11h-7z"
               />
             </svg>
-            Run your own free Pulse Check
+            Get your full report free
           </Link>
         </div>
 

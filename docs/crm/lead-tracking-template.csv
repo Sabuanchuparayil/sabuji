@@ -1,0 +1,10 @@
+Lead ID,Date Added,Business Name,Contact Name,Phone/WhatsApp,Source,Lead Status,Pulse Check Score,Demo Date,Plan Subscribed,Payment Confirmed (Y/N),Commission Earned,Personal Network Flag (Y/N),Network Bonus (AED),Notes
+L-001,2026-06-22,Example Cafe,Ahmed Ali,+971501234567,Cold Call,Pulse Check Sent,22,,,,,,,
+L-002,2026-06-22,Example Salon,Sara Khan,+971509876543,Referral,Interested,35,,,,,,,
+
+Instructions:
+- Source: Cold Call | LinkedIn | Personal Network | Referral | Inbound
+- Lead Status: New | Pulse Check Sent | Interested | Demo Booked | Demo Attended | Converted | Lost
+- Commission (auto): Launch=52 | Starter=107 | Pro=245 | Enterprise=548 (AED)
+- Network Bonus: 50 AED when Personal Network Flag = Y
+- Import this CSV into Google Sheets and add formulas in Commission Earned column

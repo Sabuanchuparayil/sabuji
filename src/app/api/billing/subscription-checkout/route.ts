@@ -122,18 +122,22 @@ export async function POST(req: NextRequest) {
         }
 
         if (couponData.valid && couponData.discountType === "percent") {
+          const isLaunch = couponCode.trim().toUpperCase() === "LAUNCH19";
           const stripeCoupon = await stripe.coupons.create({
             percent_off: couponData.discountValue,
-            duration: "once",
+            duration: isLaunch ? "repeating" : "once",
+            ...(isLaunch ? { duration_in_months: 3 } : {}),
             name: `Coupon ${couponCode}`,
           });
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
           checkoutParams.allow_promotion_codes = false;
         } else if (couponData.valid && couponData.discountType === "fixed_amount") {
+          const isLaunch = couponCode.trim().toUpperCase() === "LAUNCH19";
           const stripeCoupon = await stripe.coupons.create({
             amount_off: Math.round(couponData.discountValue),
             currency: "usd",
-            duration: "once",
+            duration: isLaunch ? "repeating" : "once",
+            ...(isLaunch ? { duration_in_months: 3 } : {}),
             name: `Coupon ${couponCode}`,
           });
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];

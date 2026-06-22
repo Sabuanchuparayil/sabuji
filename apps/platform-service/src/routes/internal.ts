@@ -70,7 +70,7 @@ router.get("/agency/:agencyId", async (req, res) => {
   const { agencyId } = req.params;
   const agency = await prisma.agency.findUnique({
     where: { id: agencyId },
-    select: { id: true, name: true, slug: true, plan: true, credits: true, stripeCustomerId: true, stripeSubscriptionId: true, suspended: true },
+    select: { id: true, name: true, slug: true, plan: true, credits: true, stripeCustomerId: true, stripeSubscriptionId: true, suspended: true, referredBy: true },
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
   return res.json(agency);

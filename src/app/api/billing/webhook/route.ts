@@ -125,12 +125,29 @@ export async function POST(req: NextRequest) {
           }).catch((e) => console.warn("Coupon redemption tracking failed:", e));
         }
 
+        try {
+          const agencyRes = await fetch(`${platformUrl}/internal/agency/${encodeURIComponent(agencyId)}`, { headers });
+          if (agencyRes.ok) {
+            const agencyData = (await agencyRes.json()) as { referredBy?: string | null };
+            const referrerAgencyId = agencyData.referredBy?.trim();
+            if (referrerAgencyId && referrerAgencyId !== agencyId) {
+              await callPlatform("/internal/referral/reward", {
+                referrerAgencyId,
+                referredAgencyId: agencyId,
+                plan,
+              });
+            }
+          }
+        } catch (e) {
+          console.warn("Referral reward on subscription failed:", e);
+        }
+
         if (session.metadata?.ref) {
           try {
             const refAgency = await fetch(`${platformUrl}/internal/agency-by-slug/${encodeURIComponent(session.metadata.ref)}`, { headers });
             if (refAgency.ok) {
               const referrer = await refAgency.json();
-              if (referrer?.id) {
+              if (referrer?.id && referrer.id !== agencyId) {
                 await callPlatform("/internal/referral/reward", {
                   referrerAgencyId: referrer.id,
                   referredAgencyId: agencyId,
@@ -139,7 +156,7 @@ export async function POST(req: NextRequest) {
               }
             }
           } catch (e) {
-            console.warn("Referral reward on subscription failed:", e);
+            console.warn("Referral reward via metadata.ref failed:", e);
           }
         }
       } else {

@@ -1,4 +1,9 @@
 import type { Client } from "@/types/client-detail";
+import {
+  buildFeatureMappingLine,
+  buildPulseConversionSectionsHtml,
+} from "@/lib/pulse-report-conversion";
+import { launchOfferSignupUrl } from "@/lib/launch-offer";
 
 export function escapeHtml(str: unknown): string {
   if (str == null) return '';
@@ -15,7 +20,7 @@ export function buildPulseReportPrintHtml(
   client: Client,
   score: number,
   breakdown: Record<string, unknown>,
-  _opts?: { agencyName?: string },
+  _opts?: { agencyName?: string; qrDataUri?: string; baseUrl?: string },
 ): string {
   const r = client.pulseReport!;
   const rd = r.rawDimensions ?? (breakdown as Record<string, unknown>).rawDimensions ?? {} as Record<string, unknown>;
@@ -44,7 +49,7 @@ export function buildPulseReportPrintHtml(
         <div class="card improvement section-block" style="background:#fef3c7;padding:0.75rem;margin:0.5rem 0;border-radius:0.5rem;border-left:3px solid #f59e0b">
           <p style="margin:0;font-weight:600">${i.platform ? `[${esc(i.platform)}] ` : ''}${esc(i.area)}</p>
           ${i.detail ? `<p style="margin:0.25rem 0 0;font-size:0.85rem;color:#64748b">${esc(i.detail)}</p>` : ''}
-          ${i.recommendation ? `<p style="margin:0.5rem 0 0;font-size:0.9rem;border-top:1px solid #fde68a;padding-top:0.5rem"><strong>Recommendation:</strong> ${esc(i.recommendation)}</p>` : ''}
+          ${i.recommendation ? `<p style="margin:0.5rem 0 0;font-size:0.9rem;border-top:1px solid #fde68a;padding-top:0.5rem"><strong>Recommendation:</strong> ${esc(i.recommendation)}</p>${buildFeatureMappingLine(i.recommendation, esc)}` : ''}
           ${i.priority ? `<span style="display:inline-block;margin-top:0.25rem;font-size:0.75rem;padding:0.125rem 0.5rem;border-radius:0.25rem;background:#fde68a;color:#92400e">${esc(i.priority)} priority</span>` : ''}
         </div>
       `).join('')}
@@ -52,6 +57,28 @@ export function buildPulseReportPrintHtml(
   };
 
   const narrativeHtml = r.narrative ? `<div class="section-block" style="background:#eff6ff;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #bfdbfe;border-left:3px solid #3b82f6"><p style="margin:0;font-size:0.9rem;color:#1e40af;font-weight:600">Executive Summary</p><p style="margin:0.5rem 0 0;font-size:0.9rem;color:#1e3a5f;line-height:1.6">${esc(r.narrative)}</p></div>` : '';
+
+  const benchmarkMedian = typeof (r as { benchmarkMedian?: number }).benchmarkMedian === 'number'
+    ? (r as { benchmarkMedian: number }).benchmarkMedian
+    : 58;
+  const baseUrl = (_opts?.baseUrl ?? 'https://www.sabujipro.com').replace(/\/$/, '');
+  const signupUrl = `${baseUrl}${launchOfferSignupUrl({ scanId: undefined })}`;
+  const { page1Extras, closingSections } = buildPulseConversionSectionsHtml({
+    score: r.score ?? score,
+    industry: client.industry ?? undefined,
+    location: client.businessLocation ?? (r as { market?: string }).market ?? undefined,
+    benchmarkMedian,
+    rawDims: {
+      website: typeof dims.website === 'number' ? dims.website : 0,
+      social: typeof dims.social === 'number' ? dims.social : 0,
+      brand: typeof dims.brand === 'number' ? dims.brand : 0,
+    },
+    contentFlaws: r.contentFlaws,
+    generatedAt: r.generatedAt,
+    signupUrl,
+    qrDataUri: _opts?.qrDataUri,
+    esc,
+  });
 
   const contentFlawsHtml = (r.contentFlaws && r.contentFlaws.length > 0) ? `
     <h2 style="font-size:1.1rem;color:#be123c;margin:1.5rem 0 0.75rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.25rem">Content Flaws</h2>
@@ -158,10 +185,11 @@ export function buildPulseReportPrintHtml(
 
     <div style="background:#f8fafc;padding:1rem;border-radius:0.5rem;margin-bottom:1.5rem;border:1px solid #e2e8f0">
       <p style="margin:0;font-size:0.9rem"><strong>${esc(r.clientName ?? client.businessName)}</strong>${r.websiteUrl ? ` · ${esc(r.websiteUrl)}` : ''}</p>
-      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''} — Website: ${typeof dims.website === 'number' ? dims.website : 0}, Social: ${typeof dims.social === 'number' ? dims.social : 0}, Brand: ${typeof dims.brand === 'number' ? dims.brand : 0}</p>
+      <p style="margin:0.5rem 0 0;font-size:0.9rem">Presence score: <strong style="color:#4f46e5">${r.score ?? score}/100</strong>${r.scoreLabel ? ` (${r.scoreLabel})` : ''}</p>
     </div>
 
     ${narrativeHtml}
+    ${page1Extras}
     ${scanCov}
     ${footprintHtml}
     ${compHtml}
@@ -189,6 +217,8 @@ export function buildPulseReportPrintHtml(
     ${contentFlawsHtml}
     ${areasHtml}
     ${socialReachHtml}
+
+    ${closingSections}
 
     ${printSourcesNote ? `<p style="margin-top:1.5rem;font-size:0.75rem;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:0.75rem">Some data sources encountered temporary issues during this scan. Re-run Pulse for updated coverage.</p>` : ''}
   `;

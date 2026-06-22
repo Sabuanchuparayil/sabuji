@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
+import { gtagEvent } from "@/lib/analytics/gtag";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
@@ -75,6 +76,7 @@ function PulseScanContent() {
       return;
     }
     setStage("seo");
+    gtagEvent("pulse_check_start", { source: "pulse_scan" });
     const timers = [
       setTimeout(() => setStage("social"), 900),
       setTimeout(() => setStage("score"), 1800),
@@ -120,6 +122,11 @@ function PulseScanContent() {
         breakdown: typeof data.breakdown === 'object' && data.breakdown !== null ? (data.breakdown as Record<string, number>) : undefined,
       });
       setStage("done");
+      gtagEvent("pulse_check_complete", {
+        source: "pulse_scan",
+        score: Math.round(scoreVal),
+        scan_id: data.id as string,
+      });
     } catch {
       timers.forEach(clearTimeout);
       setError("Network error. Please try again.");
@@ -135,7 +142,7 @@ function PulseScanContent() {
   const scoreColor = score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-400" : "text-rose-400";
 
   const signupAfterScanHref = (() => {
-    const params = new URLSearchParams({ ref: "pulse-scan" });
+    const params = new URLSearchParams({ ref: "pulse-scan", plan: "launch", coupon: "LAUNCH19" });
     if (email.trim().length > 0) params.set("email", email.trim());
     if (result?.id) params.set("scanId", result.id);
     return `/auth/signup?${params.toString()}`;

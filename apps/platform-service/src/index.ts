@@ -141,6 +141,9 @@ const server = app.listen(Number(port), "0.0.0.0", () => {
   import("./lib/ensure-email-templates")
     .then(({ ensureEmailTemplatesSeeded }) => ensureEmailTemplatesSeeded())
     .catch((err) => svcLog.warn("[email-templates] seed failed:", err instanceof Error ? err.message : err));
+  import("./lib/ensure-launch-coupon")
+    .then(({ ensureLaunchCouponSeeded }) => ensureLaunchCouponSeeded())
+    .catch((err) => svcLog.warn("[launch-coupon] seed failed:", err instanceof Error ? err.message : err));
 
   const retentionMs = 24 * 60 * 60 * 1000;
   const runRetention = () => {

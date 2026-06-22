@@ -10,6 +10,13 @@ import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
 import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
+import { gtagEvent } from '@/lib/analytics/gtag';
+import {
+  isLaunchOfferParam,
+  LAUNCH_OFFER_COUPON,
+  LAUNCH_OFFER_PRICE_USD,
+  LAUNCH_OFFER_REGULAR_PRICE_USD,
+} from '@/lib/launch-offer';
 
 function SignupForm() {
   const brand = useAuthBranding();
@@ -34,6 +41,9 @@ function SignupForm() {
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const router = useRouter();
   const ref = searchParams.get('ref') ?? '';
+  const planParam = searchParams.get('plan') ?? '';
+  const couponParam = searchParams.get('coupon') ?? '';
+  const launchOfferActive = isLaunchOfferParam(planParam, couponParam);
   const emailFromQuery = searchParams.get('email') ?? '';
   const pulseLeadParam = searchParams.get('pulseLead') ?? '';
   const scanIdFromQuery = searchParams.get('scanId') ?? '';
@@ -48,6 +58,12 @@ function SignupForm() {
     password: true,
     minLength: 8,
   });
+
+  useEffect(() => {
+    if (launchOfferActive && !couponCode.trim()) {
+      setCouponCode(LAUNCH_OFFER_COUPON);
+    }
+  }, [launchOfferActive, couponCode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -223,6 +239,10 @@ function SignupForm() {
       body: JSON.stringify({ email, password }),
     });
     if (loginRes.ok) {
+      gtagEvent('registration_complete', {
+        source: ref ? 'referral' : pulseLeadToken ? 'pulse_lead' : scanIdFromQuery ? 'pulse_scan' : 'direct',
+        ...(ref ? { referrer_slug: ref } : {}),
+      });
       router.push(pulseClientId ? `/dashboard/${pulseClientId}` : '/dashboard/welcome');
     } else {
       router.push('/auth/login');
@@ -324,6 +344,16 @@ function SignupForm() {
       </Link>
       <form onSubmit={handleSubmit} className="w-full max-w-md p-8 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-6">Create your account</h1>
+        {launchOfferActive ? (
+          <div className="mb-6 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 px-4 py-3 text-sm text-indigo-900 dark:text-indigo-100">
+            <p className="font-semibold">Launch offer applied</p>
+            <p className="mt-1 text-indigo-800 dark:text-indigo-200">
+              <span className="text-lg font-bold">${LAUNCH_OFFER_PRICE_USD}/mo</span>
+              <span className="line-through opacity-60 ml-2">${LAUNCH_OFFER_REGULAR_PRICE_USD}/mo</span>
+              <span className="block text-xs mt-1 opacity-80">First 3 months on Pro — then standard pricing</span>
+            </p>
+          </div>
+        ) : null}
 
         {pulseLeadToken && (
           <div className="mb-5 flex items-center gap-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3">
