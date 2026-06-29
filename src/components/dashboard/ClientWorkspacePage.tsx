@@ -531,6 +531,8 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
                   platformStrategies={client.marketingStrategy?.platformStrategies as Record<string, { tactics?: string[]; contentTypes?: string[]; frequency?: string; bestTimes?: string; postsPerWeek?: number }> | null}
                   aiImageBrandHint={buildAiImageBrandHint({
                     industry: client.industry,
+                    businessName: client.businessName,
+                    businessDescription: client.businessDescription,
                     businessLocation: client.businessLocation,
                     serviceArea: client.serviceArea,
                     targetGeographies: client.targetGeographies,
@@ -547,6 +549,8 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
                 canEdit={canEdit}
                 aiBrandHint={buildAiImageBrandHint({
                   industry: client.industry,
+                  businessName: client.businessName,
+                  businessDescription: client.businessDescription,
                   businessLocation: client.businessLocation,
                   serviceArea: client.serviceArea,
                   targetGeographies: client.targetGeographies,

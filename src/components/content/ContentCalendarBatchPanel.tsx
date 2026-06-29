@@ -131,6 +131,8 @@ export function ContentCalendarBatchPanel({
   const handleBatchGenerate = async (days: number) => {
     setBatchLoading(true);
     setError('');
+    const pollIntervalMs = 3000;
+    const maxPolls = 400; // up to ~20 minutes for large batches
     try {
       let payload: Record<string, unknown>;
       if (mode === 'recommended' && slots.length > 0) {
@@ -139,27 +141,63 @@ export function ContentCalendarBatchPanel({
         const weeks = Math.max(1, Math.ceil(days / 7));
         payload = { platform, count: 7 * weeks, spreadDays: days, language, autoGenerateMedia };
       }
-      const res = await apiFetch(`/api/clients/${clientId}/content/batch`, {
+      const res = await apiFetch(`/api/clients/${clientId}/content/batch-async`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        onCreated();
-        notify.success('Content batch generated');
-        try {
-          if (!localStorage.getItem('sabuji_referral_prompt_v1')) {
-            localStorage.setItem('sabuji_referral_prompt_v1', '1');
-            notify.message('Share Sabuji with a colleague', {
-              description: 'Earn rewards when teammates join your workspace.',
-              action: { label: 'Referrals', onClick: () => { window.location.href = '/dashboard/referrals'; } },
-            });
-          }
-        } catch { /* ignore */ }
+      const enqueue = (await res.json().catch(() => ({}))) as {
+        jobId?: string;
+        status?: string;
+        error?: string;
+        hint?: string;
+      };
+      if (!res.ok) {
+        const msg = parseApiError(res, enqueue);
+        const hint = typeof enqueue?.hint === 'string' ? enqueue.hint : '';
+        setError(hint ? `${msg} (${hint})` : msg);
         return;
       }
-      const data = await res.json().catch(() => ({}));
-      setError(parseApiError(res, data));
+      if (!enqueue.jobId) {
+        setError('Could not queue content generation. Please try again.');
+        return;
+      }
+
+      for (let polls = 0; polls < maxPolls; polls += 1) {
+        const jobRes = await apiFetch(`/api/clients/${clientId}/content/jobs/${enqueue.jobId}`);
+        const job = (await jobRes.json().catch(() => ({}))) as {
+          status?: string;
+          createdCount?: number;
+          errorMessage?: string | null;
+        };
+        if (!jobRes.ok) {
+          setError(parseApiError(jobRes, job as { error?: string }));
+          return;
+        }
+        const st = job.status ?? '';
+        if (st === 'failed') {
+          setError(job.errorMessage?.trim() || 'Content generation failed');
+          return;
+        }
+        if (st === 'completed') {
+          onCreated();
+          const count = typeof job.createdCount === 'number' ? job.createdCount : totalPosts || undefined;
+          notify.success(count ? `${count} posts generated` : 'Content batch generated');
+          try {
+            if (!localStorage.getItem('sabuji_referral_prompt_v1')) {
+              localStorage.setItem('sabuji_referral_prompt_v1', '1');
+              notify.message('Share Sabuji with a colleague', {
+                description: 'Earn rewards when teammates join your workspace.',
+                action: { label: 'Referrals', onClick: () => { window.location.href = '/dashboard/referrals'; } },
+              });
+            }
+          } catch { /* ignore */ }
+          return;
+        }
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
+      }
+      onCreated();
+      setError('Generation is taking longer than expected. Your calendar was refreshed — more posts may still appear shortly.');
     } finally {
       setBatchLoading(false);
     }
@@ -302,7 +340,7 @@ export function ContentCalendarBatchPanel({
             disabled={batchLoading || slots.length === 0}
             className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
           >
-            {batchLoading ? 'Generating…' : `Generate ${totalPosts} posts across ${slots.length} platform${slots.length !== 1 ? 's' : ''}`}
+            {batchLoading ? 'Generating… (may take several minutes)' : `Generate ${totalPosts} posts across ${slots.length} platform${slots.length !== 1 ? 's' : ''}`}
           </button>
         </>
       ) : (

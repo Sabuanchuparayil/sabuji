@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/lib/pulse-report-print";
-import { formatImplementationTimeline, formatStrategyFieldValue } from "@/lib/strategy-field-format";
+import { formatImplementationTimeline, formatStrategyFieldValue, parseBudgetAllocation, formatBudgetAllocationValue } from "@/lib/strategy-field-format";
 
 type Strategy = {
   strategyTitle: string;
@@ -120,12 +120,15 @@ export function buildStrategyPrintHtml(
   }
 
   if (Object.keys(ba).length > 0) {
-    html += `<h2>Budget Allocation</h2><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem">`;
-    for (const [key, val] of Object.entries(ba)) {
+    const budgetEntries = parseBudgetAllocation(ba);
+    html += `<h2>Budget Allocation</h2><p style="color:#64748b;font-size:0.85rem;margin:-0.5rem 0 1rem">Recommended split of your monthly marketing budget</p>`;
+    html += `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem">`;
+    for (const entry of budgetEntries) {
+      const display = formatBudgetAllocationValue(entry) || fmtVal(ba[entry.key]);
       html += `
         <div class="card" style="background:#f8fafc;padding:0.75rem;border-radius:0.5rem;border:1px solid #e2e8f0">
-          <p style="font-size:0.75rem;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 0.25rem">${esc(fmtKey(key))}</p>
-          <p style="font-weight:600;margin:0">${esc(fmtVal(val))}</p>
+          <p style="font-size:0.8rem;color:#334155;margin:0 0 0.25rem">${esc(entry.label)}</p>
+          <p style="font-weight:700;font-size:1.1rem;color:#4f46e5;margin:0">${esc(display)}</p>
         </div>
       `;
     }

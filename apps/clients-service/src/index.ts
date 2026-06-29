@@ -22,7 +22,8 @@ import { activityRoutes } from "./routes/activity";
 import { prisma } from "./lib/db";
 import { runVideoJobWorker } from "./routes/video-creatives";
 import { runStrategyJobWorker } from "./routes/strategy";
-import { startVideoJobWorker, startStrategyJobWorker } from "./lib/job-queue";
+import { runContentBatchJobWorker } from "./routes/content";
+import { startVideoJobWorker, startStrategyJobWorker, startContentBatchJobWorker } from "./lib/job-queue";
 
 process.on("unhandledRejection", (reason) => {
   baseLogger.error(
@@ -117,6 +118,7 @@ const server = app.listen(Number(port), "0.0.0.0", () => {
   baseLogger.info({ port, service: "clients-service", aiConfigured }, "listening");
   startVideoJobWorker(runVideoJobWorker);
   startStrategyJobWorker(runStrategyJobWorker);
+  startContentBatchJobWorker(runContentBatchJobWorker);
 });
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 601_000;

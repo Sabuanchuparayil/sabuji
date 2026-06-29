@@ -3,6 +3,8 @@
  * @see apps/clients-service/src/routes/content.ts (calendar generation)
  */
 
+import { inferProductVisualSubject } from "./brand-image-context";
+
 export function stripInternalMediaPromptsFromCaption(caption: string): string {
   const lower = caption.toLowerCase();
   // Quick early exit for clean captions
@@ -89,6 +91,7 @@ export function buildOptimizedImagePromptFromPost(params: {
   contentFormat?: string;
   businessName?: string;
   industry?: string;
+  businessDescription?: string;
   brandTone?: string;
 }): string {
   const lines: string[] = [];
@@ -128,6 +131,18 @@ export function buildOptimizedImagePromptFromPost(params: {
   // Brand context
   if (params.businessName) {
     lines.push(`Brand: ${params.businessName}${params.industry ? ` (${params.industry})` : ""}`);
+  }
+
+  const productSubject = inferProductVisualSubject({
+    industry: params.industry,
+    businessName: params.businessName,
+    businessDescription: params.businessDescription,
+    title: params.title,
+    caption: params.caption,
+  });
+  if (productSubject) {
+    lines.push(`Hero visual subject: ${productSubject}`);
+    lines.push("- The image must clearly relate to the brand's product or service — not generic unrelated imagery");
   }
 
   if (params.brandTone) {

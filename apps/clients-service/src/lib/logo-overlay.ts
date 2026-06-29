@@ -1,14 +1,14 @@
 import sharp from "sharp";
 
 const DOWNLOAD_TIMEOUT = 15_000;
-const LOGO_MAX_RATIO = 0.12;
-const LOGO_PADDING_RATIO = 0.04;
-const LOGO_MIN_PX = 40;
+const LOGO_MAX_RATIO = 0.2;
+const LOGO_PADDING_RATIO = 0.035;
+const LOGO_MIN_PX = 72;
 
 /**
  * Programmatically overlay a brand logo onto a generated image.
  * The logo is placed in the bottom-right corner at a tasteful size
- * (max 15% of the shorter image dimension) with slight padding.
+ * (max 20% of the shorter image dimension) with slight padding.
  *
  * Returns a base64 data URI of the composited PNG.
  */

@@ -86,6 +86,7 @@ model Client {
   creatives           Creative[]
   videoGenerationJobs VideoGenerationJob[]
   strategyGenerationJobs StrategyGenerationJob[]
+  contentBatchJobs ContentBatchJob[]
   connectedPlatforms   PlatformConnection[]
   approvalRequests    ApprovalRequest[]
   clientShares        ClientShare[]
@@ -217,6 +218,27 @@ model StrategyGenerationJob {
   requestBody     Json?
   creditCost      Int      @default(0)
   strategyId      String?
+  errorMessage    String?  @db.Text
+  errorCode       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([clientId, status])
+  @@index([agencyId, status])
+  @@schema("clients")
+}
+
+/** Async AI content batch generation; polled until completed or failed. */
+model ContentBatchJob {
+  id              String   @id @default(cuid())
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  agencyId        String?
+  createdByUserId String?
+  status          String   @default("pending") // pending | processing | completed | failed
+  requestBody     Json?
+  creditCost      Int      @default(0)
+  createdCount    Int      @default(0)
   errorMessage    String?  @db.Text
   errorCode       String?
   createdAt       DateTime @default(now())

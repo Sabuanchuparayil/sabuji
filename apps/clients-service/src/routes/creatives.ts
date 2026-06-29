@@ -141,6 +141,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
       select: {
         businessName: true,
         industry: true,
+        businessDescription: true,
         brandKit: true,
         businessLocation: true,
         serviceArea: true,
@@ -153,6 +154,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
   const imageCtx: ClientImageContext = {
     name: clientRow?.businessName ?? null,
     industry: clientRow?.industry ?? null,
+    businessDescription: clientRow?.businessDescription ?? null,
     brandKit: clientRow?.brandKit ?? null,
     businessLocation: clientRow?.businessLocation ?? null,
     serviceArea: clientRow?.serviceArea ?? null,
@@ -165,6 +167,7 @@ router.post("/generate", aiRateLimit("creatives_generate"), async (req: any, res
     {
       name: imageCtx.name,
       industry: imageCtx.industry,
+      businessDescription: imageCtx.businessDescription,
       brandKit: imageCtx.brandKit,
       businessLocation: imageCtx.businessLocation,
       serviceArea: imageCtx.serviceArea,

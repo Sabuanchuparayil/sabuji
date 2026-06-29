@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { buildStrategyPrintHtml } from '@/lib/strategy-report-print';
 import { escapeHtml } from '@/lib/pulse-report-print';
-import { formatImplementationTimeline, formatStrategyFieldValue } from '@/lib/strategy-field-format';
+import { formatImplementationTimeline, formatStrategyFieldValue, parseBudgetAllocation, formatBudgetPercent, formatBudgetAllocationValue } from '@/lib/strategy-field-format';
 
 interface StrategyDisplayProps {
   clientId: string;
@@ -275,6 +275,8 @@ export function StrategyDisplay({
     strategy.budgetAllocation && typeof strategy.budgetAllocation === 'object'
       ? (strategy.budgetAllocation as Record<string, unknown>)
       : {};
+  const budgetEntries = parseBudgetAllocation(budgetAllocation);
+  const budgetBarColors = ['bg-indigo-500', 'bg-violet-500', 'bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-rose-500'];
   const expectedResults =
     strategy.expectedResults && typeof strategy.expectedResults === 'object'
       ? (strategy.expectedResults as Record<string, unknown>)
@@ -489,17 +491,17 @@ export function StrategyDisplay({
             <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.executiveSummary}</p>
           </div>
           {strategy.targetAudienceProfile && (
-            <CollapsibleSection title="Target Audience" defaultOpen={false}>
+            <CollapsibleSection title="Target Audience">
               <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.targetAudienceProfile}</p>
             </CollapsibleSection>
           )}
           {strategy.competitorAnalysis && (
-            <CollapsibleSection title="Competitor Analysis" defaultOpen={false}>
+            <CollapsibleSection title="Competitor Analysis">
               <p className="text-sm whitespace-pre-wrap leading-relaxed">{strategy.competitorAnalysis}</p>
             </CollapsibleSection>
           )}
           {(strategy.contentThemes ?? []).filter(Boolean).length > 0 && (
-            <CollapsibleSection title="Content Themes" defaultOpen={false}>
+            <CollapsibleSection title="Content Themes">
               <ul className="list-disc pl-6 text-sm space-y-1">
                 {(strategy.contentThemes ?? []).filter(Boolean).map((theme, i) => (
                   <li key={i}>{typeof theme === 'string' ? theme : String(theme ?? '')}</li>
@@ -508,7 +510,7 @@ export function StrategyDisplay({
             </CollapsibleSection>
           )}
           {strategy.contentPillars && strategy.contentPillars.length > 0 && (
-            <CollapsibleSection title="Content Pillars" defaultOpen={false}>
+            <CollapsibleSection title="Content Pillars">
               <div className="space-y-3">
                 {strategy.contentPillars.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
                   <div key={i} className="p-4 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-100 dark:border-slate-800">
@@ -523,7 +525,7 @@ export function StrategyDisplay({
             </CollapsibleSection>
           )}
           {(strategy.keyMessages ?? []).filter(Boolean).length > 0 && (
-            <CollapsibleSection title="Key Messages" defaultOpen={false}>
+            <CollapsibleSection title="Key Messages">
               <ul className="list-disc pl-6 text-sm space-y-1">
                 {(strategy.keyMessages ?? []).filter(Boolean).map((msg, i) => (
                   <li key={i}>{typeof msg === 'string' ? msg : String(msg ?? '')}</li>
@@ -532,7 +534,7 @@ export function StrategyDisplay({
             </CollapsibleSection>
           )}
           {Object.keys(platformStrategies).length > 0 && (
-            <CollapsibleSection title="Platform Strategies" defaultOpen={false}>
+            <CollapsibleSection title="Platform Strategies">
               <div className="space-y-4">
                 {Object.entries(platformStrategies).map(([platform, data]) => (
                   <div key={platform} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg">
@@ -561,20 +563,55 @@ export function StrategyDisplay({
               </div>
             </CollapsibleSection>
           )}
-          {Object.keys(budgetAllocation).length > 0 && (
-            <CollapsibleSection title="Budget Allocation" defaultOpen={false}>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {Object.entries(budgetAllocation).map(([key, val]) => (
-                  <div key={key} className="bg-gray-50 dark:bg-slate-950 rounded-xl p-4 border border-gray-100 dark:border-slate-800">
-                    <p className="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-1">{key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}</p>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 whitespace-pre-wrap">{formatStrategyFieldValue(val)}</p>
+          {budgetEntries.length > 0 && (
+            <CollapsibleSection title="Budget Allocation" subtitle="Recommended split of your monthly marketing budget">
+              <div className="space-y-5">
+                {budgetEntries.some((e) => e.percent != null) && (
+                  <div>
+                    <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      {budgetEntries.filter((e) => e.percent != null).map((entry, i) => (
+                        <div
+                          key={entry.key}
+                          className={`${budgetBarColors[i % budgetBarColors.length]} transition-all`}
+                          style={{ width: `${Math.max(0, Math.min(100, entry.percent ?? 0))}%` }}
+                          title={`${entry.label}: ${formatBudgetPercent(entry.percent ?? 0)}`}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Percentages show how to divide your monthly budget across categories.</p>
                   </div>
-                ))}
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {budgetEntries.map((entry, i) => (
+                    <div key={entry.key} className="rounded-xl border border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-950 p-4">
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <p className="text-sm font-medium text-gray-900 dark:text-slate-100">{entry.label}</p>
+                        <p className="text-lg font-bold tabular-nums text-indigo-600 dark:text-indigo-400 shrink-0">
+                          {entry.percent != null ? formatBudgetPercent(entry.percent) : formatBudgetAllocationValue(entry) || '—'}
+                        </p>
+                      </div>
+                      {entry.percent != null && (
+                        <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${budgetBarColors[i % budgetBarColors.length]}`}
+                            style={{ width: `${Math.max(0, Math.min(100, entry.percent))}%` }}
+                          />
+                        </div>
+                      )}
+                      {entry.monthlyAmount != null && entry.percent == null && (
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">${entry.monthlyAmount.toLocaleString()}/mo</p>
+                      )}
+                      {entry.detail && (
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{entry.detail}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </CollapsibleSection>
           )}
           {Object.keys(expectedResults).length > 0 && (
-            <CollapsibleSection title="Expected Results" defaultOpen={false}>
+            <CollapsibleSection title="Expected Results">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {Object.entries(expectedResults).map(([key, val]) => (
                   <div key={key} className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
@@ -585,7 +622,7 @@ export function StrategyDisplay({
               </div>
             </CollapsibleSection>
           )}
-          <CollapsibleSection title="Implementation Timeline" defaultOpen={false}>
+          <CollapsibleSection title="Implementation Timeline">
             {timelineText ? (
               <p className="text-sm whitespace-pre-wrap">{timelineText}</p>
             ) : (
@@ -593,7 +630,7 @@ export function StrategyDisplay({
             )}
           </CollapsibleSection>
           {strategy.keyMilestones && strategy.keyMilestones.length > 0 && (
-            <CollapsibleSection title="Key Milestones" defaultOpen={false}>
+            <CollapsibleSection title="Key Milestones">
               <ul className="list-disc pl-6 text-sm space-y-1">
                 {strategy.keyMilestones.filter(Boolean).map((m, i) => (
                   <li key={i}>{typeof m === 'string' ? m : String(m ?? '')}</li>
@@ -602,7 +639,7 @@ export function StrategyDisplay({
             </CollapsibleSection>
           )}
           {strategy.predictions && strategy.predictions.length > 0 && (
-            <CollapsibleSection title="Predictions" defaultOpen={false}>
+            <CollapsibleSection title="Predictions">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {strategy.predictions.filter((p): p is NonNullable<typeof p> => p != null).map((p, i) => (
                   <div key={i} className="p-4 bg-gray-50 dark:bg-slate-950 rounded-lg">

@@ -25,12 +25,83 @@ export type BrandKitJson = {
 export type ClientImageContext = {
   name: string | null;
   industry: string | null;
+  businessDescription: string | null;
   brandKit: unknown;
   businessLocation: string | null;
   serviceArea: string | null;
   targetGeographies: string[];
   logoUrl: string | null;
 };
+
+const PRODUCT_VISUAL_PATTERNS: Array<{ pattern: RegExp; subject: string }> = [
+  {
+    pattern: /\b(e-?scooter|electric scooter|ev scooter|scooter)\b/i,
+    subject:
+      "a sleek modern electric scooter as the central hero product in an urban lifestyle scene — the scooter must be the clear focal point, not a generic unrelated vehicle",
+  },
+  {
+    pattern: /\b(electric vehicle|ev\b|e-bike|ebike|electric bike)\b/i,
+    subject:
+      "the brand's electric mobility product as the hero subject — realistic product-focused composition, not generic unrelated transport",
+  },
+  {
+    pattern: /\b(restaurant|cafe|café|dining|food menu|cuisine)\b/i,
+    subject: "appetizing food and dining atmosphere that matches the brand's cuisine and venue style",
+  },
+  {
+    pattern: /\b(salon|spa|beauty|haircut|skincare)\b/i,
+    subject: "a polished beauty or wellness service scene aligned with the brand's offerings",
+  },
+  {
+    pattern: /\b(clinic|hospital|healthcare|medical|doctor)\b/i,
+    subject: "a trustworthy healthcare or wellness scene relevant to the brand's services",
+  },
+  {
+    pattern: /\b(fashion|apparel|clothing|boutique|wear)\b/i,
+    subject: "on-brand fashion or apparel styled for the brand's target audience",
+  },
+];
+
+const INDUSTRY_HERO_SUBJECTS: Record<string, string> = {
+  automotive:
+    "the brand's vehicle or mobility product as the hero subject — show a realistic product scene, not unrelated generic transport",
+  mobility:
+    "the brand's electric scooter or mobility product as the central hero — urban lifestyle context with the product clearly visible",
+  transportation:
+    "the brand's primary mobility product prominently featured in a realistic use-case scene",
+  ev: "a modern electric vehicle or scooter as the hero product, styled for the brand's market",
+};
+
+/** Infer what the image should prominently feature based on brand + post context. */
+export function inferProductVisualSubject(params: {
+  industry?: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
+  title?: string | null;
+  caption?: string | null;
+}): string | null {
+  const corpus = [params.businessDescription, params.businessName, params.title, params.caption, params.industry]
+    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+    .join(" ");
+
+  if (!corpus.trim()) return null;
+
+  for (const { pattern, subject } of PRODUCT_VISUAL_PATTERNS) {
+    if (pattern.test(corpus)) return subject;
+  }
+
+  const industryKey = (params.industry ?? "").toLowerCase().trim();
+  for (const [key, subject] of Object.entries(INDUSTRY_HERO_SUBJECTS)) {
+    if (industryKey.includes(key)) return subject;
+  }
+
+  const desc = params.businessDescription?.trim();
+  if (desc && desc.length >= 20) {
+    return `Hero subject must directly relate to this business and its products/services: ${desc.slice(0, 280)}${desc.length > 280 ? "…" : ""}`;
+  }
+
+  return null;
+}
 
 /**
  * Appends market/geography and brand palette hints so generated imagery aligns with the client's positioning.
@@ -46,6 +117,21 @@ export function buildEnrichedImagePrompt(
   const lines: string[] = [];
 
   if (ctx.industry?.trim()) lines.push(`Industry: ${ctx.industry.trim()}`);
+
+  const productSubject = inferProductVisualSubject({
+    industry: ctx.industry,
+    businessName: ctx.name,
+    businessDescription: ctx.businessDescription,
+    caption: userPrompt,
+  });
+  if (productSubject) {
+    lines.push(`Hero visual subject: ${productSubject}`);
+    lines.push(
+      "The main focus must match the brand's actual product or service category — avoid generic stock imagery unrelated to the business.",
+    );
+  } else if (ctx.businessDescription?.trim()) {
+    lines.push(`Business context: ${ctx.businessDescription.trim().slice(0, 300)}${ctx.businessDescription.length > 300 ? "…" : ""}`);
+  }
 
   if (kit?.primaryColor) {
     const colors = [kit.primaryColor, kit.secondaryColor, kit.accentColor].filter(Boolean).join(", ");

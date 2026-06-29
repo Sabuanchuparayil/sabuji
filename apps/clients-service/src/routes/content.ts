@@ -41,6 +41,7 @@ import {
   hasBlockingComplianceFlags,
   type ComplianceFlag,
 } from "../lib/regulatory-content-scan";
+import { enqueueContentBatchJob } from "../lib/job-queue";
 import { getClientMarket } from "../lib/pulse-engine";
 
 const router = Router({ mergeParams: true });
@@ -344,6 +345,7 @@ async function generateCalendarAutoImage(params: {
       select: {
         businessName: true,
         industry: true,
+        businessDescription: true,
         brandKit: true,
         businessLocation: true,
         serviceArea: true,
@@ -356,6 +358,7 @@ async function generateCalendarAutoImage(params: {
   const imageCtx: ClientImageContext = {
     name: clientRow?.businessName ?? null,
     industry: clientRow?.industry ?? null,
+    businessDescription: clientRow?.businessDescription ?? null,
     brandKit: clientRow?.brandKit ?? null,
     businessLocation: clientRow?.businessLocation ?? null,
     serviceArea: clientRow?.serviceArea ?? null,
@@ -367,6 +370,7 @@ async function generateCalendarAutoImage(params: {
     {
       name: imageCtx.name,
       industry: imageCtx.industry,
+      businessDescription: imageCtx.businessDescription,
       brandKit: imageCtx.brandKit,
       businessLocation: imageCtx.businessLocation,
       serviceArea: imageCtx.serviceArea,
@@ -894,6 +898,246 @@ function buildSlots(
   });
 }
 
+export class ContentBatchError extends Error {
+  status: number;
+  code?: string;
+  hint?: string;
+  constructor(message: string, status = 500, code?: string, hint?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.hint = hint;
+  }
+}
+
+/** Core batch generation logic (sync route + async worker). */
+async function executeContentBatch(params: {
+  clientId: string;
+  agencyId: string | null;
+  userId: string;
+  body: Record<string, unknown>;
+  creditsPreDeducted?: boolean;
+  reservedCredits?: number;
+}) {
+  const { clientId, agencyId, userId, body, creditsPreDeducted, reservedCredits } = params;
+  const client = await prisma.client.findFirst({
+    where: { id: clientId },
+    include: { marketingStrategy: true },
+  });
+  if (!client) throw new ContentBatchError("Client not found", 404);
+
+  const spreadDays = Math.max(1, Math.min(90, Number(body.spreadDays) || 7));
+  const themes =
+    Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
+      ? client.marketingStrategy!.contentThemes
+      : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
+  const keyMessages = Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : [];
+  const tone = client.brandTone ?? "professional";
+  const batchLanguage = normalizeLanguageCode(
+    (typeof body.language === "string" ? body.language : undefined) ??
+      (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en"),
+  );
+  const batchBrandKit = typeof client.brandKit === "object" && client.brandKit ? (client.brandKit as Record<string, unknown>) : {};
+  const batchVoiceDna =
+    (batchBrandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
+
+  const platformStrategies =
+    client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
+      ? (client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number; contentTypes?: string[] }>)
+      : null;
+
+  const autoGenerateMedia = body.autoGenerateMedia === true;
+  const slots = buildSlots(body, platformStrategies, themes, spreadDays);
+  const totalCount = Math.min(slots.length, 60);
+  const slotsForBatch = slots.slice(0, totalCount);
+  const estimatedMediaCredits = autoGenerateMedia ? estimateBatchMediaCredits(slotsForBatch).totalCredits : 0;
+  const requiredPoolCredits = reservedCredits ?? totalCount + estimatedMediaCredits;
+
+  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  if (agencyId && !creditsPreDeducted) {
+    const now = new Date();
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const contentThisMonth = await prisma.contentItem.count({
+      where: { client: { agencyId }, createdAt: { gte: startOfMonth } },
+    });
+    const limitCheck = await checkContentLimit(agencyId, contentThisMonth + totalCount);
+    if (!limitCheck.allowed) throw new ContentBatchError(limitCheck.reason ?? "Content limit reached", 403);
+    const checkRes = await internalFetch(`${url}/internal/credits/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agencyId, required: requiredPoolCredits }),
+    });
+    const checkData = await checkRes.json();
+    if (!checkData.allowed) {
+      throw new ContentBatchError(
+        checkData.reason ?? "Insufficient credits",
+        402,
+        "INSUFFICIENT_CREDITS",
+        autoGenerateMedia
+          ? `Batch needs ~${totalCount} content credit(s) plus ~${estimatedMediaCredits} for optional AI media (images/videos).`
+          : undefined,
+      );
+    }
+    const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
+    });
+    if (!deductRes.ok) {
+      throw new ContentBatchError(
+        (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits",
+        402,
+        "INSUFFICIENT_CREDITS",
+      );
+    }
+  }
+
+  const created: Awaited<ReturnType<typeof prisma.contentItem.create>>[] = [];
+  const startDate = new Date();
+  startDate.setHours(10, 0, 0, 0);
+  let mediaCreditsUsed = 0;
+  const batchStylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
+  const usedHooks: string[] = [];
+
+  for (let i = 0; i < totalCount; i++) {
+    const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
+    const storedFormat = formatForStorage(contentFormat);
+    try {
+      const scheduledFor = new Date(startDate);
+      scheduledFor.setDate(startDate.getDate() + dayOffset);
+      const generated = await generateContent({
+        agencyId,
+        platform,
+        contentFormat: storedFormat,
+        contentTheme: theme,
+        businessDescription: client.businessDescription,
+        targetAudience: client.targetAudience,
+        tone,
+        goal: "engagement",
+        keyMessages: keyMessages.length > 0 ? keyMessages : undefined,
+        language: batchLanguage,
+        brandVoiceDna: batchVoiceDna,
+        stylePreset: batchStylePreset || undefined,
+        avoidHooks: usedHooks.length > 0 ? usedHooks : undefined,
+        batchPosition: i,
+      });
+
+      const hookPhrase = extractHookPhrase(generated.caption);
+      if (hookPhrase && !usedHooks.includes(hookPhrase)) usedHooks.push(hookPhrase);
+
+      const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
+      let item = await prisma.contentItem.create({
+        data: {
+          clientId,
+          contentType: storedFormat,
+          platform,
+          title: generated.title ?? theme,
+          caption: generated.caption,
+          contentTheme: theme,
+          cta: generated.cta,
+          hashtags: generated.hashtags ?? [],
+          scheduledFor: batchScheduledFor,
+          status: batchScheduledFor ? "scheduled" : "draft",
+        },
+      });
+
+      if (autoGenerateMedia) {
+        const fmt = normalizeContentFormat(storedFormat);
+        let imageUrl: string | null = null;
+        let videoUrl: string | null = null;
+        if (fmt === "image_post" || fmt === "carousel") {
+          imageUrl = await generateCalendarAutoImage({
+            clientId,
+            agencyId,
+            userId,
+            platform,
+            contentFormat: storedFormat,
+            title: item.title,
+            caption: generated.caption,
+            theme,
+            creditsPreDeducted: true,
+          });
+          if (imageUrl) mediaCreditsUsed += getCreditWeight("creatives_generate");
+        } else if (fmt === "video" || fmt === "reel") {
+          videoUrl = await generateCalendarAutoVideo({
+            clientId,
+            agencyId,
+            userId,
+            platform,
+            contentFormat: storedFormat,
+            title: item.title,
+            caption: generated.caption,
+            creditsPreDeducted: true,
+          });
+          if (videoUrl) mediaCreditsUsed += getCreditWeight("video_generate");
+        }
+        if (imageUrl || videoUrl) {
+          item = await prisma.contentItem.update({
+            where: { id: item.id },
+            data: {
+              ...(imageUrl ? { imageUrl } : {}),
+              ...(videoUrl ? { videoUrl } : {}),
+            },
+          });
+        }
+      }
+
+      created.push(item);
+    } catch (itemErr) {
+      svcLog.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);
+      break;
+    }
+  }
+
+  const contentCreditsUsed = created.length;
+  const totalCreditsUsed = contentCreditsUsed + mediaCreditsUsed;
+  const refundAmount = requiredPoolCredits - totalCreditsUsed;
+
+  if (created.length === 0) {
+    if (agencyId) {
+      await internalFetch(`${url}/internal/credits/refund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
+      }).catch(() => {});
+    }
+    throw new ContentBatchError("Failed to generate any content", 500, "BATCH_EMPTY");
+  }
+
+  if (agencyId && refundAmount > 0) {
+    await internalFetch(`${url}/internal/credits/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agencyId, amount: refundAmount }),
+    }).catch(() => {});
+  }
+
+  if (agencyId) recordUsage(agencyId, "content_batch", created.length);
+  incrementClientSpent(clientId, created.length);
+  void (async () => {
+    const { sendActionEmail, fetchUserById, getAppBase, buildAppLink, shouldSendContentGeneratedEmail } =
+      await import("../lib/send-action-email");
+    if (!shouldSendContentGeneratedEmail(userId, clientId, created.length)) return;
+    const creator = await fetchUserById(userId);
+    if (!creator?.email) return;
+    const appBase = await getAppBase();
+    const platforms = [...new Set(created.map((c) => c.platform))].join(", ");
+    await sendActionEmail({
+      slug: "content_generated",
+      to: creator.email,
+      variables: {
+        name: creator.name || "there",
+        brandName: client.businessName ?? "Brand",
+        platform: platforms || "social",
+        postCount: String(created.length),
+        studioUrl: buildAppLink(appBase, `/dashboard/${clientId}/studio`),
+      },
+    });
+  })().catch(() => {});
+
+  return created;
+}
+
 /** POST /clients/:clientId/content/batch — agency only; supports multi-platform strategy-driven generation */
 router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
   extendRequestTimeout(req, 600_000);
@@ -902,41 +1146,57 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
     const { clientId } = req.params;
     const allowed = await canAccessClient(req.user, clientId);
     if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+    const created = await executeContentBatch({
+      clientId,
+      agencyId: req.user.agencyId ?? null,
+      userId: req.user.sub ?? req.user.id ?? "system",
+      body: req.body ?? {},
+    });
+    return res.status(201).json(created);
+  } catch (e) {
+    if (e instanceof ContentBatchError) {
+      return res.status(e.status).json({ error: e.message, code: e.code, hint: e.hint });
+    }
+    svcLog.error("Batch content error:", e);
+    const { status, body } = contentAiErrorPayload(e);
+    return res.status(status).json(body);
+  }
+});
+
+/** POST /clients/:clientId/content/batch-async — queue job; poll GET /jobs/:jobId */
+router.post("/batch-async", aiRateLimit("content_batch"), async (req: any, res) => {
+  if (!canEditAsAgency(req.user)) return res.status(403).json({ error: "Only agency editors can generate batch content" });
+  const { clientId } = req.params;
+  const allowed = await canAccessClient(req.user, clientId);
+  if (!allowed) return res.status(404).json({ error: "Client not found" });
+
+  const body = req.body ?? {};
+  const agencyId = req.user.agencyId ?? null;
+  let creditCost = 0;
+
+  try {
     const client = await prisma.client.findFirst({
       where: { id: clientId },
       include: { marketingStrategy: true },
     });
     if (!client) return res.status(404).json({ error: "Client not found" });
 
-    const body = req.body ?? {};
     const spreadDays = Math.max(1, Math.min(90, Number(body.spreadDays) || 7));
-
-    const themes = Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
-      ? client.marketingStrategy!.contentThemes
-      : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
-    const keyMessages = Array.isArray(client.marketingStrategy?.keyMessages) ? client.marketingStrategy!.keyMessages : [];
-    const tone = client.brandTone ?? "professional";
-    const batchLanguage = normalizeLanguageCode(
-      body.language ?? (Array.isArray(client.languages) && client.languages.length > 0 ? client.languages[0] : "en"),
-    );
-    const batchBrandKit = (typeof client.brandKit === "object" && client.brandKit) ? client.brandKit as Record<string, unknown> : {};
-    const batchVoiceDna = (batchBrandKit.voiceDna as { toneAttributes?: string[]; vocabulary?: { preferred?: string[]; avoid?: string[] } }) ?? null;
-
-    const platformStrategies = (client.marketingStrategy?.platformStrategies &&
-      typeof client.marketingStrategy.platformStrategies === "object")
-      ? client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number; contentTypes?: string[] }>
-      : null;
-
+    const themes =
+      Array.isArray(client.marketingStrategy?.contentThemes) && client.marketingStrategy!.contentThemes.length > 0
+        ? client.marketingStrategy!.contentThemes
+        : ["Brand story", "Engagement", "Education", "Promotion", "Community"];
+    const platformStrategies =
+      client.marketingStrategy?.platformStrategies && typeof client.marketingStrategy.platformStrategies === "object"
+        ? (client.marketingStrategy.platformStrategies as Record<string, { postsPerWeek?: number; contentTypes?: string[] }>)
+        : null;
     const autoGenerateMedia = body.autoGenerateMedia === true;
-
     const slots = buildSlots(body, platformStrategies, themes, spreadDays);
     const totalCount = Math.min(slots.length, 60);
-    const slotsForBatch = slots.slice(0, totalCount);
-    const estimatedMediaCredits = autoGenerateMedia ? estimateBatchMediaCredits(slotsForBatch).totalCredits : 0;
-    const requiredPoolCredits = totalCount + estimatedMediaCredits;
+    const estimatedMediaCredits = autoGenerateMedia ? estimateBatchMediaCredits(slots.slice(0, totalCount)).totalCredits : 0;
+    creditCost = totalCount + estimatedMediaCredits;
 
-    const agencyId = req.user.agencyId;
-    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
     if (agencyId) {
       const now = new Date();
       const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -945,10 +1205,12 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       });
       const limitCheck = await checkContentLimit(agencyId, contentThisMonth + totalCount);
       if (!limitCheck.allowed) return res.status(403).json({ error: limitCheck.reason });
+
+      const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
       const checkRes = await internalFetch(`${url}/internal/credits/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, required: requiredPoolCredits }),
+        body: JSON.stringify({ agencyId, required: creditCost }),
       });
       const checkData = await checkRes.json();
       if (!checkData.allowed) {
@@ -962,167 +1224,101 @@ router.post("/batch", aiRateLimit("content_batch"), async (req: any, res) => {
       const deductRes = await internalFetch(`${url}/internal/credits/deduct`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
+        body: JSON.stringify({ agencyId, amount: creditCost }),
       });
-      if (!deductRes.ok) return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
-    }
-
-    const created: Awaited<ReturnType<typeof prisma.contentItem.create>>[] = [];
-    const startDate = new Date();
-    startDate.setHours(10, 0, 0, 0);
-
-    const userId = req.user.sub ?? req.user.id ?? "system";
-    let mediaCreditsUsed = 0;
-
-    const batchStylePreset = await getOrCompileStyleLockPreset(clientId).catch(() => "");
-
-    // Track used hooks to avoid repetition across batch
-    const usedHooks: string[] = [];
-
-    for (let i = 0; i < totalCount; i++) {
-      const { platform, dayOffset, theme, contentFormat } = slotsForBatch[i];
-      const storedFormat = formatForStorage(contentFormat);
-      try {
-        const scheduledFor = new Date(startDate);
-        scheduledFor.setDate(startDate.getDate() + dayOffset);
-        const generated = await generateContent({
-          agencyId: req.user.agencyId ?? null,
-          platform,
-          contentFormat: storedFormat,
-          contentTheme: theme,
-          businessDescription: client.businessDescription,
-          targetAudience: client.targetAudience,
-          tone,
-          goal: "engagement",
-          keyMessages: keyMessages.length > 0 ? keyMessages : undefined,
-          language: batchLanguage,
-          brandVoiceDna: batchVoiceDna,
-          stylePreset: batchStylePreset || undefined,
-          avoidHooks: usedHooks.length > 0 ? usedHooks : undefined,
-          batchPosition: i,
-        });
-
-        // Track the hook phrase from this post to avoid in future posts
-        const hookPhrase = extractHookPhrase(generated.caption);
-        if (hookPhrase && !usedHooks.includes(hookPhrase)) {
-          usedHooks.push(hookPhrase);
-        }
-        const batchScheduledFor = spreadDays > 0 ? scheduledFor : null;
-        let item = await prisma.contentItem.create({
-          data: {
-            clientId,
-            contentType: storedFormat,
-            platform,
-            title: generated.title ?? theme,
-            caption: generated.caption,
-            contentTheme: theme,
-            cta: generated.cta,
-            hashtags: generated.hashtags ?? [],
-            scheduledFor: batchScheduledFor,
-            status: batchScheduledFor ? "scheduled" : "draft",
-          },
-        });
-
-        if (autoGenerateMedia) {
-          const fmt = normalizeContentFormat(storedFormat);
-          let imageUrl: string | null = null;
-          let videoUrl: string | null = null;
-          if (fmt === "image_post" || fmt === "carousel") {
-            imageUrl = await generateCalendarAutoImage({
-              clientId,
-              agencyId,
-              userId,
-              platform,
-              contentFormat: storedFormat,
-              title: item.title,
-              caption: generated.caption,
-              theme,
-              creditsPreDeducted: true,
-            });
-            if (imageUrl) mediaCreditsUsed += getCreditWeight("creatives_generate");
-          } else if (fmt === "video" || fmt === "reel") {
-            videoUrl = await generateCalendarAutoVideo({
-              clientId,
-              agencyId,
-              userId,
-              platform,
-              contentFormat: storedFormat,
-              title: item.title,
-              caption: generated.caption,
-              creditsPreDeducted: true,
-            });
-            if (videoUrl) mediaCreditsUsed += getCreditWeight("video_generate");
-          }
-          if (imageUrl || videoUrl) {
-            item = await prisma.contentItem.update({
-              where: { id: item.id },
-              data: {
-                ...(imageUrl ? { imageUrl } : {}),
-                ...(videoUrl ? { videoUrl } : {}),
-              },
-            });
-          }
-        }
-
-        created.push(item);
-      } catch (itemErr) {
-        svcLog.error(`Batch item ${i + 1}/${totalCount} failed:`, itemErr);
-        break;
+      if (!deductRes.ok) {
+        return res.status(402).json({ error: (await deductRes.json().catch(() => ({}))).error ?? "Insufficient credits" });
       }
     }
-
-    const contentCreditsUsed = created.length;
-    const totalCreditsUsed = contentCreditsUsed + mediaCreditsUsed;
-    const refundAmount = requiredPoolCredits - totalCreditsUsed;
-
-    if (created.length === 0) {
-      if (agencyId) {
-        await internalFetch(`${url}/internal/credits/refund`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agencyId, amount: requiredPoolCredits }),
-        }).catch(() => {});
-      }
-      return res.status(500).json({ error: "Failed to generate any content" });
-    }
-
-    if (agencyId && refundAmount > 0) {
-      await internalFetch(`${url}/internal/credits/refund`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount: refundAmount }),
-      }).catch(() => {});
-    }
-
-    if (agencyId) recordUsage(agencyId, "content_batch", created.length);
-    incrementClientSpent(clientId, created.length);
-    void (async () => {
-      const { sendActionEmail, fetchUserById, getAppBase, buildAppLink, shouldSendContentGeneratedEmail } =
-        await import("../lib/send-action-email");
-      if (!shouldSendContentGeneratedEmail(req.user.sub, clientId, created.length)) return;
-      const creator = await fetchUserById(req.user.sub);
-      if (!creator?.email) return;
-      const appBase = await getAppBase();
-      const platforms = [...new Set(created.map((c) => c.platform))].join(", ");
-      await sendActionEmail({
-        slug: "content_generated",
-        to: creator.email,
-        variables: {
-          name: creator.name || "there",
-          brandName: client.businessName ?? "Brand",
-          platform: platforms || "social",
-          postCount: String(created.length),
-          studioUrl: buildAppLink(appBase, `/dashboard/${clientId}/studio`),
-        },
-      });
-    })().catch(() => {});
-    return res.status(201).json(created);
   } catch (e) {
-    svcLog.error("Batch content error:", e);
-    const { status, body } = contentAiErrorPayload(e);
-    return res.status(status).json(body);
+    svcLog.error("[content/batch-async] preflight failed:", e);
+    return res.status(503).json({ error: "Could not start batch generation. Please try again." });
+  }
+
+  try {
+    const job = await prisma.contentBatchJob.create({
+      data: {
+        clientId,
+        agencyId,
+        createdByUserId: req.user.sub,
+        status: "pending",
+        requestBody: body,
+        creditCost,
+      },
+    });
+
+    void enqueueContentBatchJob(job.id, () => runContentBatchJobWorker(job.id));
+    return res.status(202).json({ jobId: job.id, status: "pending" });
+  } catch (e) {
+    svcLog.error("[content/batch-async] job create failed:", e);
+    if (agencyId && creditCost > 0) {
+      await refundCredits(agencyId, creditCost).catch(() => {});
+    }
+    return res.status(503).json({ error: "Could not start batch generation. Please try again." });
   }
 });
+
+/** GET /clients/:clientId/content/jobs/:jobId — poll async content batch job */
+router.get("/jobs/:jobId", async (req: any, res) => {
+  if (!isAgencyUser(req.user)) return res.status(403).json({ error: "Forbidden" });
+  const allowed = await canAccessClient(req.user, req.params.clientId);
+  if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const job = await prisma.contentBatchJob.findFirst({
+    where: { id: req.params.jobId, clientId: req.params.clientId },
+  });
+  if (!job) return res.status(404).json({ error: "Job not found" });
+
+  return res.json({
+    id: job.id,
+    status: job.status,
+    createdCount: job.createdCount,
+    errorMessage: job.errorMessage,
+    errorCode: job.errorCode,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  });
+});
+
+export async function runContentBatchJobWorker(jobId: string): Promise<void> {
+  const job = await prisma.contentBatchJob.findUnique({ where: { id: jobId } });
+  if (!job || job.status !== "pending") return;
+
+  await prisma.contentBatchJob.update({
+    where: { id: jobId },
+    data: { status: "processing" },
+  });
+
+  const body =
+    job.requestBody && typeof job.requestBody === "object" && !Array.isArray(job.requestBody)
+      ? (job.requestBody as Record<string, unknown>)
+      : {};
+
+  try {
+    const created = await executeContentBatch({
+      clientId: job.clientId,
+      agencyId: job.agencyId,
+      userId: job.createdByUserId ?? "system",
+      body,
+      creditsPreDeducted: job.creditCost > 0,
+      reservedCredits: job.creditCost,
+    });
+    await prisma.contentBatchJob.update({
+      where: { id: jobId },
+      data: { status: "completed", createdCount: created.length, errorMessage: null, errorCode: null },
+    });
+  } catch (e) {
+    const err = e instanceof ContentBatchError ? e : null;
+    await prisma.contentBatchJob.update({
+      where: { id: jobId },
+      data: {
+        status: "failed",
+        errorMessage: err?.message ?? (e instanceof Error ? e.message : "Batch generation failed"),
+        errorCode: err?.code ?? "BATCH_ERROR",
+      },
+    });
+  }
+}
 
 /** POST /clients/:clientId/content/lean-generate — simple prompt + style-lock + optional trends */
 router.post("/lean-generate", aiRateLimit("content"), async (req: any, res) => {
@@ -1482,7 +1678,7 @@ router.get("/:contentId/suggest-image-prompt", async (req: any, res) => {
 
   const client = await prisma.client.findUnique({
     where: { id: clientId },
-    select: { businessName: true, industry: true, brandTone: true },
+    select: { businessName: true, industry: true, brandTone: true, businessDescription: true },
   });
 
   const suggestedPrompt = buildOptimizedImagePromptFromPost({
@@ -1493,6 +1689,7 @@ router.get("/:contentId/suggest-image-prompt", async (req: any, res) => {
     contentFormat: item.contentType,
     businessName: client?.businessName ?? undefined,
     industry: client?.industry ?? undefined,
+    businessDescription: client?.businessDescription ?? undefined,
     brandTone: client?.brandTone ?? undefined,
   });
 
