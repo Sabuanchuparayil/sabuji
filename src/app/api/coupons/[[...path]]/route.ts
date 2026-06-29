@@ -1,8 +1,11 @@
 import { NextRequest } from "next/server";
-import { proxyToPlatform } from "@/lib/proxy-to-platform";
+import { proxyToPlatform, proxyToPlatformPublic } from "@/lib/proxy-to-platform";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
   const { path } = await params;
+  if (path?.[0] === "validate") {
+    return proxyToPlatformPublic(request, "coupons", path);
+  }
   return proxyToPlatform(request, "coupons", path);
 }
 

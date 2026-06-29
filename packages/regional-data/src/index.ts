@@ -275,7 +275,6 @@ export function getIndustryBenchmark(market: string, industry: string): Industry
 
 import {
   buildCulturalCalendarForYear,
-  getUpcomingCalendarEntries,
 } from "./cultural-calendar";
 
 export {

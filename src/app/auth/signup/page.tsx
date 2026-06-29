@@ -99,7 +99,8 @@ function SignupForm() {
         } else {
           const data = await res.json().catch(() => ({}));
           setCouponStatus('invalid');
-          setCouponMessage(data.error || 'Invalid coupon');
+          const msg = data.error || 'Invalid coupon';
+          setCouponMessage(res.status === 401 ? 'Could not validate coupon' : msg);
         }
       } catch {
         setCouponStatus('invalid');
