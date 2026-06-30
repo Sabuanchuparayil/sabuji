@@ -94,9 +94,21 @@ export function buildOptimizedImagePromptFromPost(params: {
   businessDescription?: string;
   brandTone?: string;
 }): string {
+  const productSubject = inferProductVisualSubject({
+    industry: params.industry,
+    businessName: params.businessName,
+    businessDescription: params.businessDescription,
+    title: params.title,
+    caption: params.caption,
+  });
+
   const lines: string[] = [];
 
-  // Extract the core theme/concept from title or theme
+  if (productSubject) {
+    lines.push(`[PRIMARY DIRECTIVE] The image MUST prominently feature ${productSubject}.`);
+    lines.push("");
+  }
+
   const concept = params.title?.trim() || params.theme?.trim();
   if (concept) {
     lines.push(`Create a visually compelling social media image for: "${concept}"`);
@@ -131,18 +143,6 @@ export function buildOptimizedImagePromptFromPost(params: {
   // Brand context
   if (params.businessName) {
     lines.push(`Brand: ${params.businessName}${params.industry ? ` (${params.industry})` : ""}`);
-  }
-
-  const productSubject = inferProductVisualSubject({
-    industry: params.industry,
-    businessName: params.businessName,
-    businessDescription: params.businessDescription,
-    title: params.title,
-    caption: params.caption,
-  });
-  if (productSubject) {
-    lines.push(`Hero visual subject: ${productSubject}`);
-    lines.push("- The image must clearly relate to the brand's product or service — not generic unrelated imagery");
   }
 
   if (params.brandTone) {

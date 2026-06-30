@@ -876,7 +876,7 @@ router.get("/", async (req, res) => {
       isActive: c.isActive,
       createdAt: c.createdAt,
       tokenStatus: !c.tokenExpiresAt
-        ? "unknown"
+        ? (c.isActive ? "active" : "unknown")
         : c.tokenExpiresAt < new Date()
           ? "expired"
           : c.tokenExpiresAt < new Date(Date.now() + 24 * 60 * 60 * 1000)

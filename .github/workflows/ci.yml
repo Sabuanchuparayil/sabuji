@@ -150,6 +150,11 @@ jobs:
           CLIENTS_SERVICE_URL: https://example.com
           SOCIAL_SERVICE_URL: https://example.com
           INTELLIGENCE_SERVICE_URL: https://example.com
+          JWT_SECRET: ci-test-jwt-secret-not-for-production
+          INTERNAL_SERVICE_TOKEN: ci-test-internal-token
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+          ENCRYPTION_SALT: ci-test-salt-value
+          NEXTAUTH_SECRET: ci-test-nextauth-secret-not-for-production
 
   security-scan:
     name: Security Scanning

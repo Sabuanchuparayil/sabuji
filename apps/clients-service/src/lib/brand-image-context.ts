@@ -167,7 +167,13 @@ export function buildEnrichedImagePrompt(
   lines.push(
     "IMPORTANT: Do NOT render any text, brand names, logos, watermarks, or company names in the image. The logo will be added separately as a post-processing overlay.",
   );
-  return `${userPrompt}\n\n---\n${lines.join("\n")}`;
+
+  const supplementary = `\n\n---\n${lines.join("\n")}`;
+
+  if (productSubject) {
+    return `[PRIMARY DIRECTIVE] The image MUST prominently feature ${productSubject}.\n\n${userPrompt}${supplementary}`;
+  }
+  return `${userPrompt}${supplementary}`;
 }
 
 /**
