@@ -196,8 +196,9 @@ export function ContentCalendarBatchPanel({
         }
         await new Promise((r) => setTimeout(r, pollIntervalMs));
       }
-      onCreated();
-      setError('Generation is taking longer than expected. Your calendar was refreshed — more posts may still appear shortly.');
+      setError(
+        'Generation is still in progress and is taking longer than expected. Refresh the calendar in a few minutes — new posts will appear when the job finishes.',
+      );
     } finally {
       setBatchLoading(false);
     }
