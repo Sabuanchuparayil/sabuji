@@ -1,3 +1,4 @@
+import { resolveEncryptedTokenForRefresh } from "../lib/connection-token-refresh";
 import { prisma } from "../lib/db";
 import { decrypt, encrypt } from "../lib/encryption";
 import { getAdapter } from "../platforms";
@@ -11,7 +12,7 @@ export async function runTokenRefreshJob(connectionId: string): Promise<void> {
   if (!conn || !conn.isActive) return;
   const adapter = getAdapter(conn.platform);
   if (!adapter || typeof (adapter as { refreshAccessToken?: unknown }).refreshAccessToken !== "function") return;
-  const tokenToRefresh = conn.refreshToken ?? (conn.platform === "meta" || conn.platform === "facebook" || conn.platform === "instagram" ? conn.accessToken : null);
+  const tokenToRefresh = resolveEncryptedTokenForRefresh(conn);
   if (!tokenToRefresh) return;
   const expiresAt = conn.tokenExpiresAt?.getTime() ?? 0;
   const now = Date.now();

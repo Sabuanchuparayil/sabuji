@@ -11,6 +11,7 @@ import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { verifyClientAccess } from "../lib/verify-client-access";
 import { syncClientPlatformConnections } from "../lib/sync-client-platform-connections";
 import { checkPlatformConnectionLimit } from "../lib/plan-limits-check";
+import { resolveEncryptedTokenForRefresh } from "../lib/connection-token-refresh";
 
 const router = Router();
 
@@ -1114,17 +1115,18 @@ router.post("/:id/refresh", requireWriteAccess, async (req, res) => {
   if (!conn) return res.status(404).json({ error: "Connection not found" });
   const allowedRefresh = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowedRefresh) return res.status(403).json({ error: "Forbidden" });
-  if (!conn.refreshToken) return res.status(400).json({ error: "No refresh token" });
+  const tokenEnc = resolveEncryptedTokenForRefresh(conn);
+  if (!tokenEnc) return res.status(400).json({ error: "No refresh token" });
   const adapter = getAdapter(conn.platform);
   if (!adapter) return res.status(400).json({ error: "Unsupported platform" });
   try {
-    const decrypted = decrypt(conn.refreshToken);
+    const decrypted = decrypt(tokenEnc);
     const tokens = await adapter.refreshAccessToken(decrypted);
     await prisma.platformConnection.update({
       where: { id },
       data: {
         accessToken: encrypt(tokens.accessToken),
-        refreshToken: tokens.refreshToken ? encrypt(tokens.refreshToken) : undefined,
+        refreshToken: tokens.refreshToken ? encrypt(tokens.refreshToken) : conn.refreshToken,
         tokenExpiresAt: tokens.tokenExpiresAt ?? null,
       },
     });
