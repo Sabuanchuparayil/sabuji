@@ -124,12 +124,7 @@ export function buildEnrichedImagePrompt(
     businessDescription: ctx.businessDescription,
     caption: userPrompt,
   });
-  if (productSubject) {
-    lines.push(`Hero visual subject: ${productSubject}`);
-    lines.push(
-      "The main focus must match the brand's actual product or service category — avoid generic stock imagery unrelated to the business.",
-    );
-  } else if (ctx.businessDescription?.trim()) {
+  if (!productSubject && ctx.businessDescription?.trim()) {
     lines.push(`Business context: ${ctx.businessDescription.trim().slice(0, 300)}${ctx.businessDescription.length > 300 ? "…" : ""}`);
   }
 
