@@ -11,7 +11,8 @@ import type {
 } from "./types";
 
 const TWITTER_API = "https://api.twitter.com";
-const TWITTER_UPLOAD = "https://upload.twitter.com";
+const X_API = "https://api.x.com";
+const DEFAULT_TWITTER_SCOPES = "tweet.read tweet.write users.read offline.access media.write";
 
 function getConfig() {
   const clientId = process.env.TWITTER_CLIENT_ID?.trim() ?? "";
@@ -43,7 +44,7 @@ export const twitterAdapter: PlatformAdapter = {
 
   getAuthUrl(state: string, scopes: string[], redirectUri: string): string {
     const { clientId } = getConfig();
-    const scope = scopes.length > 0 ? scopes.join(" ") : "tweet.read tweet.write users.read offline.access";
+    const scope = scopes.length > 0 ? scopes.join(" ") : DEFAULT_TWITTER_SCOPES;
     const verifier = generateCodeVerifier();
     const challenge = generateCodeChallenge(verifier);
     const stateWithVerifier = `${state}::${verifier}`;
@@ -136,26 +137,20 @@ export const twitterAdapter: PlatformAdapter = {
         const mediaRes = await fetch(mediaUrl);
         if (!mediaRes.ok) throw new Error(`Fetch failed: ${mediaRes.status}`);
         const mediaBuf = await mediaRes.arrayBuffer();
-        const uploadRes = await fetch(`${TWITTER_UPLOAD}/1.1/media/upload.json`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${connection.accessToken}` },
-          body: new URLSearchParams({
-            media_data: Buffer.from(mediaBuf).toString("base64"),
-            media_category: content.videoUrl ? "tweet_video" : "tweet_image",
-          }),
+        const isVideo = !!content.videoUrl;
+        const contentType =
+          mediaRes.headers.get("content-type")?.split(";")[0]?.trim() ||
+          (isVideo ? "video/mp4" : "image/jpeg");
+        mediaId = await uploadMediaV2(connection.accessToken, mediaBuf, {
+          mediaCategory: isVideo ? "tweet_video" : "tweet_image",
+          contentType,
         });
-        if (uploadRes.ok) {
-          const uploadData = (await uploadRes.json()) as { media_id_string?: string };
-          mediaId = uploadData.media_id_string;
-          if (!mediaId) warnings.push("Twitter media upload returned no media ID; posted without attachment.");
-        } else {
-          const errTxt = await uploadRes.text();
-          warnings.push(
-            `Twitter media upload HTTP ${uploadRes.status} — tweeted text only.${errTxt ? ` (${errTxt.slice(0, 120)})` : ""}`
-          );
-        }
-      } catch {
-        warnings.push("Twitter media upload failed (often OAuth scope); tweeted text without attachment.");
+        if (!mediaId) warnings.push("X media upload returned no media ID; posted without attachment.");
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        warnings.push(
+          `X media upload failed (reconnect X with media.write scope if needed): ${detail.slice(0, 160)}`,
+        );
       }
     }
     const text = content.caption.slice(0, 280);
@@ -243,3 +238,79 @@ export const twitterAdapter: PlatformAdapter = {
     }
   },
 };
+
+const MEDIA_CHUNK_BYTES = 5 * 1024 * 1024;
+
+async function uploadMediaV2(
+  accessToken: string,
+  mediaBuf: ArrayBuffer,
+  opts: { mediaCategory: "tweet_image" | "tweet_video"; contentType: string },
+): Promise<string | undefined> {
+  const bytes = Buffer.from(mediaBuf);
+  const totalBytes = bytes.length;
+  if (totalBytes === 0) throw new Error("Empty media buffer");
+
+  const initRes = await fetch(`${X_API}/2/media/upload/initialize`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      media_type: opts.contentType,
+      total_bytes: totalBytes,
+      media_category: opts.mediaCategory,
+    }),
+  });
+  if (!initRes.ok) {
+    throw new Error(`Initialize failed: ${initRes.status} ${(await initRes.text()).slice(0, 200)}`);
+  }
+  const initData = (await initRes.json()) as { data?: { id?: string } };
+  const mediaId = initData.data?.id;
+  if (!mediaId) throw new Error("Initialize response missing media id");
+
+  let segmentIndex = 0;
+  for (let offset = 0; offset < totalBytes; offset += MEDIA_CHUNK_BYTES) {
+    const chunk = bytes.subarray(offset, Math.min(offset + MEDIA_CHUNK_BYTES, totalBytes));
+    const form = new FormData();
+    form.append("media", new Blob([chunk], { type: opts.contentType }), "media");
+    form.append("segment_index", String(segmentIndex));
+    const appendRes = await fetch(`${X_API}/2/media/upload/${mediaId}/append`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: form,
+    });
+    if (!appendRes.ok) {
+      throw new Error(`Append chunk ${segmentIndex} failed: ${appendRes.status} ${(await appendRes.text()).slice(0, 200)}`);
+    }
+    segmentIndex++;
+  }
+
+  const finalizeRes = await fetch(`${X_API}/2/media/upload/${mediaId}/finalize`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!finalizeRes.ok) {
+    throw new Error(`Finalize failed: ${finalizeRes.status} ${(await finalizeRes.text()).slice(0, 200)}`);
+  }
+  const finalizeData = (await finalizeRes.json()) as {
+    data?: { id?: string; processing_info?: { state?: string; check_after_secs?: number } };
+  };
+
+  let processing = finalizeData.data?.processing_info;
+  while (processing && (processing.state === "pending" || processing.state === "in_progress")) {
+    const waitMs = Math.max(1, processing.check_after_secs ?? 2) * 1000;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const statusRes = await fetch(`${X_API}/2/media/upload?media_id=${encodeURIComponent(mediaId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!statusRes.ok) break;
+    const statusData = (await statusRes.json()) as {
+      data?: { processing_info?: { state?: string; check_after_secs?: number } };
+    };
+    processing = statusData.data?.processing_info;
+    if (processing?.state === "failed") throw new Error("Media processing failed on X");
+  }
+
+  return finalizeData.data?.id ?? mediaId;
+}

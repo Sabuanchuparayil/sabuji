@@ -13,6 +13,7 @@ import { runPulseRefreshCron } from "../lib/pulse-refresh-cron";
 import { getActiveListeningKeywords } from "../lib/listening-active-keywords";
 import { classifySentiment } from "../lib/sentiment-classifier";
 import { checkForCrisis } from "../lib/crisis-detector";
+import { ensurePublicMediaUrl, isPublicMediaUrl } from "../lib/storage-public";
 
 const router = Router();
 
@@ -408,7 +409,41 @@ router.get("/content/:contentId", async (req, res) => {
     select: { id: true, clientId: true, caption: true, title: true, imageUrl: true, videoUrl: true, hashtags: true, platform: true },
   });
   if (!item) return res.status(404).json({ error: "Content not found" });
-  return res.json(item);
+
+  // Publish workers need publicly fetchable media URLs (Meta/X cannot use data: URIs).
+  let imageUrl = item.imageUrl;
+  let videoUrl = item.videoUrl;
+  const mediaUpdates: { imageUrl?: string | null; videoUrl?: string | null } = {};
+  if (imageUrl?.startsWith("data:")) {
+    try {
+      const publicized = await ensurePublicMediaUrl(imageUrl, { folder: "content" });
+      if (publicized && isPublicMediaUrl(publicized)) {
+        imageUrl = publicized;
+        mediaUpdates.imageUrl = publicized;
+      }
+    } catch (e) {
+      svcLog.warn("[internal/content] image data-URI persist failed:", e instanceof Error ? e.message : e);
+    }
+  }
+  if (videoUrl?.startsWith("data:")) {
+    try {
+      const publicized = await ensurePublicMediaUrl(videoUrl, { folder: "content" });
+      if (publicized && isPublicMediaUrl(publicized)) {
+        videoUrl = publicized;
+        mediaUpdates.videoUrl = publicized;
+      }
+    } catch (e) {
+      svcLog.warn("[internal/content] video data-URI persist failed:", e instanceof Error ? e.message : e);
+    }
+  }
+  if (Object.keys(mediaUpdates).length > 0) {
+    await prisma.contentItem.updateMany({
+      where: { id: contentId, clientId: item.clientId },
+      data: mediaUpdates,
+    }).catch(() => {});
+  }
+
+  return res.json({ ...item, imageUrl, videoUrl });
 });
 
 /** PATCH /internal/content/:contentId - used by Social service after publish */

@@ -26,6 +26,33 @@ get_var() {
   railway variable list -s "$svc" --kv 2>/dev/null | rg "^${key}=" | cut -d= -f2- || true
 }
 
+key_fingerprint() {
+  # Show length + sha256 prefix only — never print the raw secret.
+  local val="$1"
+  if [[ -z "$val" ]]; then
+    echo "(unset)"
+    return
+  fi
+  printf "%d chars, sha256:%s" "${#val}" "$(printf '%s' "$val" | shasum -a 256 | cut -c1-12)"
+}
+
+ALL_SERVICES=(bff auth-service platform-service clients-service social-service intelligence-service)
+
+if [[ "${1:-}" == "--check" ]]; then
+  echo "ENCRYPTION_KEY fingerprints (no raw values shown):"
+  echo ""
+  for svc in "${ALL_SERVICES[@]}"; do
+    key="$(get_var "$svc" "ENCRYPTION_KEY")"
+    salt="$(get_var "$svc" "ENCRYPTION_SALT")"
+    echo "  $svc"
+    echo "    ENCRYPTION_KEY:  $(key_fingerprint "$key")"
+    echo "    ENCRYPTION_SALT: $(key_fingerprint "$salt")"
+  done
+  echo ""
+  echo "If platform-service differs from social-service, run without --check to sync."
+  exit 0
+fi
+
 ENCRYPTION_KEY="$(get_var "$SOURCE_SERVICE" "ENCRYPTION_KEY")"
 ENCRYPTION_SALT="$(get_var "$SOURCE_SERVICE" "ENCRYPTION_SALT")"
 

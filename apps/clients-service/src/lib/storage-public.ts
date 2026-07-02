@@ -82,6 +82,15 @@ export async function persistPublicMediaBuffer(
     return { url, fileKey };
   }
 
+  // Only the Next.js BFF serves GET /uploads/* from local disk. clients-service (and
+  // other backends) write to their own ephemeral filesystem — URLs like
+  // https://www.sabujipro.com/uploads/… 404 because the file is not on the BFF.
+  if (!canServeLocalPublicUploads()) {
+    throw new Error(
+      "S3 not fully configured (AWS_S3_BUCKET + credentials required). " +
+        "Set Admin → Storage, or keep inline data URIs for preview.",
+    );
+  }
   const baseDir = uploadDir
     ? path.isAbsolute(uploadDir)
       ? uploadDir
@@ -93,6 +102,19 @@ export async function persistPublicMediaBuffer(
   const { publicAppOrigin } = await import("@sabuji/shared");
   const appUrl = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || publicAppOrigin();
   return { url: `${appUrl.replace(/\/$/, "")}/uploads/${fileKey}`, fileKey };
+}
+
+/** True when this process can write to local disk and expose files at {APP_URL}/uploads/… */
+function canServeLocalPublicUploads(): boolean {
+  const svc = process.env.RAILWAY_SERVICE_NAME?.trim().toLowerCase();
+  if (svc && svc !== "bff" && svc !== "web") return false;
+  return true;
+}
+
+/** True when external platforms (Meta, X, etc.) can fetch the media over HTTP(S). */
+export function isPublicMediaUrl(url: string | null | undefined): boolean {
+  const t = url?.trim() ?? "";
+  return t.startsWith("http://") || t.startsWith("https://");
 }
 
 /**

@@ -17,7 +17,7 @@ import {
 import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { generateImage } from "../lib/image-generation";
 import { overlayLogoOnImage } from "../lib/logo-overlay";
-import { ensurePublicMediaUrl } from "../lib/storage-public";
+import { ensurePublicMediaUrl, isPublicMediaUrl } from "../lib/storage-public";
 import { buildEnrichedImagePrompt, resolveBrandLogoUrl, type ClientImageContext } from "../lib/brand-image-context";
 import { getCreditWeight } from "../lib/credit-weights";
 import {
@@ -413,7 +413,7 @@ async function generateCalendarAutoImage(params: {
         // Graph API cannot dereference data URIs.
         try {
           const publicized = await ensurePublicMediaUrl(u, { folder: "creatives" });
-          if (publicized) u = publicized;
+          if (publicized && isPublicMediaUrl(publicized)) u = publicized;
         } catch (persistErr) {
           svcLog.warn("[content/batch] data-URI persist failed, keeping inline:", persistErr instanceof Error ? persistErr.message : persistErr);
         }
@@ -1562,8 +1562,54 @@ router.patch("/:contentId", async (req: any, res) => {
   }
   if (body.caption !== undefined) data.caption = body.caption;
   if (body.title !== undefined) data.title = body.title;
-  if (body.imageUrl !== undefined) data.imageUrl = body.imageUrl ?? null;
-  if (body.videoUrl !== undefined) data.videoUrl = body.videoUrl ?? null;
+  if (body.imageUrl !== undefined) {
+    let imageUrl = body.imageUrl ?? null;
+    if (typeof imageUrl === "string" && imageUrl.startsWith("data:")) {
+      try {
+        const publicized = await ensurePublicMediaUrl(imageUrl, { folder: "content" });
+        if (publicized && isPublicMediaUrl(publicized)) {
+          imageUrl = publicized;
+        } else {
+          return res.status(400).json({
+            error:
+              "Image could not be saved to public storage (S3 not configured or upload failed). " +
+              "Set AWS S3 bucket in Admin → Storage, then try again.",
+          });
+        }
+      } catch (persistErr) {
+        svcLog.warn("[content/patch] data-URI persist failed:", persistErr instanceof Error ? persistErr.message : persistErr);
+        return res.status(400).json({
+          error:
+            "Image could not be saved to public storage. Configure Admin → Storage (S3 bucket), then try again.",
+        });
+      }
+    }
+    data.imageUrl = imageUrl;
+  }
+  if (body.videoUrl !== undefined) {
+    let videoUrl = body.videoUrl ?? null;
+    if (typeof videoUrl === "string" && videoUrl.startsWith("data:")) {
+      try {
+        const publicized = await ensurePublicMediaUrl(videoUrl, { folder: "content" });
+        if (publicized && isPublicMediaUrl(publicized)) {
+          videoUrl = publicized;
+        } else {
+          return res.status(400).json({
+            error:
+              "Video could not be saved to public storage (S3 not configured or upload failed). " +
+              "Set AWS S3 bucket in Admin → Storage, then try again.",
+          });
+        }
+      } catch (persistErr) {
+        svcLog.warn("[content/patch] video data-URI persist failed:", persistErr instanceof Error ? persistErr.message : persistErr);
+        return res.status(400).json({
+          error:
+            "Video could not be saved to public storage. Configure Admin → Storage (S3 bucket), then try again.",
+        });
+      }
+    }
+    data.videoUrl = videoUrl;
+  }
   if (body.publishError !== undefined) {
     data.publishError = body.publishError ? String(body.publishError).slice(0, 20000) : null;
   }

@@ -941,14 +941,15 @@ router.get("/auth-url", requireWriteAccess, async (req, res) => {
         ? [
             "pages_show_list",
             "pages_read_engagement",
-            "instagram_basic",
-            "instagram_content_publish",
-            "instagram_manage_insights",
             "pages_manage_posts",
             "business_management",
+            // Meta deprecated instagram_* scopes; use instagram_business_* for Facebook Login.
+            "instagram_business_basic",
+            "instagram_business_content_publish",
+            "instagram_business_manage_insights",
           ]
       : platform === "twitter"
-        ? ["tweet.read", "tweet.write", "users.read", "offline.access"]
+        ? ["tweet.read", "tweet.write", "users.read", "offline.access", "media.write"]
         : platform === "linkedin"
           ? ["openid", "profile", "email", "w_member_social", "w_organization_social"]
           : platform === "tiktok"
