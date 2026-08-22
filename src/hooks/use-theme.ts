@@ -18,7 +18,10 @@ export function useTheme() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const applyDark = (dark: boolean) => root.classList.toggle("dark", dark);
+    const applyDark = (dark: boolean) => {
+      root.classList.toggle("dark", dark);
+      root.classList.toggle("light", !dark);
+    };
 
     if (theme === "system") {
       const mq = window.matchMedia("(prefers-color-scheme: dark)");

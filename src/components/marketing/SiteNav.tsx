@@ -4,15 +4,18 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { MarketingThemeToggle } from "@/components/ui/MarketingThemeToggle";
+import { useLocale } from "@/components/providers/LocaleProvider";
+import type { MarketingCopyKey } from "@/lib/marketing-translations";
 
-const NAV_LINKS = [
-  { label: "How It Works", href: "/#pulse" },
-  { label: "Features", href: "/#features" },
-  { label: "Pricing", href: "/pricing" },
-  { label: "Free Pulse Check", href: "/pulse-scan" },
-] as const;
+const NAV_LINKS: { labelKey: MarketingCopyKey; href: string }[] = [
+  { labelKey: "navHowItWorks", href: "/#pulse" },
+  { labelKey: "navFeatures", href: "/#features" },
+  { labelKey: "navPricing", href: "/pricing" },
+  { labelKey: "navPulse", href: "/pulse-scan" },
+];
 
 export function SiteNav() {
+  const { t } = useLocale();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("");
@@ -65,7 +68,8 @@ export function SiteNav() {
       </Link>
 
       <div className="hidden md:flex items-center gap-8">
-        {NAV_LINKS.map(({ label, href }) => {
+        {NAV_LINKS.map(({ labelKey, href }) => {
+          const label = t(labelKey);
           const hash = href.replace("/#", "");
           const active = activeHash === hash;
           const isPulse = href === "/pulse-scan";
@@ -101,13 +105,13 @@ export function SiteNav() {
           href="/auth/login"
           className="font-brand hidden md:inline-block px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium no-underline transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)]"
         >
-          Sign in
+          {t("signIn")}
         </Link>
         <Link
           href="/auth/signup"
           className="font-brand hidden md:inline-block relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
         >
-          Start free →
+          {t("startFreeArrow")}
         </Link>
         <button
           type="button"
@@ -131,17 +135,17 @@ export function SiteNav() {
       {mobileOpen && (
         <div className="md:hidden absolute top-full left-0 right-0 bg-[var(--background)]/95 backdrop-blur-xl border-b border-[var(--border)] shadow-lg z-40">
           <div className="px-5 py-4 flex flex-col gap-1">
-            {NAV_LINKS.map(({ label, href }) => (
+            {NAV_LINKS.map(({ labelKey, href }) => (
               <a
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
                 className="font-brand text-[15px] text-[var(--muted-foreground)] py-2.5 no-underline hover:text-[var(--foreground)] transition-colors flex items-center justify-between gap-2"
               >
-                {label}
+                {t(labelKey)}
                 {href === "/pulse-scan" ? (
                   <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)]">
-                    Free
+                    {t("freeBadge")}
                   </span>
                 ) : null}
               </a>
@@ -153,14 +157,14 @@ export function SiteNav() {
                 onClick={() => setMobileOpen(false)}
                 className="font-brand flex-1 text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
               >
-                Sign in
+                {t("signIn")}
               </Link>
               <Link
                 href="/auth/signup"
                 onClick={() => setMobileOpen(false)}
                 className="font-brand flex-1 text-center py-2.5 text-[13px] font-semibold text-white bg-[var(--primary)] rounded-lg no-underline shadow-[0_0_20px_rgba(108,71,255,0.35)]"
               >
-                Start free
+                {t("startFree")}
               </Link>
             </div>
           </div>

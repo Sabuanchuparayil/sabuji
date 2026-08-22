@@ -22,7 +22,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function MarketingThemeProvider({
   children,
   defaultTheme = "dark",
-  storageKey = "sabuji-theme",
+  storageKey = "sabuji_theme",
 }: {
   children: React.ReactNode;
   defaultTheme?: Theme;
@@ -33,8 +33,10 @@ export function MarketingThemeProvider({
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey) as Theme | null;
-      if (saved === "light" || saved === "dark") {
-        setThemeState(saved);
+      const legacy = localStorage.getItem("sabuji-theme") as Theme | null;
+      const resolved = saved === "light" || saved === "dark" ? saved : legacy;
+      if (resolved === "light" || resolved === "dark") {
+        setThemeState(resolved);
       }
     } catch {
       // localStorage unavailable
@@ -45,7 +47,9 @@ export function MarketingThemeProvider({
     const root = document.documentElement;
     if (theme === "light") {
       root.classList.add("light");
+      root.classList.remove("dark");
     } else {
+      root.classList.add("dark");
       root.classList.remove("light");
     }
     try {

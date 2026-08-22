@@ -675,7 +675,7 @@ function PlanPickerModal({
             const isEnt = p.plan === "enterprise";
             const canSelect = isPlatformAdmin || hasStripe || (price === 0);
             return (
-              <div key={p.plan} className={`rounded-xl border-2 p-4 transition-all ${isCurrent ? "border-indigo-400 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/40 ring-1 ring-indigo-200 dark:ring-indigo-800" : "border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 hover:shadow-sm"}`}>
+              <div key={p.plan} className={`rounded-xl border-2 p-4 transition-all flex flex-col h-full ${isCurrent ? "border-indigo-400 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/40 ring-1 ring-indigo-200 dark:ring-indigo-800" : "border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 hover:shadow-sm"}`}>
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="font-semibold text-slate-900 dark:text-slate-100">{p.displayName}</h4>
                   {isCurrent && (<span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Current</span>)}
@@ -690,7 +690,7 @@ function PlanPickerModal({
                     <span className="text-xl font-bold text-slate-900 dark:text-slate-100">Custom</span>
                   )}
                 </div>
-                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 mb-4">
+                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 mb-4 flex-1">
                   <li>{p.maxClients != null ? `${p.maxClients || "Unlimited"} brands` : "Unlimited brands"}</li>
                   <li>{p.maxContentPerMonth != null ? `${p.maxContentPerMonth} content/mo` : "Unlimited content"}</li>
                   <li>{p.maxTeamMembers != null ? `${p.maxTeamMembers} team members` : "Unlimited team"}</li>
@@ -702,13 +702,13 @@ function PlanPickerModal({
                   {p.prioritySupport && <li className="text-indigo-600">Priority support</li>}
                 </ul>
                 {isCurrent ? (
-                  <div className="text-center py-2 text-xs text-indigo-600 font-medium">Active plan</div>
+                  <div className="mt-auto text-center py-2 text-xs text-indigo-600 font-medium">Active plan</div>
                 ) : canSelect && !isEnt ? (
-                  <button type="button" onClick={() => onSelectPlan(p.plan)} disabled={changing} className="w-full py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors">
+                  <button type="button" onClick={() => onSelectPlan(p.plan)} disabled={changing} className="mt-auto w-full py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors">
                     {changing ? "Switching..." : isPlatformAdmin ? "Switch" : `Subscribe — $${((price ?? 0) / 100).toFixed(0)}/${interval === "annual" ? "yr" : "mo"}`}
                   </button>
                 ) : (
-                  <a href={enterprisePlanMailto()} className="block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  <a href={enterprisePlanMailto()} className="mt-auto block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                     {isEnt ? "Talk to us" : "Contact sales"}
                   </a>
                 )}

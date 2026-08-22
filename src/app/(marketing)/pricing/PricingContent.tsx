@@ -48,7 +48,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
   useEffect(() => {
     fetch("/api/auth/session", { credentials: "include" })
-      .then((r) => r.ok)
+      .then(async (r) => {
+        const data = await r.json().catch(() => null);
+        return !!(data && typeof data === "object" && data.user);
+      })
       .then(setHasSession)
       .catch(() => setHasSession(false));
   }, []);
@@ -77,6 +80,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) {
         window.location.href = json.url;
+      } else if (res.status === 401) {
+        window.location.href = `/auth/login?next=/pricing&plan=${plan}`;
       } else {
         notify.error(messageFromApi(res.status, json?.error));
       }
@@ -104,6 +109,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) {
         window.location.href = json.url;
+      } else if (res.status === 401) {
+        window.location.href = `/auth/login?next=/pricing`;
       } else {
         notify.error(messageFromApi(res.status, json?.error));
       }
@@ -131,6 +138,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) {
         window.location.href = json.url;
+      } else if (res.status === 401) {
+        window.location.href = `/auth/login?next=/pricing`;
       } else {
         notify.error(messageFromApi(res.status, json?.error));
       }
@@ -367,7 +376,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               {isFree && (
                 <Link
                   href="/auth/signup"
-                  className="block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
+                  className="mt-auto block w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline transition-all duration-200"
                   style={
                     embedded
                       ? { background: "rgba(0,229,160,0.1)", color: "var(--primary-alt)", border: "1px solid rgba(0,229,160,0.25)" }
@@ -382,7 +391,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                   type="button"
                   onClick={() => handleSubscribe(p.plan)}
                   disabled={!!subscribing || hasSession === null}
-                  className="w-full py-[11px] rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
+                  className="mt-auto w-full py-[11px] rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
                   style={
                     embedded
                       ? { background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)", border: "none", cursor: "pointer" }

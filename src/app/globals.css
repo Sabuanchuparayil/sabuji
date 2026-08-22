@@ -31,14 +31,14 @@
   --accent: #f1f5f9;
   --accent-foreground: #0f172a;
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted-foreground: #475569;
   --card: #ffffff;
   --card-foreground: #171717;
   --border: #e2e8f0;
   --ring: #2563eb;
   --radius: 0.5rem;
   --brand-primary: #4f46e5;
-  --text-secondary: #64748b;
+  --text-secondary: #475569;
   --font-sans: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-heading: 'Amaranth', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
@@ -98,34 +98,8 @@
   --section-space: var(--space-3xl);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --primary: #3b82f6;
-    --primary-foreground: #ffffff;
-    --primary-50: #1e3a8a;
-    --primary-100: #1e40af;
-    --primary-200: #1d4ed8;
-    --primary-300: #2563eb;
-    --primary-400: #3b82f6;
-    --primary-500: #60a5fa;
-    --primary-600: #93c5fd;
-    --primary-700: #93c5fd;
-    --primary-800: #bfdbfe;
-    --primary-900: #dbeafe;
-    --secondary: #1e293b;
-    --secondary-foreground: #f8fafc;
-    --accent: #1e293b;
-    --accent-foreground: #f8fafc;
-    --muted: #1e293b;
-    --muted-foreground: #94a3b8;
-    --card: #0f172a;
-    --card-foreground: #f8fafc;
-    --border: #334155;
-    --ring: #3b82f6;
-  }
-}
+/* Dark tokens apply only when .dark is set (user/OS choice via JS). Avoids
+   prefers-color-scheme fighting an explicit light theme. */
 
 body {
   color: var(--foreground);
@@ -134,6 +108,21 @@ body {
   font-feature-settings: "rlig" 1, "calt" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #94a3b8;
+}
+
+.driver-popover {
+  max-width: min(360px, calc(100vw - 24px)) !important;
 }
 
 /* Typography */

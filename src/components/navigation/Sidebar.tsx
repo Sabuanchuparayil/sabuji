@@ -250,7 +250,7 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="flex-1 min-h-0 p-3 space-y-1 overflow-y-auto" role="navigation" aria-label="Main navigation">
+      <nav className="flex-1 min-h-0 p-3 space-y-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]" role="navigation" aria-label="Main navigation">
         {topSlot}
         {groups.map((group) => {
           const isCollapsed = group.collapsible && collapsed[group.label];
@@ -293,7 +293,7 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-200 dark:border-slate-700 space-y-1">
+      <div className="mt-auto shrink-0 p-3 border-t border-slate-200 dark:border-slate-700 space-y-1">
         {user && (
           <div className="flex items-center gap-2.5 px-3 py-2 mb-1">
             <span className="flex items-center justify-center h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white text-xs font-bold shrink-0 uppercase shadow-sm">

@@ -119,22 +119,31 @@ export function incrementClientSpent(clientId: string, amount: number): void {
 const CREDIT_UNREACHABLE = "Unable to verify credits. Try again shortly.";
 
 export async function checkCreditsAndDeduct(agencyId: string, amount: number): Promise<{ allowed: boolean; reason?: string }> {
-  try {
-    const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
-    const deductRes = await internalFetch(`${url}/internal/credits/reserve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agencyId, amount }),
-    });
-    if (deductRes.ok) return { allowed: true };
-    if (deductRes.status === 402) {
-      const errBody = (await deductRes.json().catch(() => ({}))) as { error?: string };
-      return { allowed: false, reason: errBody.error ?? "Insufficient credits" };
+  const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const deductRes = await internalFetch(`${url}/internal/credits/reserve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agencyId, amount }),
+      });
+      if (deductRes.ok) return { allowed: true };
+      if (deductRes.status === 402) {
+        const errBody = (await deductRes.json().catch(() => ({}))) as { error?: string };
+        return { allowed: false, reason: errBody.error ?? "Insufficient credits" };
+      }
+      if (deductRes.status < 500 && deductRes.status !== 408 && deductRes.status !== 429) {
+        return { allowed: false, reason: CREDIT_UNREACHABLE };
+      }
+    } catch {
+      /* retry transient network failures */
     }
-    return { allowed: false, reason: CREDIT_UNREACHABLE };
-  } catch {
-    return { allowed: false, reason: CREDIT_UNREACHABLE };
+    if (attempt < maxAttempts - 1) {
+      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+    }
   }
+  return { allowed: false, reason: CREDIT_UNREACHABLE };
 }
 
 export interface VideoPolicy {

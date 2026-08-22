@@ -342,17 +342,7 @@ export function PulseReportSection({
               </svg>
             }
             title="No Pulse data yet"
-            description="Run a Pulse Check to analyze this brand's digital presence across website, social media, and brand assets."
-            action={
-              canEdit && pulseAllowed
-                ? {
-                    label: 'Run Pulse Check',
-                    onClick: () => {
-                      if (!runningPulse) void handleRunPulse();
-                    },
-                  }
-                : undefined
-            }
+            description="Use Run Pulse Check above to analyze this brand's digital presence across website, social media, and brand assets."
           />
         )}
         </div>

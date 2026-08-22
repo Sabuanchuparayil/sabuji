@@ -56,7 +56,7 @@
 
   --foreground: #0f0e1a;
   --muted-foreground: #4a4668;
-  --subtle-foreground: #8e8aa8;
+  --subtle-foreground: #5c5878;
 
   --border: rgba(0, 0, 0, 0.08);
   --border-focus: rgba(108, 71, 255, 0.35);
@@ -78,7 +78,7 @@ html.light .marketing-theme {
 
   --foreground: #0f0e1a;
   --muted-foreground: #4a4668;
-  --subtle-foreground: #8e8aa8;
+  --subtle-foreground: #5c5878;
 
   --border: rgba(0, 0, 0, 0.08);
   --border-focus: rgba(108, 71, 255, 0.35);
@@ -112,6 +112,25 @@ html.light .marketing-theme ::-webkit-scrollbar-thumb {
 .marketing-theme ::-webkit-scrollbar-thumb {
   background: #2a2545;
   border-radius: 2px;
+}
+
+.marketing-theme input,
+.marketing-theme select,
+.marketing-theme textarea {
+  color: var(--foreground);
+  background-color: var(--background-tertiary);
+  border-color: var(--border);
+}
+
+.marketing-theme input::placeholder,
+.marketing-theme textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.marketing-theme select option {
+  background-color: var(--background-card);
+  color: var(--foreground);
 }
 
 /* Typography */

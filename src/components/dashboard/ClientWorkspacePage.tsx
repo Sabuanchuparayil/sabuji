@@ -265,7 +265,12 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
   const scanIsStale = pulseAge > SEVEN_DAYS;
   const scanHasFailures = failedScanItems.length > 0;
   const neverScanned = score === 0 && !client.pulseGeneratedAt;
-  const showRescanBanner = canEdit && pulseAllowed && !staleBannerDismissed && !runningPulse && (neverScanned || scanIsStale || scanHasFailures);
+  const showRescanBanner =
+    canEdit &&
+    pulseAllowed &&
+    !staleBannerDismissed &&
+    !runningPulse &&
+    (scanIsStale || scanHasFailures || (neverScanned && activeSection !== 'pulse'));
 
   const goToChannels = () => {
     router.push(brandWorkspacePath(clientId, 'channels', 'connections'));

@@ -27,17 +27,27 @@ describe("checkCreditsAndDeduct", () => {
   });
 
   it("fails closed when reserve HTTP is not ok", async () => {
-    mockFetch.mockResolvedValueOnce(new Response("", { status: 503 }));
+    mockFetch.mockResolvedValue(new Response("", { status: 503 }));
+    const r = await checkCreditsAndDeduct("a1", 5);
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toMatch(/verify credits/i);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails closed on network error", async () => {
+    mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
     const r = await checkCreditsAndDeduct("a1", 5);
     expect(r.allowed).toBe(false);
     expect(r.reason).toMatch(/verify credits/i);
   });
 
-  it("fails closed on network error", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+  it("succeeds after a transient reserve failure", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("ECONNREFUSED"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     const r = await checkCreditsAndDeduct("a1", 5);
-    expect(r.allowed).toBe(false);
-    expect(r.reason).toMatch(/verify credits/i);
+    expect(r).toEqual({ allowed: true });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it("returns not allowed when reserve returns 402", async () => {

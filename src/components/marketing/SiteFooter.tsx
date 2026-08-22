@@ -6,23 +6,22 @@ import { useLocale } from "@/components/providers/LocaleProvider";
 import { LOCALE_NAMES, type SupportedLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
 import { supportMailtoHref } from "@/lib/support-mailto";
 
-const FOOTER_LINKS = {
-  Product: [
-    { label: "How It Works", href: "/#pulse" },
-    { label: "Features", href: "/#features" },
-    { label: "Pricing", href: "/pricing" },
-    { label: "Free Pulse Check", href: "/pulse-scan" },
-    { label: "Regions", href: "/#regions" },
-  ],
-  Company: [
-    { label: "Sign in", href: "/auth/login" },
-    { label: "Start free", href: "/auth/signup" },
-    { label: "Support", href: supportMailtoHref() },
-  ],
-} as const;
-
 export function SiteFooter() {
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
+  const footerLinks = {
+    [t("product")]: [
+      { label: t("navHowItWorks"), href: "/#pulse" },
+      { label: t("navFeatures"), href: "/#features" },
+      { label: t("navPricing"), href: "/pricing" },
+      { label: t("navPulse"), href: "/pulse-scan" },
+      { label: t("navRegions"), href: "/#regions" },
+    ],
+    [t("company")]: [
+      { label: t("signIn"), href: "/auth/login" },
+      { label: t("startFree"), href: "/auth/signup" },
+      { label: t("support"), href: supportMailtoHref() },
+    ],
+  } as const;
 
   return (
     <footer
@@ -56,7 +55,7 @@ export function SiteFooter() {
                 marginBottom: "18px",
               }}
             >
-              Every market has a pulse. Sabuji knows it.
+              {t("tagline")}
             </p>
             <div className="flex flex-wrap gap-2 gap-y-3.5 items-center">
               {SUPPORTED_LOCALES.map((code) => (
@@ -85,7 +84,7 @@ export function SiteFooter() {
             </div>
           </div>
 
-          {Object.entries(FOOTER_LINKS).map(([title, links]) => (
+          {Object.entries(footerLinks).map(([title, links]) => (
             <div key={title}>
               <div
                 className="font-brand"
@@ -130,13 +129,13 @@ export function SiteFooter() {
           className="pt-8 border-t flex flex-col sm:flex-row sm:justify-between gap-4"
           style={{ borderTopColor: "var(--border)", color: "var(--muted-foreground)", fontSize: "13px" }}
         >
-          <p>&copy; {new Date().getFullYear()} Sabuji. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} Sabuji. {t("rights")}</p>
           <div className="flex gap-4">
             <Link href="/privacy" className="no-underline font-brand hover:text-[var(--foreground)]">
-              Privacy
+              {t("privacy")}
             </Link>
             <Link href="/terms" className="no-underline font-brand hover:text-[var(--foreground)]">
-              Terms
+              {t("terms")}
             </Link>
           </div>
         </div>

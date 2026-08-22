@@ -8,6 +8,7 @@ import { IndustryMultiSelect } from '@/components/ui/IndustryMultiSelect';
 import { messageFromApi } from '@/lib/errors';
 import { looksLikeWebsiteInput, hasSocialInputFromHandles } from '@/lib/pulse-gate';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { useFeatures } from '@/app/dashboard/FeaturesProvider';
 import { OnboardingProgress } from '@/components/onboarding/OnboardingWizard';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
@@ -40,12 +41,14 @@ function OnboardingWizardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const apiFetch = useDashboardFetch();
+  const { maxClients, loaded: featuresLoaded } = useFeatures();
   const existingClientId = searchParams.get('clientId');
 
   const [step, setStep] = useState<WizardStep>(existingClientId ? 'scanning' : 'profile');
   const [clientId, setClientId] = useState<string | null>(existingClientId);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [brandCount, setBrandCount] = useState<number | null>(null);
 
   const [profile, setProfile] = useState({
     businessName: '',
@@ -72,6 +75,34 @@ function OnboardingWizardContent() {
   const lastDiscoveryKey = useRef('');
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const brandLimitReached =
+    featuresLoaded && maxClients != null && maxClients > 0 && brandCount != null && brandCount >= maxClients;
+  const brandLimitMessage =
+    maxClients != null
+      ? `Brand limit reached (${maxClients} per plan). Upgrade your plan to add more brands.`
+      : 'Brand limit reached. Upgrade your plan to add more brands.';
+
+  useEffect(() => {
+    if (existingClientId) return;
+    let alive = true;
+    void apiFetch('/api/clients')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: unknown) => {
+        if (!alive) return;
+        const list = Array.isArray(data)
+          ? data
+          : data && typeof data === 'object' && Array.isArray((data as { clients?: unknown[] }).clients)
+            ? (data as { clients: unknown[] }).clients
+            : [];
+        setBrandCount(list.length);
+      })
+      .catch(() => {
+        if (alive) setBrandCount(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [apiFetch, existingClientId]);
 
   const updateHandle = (platform: string, value: string) => {
     setHandles((prev) => ({ ...prev, [platform]: value }));
@@ -156,6 +187,7 @@ function OnboardingWizardContent() {
   }, [websiteUrl, profile.businessName, apiFetch]);
 
   const handleCreateClient = async () => {
+    if (brandLimitReached) { setError(brandLimitMessage); return; }
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }
     if (profile.industry.length === 0) { setError('Select at least one industry'); return; }
     if (!profile.contactEmail?.trim()) {
@@ -538,7 +570,7 @@ function OnboardingWizardContent() {
   const detectedCount = autoDetectedPlatforms.size;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-4 md:p-8">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 dark:from-slate-950 dark:to-indigo-950 p-4 md:p-8">
       <div className="max-w-2xl mx-auto">
         <OnboardingProgress
           labels={['Business Profile', 'Confirm & Scan']}
@@ -546,9 +578,17 @@ function OnboardingWizardContent() {
           mode="full"
         />
 
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-8">
+          {brandLimitReached && (
+            <div className="mb-6 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 text-sm rounded-xl">
+              {brandLimitMessage}{' '}
+              <Link href="/dashboard/usage" className="font-semibold underline hover:no-underline">
+                Upgrade plan
+              </Link>
+            </div>
+          )}
           {error && (
-            <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl">
+            <div className="mb-6 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm rounded-xl">
               {error}
             </div>
           )}
@@ -556,23 +596,23 @@ function OnboardingWizardContent() {
           {step === 'profile' && (
             <>
               <div className="mb-6">
-                <h1 className="text-2xl font-bold text-slate-900">Add a new brand</h1>
-                <p className="text-slate-500 mt-1 text-sm">Tell us about the business and add their website. We&apos;ll automatically discover social profiles before you even get to the next step.</p>
+                <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Add a new brand</h1>
+                <p className="text-slate-600 dark:text-slate-300 mt-1 text-sm">Tell us about the business and add their website. We&apos;ll automatically discover social profiles before you even get to the next step.</p>
               </div>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Business name *</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Business name *</label>
                   <input type="text" value={profile.businessName} onChange={(e) => setProfile((p) => ({ ...p, businessName: e.target.value }))}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Acme Brand" />
+                    className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Acme Brand" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Industry *</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Industry *</label>
                   <IndustryMultiSelect value={profile.industry} onChange={(v) => setProfile((p) => ({ ...p, industry: v }))} placeholder="Select industries..." required />
                 </div>
 
                 {/* Website URL — moved to step 1 for early social discovery */}
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Website URL</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Website URL</label>
                   <p className="text-xs text-slate-500 mb-1.5">Pulse checks need a public website <span className="text-slate-400">or</span> at least one social handle (step 2 or Channels later).</p>
                   <div className="relative">
                     <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
@@ -608,32 +648,32 @@ function OnboardingWizardContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Description</label>
                   <textarea value={profile.businessDescription} onChange={(e) => setProfile((p) => ({ ...p, businessDescription: e.target.value }))} rows={3}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="What does this business do?" />
+                    className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="What does this business do?" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Location</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Location</label>
                     <input type="text" value={profile.businessLocation} onChange={(e) => setProfile((p) => ({ ...p, businessLocation: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="Mumbai, India" />
+                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="Mumbai, India" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Legal entity name</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Legal entity name</label>
                     <input type="text" value={profile.legalName} onChange={(e) => setProfile((p) => ({ ...p, legalName: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Growth Studio" />
+                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Growth Studio" />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Contact name</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Contact name</label>
                     <input type="text" value={profile.contactName} onChange={(e) => setProfile((p) => ({ ...p, contactName: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="John Doe" />
+                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="John Doe" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Business contact email *</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Business contact email *</label>
                     <input type="email" value={profile.contactEmail} onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@yourcompany.com" required />
+                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@yourcompany.com" required />
                     <p className="text-xs text-slate-500 mt-1">Required to continue. Use a monitored inbox for this brand.</p>
                   </div>
                 </div>
@@ -641,13 +681,15 @@ function OnboardingWizardContent() {
               <div className="mt-8 flex justify-between">
                 <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700">Cancel</button>
                 <button type="button" onClick={() => {
+                  if (brandLimitReached) { setError(brandLimitMessage); return; }
                   if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; }
                   if (!profile.contactEmail?.trim()) { setError('Business contact email is required.'); return; }
                   if (!emailRegex.test(profile.contactEmail.trim())) { setError('Enter a valid business contact email.'); return; }
                   setError('');
                   setStep('presence');
                 }}
-                  className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-sm">
+                  disabled={brandLimitReached}
+                  className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm">
                   Next: Confirm Social Profiles
                 </button>
               </div>

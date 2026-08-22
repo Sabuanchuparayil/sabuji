@@ -806,7 +806,7 @@ router.post("/oauth/google", loginRateLimit, async (req, res) => {
           return res.status(createRes.status).json(err);
         }
         const result = await createRes.json();
-        const createdUserId = result?.user?.id;
+        const createdUserId = result?.user?.id ?? result?.user?.user?.id;
         if (!createdUserId) return res.status(500).json({ error: "User creation returned invalid response" });
         user = await prisma.user.findUnique({ where: { id: createdUserId } });
         if (!user) return res.status(500).json({ error: "User creation failed" });
@@ -988,7 +988,7 @@ router.post("/oauth/github", loginRateLimit, async (req, res) => {
           return res.status(createRes.status).json(err);
         }
         const result = await createRes.json();
-        const createdUserId = result?.user?.id;
+        const createdUserId = result?.user?.id ?? result?.user?.user?.id;
         if (!createdUserId) return res.status(500).json({ error: "User creation returned invalid response" });
         user = await prisma.user.findUnique({ where: { id: createdUserId } });
         if (!user) return res.status(500).json({ error: "User creation failed" });
@@ -1208,7 +1208,7 @@ router.post("/oauth/facebook", loginRateLimit, async (req, res) => {
           return res.status(createRes.status).json(err);
         }
         const result = await createRes.json();
-        const createdUserId = result?.user?.id;
+        const createdUserId = result?.user?.id ?? result?.user?.user?.id;
         if (!createdUserId) return res.status(500).json({ error: "User creation returned invalid response" });
         user = await prisma.user.findUnique({ where: { id: createdUserId } });
         if (!user) return res.status(500).json({ error: "User creation failed" });

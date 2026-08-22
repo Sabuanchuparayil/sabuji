@@ -58,9 +58,24 @@ export async function runAgencyTour() {
 
   if (steps.length === 0) return;
 
+  if (window.innerWidth < 768) {
+    const menuBtn = document.querySelector<HTMLButtonElement>('[aria-label="Open menu"]');
+    menuBtn?.click();
+  }
+  document.querySelectorAll<HTMLButtonElement>('[aria-expanded="false"][id$="-toggle"]').forEach((btn) => {
+    btn.click();
+  });
+  await new Promise((r) => window.setTimeout(r, 350));
+
   const d = driver({
     showProgress: true,
     allowClose: true,
+    overlayOpacity: 0.55,
+    stagePadding: 10,
+    stageRadius: 8,
+    popoverOffset: 14,
+    smoothScroll: true,
+    disableActiveInteraction: true,
     steps,
     onDestroyStarted: () => {
       try {

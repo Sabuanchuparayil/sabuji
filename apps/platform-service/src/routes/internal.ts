@@ -519,7 +519,7 @@ router.post("/create-agency-with-user", async (req, res) => {
     })().catch((e: unknown) => svcLog.warn("[create-agency-with-user] welcome email failed:", e));
     return res.status(201).json({
       agency: { id: agency.id, name: agency.name },
-      user: userData,
+      user: userData?.user ?? userData,
       ...(pulseClientId ? { pulseClientId } : {}),
     });
   } catch (e) {

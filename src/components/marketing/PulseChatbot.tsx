@@ -176,7 +176,7 @@ export function PulseChatbot() {
   const [socialUrl, setSocialUrl] = useState("");
   const [skippedSite, setSkippedSite] = useState(false);
   const [industry, setIndustry] = useState("");
-  const [country, setCountry] = useState("UAE");
+  const [country, setCountry] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [businessType, setBusinessType] = useState<"agency" | "business_owner" | "">("");
@@ -195,7 +195,28 @@ export function PulseChatbot() {
   const confirmHandled = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const countryMeta = useMemo(() => COUNTRIES.find((c) => c.value === country) ?? COUNTRIES[0]!, [country]);
+  const countryMeta = useMemo(
+    () => COUNTRIES.find((c) => c.value === country) ?? { label: "Country / region", value: "", code: "" },
+    [country],
+  );
+
+  const chatFieldClass =
+    "w-full rounded-lg border px-3 py-2 bg-[var(--background-tertiary)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] border-[var(--border)] [&>option]:bg-[var(--background-card)] [&>option]:text-[var(--foreground)]";
+  const chatChoiceClass = (selected: boolean) =>
+    selected
+      ? "w-full py-2.5 rounded-lg text-sm font-medium border transition-all bg-indigo-600 text-white border-indigo-600"
+      : "w-full py-2.5 rounded-lg text-sm font-medium border transition-all bg-[var(--background-tertiary)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]";
+
+  const closeChat = () => {
+    setOpen(false);
+    setStep("closed");
+    setChatMessages([]);
+    confirmHandled.current = false;
+    setPulseChatEnabled(false);
+    setRegistrationPath(null);
+    setPulseScanResult(null);
+    setScanRunning(false);
+  };
 
   useEffect(() => {
     if (step !== "email-otp" || otpResendSeconds <= 0) return;
@@ -578,10 +599,17 @@ export function PulseChatbot() {
 
   return (
     <div
-      className="fixed bottom-6 right-6 z-[991] flex flex-col w-[min(100vw-2rem,420px)] h-[min(100vh-2rem,560px)] rounded-2xl border shadow-2xl overflow-hidden"
-      style={{ background: "var(--background-card)", borderColor: "var(--border)" }}
+      className="fixed right-6 z-[1000] flex flex-col w-[min(100vw-2rem,420px)] rounded-2xl border shadow-2xl overflow-hidden"
+      style={{
+        background: "var(--background-card)",
+        borderColor: "var(--border)",
+        bottom: "1.5rem",
+        top: "calc(68px + 1rem)",
+        maxHeight: "calc(100vh - 68px - 2.5rem)",
+        height: "min(560px, calc(100vh - 68px - 2.5rem))",
+      }}
     >
-      <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: "var(--border)" }}>
+      <div className="flex items-center justify-between px-4 py-3 border-b shrink-0" style={{ borderColor: "var(--border)" }}>
         <div className="flex items-center gap-2">
           <SabujiLogo size={28} id="pulse-chatbot" />
           <div>
@@ -595,17 +623,8 @@ export function PulseChatbot() {
         </div>
         <button
           type="button"
-          onClick={() => {
-            setOpen(false);
-            setStep("closed");
-            setChatMessages([]);
-            confirmHandled.current = false;
-            setPulseChatEnabled(false);
-            setRegistrationPath(null);
-            setPulseScanResult(null);
-            setScanRunning(false);
-          }}
-          className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg px-2"
+          onClick={closeChat}
+          className="text-[var(--foreground)] hover:text-[var(--primary)] text-2xl leading-none px-2"
           aria-label="Close chat"
         >
           ×
@@ -616,7 +635,7 @@ export function PulseChatbot() {
         {chatMessages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
-              className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap break-words ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-100"}`}
+              className={`max-w-[90%] rounded-xl px-3 py-2 whitespace-pre-wrap break-words ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-[var(--background-tertiary)] text-[var(--foreground)] border border-[var(--border)]"}`}
             >
               {renderChatText(m.text, m.role === "bot")}
             </div>
@@ -628,7 +647,7 @@ export function PulseChatbot() {
             <input
               id="pulse-chat-name"
               aria-label="Your name"
-              className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)]"
+              className={`flex-1 ${chatFieldClass}`}
               placeholder="Your name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -656,7 +675,7 @@ export function PulseChatbot() {
         {step === "business" && (
           <div className="flex gap-2 mt-2">
             <input
-              className="flex-1 rounded-lg border px-3 py-2 bg-white/5"
+              className={`flex-1 ${chatFieldClass}`}
               placeholder="Business name"
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
@@ -678,7 +697,7 @@ export function PulseChatbot() {
         {step === "website" && (
           <div className="space-y-2 mt-2">
             <input
-              className="w-full rounded-lg border px-3 py-2 bg-white/5"
+              className={chatFieldClass}
               placeholder="https://..."
               value={websiteUrl}
               onChange={(e) => setWebsiteUrl(e.target.value)}
@@ -687,7 +706,7 @@ export function PulseChatbot() {
             {!skippedSite && (
               <button
                 type="button"
-                className="text-xs text-sky-400 underline"
+                className="w-full text-sm font-medium text-[var(--primary)] underline underline-offset-2 py-1.5"
                 onClick={() => {
                   setSkippedSite(true);
                   appendExchange("Skip — I don't have a website", "No problem — share a social profile URL (Instagram, Facebook, or LinkedIn).");
@@ -698,7 +717,7 @@ export function PulseChatbot() {
             )}
             {skippedSite && (
               <input
-                className="w-full rounded-lg border px-3 py-2 bg-white/5"
+                className={chatFieldClass}
                 placeholder="Social profile URL"
                 value={socialUrl}
                 onChange={(e) => setSocialUrl(e.target.value)}
@@ -727,15 +746,16 @@ export function PulseChatbot() {
 
         {step === "industry" && (
           <div className="space-y-2 mt-2">
-            <select className="w-full rounded-lg border px-3 py-2 bg-white/5" value={industry} onChange={(e) => setIndustry(e.target.value)}>
-              <option value="">Industry</option>
+            <select className={chatFieldClass} value={industry} onChange={(e) => setIndustry(e.target.value)}>
+              <option value="">Select industry</option>
               {BRAND_INDUSTRY_OPTIONS.map((i) => (
                 <option key={i} value={i}>
                   {i}
                 </option>
               ))}
             </select>
-            <select className="w-full rounded-lg border px-3 py-2 bg-white/5" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <select className={chatFieldClass} value={country} onChange={(e) => setCountry(e.target.value)}>
+              <option value="">Select country</option>
               {COUNTRIES.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
@@ -745,7 +765,7 @@ export function PulseChatbot() {
             <button
               type="button"
               className="w-full py-2 rounded-lg bg-indigo-600 text-white text-sm"
-              disabled={!industry}
+              disabled={!industry || !country}
               onClick={() => {
                 appendExchange(
                   `${industry} · ${countryMeta.label}`,
@@ -764,7 +784,7 @@ export function PulseChatbot() {
             <input
               id="pulse-chat-email"
               aria-label="Email address"
-              className="flex-1 rounded-lg border px-3 py-2 bg-white/5"
+              className={`flex-1 ${chatFieldClass}`}
               type="email"
               placeholder="you@company.com"
               value={email}
@@ -800,9 +820,9 @@ export function PulseChatbot() {
         {step === "phone" && (
           <div className="space-y-2 mt-2">
             <div className="flex gap-2 items-center">
-              <span className="text-xs text-slate-400 w-14">{countryMeta.code || "+"}</span>
+              <span className="text-xs text-[var(--muted-foreground)] w-14">{countryMeta.code || "+"}</span>
               <input
-                className="flex-1 rounded-lg border px-3 py-2 bg-white/5"
+                className={`flex-1 ${chatFieldClass}`}
                 placeholder="Mobile number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -836,14 +856,14 @@ export function PulseChatbot() {
             {error && <p className="text-xs text-amber-400">{error}</p>}
             <button
               type="button"
-              className={`w-full py-2.5 rounded-lg text-sm font-medium border transition-all ${businessType === "agency" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white/5 text-slate-300 border-slate-600 hover:border-indigo-400"}`}
+              className={chatChoiceClass(businessType === "agency")}
               onClick={() => setBusinessType("agency")}
             >
               SMM Agency
             </button>
             <button
               type="button"
-              className={`w-full py-2.5 rounded-lg text-sm font-medium border transition-all ${businessType === "business_owner" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white/5 text-slate-300 border-slate-600 hover:border-indigo-400"}`}
+              className={chatChoiceClass(businessType === "business_owner")}
               onClick={() => setBusinessType("business_owner")}
             >
               Business Owner
@@ -859,17 +879,17 @@ export function PulseChatbot() {
           </div>
         )}
 
-        {step === "submitting" && <p className="text-xs text-slate-400">Saving…</p>}
+        {step === "submitting" && <p className="text-xs text-[var(--muted-foreground)]">Saving…</p>}
 
         {step === "email-otp" && (
           <div className="space-y-2 mt-2">
-            <p className="text-xs text-slate-400 px-1">
+            <p className="text-xs text-[var(--muted-foreground)] px-1">
               Code sent to {maskEmailForUi(email)}. Do not forward or share codes from unknown callers—Sabuji will never phone you for this OTP.
             </p>
             <input
               id="pulse-chat-otp"
               aria-label="6-digit verification code"
-              className="w-full rounded-lg border px-3 py-2 bg-white/5 text-[var(--foreground)] tracking-widest text-center text-lg"
+              className={`${chatFieldClass} tracking-widest text-center text-lg`}
               placeholder="6-digit code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -901,14 +921,14 @@ export function PulseChatbot() {
                   setError(result.errorMsg ?? "Could not resend. Try again shortly.");
                 }
               }}
-              className="w-full text-center text-xs text-sky-400 hover:underline disabled:opacity-50 disabled:no-underline"
+              className="w-full text-center text-sm font-medium text-[var(--primary)] hover:underline disabled:opacity-50 disabled:no-underline"
             >
               {otpResendSeconds > 0 ? `Resend code in ${otpResendSeconds}s` : "Resend code"}
             </button>
             <button
               type="button"
               onClick={() => skipEmailVerification()}
-              className="w-full text-center text-xs text-slate-400 underline hover:text-slate-300"
+              className="w-full text-center text-sm font-medium text-[var(--foreground)] underline hover:text-[var(--primary)]"
             >
               Skip for now — contact me later
             </button>
@@ -916,7 +936,7 @@ export function PulseChatbot() {
         )}
 
         {step === "done" && pulseChatEnabled && (
-          <div className="mt-2 space-y-3 border-t border-slate-700 pt-3">
+          <div className="mt-2 space-y-3 border-t border-[var(--border)] pt-3">
             {registrationPath && (
               <a
                 href={registrationPath}
@@ -926,34 +946,34 @@ export function PulseChatbot() {
               </a>
             )}
             {scanRunning && (
-              <p className="text-xs text-slate-400 animate-pulse">Running your Pulse Check…</p>
+              <p className="text-xs text-[var(--muted-foreground)] animate-pulse">Running your Pulse Check…</p>
             )}
             {pulseScanResult && (
-              <div className="rounded-xl border border-slate-600 bg-slate-900/60 p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--background-tertiary)] p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-slate-300 uppercase tracking-wide">Pulse Score</p>
+                  <p className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Pulse Score</p>
                   <p className={`text-2xl font-bold ${pulseScoreColor(pulseScanResult.score)}`}>
                     {pulseScanResult.score}
-                    <span className="text-sm text-slate-500 font-normal">/100</span>
+                    <span className="text-sm text-[var(--muted-foreground)] font-normal">/100</span>
                   </p>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-center text-[10px] text-slate-400">
+                <div className="grid grid-cols-3 gap-2 text-center text-[10px] text-[var(--muted-foreground)]">
                   <div>
-                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.seoScore}</p>
+                    <p className="font-semibold text-[var(--foreground)]">{pulseScanResult.breakdown.seoScore}</p>
                     <p>SEO</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.socialCoverage}</p>
+                    <p className="font-semibold text-[var(--foreground)]">{pulseScanResult.breakdown.socialCoverage}</p>
                     <p>Social</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-slate-200">{pulseScanResult.breakdown.brandCompleteness}</p>
+                    <p className="font-semibold text-[var(--foreground)]">{pulseScanResult.breakdown.brandCompleteness}</p>
                     <p>Brand</p>
                   </div>
                 </div>
                 <a
                   href={`/pulse-scan?scanId=${encodeURIComponent(pulseScanResult.id)}`}
-                  className="block text-center text-xs text-sky-400 underline hover:text-sky-300"
+                  className="block text-center text-xs text-[var(--primary)] underline hover:opacity-80"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -962,16 +982,16 @@ export function PulseChatbot() {
               </div>
             )}
             <div className="space-y-2">
-              <p className="text-xs text-slate-400">Have questions? Ask anything about Sabuji.</p>
+              <p className="text-xs text-[var(--muted-foreground)]">Have questions? Ask anything about Sabuji.</p>
               <div className="flex gap-2">
                 <input
-                  className="flex-1 rounded-lg border px-3 py-2 bg-white/5 text-sm"
+                  className={`flex-1 ${chatFieldClass} text-sm`}
                   placeholder="Ask a question…"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && void sendChat()}
                 />
-                <button type="button" className="px-3 py-2 rounded-lg bg-slate-700 text-white text-sm" disabled={chatBusy} onClick={() => void sendChat()}>
+                <button type="button" className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm" disabled={chatBusy} onClick={() => void sendChat()}>
                   Send
                 </button>
               </div>
@@ -979,13 +999,22 @@ export function PulseChatbot() {
           </div>
         )}
         {step === "done" && !pulseChatEnabled && (
-          <p className="mt-2 pt-2 border-t border-slate-700 text-xs text-slate-400">
+          <p className="mt-2 pt-2 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
             Learn more at{" "}
-            <a href={CANONICAL_SITE_ORIGIN} className="text-sky-400 underline" target="_blank" rel="noopener noreferrer">
+            <a href={CANONICAL_SITE_ORIGIN} className="text-[var(--primary)] underline" target="_blank" rel="noopener noreferrer">
               {CANONICAL_SITE_ORIGIN.replace(/^https?:\/\//, "")}
             </a>
             .
           </p>
+        )}
+        {step === "done" && (
+          <button
+            type="button"
+            onClick={closeChat}
+            className="w-full mt-3 py-2.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--background-tertiary)]"
+          >
+            Close chat
+          </button>
         )}
       </div>
     </div>
