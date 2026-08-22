@@ -19,29 +19,38 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+const MARKETING_STORAGE_KEY = "sabuji_marketing_theme";
+
 export function MarketingThemeProvider({
   children,
   defaultTheme = "dark",
-  storageKey = "sabuji_theme",
 }: {
   children: React.ReactNode;
   defaultTheme?: Theme;
-  storageKey?: string;
 }) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(storageKey) as Theme | null;
+      const marketingSaved = localStorage.getItem(MARKETING_STORAGE_KEY) as Theme | null;
+      if (marketingSaved === "light" || marketingSaved === "dark") {
+        setThemeState(marketingSaved);
+        return;
+      }
+      const dashboardVal = localStorage.getItem("sabuji_theme");
       const legacy = localStorage.getItem("sabuji-theme") as Theme | null;
-      const resolved = saved === "light" || saved === "dark" ? saved : legacy;
-      if (resolved === "light" || resolved === "dark") {
-        setThemeState(resolved);
+      if (dashboardVal === "light" || dashboardVal === "dark") {
+        setThemeState(dashboardVal);
+      } else if (dashboardVal === "system") {
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        setThemeState(prefersDark ? "dark" : "light");
+      } else if (legacy === "light" || legacy === "dark") {
+        setThemeState(legacy);
       }
     } catch {
       // localStorage unavailable
     }
-  }, [storageKey]);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -53,11 +62,11 @@ export function MarketingThemeProvider({
       root.classList.remove("light");
     }
     try {
-      localStorage.setItem(storageKey, theme);
+      localStorage.setItem(MARKETING_STORAGE_KEY, theme);
     } catch {
       // ignore
     }
-  }, [theme, storageKey]);
+  }, [theme]);
 
   const setTheme = useCallback((t: Theme) => setThemeState(t), []);
   const toggleTheme = useCallback(

@@ -120,13 +120,17 @@ const CREDIT_UNREACHABLE = "Unable to verify credits. Try again shortly.";
 
 export async function checkCreditsAndDeduct(agencyId: string, amount: number): Promise<{ allowed: boolean; reason?: string }> {
   const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
+  const idempotencyKey = `${agencyId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const maxAttempts = 3;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const deductRes = await internalFetch(`${url}/internal/credits/reserve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agencyId, amount }),
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify({ agencyId, amount, idempotencyKey }),
       });
       if (deductRes.ok) return { allowed: true };
       if (deductRes.status === 402) {
