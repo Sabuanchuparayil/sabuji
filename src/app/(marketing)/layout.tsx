@@ -124,7 +124,7 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }) {
   return (
-    <MarketingThemeProvider defaultTheme="dark" storageKey="sabuji-theme">
+    <MarketingThemeProvider defaultTheme="dark">
       <div className="marketing-theme" suppressHydrationWarning>
         <script
           type="application/ld+json"
