@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useDashboardFetch } from "../DashboardTokenProvider";
 import { Breadcrumb } from "@/components/navigation/Breadcrumb";
 import { messageFromApi } from "@/lib/errors";
-import { enterprisePlanMailto } from "@/lib/sales-mailto";
+import { enterprisePlanSalesHref, SALES_COMPOSE_LINK_ATTRS } from "@/lib/sales-mailto";
 import {
   CREDIT_PACKS,
   CREDIT_WEIGHTS_PUBLIC,
@@ -21,6 +21,7 @@ import {
 import { Dialog } from "@/components/ui/Dialog";
 import { notify } from "@/lib/notify";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { addonCheckoutNavUrl, messageForCheckoutError } from "@/lib/billing-checkout-links";
 
 export type UsageType =
   | "clients"
@@ -129,6 +130,9 @@ export default function UsagePage() {
   const subscriptionParam = searchParams.get("subscription");
   const addonParam = searchParams.get("addon");
   const slugParam = searchParams.get("slug");
+  const buyAddonParam = searchParams.get("buyAddon");
+  const checkoutErrorParam = searchParams.get("checkoutError");
+  const resumeAddonStarted = useRef(false);
 
   useEffect(() => {
     if (subscriptionParam === "success") {
@@ -153,6 +157,18 @@ export default function UsagePage() {
       loadAddons();
     }
   }, [topupParam, subscriptionParam, addonParam, slugParam, apiFetch]);
+
+  useEffect(() => {
+    if (!checkoutErrorParam) return;
+    notify.error(messageForCheckoutError(checkoutErrorParam));
+    window.history.replaceState({}, "", "/dashboard/usage");
+  }, [checkoutErrorParam]);
+
+  useEffect(() => {
+    if (resumeAddonStarted.current || !buyAddonParam) return;
+    resumeAddonStarted.current = true;
+    window.location.assign(addonCheckoutNavUrl(buyAddonParam, "/dashboard/usage"));
+  }, [buyAddonParam]);
 
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -191,26 +207,19 @@ export default function UsagePage() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) { window.location.href = json.url; return; }
+      if (res.status === 401) {
+        routerRef.current.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/usage"));
+        return;
+      }
       setTopupMessage(messageFromApi(res.status, json?.error));
     } finally {
       setTopupLoading(false);
     }
   };
 
-  const handleAddonPurchase = async (slug: string) => {
+  const handleAddonPurchase = (slug: string) => {
     setAddonLoading(slug);
-    try {
-      const res = await apiFetch("/api/billing/addon-checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ addonSlug: slug }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.url) { window.location.href = json.url; return; }
-      setTopupMessage(messageFromApi(res.status, json?.error));
-    } finally {
-      setAddonLoading(null);
-    }
+    window.location.assign(addonCheckoutNavUrl(slug, "/dashboard/usage"));
   };
 
   const loadPlans = async () => {
@@ -273,7 +282,9 @@ export default function UsagePage() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.url) window.location.href = json.url;
-      else setTopupMessage(messageFromApi(res.status, json?.error));
+      else if (res.status === 401) {
+        routerRef.current.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/usage"));
+      } else setTopupMessage(messageFromApi(res.status, json?.error));
     } finally { setChangingPlan(false); }
   };
 
@@ -708,7 +719,7 @@ function PlanPickerModal({
                     {changing ? "Switching..." : isPlatformAdmin ? "Switch" : `Subscribe — $${((price ?? 0) / 100).toFixed(0)}/${interval === "annual" ? "yr" : "mo"}`}
                   </button>
                 ) : (
-                  <a href={enterprisePlanMailto()} className="mt-auto block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  <a href={enterprisePlanSalesHref()} {...SALES_COMPOSE_LINK_ATTRS} className="mt-auto block w-full text-center py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                     {isEnt ? "Talk to us" : "Contact sales"}
                   </a>
                 )}

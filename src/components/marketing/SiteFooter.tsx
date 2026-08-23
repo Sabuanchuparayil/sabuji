@@ -57,7 +57,11 @@ export function SiteFooter() {
             >
               {t("tagline")}
             </p>
-            <div className="flex flex-wrap gap-2 gap-y-3.5 items-center">
+            <div
+              className="flex flex-wrap gap-2 gap-y-3.5 items-center"
+              role="group"
+              aria-label="Language"
+            >
               {SUPPORTED_LOCALES.map((code) => (
                 <button
                   key={code}

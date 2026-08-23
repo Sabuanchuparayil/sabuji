@@ -1,12 +1,32 @@
 export { CANONICAL_SITE_ORIGIN, publicAppOrigin } from "./site";
 export { getServiceUrl, getRequiredEnv } from "./env";
-export { defaultTransactionalFromHeader } from "./transactional-email-from";
+export {
+  defaultTransactionalFromHeader,
+  sanitizeTransactionalFrom,
+  parseEmailFromHeader,
+} from "./transactional-email-from";
 export {
   sendBrevoTransactional,
   probeBrevoApiKey,
   type BrevoSendInput,
   type BrevoSendResult,
 } from "./brevo-email";
+export {
+  sendPlunkTransactional,
+  probePlunkApiKey,
+  resolvePlunkSendUrl,
+  type PlunkSendInput,
+  type PlunkSendResult,
+} from "./plunk-email";
+export {
+  resolveMailerConfig,
+  sendTransactionalEmail,
+  TRANSACTIONAL_MAILER_SETTING_KEYS,
+  type MailerConfig,
+  type SettingResolver,
+  type TransactionalSendInput,
+  type TransactionalSendResult,
+} from "./transactional-mailer";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
 export { resolveProviderApiKey, type ApiKeySource, type ResolveProviderApiKeyOptions } from "./api-key-resolver";
 export {

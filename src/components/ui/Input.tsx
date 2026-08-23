@@ -15,17 +15,17 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label ? (
-          <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
             {label}
           </label>
         ) : null}
         <input
           ref={ref}
           id={inputId}
-          className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition-colors
-            placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-0
-            disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500
-            ${error ? "border-rose-400" : "border-slate-200"} ${className}`}
+          className={`w-full rounded-xl border bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 shadow-sm transition-colors
+            placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-0
+            disabled:cursor-not-allowed disabled:bg-slate-50 dark:disabled:bg-slate-900 disabled:text-slate-500
+            ${error ? "border-rose-400" : "border-slate-200 dark:border-slate-600"} ${className}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${inputId}-err` : hint ? `${inputId}-hint` : undefined}
           {...props}

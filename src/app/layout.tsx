@@ -59,7 +59,7 @@ export default async function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('sabuji_theme')||localStorage.getItem('sabuji-theme');var dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.classList.toggle('dark',dark);document.documentElement.classList.toggle('light',!dark)}catch(e){}})()`,
+            __html: `(function(){try{var t=localStorage.getItem('sabuji_theme')||localStorage.getItem('sabuji-theme');var dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);var r=document.documentElement;r.classList.toggle('dark',dark);r.classList.toggle('light',!dark);r.style.colorScheme=dark?'dark':'light';var loc=localStorage.getItem('sabuji-locale');var langs=['en','ar','hi','ur','bn','ta','te','ml'];if(loc&&langs.indexOf(loc)>=0){r.lang=loc;r.dir=(loc==='ar'||loc==='ur')?'rtl':'ltr'}}catch(e){}})()`,
           }}
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />

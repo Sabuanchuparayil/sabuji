@@ -100,6 +100,12 @@
 
 /* Dark tokens apply only when .dark is set (user/OS choice via JS). Avoids
    prefers-color-scheme fighting an explicit light theme. */
+html.dark {
+  color-scheme: dark;
+}
+html.light {
+  color-scheme: light;
+}
 
 body {
   color: var(--foreground);
@@ -123,6 +129,7 @@ textarea::placeholder {
 
 .driver-popover {
   max-width: min(360px, calc(100vw - 24px)) !important;
+  z-index: 10050 !important;
 }
 
 /* Typography */
@@ -369,4 +376,172 @@ h1, h2, h3, h4, h5, h6 {
   .hover\:-translate-y-0\.5:hover {
     transform: none;
   }
+}
+
+/*
+  Dashboard dark mode: the sidebar uses `dark:` utilities, but most pages still
+  hardcode light surfaces (bg-white, bg-slate-50, text-slate-900). Without a
+  shell-level remap, toggling Dark Mode only restyles the nav.
+  Scoped to .dashboard-shell so marketing pages are unchanged.
+  Do not remap low-opacity white overlays (bg-white/10–/25) used on colored headers.
+*/
+html.dark .dashboard-shell {
+  color-scheme: dark;
+}
+
+html.dark .dashboard-shell .bg-white {
+  background-color: #0f172a; /* slate-900 */
+}
+html.dark .dashboard-shell .bg-white\/80 {
+  background-color: rgb(15 23 42 / 0.8);
+}
+html.dark .dashboard-shell .bg-white\/85 {
+  background-color: rgb(15 23 42 / 0.85);
+}
+html.dark .dashboard-shell .bg-white\/90 {
+  background-color: rgb(15 23 42 / 0.9);
+}
+html.dark .dashboard-shell .bg-white\/95 {
+  background-color: rgb(15 23 42 / 0.95);
+}
+
+html.dark .dashboard-shell :is(.bg-slate-50, .bg-gray-50, .bg-gray-100, .bg-slate-100) {
+  background-color: #020617; /* slate-950 */
+}
+html.dark .dashboard-shell .bg-slate-50\/50 {
+  background-color: rgb(2 6 23 / 0.5);
+}
+html.dark .dashboard-shell .bg-slate-50\/80 {
+  background-color: rgb(2 6 23 / 0.8);
+}
+
+html.dark .dashboard-shell .bg-indigo-50 {
+  background-color: rgb(30 27 75 / 0.55);
+}
+html.dark .dashboard-shell .bg-violet-50 {
+  background-color: rgb(46 16 101 / 0.45);
+}
+html.dark .dashboard-shell .bg-amber-50 {
+  background-color: rgb(69 26 3 / 0.45);
+}
+html.dark .dashboard-shell .bg-emerald-50 {
+  background-color: rgb(2 44 34 / 0.45);
+}
+html.dark .dashboard-shell .bg-emerald-100 {
+  background-color: rgb(6 78 59 / 0.55);
+}
+html.dark .dashboard-shell .bg-red-50,
+html.dark .dashboard-shell .bg-rose-50 {
+  background-color: rgb(76 5 25 / 0.45);
+}
+
+html.dark .dashboard-shell .from-slate-50 {
+  --tw-gradient-from: #020617 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(2 6 23 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html.dark .dashboard-shell .from-white {
+  --tw-gradient-from: #0f172a var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(15 23 42 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html.dark .dashboard-shell .via-white {
+  --tw-gradient-to: rgb(15 23 42 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), #0f172a var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+html.dark .dashboard-shell :is(.to-indigo-50, .to-indigo-50\/80) {
+  --tw-gradient-to: #1e1b4b var(--tw-gradient-to-position);
+}
+html.dark .dashboard-shell .to-indigo-50\/50 {
+  --tw-gradient-to: rgb(30 27 75 / 0.5) var(--tw-gradient-to-position);
+}
+html.dark .dashboard-shell .to-violet-50\/40 {
+  --tw-gradient-to: rgb(46 16 101 / 0.4) var(--tw-gradient-to-position);
+}
+html.dark .dashboard-shell .to-violet-50\/50 {
+  --tw-gradient-to: rgb(46 16 101 / 0.5) var(--tw-gradient-to-position);
+}
+html.dark .dashboard-shell .to-emerald-50\/50 {
+  --tw-gradient-to: rgb(2 44 34 / 0.5) var(--tw-gradient-to-position);
+}
+html.dark .dashboard-shell .from-emerald-50 {
+  --tw-gradient-from: rgb(2 44 34 / 0.55) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(2 44 34 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html.dark .dashboard-shell .to-teal-50 {
+  --tw-gradient-to: rgb(4 47 46 / 0.55) var(--tw-gradient-to-position);
+}
+
+html.dark .dashboard-shell :is(.text-slate-900, .text-gray-900, .text-slate-800) {
+  color: #f1f5f9;
+}
+html.dark .dashboard-shell :is(.text-slate-700, .text-gray-700) {
+  color: #e2e8f0;
+}
+html.dark .dashboard-shell :is(.text-slate-600, .text-gray-600) {
+  color: #cbd5e1;
+}
+html.dark .dashboard-shell :is(.text-indigo-900, .text-indigo-800, .text-indigo-700) {
+  color: #c7d2fe;
+}
+html.dark .dashboard-shell .text-amber-950,
+html.dark .dashboard-shell .text-amber-900 {
+  color: #fde68a;
+}
+html.dark .dashboard-shell :is(.text-emerald-900, .text-emerald-800) {
+  color: #a7f3d0;
+}
+html.dark .dashboard-shell .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+html.dark .dashboard-shell :is(.border-slate-200, .border-gray-200, .border-slate-300, .border-gray-300) {
+  border-color: #334155;
+}
+html.dark .dashboard-shell :is(.border-slate-200\/80, .border-slate-100, .border-gray-100) {
+  border-color: rgb(51 65 85 / 0.85);
+}
+html.dark .dashboard-shell :is(.border-indigo-100, .border-indigo-100\/80, .border-indigo-200) {
+  border-color: rgb(55 48 163 / 0.55);
+}
+html.dark .dashboard-shell .border-emerald-200 {
+  border-color: rgb(6 95 70 / 0.7);
+}
+html.dark .dashboard-shell .border-amber-200,
+html.dark .dashboard-shell .border-amber-100 {
+  border-color: rgb(146 64 14 / 0.55);
+}
+html.dark .dashboard-shell .border-red-200 {
+  border-color: rgb(159 18 57 / 0.55);
+}
+
+html.dark .dashboard-shell .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .dashboard-shell .divide-gray-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .dashboard-shell .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155;
+}
+
+html.dark .dashboard-shell .hover\:bg-white:hover {
+  background-color: #1e293b;
+}
+html.dark .dashboard-shell :is(.hover\:bg-slate-50, .hover\:bg-gray-50, .hover\:bg-slate-100, .hover\:bg-gray-100):hover {
+  background-color: #1e293b;
+}
+html.dark .dashboard-shell .hover\:bg-indigo-50:hover {
+  background-color: rgb(30 27 75 / 0.7);
+}
+
+html.dark .dashboard-shell .disabled\:bg-slate-50:disabled {
+  background-color: #0f172a;
+  color: #94a3b8;
+}
+
+html.dark .dashboard-shell :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="color"]):not([type="submit"]):not([type="button"]) {
+  color: #f1f5f9;
+  background-color: #020617;
+}
+
+html.dark .dashboard-shell :is(input, textarea)::placeholder {
+  color: #94a3b8;
 }

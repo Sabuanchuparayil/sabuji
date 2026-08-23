@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { svcLog, probeBrevoApiKey, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
+import { svcLog, probeBrevoApiKey, probePlunkApiKey, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -13,6 +13,7 @@ import { testProviderConnection } from "../lib/test-provider";
 import { syncPlanFeatures } from "../lib/plan-limits";
 import { isSchemaDriftError } from "../lib/prisma-errors";
 import { mergePulseLeadTemplates, type PulseLeadMessageTemplates } from "../lib/pulse-lead-template-defaults";
+import { startingCreditsForPlan } from "../lib/plan-credits";
 
 const router = Router();
 router.use(requireAuth);
@@ -141,12 +142,16 @@ router.post("/agencies", async (req: any, res) => {
   const normalized = String(slug).trim().toLowerCase().replace(/\s+/g, "-");
   const existing = await prisma.agency.findUnique({ where: { slug: normalized } });
   if (existing) return res.status(400).json({ error: "An agency with this identifier already exists" });
+  const resolvedPlan = typeof plan === "string" && plan.trim() ? plan.trim() : "launch";
   const agency = await prisma.agency.create({
     data: {
       name: String(name).trim(),
       slug: normalized,
-      plan: typeof plan === "string" && plan.trim() ? plan.trim() : "launch",
-      credits: typeof credits === "number" && credits >= 0 ? credits : 0,
+      plan: resolvedPlan,
+      credits:
+        typeof credits === "number" && credits >= 0
+          ? credits
+          : startingCreditsForPlan(resolvedPlan),
     },
   });
   await logAdminAction(req.user.sub, "agency.create", "Agency", agency.id, { name: agency.name, slug: agency.slug });
@@ -1162,6 +1167,7 @@ router.get("/integrations", async (_req, res) => {
 
   const platform = {
     brevo: { configured: has("BREVO_API_KEY"), label: "Email (Brevo)" },
+    plunk: { configured: has("PLUNK_API_KEY"), label: "Email (Plunk)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
     encryption: { configured: !!(process.env.ENCRYPTION_KEY?.trim()), label: "Data Encryption" },
     googleSignIn: {
@@ -1226,10 +1232,17 @@ router.post("/integrations/test", async (req, res) => {
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
 
   if (!integration || integration === "brevo" || integration === "plunk") {
-    const brevoKey = await resolveSetting("BREVO_API_KEY");
-    if (!brevoKey) {
-      results.push({ name: "Email (Brevo)", status: "not_configured", message: "Set BREVO_API_KEY in Admin → API Settings." });
-    } else {
+    const [brevoKey, plunkKey, plunkBase, emailFrom] = await Promise.all([
+      resolveSetting("BREVO_API_KEY"),
+      resolveSetting("PLUNK_API_KEY"),
+      resolveSetting("PLUNK_API_BASE_URL"),
+      resolveSetting("EMAIL_FROM"),
+    ]);
+    const fromWarning = !emailFrom
+      ? "Warning: EMAIL_FROM is not set — emails will fail. Set it in Admin → API Settings."
+      : undefined;
+
+    if (brevoKey) {
       const probe = await probeBrevoApiKey(brevoKey);
       if (!probe.ok) {
         const message =
@@ -1238,17 +1251,29 @@ router.post("/integrations/test", async (req, res) => {
             : "Invalid Brevo API key — check your key in Brevo → SMTP & API → API Keys.";
         results.push({ name: "Email (Brevo)", status: "error", message });
       } else {
-        const messages: string[] = [];
-        const emailFrom = await resolveSetting("EMAIL_FROM");
-        if (!emailFrom) {
-          messages.push("Warning: EMAIL_FROM is not set — emails will fail. Set it in Admin → API Settings.");
-        }
-        results.push({
-          name: "Email (Brevo)",
-          status: "ok",
-          message: messages.length > 0 ? messages.join(" ") : undefined,
-        });
+        results.push({ name: "Email (Brevo)", status: "ok", message: fromWarning });
       }
+    }
+
+    if (plunkKey) {
+      const probe = await probePlunkApiKey(plunkKey, plunkBase);
+      if (!probe.ok) {
+        const message =
+          probe.status === 0
+            ? `Connection failed${probe.error ? `: ${probe.error}` : ""}`
+            : "Invalid Plunk API key — check PLUNK_API_KEY in Admin → API Settings.";
+        results.push({ name: "Email (Plunk)", status: "error", message });
+      } else {
+        results.push({ name: "Email (Plunk)", status: "ok", message: fromWarning });
+      }
+    }
+
+    if (!brevoKey && !plunkKey) {
+      results.push({
+        name: "Email",
+        status: "not_configured",
+        message: "Set BREVO_API_KEY or PLUNK_API_KEY in Admin → API Settings.",
+      });
     }
   }
 
@@ -1311,6 +1336,8 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   DATAFORSEO_PASSWORD:  { label: "DataForSEO password", category: "seo", envKey: "DATAFORSEO_PASSWORD", service: "clients", sensitive: true },
   META_AD_LIBRARY_TOKEN: { label: "Meta Marketing API token (Ad Library)", category: "social", envKey: "META_AD_LIBRARY_TOKEN", service: "social", sensitive: true },
   BREVO_API_KEY:        { label: "Email Service (Brevo) — API key", category: "platform", envKey: "BREVO_API_KEY", sensitive: true },
+  PLUNK_API_KEY:        { label: "Email Service (Plunk) — API key", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
+  PLUNK_API_BASE_URL:   { label: "Plunk API base URL (optional; default https://api.useplunk.com)", category: "platform", envKey: "PLUNK_API_BASE_URL" },
   NOTIFY_EMAIL_FROM:    { label: "Transactional email sender (e.g. Sabuji <noreply@sabujipro.com>)", category: "platform", envKey: "NOTIFY_EMAIL_FROM" },
   STRIPE_SECRET_KEY:    { label: "Billing (Stripe) Secret Key", category: "platform", envKey: "STRIPE_SECRET_KEY", service: "bff", sensitive: true },
   STRIPE_PUBLISHABLE_KEY: { label: "Billing (Stripe) Publishable Key", category: "platform", envKey: "STRIPE_PUBLISHABLE_KEY", service: "bff", sensitive: false },

@@ -1,19 +1,18 @@
 import { internalFetch } from "./internal-fetch";
+import { TRANSACTIONAL_MAILER_SETTING_KEYS } from "@sabuji/shared";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let cache: { data: Record<string, string | null>; ts: number } | null = null;
 
 const KEYS = [
+  ...TRANSACTIONAL_MAILER_SETTING_KEYS,
   "SERPER_API_KEY",
   "NEWS_API_KEY",
   "YOUTUBE_DATA_API_KEY",
   "GOOGLE_PSI_API_KEY",
   "DATAFORSEO_LOGIN",
   "DATAFORSEO_PASSWORD",
-  "BREVO_API_KEY",
-  "EMAIL_FROM",
-  "PLATFORM_NAME",
   "APP_URL",
 ] as const;
 

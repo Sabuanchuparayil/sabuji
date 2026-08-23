@@ -8,7 +8,10 @@ import { decrypt } from "./encryption";
 export async function resolveSetting(key: string): Promise<string | null> {
   try {
     const row = await prisma.platformSetting.findUnique({ where: { key } });
-    if (row) return decrypt(row.value);
+    if (row) {
+      const dec = decrypt(row.value)?.trim();
+      if (dec) return dec;
+    }
   } catch { /* fall through to env */ }
   return process.env[key]?.trim() || null;
 }

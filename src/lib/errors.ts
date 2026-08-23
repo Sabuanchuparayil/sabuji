@@ -66,7 +66,11 @@ export function messageFromApi(
   }
 
   if (bodyError && typeof bodyError === 'string' && bodyError.trim()) {
-    return bodyError.trim();
+    const trimmed = bodyError.trim();
+    if (status === 401 && /^(unauthorized|invalid session|unauthenticated)$/i.test(trimmed)) {
+      return 'Please sign in to continue.';
+    }
+    return trimmed;
   }
 
   return messageForStatus(status);

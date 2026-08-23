@@ -7,6 +7,10 @@ import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/plans-public-fallback";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
+import {
+  checkoutErrorRedirect,
+  navigationalCheckout,
+} from "@/lib/billing-nav-checkout";
 
 interface JwtPayload {
   sub: string;
@@ -112,4 +116,17 @@ export async function POST(req: NextRequest) {
       { status: 502 }
     );
   }
+}
+
+/** Browser navigation from marketing "Buy now" — cookies are sent; guests go to login. */
+export async function GET(req: NextRequest) {
+  const packId = req.nextUrl.searchParams.get("packId") ?? "";
+  if (!CREDIT_PACKS.some((p) => p.id === packId)) {
+    return checkoutErrorRedirect(req, "invalid_pack");
+  }
+  return navigationalCheckout(req, {
+    resumeParams: { buyPack: packId },
+    postBody: { packId },
+    postHandler: POST,
+  });
 }

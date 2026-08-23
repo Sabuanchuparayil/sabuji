@@ -1,13 +1,9 @@
 /**
- * Notification helpers (email via Brevo when configured).
+ * Notification helpers (email via Brevo or Plunk when configured).
  */
-import { defaultTransactionalFromHeader, sendBrevoTransactional, emailWrapper, emailHeading, emailParagraph, emailAlertBox } from "@sabuji/shared";
+import { sendTransactionalEmail, emailWrapper, emailHeading, emailParagraph, emailAlertBox, resolveMailerConfig } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 import { sendActionEmail } from "./send-action-email";
-
-const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
-const NEUTRAL_DEFAULT_BRAND =
-  process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Your workspace";
 
 export async function notifyPublishFailed(params: {
   clientId: string;
@@ -32,19 +28,8 @@ export async function notifyPublishFailed(params: {
   }).catch(() => false);
   if (sent) return;
 
-  const [brevoKey, emailFrom, platformName] = await Promise.all([
-    resolveSetting("BREVO_API_KEY"),
-    resolveSetting("EMAIL_FROM"),
-    resolveSetting("PLATFORM_NAME"),
-  ]);
-  const key = brevoKey?.trim() ?? null;
-  const from =
-    process.env.NOTIFY_EMAIL_FROM?.trim() ||
-    emailFrom ||
-    process.env.EMAIL_FROM?.trim() ||
-    NEUTRAL_DEFAULT_FROM;
-  const brand = platformName || NEUTRAL_DEFAULT_BRAND;
-  if (!key || !from) return;
+  const mailer = await resolveMailerConfig(resolveSetting);
+  if (!mailer.ready) return;
 
   const safeError = params.error.replace(/[<>&]/g, (c) =>
     c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"
@@ -57,13 +42,10 @@ export async function notifyPublishFailed(params: {
     emailParagraph(`<strong>Content ID:</strong> ${params.contentItemId}<br/><strong>Connection:</strong> ${params.connectionId}`),
   ].join("");
 
-  const result = await sendBrevoTransactional({
-    apiKey: key,
-    from,
-    fromName: brand,
+  const result = await sendTransactionalEmail(mailer, {
     to: params.recipientEmails,
-    subject: `${brand}: Publish failed`,
-    html: emailWrapper(content, { brand, preheader: "A post failed to publish" }),
+    subject: `${mailer.brand}: Publish failed`,
+    html: emailWrapper(content, { brand: mailer.brand, preheader: "A post failed to publish" }),
   });
-  if (!result.ok) console.error("[notify] Brevo error:", result.error);
+  if (!result.ok) console.error("[notify] email error:", result.error);
 }

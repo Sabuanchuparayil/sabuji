@@ -1,5 +1,5 @@
 import { internalFetch } from "./internal-fetch";
-import { baseLogger } from "@sabuji/shared";
+import { baseLogger, TRANSACTIONAL_MAILER_SETTING_KEYS } from "@sabuji/shared";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -7,9 +7,7 @@ let cache: { data: Record<string, string | null>; ts: number } | null = null;
 let lastWarnTs = 0;
 
 const KEYS = [
-  "BREVO_API_KEY",
-  "EMAIL_FROM",
-  "PLATFORM_NAME",
+  ...TRANSACTIONAL_MAILER_SETTING_KEYS,
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_SCOPES",

@@ -55,7 +55,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const setLocale = useCallback((newLocale: SupportedLocale) => {
     if (!SUPPORTED_LOCALES.includes(newLocale)) return;
     setLocaleState(newLocale);
-    localStorage.setItem("sabuji-locale", newLocale);
+    try {
+      localStorage.setItem("sabuji-locale", newLocale);
+    } catch {
+      /* private mode */
+    }
+    document.documentElement.lang = newLocale;
+    document.documentElement.dir = RTL_LOCALES.includes(newLocale) ? "rtl" : "ltr";
   }, []);
 
   const t = useCallback((key: MarketingCopyKey) => translateMarketing(locale, key), [locale]);

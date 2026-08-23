@@ -45,6 +45,7 @@ type ApiTestResult = { id: string; provider: string; displayName: string; model:
 interface IntegrationStatus {
   platform: {
     brevo: { configured: boolean; label: string };
+    plunk?: { configured: boolean; label: string };
     stripe: { configured: boolean; label: string };
     encryption: { configured: boolean; label: string };
     /** Present after platform-service exposes GET /admin/integrations with googleSignIn */
@@ -1110,6 +1111,8 @@ export default function ApiSettingsPage() {
                 title: "Platform Services",
                 keys: [
                   { settingKey: "BREVO_API_KEY", testKey: "brevo", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
+                  { settingKey: "PLUNK_API_KEY", testKey: "plunk", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
+                  { settingKey: "PLUNK_API_BASE_URL", testKey: "", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
                   { settingKey: "EMAIL_FROM", testKey: "", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
                   { settingKey: "STRIPE_SECRET_KEY", testKey: "stripe", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
                   { settingKey: "STRIPE_PUBLISHABLE_KEY", testKey: "", icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
@@ -1248,8 +1251,10 @@ export default function ApiSettingsPage() {
                 </div>
                 {section.title === "Platform Services" && (
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    <strong>Brevo</strong> (<a href="https://developers.brevo.com/docs/send-a-transactional-email" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">docs</a>) is the transactional email provider for password resets, magic links, invites, and notifications. Paste your Brevo API key — find it under <em>SMTP & API → API Keys</em> in your Brevo account.
-                    {" "}<strong>EMAIL_FROM</strong> must match a verified sender in Brevo (e.g. <code className="font-mono text-[10px]">Sabuji {"<noreply@sabujipro.com>"}</code>).
+                    Transactional email is sent with <strong>Brevo</strong> and/or <strong>Plunk</strong>. Signup verification, password resets, magic links, and invites use whichever key is configured (Brevo first, then Plunk).
+                    {" "}<strong>EMAIL_FROM</strong> must match a <em>verified</em> sender domain in that provider (e.g. <code className="font-mono text-[10px]">Sabuji {"<noreply@sabujipro.com>"}</code>).
+                    {" "}For Plunk, add <code className="font-mono text-[10px]">sabujipro.com</code> under Domains and publish the DKIM/SPF/MX records in Cloudflare — sending fails until those records verify.
+                    {" "}Plunk base URL defaults to <code className="font-mono text-[10px]">https://api.useplunk.com</code> (this project uses <code className="font-mono text-[10px]">https://next-api.useplunk.com</code>).
                   </p>
                 )}
                 {section.title === "User sign-in (Google OAuth)" && (

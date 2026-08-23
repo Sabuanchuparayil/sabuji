@@ -157,6 +157,8 @@ async function main() {
 
   for (const p of DEFAULT_PLANS) {
     const { monthlyCreditsIncluded, ...planData } = p;
+    // Runtime allowance lives in src/lib/plan-credits.ts (PLAN_MONTHLY_CREDITS).
+    // PlanLimit has no monthlyCreditsIncluded column; this seed value is documentation only.
     const growthStripe =
       p.plan === "growth"
         ? {

@@ -1,12 +1,11 @@
 import { internalFetch } from "./internal-fetch";
+import { TRANSACTIONAL_MAILER_SETTING_KEYS } from "@sabuji/shared";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 let cache: { data: Record<string, string | null>; ts: number } | null = null;
 
 const KEYS = [
-  "BREVO_API_KEY",
-  "EMAIL_FROM",
-  "PLATFORM_NAME",
+  ...TRANSACTIONAL_MAILER_SETTING_KEYS,
   "META_AD_LIBRARY_TOKEN",
   "TWITTER_BEARER_TOKEN",
   "NEWS_API_KEY",
@@ -77,5 +76,7 @@ async function fetchAll(): Promise<Record<string, string | null>> {
 
 export async function resolveSetting(key: string): Promise<string | null> {
   const remote = await fetchAll();
-  return remote[key] ?? process.env[key]?.trim() ?? null;
+  const fromRemote = remote[key];
+  if (typeof fromRemote === "string" && fromRemote.trim()) return fromRemote.trim();
+  return process.env[key]?.trim() ?? null;
 }

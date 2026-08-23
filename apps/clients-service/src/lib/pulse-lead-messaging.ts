@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { defaultTransactionalFromHeader, publicAppOrigin, sendBrevoTransactional } from "@sabuji/shared";
+import { publicAppOrigin, resolveMailerConfig, sendTransactionalEmail, type MailerConfig } from "@sabuji/shared";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { resolveSetting } from "./platform-settings";
@@ -60,30 +60,25 @@ async function fetchTemplates(): Promise<PulseLeadTemplates> {
 }
 
 async function emailSendContext(): Promise<{
-  key: string | null;
+  mailer: MailerConfig;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [brevoKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
-    resolveSetting("BREVO_API_KEY"),
-    resolveSetting("EMAIL_FROM"),
-    resolveSetting("PLATFORM_NAME"),
+  const [mailer, appUrlSetting] = await Promise.all([
+    resolveMailerConfig(resolveSetting),
     resolveSetting("APP_URL"),
   ]);
-  const key = brevoKey?.trim() ?? null;
   const configured =
     (appUrlSetting || process.env.BASE_URL || process.env.NEXT_PUBLIC_APP_URL)?.replace(/\/$/, "") || "";
   const appBase =
     configured && !configured.includes("railway.app") && !configured.includes("railway.internal")
       ? configured
       : publicAppOrigin();
-  const brand = platformName?.trim() || process.env.NEUTRAL_PLATFORM_NAME?.trim() || "Sabuji";
-  const from = fromEmail?.trim() || process.env.EMAIL_FROM?.trim() || defaultTransactionalFromHeader();
   return {
-    key,
-    from,
-    brand,
+    mailer,
+    from: mailer.from,
+    brand: mailer.brand,
     appBase,
   };
 }
@@ -99,16 +94,13 @@ export async function sendPulseLeadOtpEmail(lead: { email: string; name: string;
   }).catch(() => false);
   if (sent) return { ok: true };
 
-  const { key, from, brand } = await emailSendContext();
-  if (!key?.trim() || !from?.trim()) {
-    const missing = [!key?.trim() && "BREVO_API_KEY", !from?.trim() && "EMAIL_FROM"].filter(Boolean).join(", ");
+  const { mailer, brand } = await emailSendContext();
+  if (!mailer.ready) {
+    const missing = mailer.missing.join(", ");
     console.warn(`[pulse-lead] OTP email not sent: ${missing} missing. Configure in Admin → API Settings.`);
-    return { ok: false, code: "NOT_CONFIGURED", error: `Email service not configured (${missing}). Ask your admin to set up Brevo in API Settings.` };
+    return { ok: false, code: "NOT_CONFIGURED", error: `Email service not configured (${missing}). Ask your admin to set up email in API Settings.` };
   }
-  const result = await sendBrevoTransactional({
-    apiKey: key,
-    from,
-    fromName: brand,
+  const result = await sendTransactionalEmail(mailer, {
     to: lead.email,
     subject: `${lead.otp} is your ${brand} verification code`,
     html: `
@@ -133,10 +125,10 @@ export async function sendPulseLeadEmailVerification(lead: {
   name: string;
   emailVerifyToken: string;
 }): Promise<boolean> {
-  const { key, from, brand, appBase } = await emailSendContext();
-  if (!key?.trim() || !from?.trim() || !appBase) {
+  const { mailer, brand, appBase } = await emailSendContext();
+  if (!mailer.ready || !appBase) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[pulse-lead] Email not sent: BREVO_API_KEY, EMAIL_FROM, or APP_URL missing");
+      console.warn("[pulse-lead] Email not sent: mailer or APP_URL missing");
     }
     return false;
   }
@@ -145,10 +137,7 @@ export async function sendPulseLeadEmailVerification(lead: {
   const vars = { name: lead.name, brand, verifyUrl, email: lead.email };
   const subject = interpolate(tpl.emailVerifySubject, vars);
   const html = interpolate(tpl.emailVerifyHtml, vars);
-  const result = await sendBrevoTransactional({
-    apiKey: key,
-    from,
-    fromName: brand,
+  const result = await sendTransactionalEmail(mailer, {
     to: lead.email,
     subject,
     html,
@@ -167,8 +156,8 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string, force
     return true;
   }
 
-  const { key, from, brand, appBase } = await emailSendContext();
-  if (!key?.trim() || !from?.trim() || !appBase) {
+  const { mailer, brand, appBase } = await emailSendContext();
+  if (!mailer.ready || !appBase) {
     return false;
   }
 
@@ -184,10 +173,7 @@ export async function tryDeliverPulseLeadRegistrationEmail(leadId: string, force
   const subject = interpolate(tpl.registrationSubject, vars);
   const html = interpolate(tpl.registrationHtml, vars);
 
-  const result = await sendBrevoTransactional({
-    apiKey: key,
-    from,
-    fromName: brand,
+  const result = await sendTransactionalEmail(mailer, {
     to: lead.email,
     subject,
     html,

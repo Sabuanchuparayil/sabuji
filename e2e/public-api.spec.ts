@@ -35,4 +35,27 @@ test.describe("public API & static pages", () => {
     // 401 = no/invalid token; 403 = valid token but no agency (e.g. local JWT fixtures)
     expect([401, 403]).toContain(res.status());
   });
+
+  test("GET /api/billing/addon-checkout without session redirects to login", async ({ request }) => {
+    const res = await request.get("/api/billing/addon-checkout?addonSlug=seo_tools&returnTo=/", {
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(303);
+    const location = res.headers()["location"] ?? "";
+    expect(location).toContain("/auth/login");
+    expect(location).toContain("callbackUrl=");
+    expect(location.toLowerCase()).not.toContain("unauthorized");
+  });
+
+  test("GET /api/billing/subscription-checkout without session redirects to login", async ({ request }) => {
+    const res = await request.get(
+      "/api/billing/subscription-checkout?plan=pro&interval=monthly&returnTo=/",
+      { maxRedirects: 0 },
+    );
+    expect(res.status()).toBe(303);
+    const location = res.headers()["location"] ?? "";
+    expect(location).toContain("/auth/login");
+    expect(location).toContain("callbackUrl=");
+    expect(location.toLowerCase()).not.toContain("unauthorized");
+  });
 });

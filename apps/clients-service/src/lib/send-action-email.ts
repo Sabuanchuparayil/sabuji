@@ -1,28 +1,23 @@
 import {
-  defaultTransactionalFromHeader,
   publicAppOrigin,
   renderActionEmail,
-  sendBrevoTransactional,
+  resolveMailerConfig,
+  sendTransactionalEmail,
   type ActionEmailSlug,
+  type MailerConfig,
 } from "@sabuji/shared";
 import { resolveSetting } from "./platform-settings";
 import { internalFetch } from "./internal-fetch";
 import { getServiceUrl } from "./env";
 
-const NEUTRAL_DEFAULT_FROM = defaultTransactionalFromHeader();
-const NEUTRAL_DEFAULT_BRAND =
-  process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
-
 async function emailContext(): Promise<{
-  key: string | null;
+  mailer: MailerConfig;
   from: string;
   brand: string;
   appBase: string;
 }> {
-  const [brevoKey, fromEmail, platformName, appUrlSetting] = await Promise.all([
-    resolveSetting("BREVO_API_KEY"),
-    resolveSetting("EMAIL_FROM"),
-    resolveSetting("PLATFORM_NAME"),
+  const [mailer, appUrlSetting] = await Promise.all([
+    resolveMailerConfig(resolveSetting),
     resolveSetting("APP_URL"),
   ]);
   const configured =
@@ -35,9 +30,9 @@ async function emailContext(): Promise<{
       ? configured
       : publicAppOrigin();
   return {
-    key: brevoKey?.trim() ?? null,
-    from: fromEmail || process.env.EMAIL_FROM || NEUTRAL_DEFAULT_FROM,
-    brand: platformName || NEUTRAL_DEFAULT_BRAND,
+    mailer,
+    from: mailer.from,
+    brand: mailer.brand,
     appBase,
   };
 }
@@ -65,32 +60,25 @@ async function fetchEmailTemplate(slug: string): Promise<EmailTemplateRow | null
   }
 }
 
-/** Fetch template from platform-service, render placeholders, send via Brevo. */
+/** Fetch template from platform-service, render placeholders, send via Brevo or Plunk. */
 export async function sendActionEmail(input: SendActionEmailInput): Promise<boolean> {
   const template = await fetchEmailTemplate(input.slug);
   if (!template || !template.enabled) return false;
 
-  const { key, from, brand } = await emailContext();
-  if (!key?.trim() || !from?.trim()) {
+  const { mailer } = await emailContext();
+  if (!mailer.ready) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[send-action-email] BREVO_API_KEY or EMAIL_FROM missing");
+      console.warn("[send-action-email] mailer not configured:", mailer.missing.join(", "));
     }
     return false;
   }
 
-  const vars = { brand, ...input.variables };
+  const vars = { brand: mailer.brand, ...input.variables };
   const subject = renderActionEmail(template.subject, vars);
   const html = renderActionEmail(template.htmlBody, vars);
 
-  const result = await sendBrevoTransactional({
-    apiKey: key,
-    from,
-    fromName: brand,
-    to: input.to,
-    subject,
-    html,
-  });
-  if (!result.ok) console.error("[send-action-email] Brevo error:", result.error);
+  const result = await sendTransactionalEmail(mailer, { to: input.to, subject, html });
+  if (!result.ok) console.error("[send-action-email] send error:", result.error);
   return result.ok;
 }
 

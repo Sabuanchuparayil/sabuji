@@ -14,7 +14,8 @@ import {
 import { messageFromApi } from '@/lib/errors';
 import { useAuthBranding } from '@/components/providers/AuthBrandingProvider';
 import { normalizeExternalImageUrlForDisplay } from '@/lib/external-image-url';
-import { getSafeCallbackUrl } from '@/lib/safe-callback-url';
+import { resolveLoginCallbackParam } from '@/lib/safe-callback-url';
+import { purchaseIntentFromCallback, purchaseLoginMessage } from '@/lib/billing-checkout-links';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start sign-in with this provider. Please try again.",
@@ -39,8 +40,12 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const reason = searchParams.get('reason');
-  const callbackUrlRaw = searchParams.get('callbackUrl');
-  const callbackPath = useMemo(() => getSafeCallbackUrl(callbackUrlRaw), [callbackUrlRaw]);
+  const callbackPath = useMemo(
+    () => resolveLoginCallbackParam((key) => searchParams.get(key)),
+    [searchParams],
+  );
+  const purchaseMessage = purchaseLoginMessage(purchaseIntentFromCallback(callbackPath));
+  const signupHref = `/auth/signup?callbackUrl=${encodeURIComponent(callbackPath)}`;
 
   const errorParam = searchParams.get("error");
   useEffect(() => {
@@ -170,6 +175,11 @@ function LoginForm() {
             Your session expired. Please sign in again.
           </div>
         )}
+        {(reason === 'purchase' || purchaseMessage) && (
+          <div className="mb-4 p-3 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-lg text-sm text-indigo-950 dark:text-indigo-100" role="status">
+            {purchaseMessage ?? 'Sign in to continue your purchase. If you don’t have an account yet, create one first.'}
+          </div>
+        )}
         <p className="text-slate-600 dark:text-slate-300 text-sm mb-6">
           Sign in to your partner or team account. Not a partner?{' '}
           <Link href="/portal/login" className="text-blue-600 dark:text-blue-400 hover:underline">Brand Portal</Link>
@@ -224,7 +234,7 @@ function LoginForm() {
 
         <p className="mt-4 text-center text-gray-600 dark:text-slate-300">
           Don&apos;t have an account?{' '}
-          <Link href="/auth/signup" className="text-blue-600 dark:text-blue-400 hover:underline">
+          <Link href={signupHref} className="text-blue-600 dark:text-blue-400 hover:underline">
             Sign up
           </Link>
         </p>

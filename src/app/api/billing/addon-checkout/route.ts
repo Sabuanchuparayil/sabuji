@@ -7,6 +7,10 @@ import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { FEATURE_ADDONS } from "@/lib/plans-public-fallback";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
+import {
+  checkoutErrorRedirect,
+  navigationalCheckout,
+} from "@/lib/billing-nav-checkout";
 
 interface JwtPayload {
   sub: string;
@@ -105,4 +109,16 @@ export async function POST(req: NextRequest) {
     console.error("Stripe addon checkout error:", err?.message ?? e);
     return NextResponse.json({ error: "Checkout failed. Please try again." }, { status: 502 });
   }
+}
+
+export async function GET(req: NextRequest) {
+  const addonSlug = req.nextUrl.searchParams.get("addonSlug") ?? "";
+  if (!FEATURE_ADDONS.some((a) => a.slug === addonSlug)) {
+    return checkoutErrorRedirect(req, "invalid_request");
+  }
+  return navigationalCheckout(req, {
+    resumeParams: { buyAddon: addonSlug },
+    postBody: { addonSlug },
+    postHandler: POST,
+  });
 }

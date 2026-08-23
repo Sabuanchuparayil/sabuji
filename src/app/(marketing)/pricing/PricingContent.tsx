@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { messageFromApi } from "@/lib/errors";
 import { notify } from "@/lib/notify";
-import { enterprisePlanMailto } from "@/lib/sales-mailto";
+import { enterprisePlanSalesHref, SALES_COMPOSE_LINK_ATTRS } from "@/lib/sales-mailto";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { useLocale } from "@/components/providers/LocaleProvider";
+import {
+  addonCheckoutNavUrl,
+  creditPackCheckoutNavUrl,
+  messageForCheckoutError,
+  subscriptionCheckoutNavUrl,
+} from "@/lib/billing-checkout-links";
 import {
   PUBLIC_PLANS_FALLBACK,
   CREDIT_PACKS,
@@ -21,6 +27,7 @@ interface PricingContentProps {
 }
 
 export function PricingContent({ variant = "standalone" }: PricingContentProps) {
+  const { t } = useLocale();
   const searchParams = useSearchParams();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,103 +64,62 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   }, []);
 
   const cancelledParam = searchParams.get("cancelled");
+  const checkoutError = searchParams.get("checkoutError");
+  const buyPack = searchParams.get("buyPack");
+  const buyPlan = searchParams.get("buyPlan");
+  const buyAddon = searchParams.get("buyAddon");
+  const resumeInterval = searchParams.get("interval") === "annual" ? "annual" : interval;
+  const returnTo = embedded ? "/" : "/pricing";
+  const resumeStarted = useRef(false);
+
   useEffect(() => {
     if (cancelledParam === "1") {
       notify.message("Checkout was cancelled. You can subscribe anytime from this page.");
     }
   }, [cancelledParam]);
 
-  const handleSubscribe = async (plan: string) => {
-    if (hasSession === false) {
-      window.location.href = `/auth/login?next=/pricing&plan=${plan}`;
+  useEffect(() => {
+    if (!checkoutError) return;
+    notify.error(messageForCheckoutError(checkoutError));
+    const url = new URL(window.location.href);
+    url.searchParams.delete("checkoutError");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [checkoutError]);
+
+  useEffect(() => {
+    if (resumeStarted.current || checkoutError) return;
+    if (buyPack && CREDIT_PACKS.some((p) => p.id === buyPack)) {
+      resumeStarted.current = true;
+      window.location.assign(creditPackCheckoutNavUrl(buyPack, returnTo));
       return;
     }
-    if (hasSession === null) return;
+    if (buyPlan) {
+      resumeStarted.current = true;
+      window.location.assign(subscriptionCheckoutNavUrl(buyPlan, resumeInterval, returnTo));
+      return;
+    }
+    if (buyAddon && FEATURE_ADDONS.some((a) => a.slug === buyAddon)) {
+      resumeStarted.current = true;
+      window.location.assign(addonCheckoutNavUrl(buyAddon, returnTo));
+    }
+  }, [buyPack, buyPlan, buyAddon, checkoutError, resumeInterval, returnTo]);
+
+  const handleSubscribe = (plan: string) => {
     setSubscribing(plan);
-    try {
-      const res = await fetch("/api/billing/subscription-checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, interval }),
-        credentials: "include",
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.url) {
-        window.location.href = json.url;
-      } else if (res.status === 401) {
-        window.location.href = `/auth/login?next=/pricing&plan=${plan}`;
-      } else {
-        notify.error(messageFromApi(res.status, json?.error));
-      }
-    } catch {
-      notify.error("Network error. Please try again.");
-    } finally {
-      setSubscribing(null);
-    }
   };
 
-  const handleAddonPurchase = async (slug: string) => {
-    if (hasSession === false) {
-      window.location.href = `/auth/login?next=/pricing`;
-      return;
-    }
-    if (hasSession === null) return;
+  const handleAddonPurchase = (slug: string) => {
     setPurchasingAddon(slug);
-    try {
-      const res = await fetch("/api/billing/addon-checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ addonSlug: slug }),
-        credentials: "include",
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.url) {
-        window.location.href = json.url;
-      } else if (res.status === 401) {
-        window.location.href = `/auth/login?next=/pricing`;
-      } else {
-        notify.error(messageFromApi(res.status, json?.error));
-      }
-    } catch {
-      notify.error("Network error. Please try again.");
-    } finally {
-      setPurchasingAddon(null);
-    }
   };
 
-  const handleCreditPurchase = async (packId: string) => {
-    if (hasSession === false) {
-      window.location.href = `/auth/login?next=/pricing`;
-      return;
-    }
-    if (hasSession === null) return;
+  const handleCreditPurchase = (packId: string) => {
     setPurchasingPack(packId);
-    try {
-      const res = await fetch("/api/billing/checkout-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packId }),
-        credentials: "include",
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.url) {
-        window.location.href = json.url;
-      } else if (res.status === 401) {
-        window.location.href = `/auth/login?next=/pricing`;
-      } else {
-        notify.error(messageFromApi(res.status, json?.error));
-      }
-    } catch {
-      notify.error("Network error. Please try again.");
-    } finally {
-      setPurchasingPack(null);
-    }
   };
 
   if (loading) {
     return (
       <div className="text-center py-16">
-        <p style={{ color: embedded ? "var(--muted-foreground)" : undefined }} className={embedded ? "" : "text-slate-500 font-medium"}>Loading plans…</p>
+        <p style={{ color: embedded ? "var(--muted-foreground)" : undefined }} className={embedded ? "" : "text-slate-500 font-medium"}>{t("pricingLoading")}</p>
       </div>
     );
   }
@@ -260,7 +226,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
           style={intervalBtnStyle(interval === "monthly")}
         >
-          Monthly
+          {t("pricingMonthly")}
         </button>
         <button
           type="button"
@@ -268,12 +234,12 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200"
           style={intervalBtnStyle(interval === "annual")}
         >
-          Annual (save 20%)
+          {t("pricingAnnual")}
         </button>
       </div>
 
       {/* Plan Cards — 5 tiers (Launch → Enterprise); responsive grid */}
-      <div className="grid gap-5 max-w-[1400px] mx-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div id="plans" className="grid gap-5 max-w-[1400px] mx-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {plansToShow.map((p) => {
           const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
           const isFree = price != null && price === 0;
@@ -387,11 +353,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 </Link>
               )}
               {!isFree && (
-                <button
-                  type="button"
+                <a
+                  href={subscriptionCheckoutNavUrl(p.plan, interval, returnTo)}
                   onClick={() => handleSubscribe(p.plan)}
-                  disabled={!!subscribing || hasSession === null}
-                  className="mt-auto w-full py-[11px] rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
+                  className="mt-auto w-full py-[11px] rounded-lg text-[13px] font-semibold text-center no-underline block transition-all duration-200"
                   style={
                     embedded
                       ? { background: "var(--primary)", color: "#fff", boxShadow: "0 0 20px rgba(108,71,255,0.3)", border: "none", cursor: "pointer" }
@@ -400,12 +365,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 >
                   {subscribing === p.plan
                     ? "Redirecting…"
-                    : hasSession === true
-                      ? "Subscribe now"
-                      : hasSession === false
-                        ? "Sign in to subscribe"
-                        : "Loading…"}
-                </button>
+                    : hasSession === false
+                      ? "Sign in to subscribe"
+                      : "Subscribe now"}
+                </a>
               )}
             </div>
           );
@@ -434,10 +397,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               className="text-xl sm:text-2xl font-bold mb-2"
               style={{ color: embedded ? "var(--foreground)" : "#1e1b4b" }}
             >
-              Enterprise &amp; custom pricing
+              {t("pricingEnterpriseTitle")}
             </h3>
             <p className="text-sm sm:text-base mb-4 max-w-xl" style={{ color: embedded ? "var(--muted-foreground)" : "#475569" }}>
-              Tailored deployments for agencies that need SLAs, white-label delivery, dedicated support, and bespoke AI pipelines.
+              {t("pricingEnterpriseSub")}
             </p>
             <ul
               className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px] font-medium max-w-xl"
@@ -455,7 +418,8 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           </div>
           <div className="shrink-0 flex flex-col sm:flex-row gap-3 lg:flex-col lg:items-stretch">
             <a
-              href={enterprisePlanMailto()}
+              href={enterprisePlanSalesHref()}
+              {...SALES_COMPOSE_LINK_ATTRS}
               onClick={() => gtagEvent("demo_request", { source: "pricing_enterprise" })}
               className="inline-flex justify-center items-center px-6 py-3 rounded-xl font-semibold text-[15px] no-underline transition hover:opacity-95"
               style={
@@ -472,7 +436,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                     }
               }
             >
-              Talk to Sales
+              {t("pricingTalkToSales")}
             </a>
             <p className="text-xs text-center sm:text-left" style={{ color: embedded ? "var(--subtle-foreground)" : "#64748b" }}>
               Typical response within one business day.
@@ -487,7 +451,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           className="text-center text-[22px] font-bold mb-8"
           style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
         >
-          Compare all features
+          {t("pricingCompare")}
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
@@ -557,15 +521,15 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       </section>
 
       {/* Add-ons Section */}
-      <section className="max-w-[900px] mx-auto">
+      <section id="enhance" className="max-w-[900px] mx-auto">
         <h2
           className="text-center text-[22px] font-bold mb-2"
           style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
         >
-          Enhance your plan
+          {t("pricingEnhance")}
         </h2>
         <p className="text-center text-sm mb-8" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
-          Add features à la carte — or get them free with Scale and Enterprise.
+          {t("pricingEnhanceSub")}
         </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {FEATURE_ADDONS.map((addon) => (
@@ -598,11 +562,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 </span>
               </div>
               {["seo_tools", "google_integration", "client_portal", "video_generation"].includes(addon.slug) ? (
-                <button
-                  type="button"
+                <a
+                  href={addonCheckoutNavUrl(addon.slug, returnTo)}
                   onClick={() => handleAddonPurchase(addon.slug)}
-                  disabled={purchasingAddon === addon.slug || hasSession === null}
-                  className="w-full py-2 rounded-lg text-[13px] font-semibold text-center transition-all duration-200 disabled:opacity-50"
+                  className="w-full py-2 rounded-lg text-[13px] font-semibold text-center no-underline block transition-all duration-200"
                   style={
                     embedded
                       ? { background: "var(--primary)", color: "#fff", border: "none", cursor: "pointer" }
@@ -611,12 +574,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 >
                   {purchasingAddon === addon.slug
                     ? "Redirecting…"
-                    : hasSession === true
-                      ? "Add to plan"
-                      : hasSession === false
-                        ? "Sign in to purchase"
-                        : "Loading…"}
-                </button>
+                    : hasSession === false
+                      ? "Sign in to purchase"
+                      : "Add to plan"}
+                </a>
               ) : (
                 <Link
                   href="/pricing#plans"
@@ -641,10 +602,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           className="text-center text-[22px] font-bold mb-2"
           style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
         >
-          Top up AI credits
+          {t("pricingCredits")}
         </h2>
         <p className="text-center text-sm mb-8" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
-          Need more AI power? Buy credit packs anytime — no subscription change needed.
+          {t("pricingCreditsSub")}
         </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {CREDIT_PACKS.map((pack) => (
@@ -683,11 +644,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               <div className="text-[11px] mb-4" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>
                 {pack.perCreditCost} per credit
               </div>
-              <button
-                type="button"
+              <a
+                href={creditPackCheckoutNavUrl(pack.id, returnTo)}
                 onClick={() => handleCreditPurchase(pack.id)}
-                disabled={purchasingPack === pack.id || hasSession === null}
-                className="w-full py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 disabled:opacity-50"
+                className="w-full py-2 rounded-lg text-[13px] font-semibold no-underline block transition-all duration-200"
                 style={
                   embedded
                     ? { background: "var(--primary)", color: "#fff", border: "none", cursor: "pointer" }
@@ -696,12 +656,10 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               >
                 {purchasingPack === pack.id
                   ? "Redirecting…"
-                  : hasSession === true
-                    ? "Buy now"
-                    : hasSession === false
-                      ? "Sign in to buy"
-                      : "Loading…"}
-              </button>
+                  : hasSession === false
+                    ? "Sign in to buy"
+                    : "Buy now"}
+              </a>
             </div>
           ))}
         </div>
@@ -793,7 +751,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           className="text-center text-[22px] font-bold mb-8"
           style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
         >
-          Frequently asked questions
+          {t("pricingFaq")}
         </h2>
         <div className="space-y-3">
           {FAQ_ITEMS.map((item) => (

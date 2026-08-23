@@ -229,7 +229,7 @@ export function Sidebar({
 
   const nav = (
     <>
-      <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-700 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
+      <div className="shrink-0 px-4 py-4 border-b border-slate-200/80 dark:border-slate-700 bg-gradient-to-br from-indigo-50/60 via-white to-violet-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
         <div className="flex items-center justify-between gap-2">
           <Link href={brandHref} className="flex items-center gap-2.5 min-w-0">
             <SafeImg
@@ -250,7 +250,11 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="flex-1 min-h-0 p-3 space-y-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]" role="navigation" aria-label="Main navigation">
+      <nav
+        className="flex-1 min-h-0 p-3 space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]"
+        role="navigation"
+        aria-label="Main navigation"
+      >
         {topSlot}
         {groups.map((group) => {
           const isCollapsed = group.collapsible && collapsed[group.label];
@@ -395,8 +399,8 @@ export function Sidebar({
         </div>
       )}
 
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-60 h-screen bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 overflow-hidden">
+      {/* Desktop sidebar: fill the layout column so the nav scrolls and Sign out stays at the bottom */}
+      <aside className="hidden md:flex w-60 h-full min-h-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 overflow-hidden">
         {nav}
       </aside>
     </>

@@ -310,17 +310,17 @@ function OnboardingWizardContent() {
       router.push(`/dashboard/${discoveryClientId}`);
     };
     return (
-      <div className="min-h-screen flex flex-col bg-gray-100">
-        <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white shadow-lg rounded-t-lg overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50/80">
-            <p className="text-sm text-slate-700">
-              <span className="font-semibold text-slate-900">Discovery</span>
-              <span className="text-slate-500"> — optional; skip anytime and continue from your brand dashboard.</span>
+      <div className="min-h-screen flex flex-col bg-gray-100 dark:bg-slate-950">
+        <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full bg-white dark:bg-slate-900 shadow-lg rounded-t-lg overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80">
+            <p className="text-sm text-slate-700 dark:text-slate-200">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">Discovery</span>
+              <span className="text-slate-500 dark:text-slate-400"> — optional; skip anytime and continue from your brand dashboard.</span>
             </p>
             <button
               type="button"
               onClick={() => void skipDiscovery()}
-              className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg border border-slate-200 transition-colors"
+              className="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-600 transition-colors"
             >
               Skip for now — I&apos;ll do this later
             </button>
@@ -339,8 +339,8 @@ function OnboardingWizardContent() {
       { label: 'Presence score computation', done: scanProgress >= 100, icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
     ];
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-indigo-50 p-4">
-        <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl shadow-indigo-500/8 border border-slate-200/80 overflow-hidden">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950 p-4">
+        <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-indigo-500/8 border border-slate-200/80 dark:border-slate-700 overflow-hidden">
           <div className="h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
           <div className="p-8 sm:p-10 text-center">
           <div className="relative w-32 h-32 mx-auto mb-8">
@@ -359,8 +359,8 @@ function OnboardingWizardContent() {
               <span className="text-3xl font-extrabold bg-gradient-to-br from-indigo-600 to-violet-600 bg-clip-text text-transparent tabular-nums">{scanProgress}%</span>
             </div>
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-1.5">Investigating your brand</h2>
-          <p className="text-slate-500 text-sm mb-6">{scanStage}</p>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-1.5">Investigating your brand</h2>
+          <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">{scanStage}</p>
           <div className="space-y-3 text-sm text-left max-w-xs mx-auto">
             {scanSteps.map((s) => {
               const isActive = !s.done && scanSteps.findIndex((x) => !x.done) === scanSteps.indexOf(s);
@@ -400,7 +400,7 @@ function OnboardingWizardContent() {
     const scoreGradTo = score >= 90 ? '#14b8a6' : score >= 70 ? '#8b5cf6' : score >= 50 ? '#f97316' : '#fb923c';
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/80 p-4 md:p-8">
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/80 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950 p-4 md:p-8">
         <div className="max-w-3xl mx-auto space-y-6">
           {pulseSkippedReason && (
             <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl p-4 text-sm">
@@ -408,7 +408,7 @@ function OnboardingWizardContent() {
               <span>{pulseSkippedReason}</span>
             </div>
           )}
-          <div className="bg-white rounded-2xl shadow-xl shadow-indigo-500/8 border border-slate-200/80 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl shadow-indigo-500/8 border border-slate-200/80 dark:border-slate-700 overflow-hidden">
             <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" aria-hidden />
             <div className="p-8 sm:p-10">
             <div className="text-center mb-10">
@@ -416,8 +416,8 @@ function OnboardingWizardContent() {
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 {pulseData ? 'Pulse check complete' : 'Brand created'}
               </span>
-              <h1 className="text-2xl font-bold text-slate-900 mb-2">{pulseData ? 'Pulse Report' : 'Brand created'}</h1>
-              <p className="text-slate-500 text-sm max-w-md mx-auto">{pulseData ? 'Your brand\'s digital health at a glance' : 'Add a website or social profile anytime, then run Pulse from the brand dashboard.'}</p>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">{pulseData ? 'Pulse Report' : 'Brand created'}</h1>
+              <p className="text-slate-500 dark:text-slate-400 text-sm max-w-md mx-auto">{pulseData ? 'Your brand\'s digital health at a glance' : 'Add a website or social profile anytime, then run Pulse from the brand dashboard.'}</p>
             </div>
             {pulseData ? (
             <div className="flex flex-col md:flex-row items-center gap-10">
@@ -474,8 +474,8 @@ function OnboardingWizardContent() {
           </div>
 
           {pulseData && gaps.length > 0 && (
-            <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
-              <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow border border-slate-200 dark:border-slate-700 p-6">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
                 <span className="w-2 h-2 bg-amber-400 rounded-full" /> What needs attention
               </h2>
               <div className="space-y-3">
@@ -495,8 +495,8 @@ function OnboardingWizardContent() {
           )}
 
           {pulseData && wins.length > 0 && (
-            <div className="bg-white rounded-2xl shadow border border-slate-200 p-6">
-              <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow border border-slate-200 dark:border-slate-700 p-6">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
                 <span className="w-2 h-2 bg-emerald-400 rounded-full" /> Discoveries
               </h2>
               <div className="space-y-2">
@@ -513,10 +513,10 @@ function OnboardingWizardContent() {
             </div>
           )}
 
-          <div className="bg-white rounded-2xl shadow-md shadow-slate-200/60 border border-slate-200/80 overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-md shadow-slate-200/60 dark:shadow-none border border-slate-200/80 dark:border-slate-700 overflow-hidden">
             <div className="p-6 sm:p-8">
-            <h2 className="text-lg font-bold text-slate-900 mb-5">What&apos;s next?</h2>
-            <p className="text-sm text-slate-600 mb-4">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-5">What&apos;s next?</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
               Social handles were saved for scanning. To publish posts, connect your accounts with OAuth in Channels.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -635,7 +635,7 @@ function OnboardingWizardContent() {
                           const p = SOCIAL_PLATFORMS.find((sp) => sp.id === plat);
                           const fc = followerCounts[plat];
                           return (
-                            <span key={plat} className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-emerald-200 rounded-full text-xs text-slate-700">
+                            <span key={plat} className="inline-flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-800 rounded-full text-xs text-slate-700 dark:text-slate-200">
                               <span className="font-medium">{p?.label ?? plat}</span>
                               {fc != null && fc > 0 && <span className="text-emerald-600 font-semibold">{formatFollowers(fc)}</span>}
                             </span>
@@ -679,7 +679,7 @@ function OnboardingWizardContent() {
                 </div>
               </div>
               <div className="mt-8 flex justify-between">
-                <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700">Cancel</button>
+                <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Cancel</button>
                 <button type="button" onClick={() => {
                   if (brandLimitReached) { setError(brandLimitMessage); return; }
                   if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; }
@@ -699,8 +699,8 @@ function OnboardingWizardContent() {
           {step === 'presence' && (
             <>
               <div className="mb-6">
-                <h1 className="text-2xl font-bold text-slate-900">Confirm social profiles</h1>
-                <p className="text-slate-500 mt-1 text-sm">Review auto-detected handles and add any missing ones. Edit as needed before scanning.</p>
+                <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Confirm social profiles</h1>
+                <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">Review auto-detected handles and add any missing ones. Edit as needed before scanning.</p>
               </div>
 
               {/* Discovery summary card */}
@@ -718,10 +718,10 @@ function OnboardingWizardContent() {
                           const p = SOCIAL_PLATFORMS.find((sp) => sp.id === plat);
                           const fc = followerCounts[plat];
                           return (
-                            <div key={plat} className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-emerald-200 rounded-lg shadow-sm">
-                              <svg className="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="currentColor"><path d={p?.icon ?? ''} /></svg>
-                              <span className="text-xs font-medium text-slate-700">{p?.label}</span>
-                              <span className="text-xs text-slate-500">@{handles[plat]}</span>
+                            <div key={plat} className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-800 rounded-lg shadow-sm">
+                              <svg className="w-4 h-4 text-slate-600 dark:text-slate-300" viewBox="0 0 24 24" fill="currentColor"><path d={p?.icon ?? ''} /></svg>
+                              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{p?.label}</span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400">@{handles[plat]}</span>
                               {fc != null && fc > 0 && (
                                 <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{formatFollowers(fc)}</span>
                               )}
@@ -736,7 +736,7 @@ function OnboardingWizardContent() {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-3">Social handles</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-3">Social handles</label>
                   <div className="space-y-3">
                     {SOCIAL_PLATFORMS.map((p) => {
                       const isDetected = autoDetectedPlatforms.has(p.id);
@@ -749,7 +749,7 @@ function OnboardingWizardContent() {
                           </div>
                           <div className="flex-1 relative">
                             <input type="text" value={handles[p.id] || ''} onChange={(e) => updateHandle(p.id, e.target.value)}
-                              className={`w-full px-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${isDetected ? 'border-emerald-200 bg-white' : 'border-slate-300'}`} placeholder={p.placeholder} />
+                              className={`w-full px-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-900 dark:text-slate-100 ${isDetected ? 'border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-950' : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950'}`} placeholder={p.placeholder} />
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 min-w-[80px] justify-end">
                             {isDetected && (
@@ -766,7 +766,7 @@ function OnboardingWizardContent() {
                 </div>
               </div>
               <div className="mt-8 flex justify-between">
-                <button type="button" onClick={() => setStep('profile')} className="text-sm text-slate-500 hover:text-slate-700">Back</button>
+                <button type="button" onClick={() => setStep('profile')} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Back</button>
                 <div className="flex gap-3">
                   <button type="button" onClick={handleCreateClient} disabled={loading}
                     className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm">
@@ -785,7 +785,7 @@ function OnboardingWizardContent() {
 export default function NewClientPage() {
   const { canCreate, isLoading } = useAuthSessionCapabilities();
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50"><p className="text-slate-500">Loading...</p></div>}>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950"><p className="text-slate-500 dark:text-slate-400">Loading...</p></div>}>
       {isLoading ? (
         <div className="min-h-[50vh] flex items-center justify-center bg-slate-50 dark:bg-slate-950">
           <p className="text-slate-500 dark:text-slate-400 text-sm">Checking access…</p>

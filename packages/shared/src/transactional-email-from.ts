@@ -10,3 +10,20 @@ export function defaultTransactionalFromHeader(): string {
     ""
   );
 }
+
+/** Parse `Display Name <email>` or a bare address. */
+export function parseEmailFromHeader(raw: string): { email: string; name?: string } {
+  const match = raw.trim().match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) return { name: match[1].trim().replace(/^["']|["']$/g, ""), email: match[2].trim() };
+  return { email: raw.trim() };
+}
+
+/**
+ * Normalize a From header. Strips an accidental `www.` on the mailbox domain
+ * (`noreply@www.example.com` → `noreply@example.com`) which mail APIs reject.
+ */
+export function sanitizeTransactionalFrom(raw: string | null | undefined): string {
+  const s = (raw ?? "").trim();
+  if (!s) return "";
+  return s.replace(/@www\./gi, "@");
+}

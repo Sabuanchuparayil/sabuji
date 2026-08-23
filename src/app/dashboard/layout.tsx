@@ -40,17 +40,17 @@ export default async function DashboardLayout({
   const useAuthService = !!process.env.AUTH_SERVICE_URL;
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950">
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <DashboardTokenProvider token={token ?? ""}>
+    <div className="dashboard-shell h-dvh max-h-dvh flex flex-col overflow-hidden bg-gray-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      <DashboardTokenProvider token={token ?? ""}>
         <DashboardProviders>
         <CommandPaletteProvider>
         <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
         <WhiteLabelProvider platformDefaults={platformBranding}>
         <AppToaster />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <LowCreditBanner />
         <AiHealthBanner />
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
         <DashboardSidebar
           isPlatformAdmin={isPlatformAdmin}
           agencyRole={agencyRole}
@@ -63,16 +63,16 @@ export default async function DashboardLayout({
             await signOut({ redirectTo: "/" });
           }}
         />
-        <main className="flex-1 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0 text-slate-900 dark:text-slate-100">{children}</main>
+        <main className="flex-1 min-h-0 overflow-auto md:ml-0 mt-14 md:mt-0 pb-16 md:pb-0 bg-transparent">{children}</main>
         <DashboardFloatingWidgets />
         <DashboardShortcuts />
+        </div>
         </div>
         </WhiteLabelProvider>
         </FeaturesProvider>
         </CommandPaletteProvider>
         </DashboardProviders>
-        </DashboardTokenProvider>
-      </div>
+      </DashboardTokenProvider>
     </div>
   );
 }

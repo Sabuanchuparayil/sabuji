@@ -28,3 +28,8 @@ export function isSafeInternalPath(p: string | null | undefined): boolean {
   if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:") || lower.startsWith("blob:")) return false;
   return t.startsWith("/") && !t.startsWith("//") && !t.startsWith("/api/");
 }
+
+/** Login links historically used `next=`; the form reads `callbackUrl`. Accept both. */
+export function resolveLoginCallbackParam(get: (key: string) => string | null): string {
+  return getSafeCallbackUrl(get("callbackUrl") ?? get("next"));
+}

@@ -32,7 +32,7 @@ export function DashboardTourTrigger() {
     <button
       type="button"
       onClick={runTour}
-      className="block w-full text-left px-3 py-2 rounded-lg text-slate-600 hover:bg-slate-100 text-sm"
+      className="block w-full text-left px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm"
     >
       Start tour
     </button>

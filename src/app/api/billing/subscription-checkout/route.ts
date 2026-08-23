@@ -6,6 +6,7 @@ import { getBaseUrl, getServiceBaseUrl } from "@/lib/env";
 import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
+import { navigationalCheckout } from "@/lib/billing-nav-checkout";
 
 interface JwtPayload {
   sub: string;
@@ -228,4 +229,14 @@ export async function POST(req: NextRequest) {
     console.error("Stripe subscription checkout error:", err?.message ?? e);
     return NextResponse.json({ error: "Checkout failed. Please try again." }, { status: 502 });
   }
+}
+
+export async function GET(req: NextRequest) {
+  const plan = (req.nextUrl.searchParams.get("plan") ?? "").trim();
+  const interval = req.nextUrl.searchParams.get("interval") === "annual" ? "annual" : "monthly";
+  return navigationalCheckout(req, {
+    resumeParams: { buyPlan: plan, interval },
+    postBody: { plan, interval },
+    postHandler: POST,
+  });
 }

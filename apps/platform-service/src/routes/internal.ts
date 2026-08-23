@@ -10,6 +10,7 @@ import { getServiceUrl } from "../lib/env";
 import { internalFetch } from "../lib/internal-fetch";
 import { agencyAddonColumnForParam } from "../lib/agency-addon";
 import { mergePulseLeadTemplates, type PulseLeadMessageTemplates } from "../lib/pulse-lead-template-defaults";
+import { PLAN_MONTHLY_CREDITS, startingCreditsForPlan } from "../lib/plan-credits";
 
 const router = Router();
 
@@ -257,15 +258,27 @@ async function handleCreditsDeduct(req: import("express").Request, res: import("
   if (!agency) return res.status(404).json({ ok: false, error: "Agency not found" });
   if (agency.creditExempt) return res.json({ ok: true });
 
-  const rowsAffected = await prisma.$executeRaw`
-    UPDATE "Agency"
-    SET credits = COALESCE(credits, 0) - ${amount}
-    WHERE id = ${agencyId} AND COALESCE(credits, 0) >= ${amount}
-  `;
-  if (rowsAffected === 0) {
-    return res.status(402).json({ error: "Insufficient credits", allowed: false });
+  try {
+    // Must qualify platform."Agency": $executeRaw does not apply Prisma's schema
+    // mapping, and the connection search_path is public — unqualified UPDATE
+    // throws "relation Agency does not exist" and surfaces as CREDIT_UNREACHABLE.
+    const rowsAffected = await prisma.$executeRaw`
+      UPDATE platform."Agency"
+      SET credits = COALESCE(credits, 0) - ${amount}
+      WHERE id = ${agencyId} AND COALESCE(credits, 0) >= ${amount}
+    `;
+    if (rowsAffected === 0) {
+      return res.status(402).json({ error: "Insufficient credits", allowed: false });
+    }
+    return res.json({ ok: true });
+  } catch (e) {
+    svcLog.error("credits_deduct_failed", {
+      err: e instanceof Error ? e.message : String(e),
+      agencyId,
+      amount,
+    });
+    return res.status(503).json({ error: "Unable to reserve credits. Try again shortly." });
   }
-  return res.json({ ok: true });
 }
 
 router.post("/credits/deduct", handleCreditsDeduct);
@@ -426,7 +439,7 @@ router.post("/create-agency-with-user", async (req, res) => {
         name: `${String(name).trim()}'s Workspace`,
         slug,
         plan,
-        credits: bonusCredits,
+        credits: startingCreditsForPlan(plan, bonusCredits),
         creditExempt: false,
         referredBy: referrerAgencyId,
       },
@@ -877,9 +890,12 @@ const SETTINGS_ALLOWLIST = new Set([
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_SCOPES",
-  /** Email transport (Brevo) */
+  /** Email transport (Brevo and/or Plunk) */
   "BREVO_API_KEY",
+  "PLUNK_API_KEY",
+  "PLUNK_API_BASE_URL",
   "EMAIL_FROM",
+  "NOTIFY_EMAIL_FROM",
   "PLATFORM_NAME",
   "PLATFORM_LOGO_URL",
   "PLATFORM_FAVICON_URL",
@@ -935,10 +951,16 @@ router.get("/settings/:keys", async (req, res) => {
   const result: Record<string, string | null> = {};
   for (const key of keys) {
     const dbVal = dbMap.get(key);
+    const envVal = process.env[key]?.trim() || null;
     if (dbVal) {
-      try { result[key] = decrypt(dbVal); } catch { result[key] = null; }
+      try {
+        const dec = decrypt(dbVal)?.trim();
+        result[key] = dec || envVal;
+      } catch {
+        result[key] = envVal;
+      }
     } else {
-      result[key] = process.env[key]?.trim() || null;
+      result[key] = envVal;
     }
   }
   return res.json(result);
@@ -990,14 +1012,6 @@ router.post("/webhook-event/unclaim", async (req, res) => {
     throw e;
   }
 });
-
-const PLAN_MONTHLY_CREDITS: Record<string, number | null> = {
-  launch: 25,
-  pro: 200,
-  growth: 500,
-  scale: 1000,
-  enterprise: null,
-};
 
 /** POST /internal/credits/monthly-reset — reset agency credits to plan allowance.
  *  Called by a daily cron; only resets agencies whose billing cycle is due. */

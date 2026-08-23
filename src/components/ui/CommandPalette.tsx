@@ -38,7 +38,7 @@ export function CommandPaletteTrigger() {
       type="button"
       data-tour="command-palette"
       onClick={() => setOpen(true)}
-      className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors md:hidden"
+      className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
       aria-label="Open command palette"
     >
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
