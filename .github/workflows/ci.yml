@@ -103,7 +103,8 @@ jobs:
 
   e2e-smoke:
     name: E2E smoke (Playwright)
-    runs-on: ubuntu-latest
+    # Playwright 1.51 cannot install Chromium deps on ubuntu-latest (26.04); unpin when Playwright is upgraded.
+    runs-on: ubuntu-24.04
     needs: [lint-and-typecheck]
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sabuji
