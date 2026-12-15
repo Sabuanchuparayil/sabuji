@@ -24,6 +24,8 @@ const PUBLIC_PATHS = [
   "/onboard",
   "/data-deletion",
   "/ref",
+  // Railway healthcheck path; must answer 200 without a session.
+  "/health",
 ];
 
 function isPublicPath(pathname: string): boolean {
