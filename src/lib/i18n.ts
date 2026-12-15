@@ -1,15 +1,13 @@
-export type SupportedLocale = "en" | "ar" | "hi" | "ur" | "bn" | "ta" | "te" | "ml";
+export type SupportedLocale = "en" | "ar" | "hi" | "ta" | "te" | "ml";
 
-export const SUPPORTED_LOCALES: SupportedLocale[] = ["en", "ar", "hi", "ur", "bn", "ta", "te", "ml"];
+export const SUPPORTED_LOCALES: SupportedLocale[] = ["en", "ar", "hi", "ta", "te", "ml"];
 
-export const RTL_LOCALES: SupportedLocale[] = ["ar", "ur"];
+export const RTL_LOCALES: SupportedLocale[] = ["ar"];
 
 export const LOCALE_NAMES: Record<SupportedLocale, { name: string; nativeName: string }> = {
   en: { name: "English", nativeName: "English" },
   ar: { name: "Arabic", nativeName: "العربية" },
   hi: { name: "Hindi", nativeName: "हिन्दी" },
-  ur: { name: "Urdu", nativeName: "اردو" },
-  bn: { name: "Bengali", nativeName: "বাংলা" },
   ta: { name: "Tamil", nativeName: "தமிழ்" },
   te: { name: "Telugu", nativeName: "తెలుగు" },
   ml: { name: "Malayalam", nativeName: "മലയാളം" },

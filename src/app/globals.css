@@ -180,7 +180,7 @@ h1, h2, h3, h4, h5, h6 {
 [dir="rtl"] .ms-auto { margin-inline-start: auto; }
 [dir="rtl"] .me-auto { margin-inline-end: auto; }
 
-/* RTL font stacks for Arabic and Urdu */
+/* RTL font stack for Arabic */
 [lang="ar"] body,
 [lang="ar"] input,
 [lang="ar"] textarea,
@@ -188,17 +188,8 @@ h1, h2, h3, h4, h5, h6 {
   font-family: 'Noto Sans Arabic', 'Noto Kufi Arabic', 'Tahoma', 'Arial', sans-serif;
 }
 
-[lang="ur"] body,
-[lang="ur"] input,
-[lang="ur"] textarea,
-[lang="ur"] select {
-  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', sans-serif;
-  line-height: 2;
-}
-
 /* Indic font stacks */
 [lang="hi"] body { font-family: 'Noto Sans Devanagari', 'Mangal', sans-serif; }
-[lang="bn"] body { font-family: 'Noto Sans Bengali', 'SolaimanLipi', sans-serif; }
 [lang="ta"] body { font-family: 'Noto Sans Tamil', 'Latha', sans-serif; }
 [lang="te"] body { font-family: 'Noto Sans Telugu', 'Gautami', sans-serif; }
 [lang="ml"] body { font-family: 'Noto Sans Malayalam', 'Kartika', sans-serif; }

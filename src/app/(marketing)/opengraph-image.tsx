@@ -94,7 +94,7 @@ export default function OgImage() {
             lineHeight: 1.5,
           }}
         >
-          Pulse scoring · AI strategy · 8-language content studio · Competitor intelligence
+          Pulse scoring · AI strategy · 6-language content studio · Competitor intelligence
         </div>
         {/* Bottom bar */}
         <div

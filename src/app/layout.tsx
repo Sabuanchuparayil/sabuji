@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: `${b.name} — ${subtitle}`,
     description:
       b.tagline ||
-      "Digital Presence Intelligence Platform — capture, monitor, and grow your entire digital presence in one place.",
+      "The agency OS for multi-brand marketing — presence audits, strategy, multilingual content, approvals and client reporting in one workspace.",
     icons: b.faviconUrl
       ? { icon: b.faviconUrl }
       : { icon: "/sabuji-icon.png" },
@@ -76,7 +76,7 @@ export default async function RootLayout({
         {/* Non-Latin script fonts: loaded async to avoid blocking initial render */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap';document.head.appendChild(l)})()`,
+            __html: `(function(){var l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&display=swap';document.head.appendChild(l)})()`,
           }}
         />
       </head>

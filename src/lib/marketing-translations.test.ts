@@ -12,7 +12,7 @@ describe("translateMarketing", () => {
     expect(translateMarketing("ar", "navPricing")).toBe("الأسعار");
   });
 
-  it.each(["ar", "hi", "ur", "bn", "ta", "te", "ml"] as const)(
+  it.each(["ar", "hi", "ta", "te", "ml"] as const)(
     "does not leave %s tagline in English",
     (locale) => {
       expect(translateMarketing(locale, "tagline")).not.toBe(MARKETING_COPY.tagline);

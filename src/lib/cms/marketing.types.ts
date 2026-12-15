@@ -8,6 +8,8 @@ export interface MarketingHomepageCms {
     primaryCta: { label: string; href: string };
     secondaryCta: { label: string; href: string };
     trustBullets: string[];
+    /** Points visitors who aren't the target audience to the other product. */
+    audienceLink: { prompt: string; label: string; href: string };
     scoreDialScore: number;
     heroCard: {
       headerLabel: string;
@@ -70,7 +72,6 @@ export interface MarketingHomepageCms {
     headingLine1: string;
     headingLine2: string;
   };
-  testimonials: Array<{ text: string; name: string; role: string; init: string; grad: string }>;
   pricing: {
     eyebrow: string;
     heading: string;

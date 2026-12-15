@@ -230,31 +230,31 @@ const proofPoints = [
     icon: "🗣️",
     metric: "8",
     label: "Native languages",
-    desc: "Arabic, Hindi, Urdu, Bengali, Tamil, Telugu, Malayalam & English — generated natively with full RTL, not translated.",
+    desc: "English, Arabic, Hindi, Tamil, Telugu & Malayalam — generated natively, with full right-to-left for Arabic. Not translated.",
     bg: "rgba(0,229,160,0.12)",
     color: "#00e5a0",
   },
   {
     icon: "🌍",
-    metric: "5",
-    label: "Markets, deeply mapped",
-    desc: "UAE, Saudi Arabia, India, Pakistan & Bangladesh — cultural calendars, platform behaviour, and compliance built in.",
+    metric: "Global",
+    label: "English-first, locally fluent",
+    desc: "Clients anywhere in English, with cultural calendars, platform habits and compliance checks for the UAE, Saudi Arabia and India.",
     bg: "rgba(108,71,255,0.15)",
     color: "#a896ff",
   },
   {
     icon: "⚡",
-    metric: "30s",
-    label: "To your first score",
-    desc: "One URL in, a full Presence Score with SWOT, quick wins, and a strategy brief out. No forms, no credit card.",
+    metric: "Free",
+    label: "Prospect audits",
+    desc: "One URL in, a Presence Score and quick wins specific to that site out — a ready-made opener for your next pitch. The full SWOT and strategy brief come with your free account.",
     bg: "rgba(255,179,71,0.12)",
     color: "#ffb347",
   },
   {
     icon: "📈",
-    metric: "83+",
-    label: "Intelligence capabilities",
-    desc: "From Brand Voice DNA to competitor benchmarking and ROI analytics — one platform replacing a whole stack.",
+    metric: "Your brand",
+    label: "On every client report",
+    desc: "White-label reports and client portals carry your agency's name and logo, not ours (Enterprise).",
     bg: "rgba(64,154,255,0.12)",
     color: "#409aff",
   },
@@ -280,10 +280,10 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
   }, [pulseSteps.length]);
 
   const progressBars = [
-    { label: "Website crawl", target: 100 },
-    { label: "Social audit", target: 85 },
-    { label: "Competitor mapping", target: 72 },
-    { label: "Intelligence synthesis", target: 95 },
+    { label: "Homepage audit", target: 100 },
+    { label: "Social links", target: 85 },
+    { label: "Brand signals", target: 72 },
+    { label: "Quick wins", target: 95 },
   ];
 
   const submitClosingCta = () => {
@@ -374,7 +374,7 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
               {/* Market credibility strip */}
               <div className="mt-9">
                 <div className="text-[11px] uppercase tracking-[0.14em] mb-3" style={{ color: "var(--subtle-foreground)" }}>
-                  Built for high-growth markets
+                  Global, with deep local coverage
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {content.regionData.map((r) => (
@@ -389,6 +389,13 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
                   ))}
                 </div>
               </div>
+
+              <p className="mt-6 text-[13px]" style={{ color: "var(--subtle-foreground)" }}>
+                {content.hero.audienceLink.prompt}{" "}
+                <a href={content.hero.audienceLink.href} className="font-medium no-underline" style={{ color: "var(--primary)" }}>
+                  {content.hero.audienceLink.label}
+                </a>
+              </p>
             </div>
 
             <div className="hidden lg:flex justify-center items-center">
@@ -476,13 +483,13 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
               </div>
               <div className="p-[22px] text-[13px] leading-8" style={{ fontFamily: "var(--font-mono)" }}>
                 <div className="flex gap-2.5"><span style={{ color: "var(--primary)" }}>$</span><span> sabuji pulse --url yourbrand.com</span></div>
-                <div style={{ color: "var(--subtle-foreground)" }}>  → Initialising deep scan...</div>
+                <div style={{ color: "var(--subtle-foreground)" }}>  → Reading homepage...</div>
                 {progressBars.map((bar, i) => (
                   <ProgressBar key={bar.label} label={bar.label} target={bar.target} delay={200 + i * 400} />
                 ))}
                 <div className="mt-2" style={{ color: "var(--primary-alt)" }}>  ✓ Presence Score: 74 / 100</div>
-                <div style={{ color: "var(--primary-alt)" }}>  ✓ 6 opportunities identified</div>
-                <div style={{ color: "var(--warning)" }}>  ⚠ 3 competitors outperforming on LinkedIn</div>
+                <div style={{ color: "var(--primary-alt)" }}>  ✓ 5 quick wins ranked by impact</div>
+                <div style={{ color: "var(--warning)" }}>  ⚠ No TikTok or YouTube profile linked</div>
                 <div className="mt-2 flex gap-2.5">
                   <span style={{ color: "var(--primary)" }}>$</span>
                   <span style={{ color: "var(--primary)", animation: "blink .8s step-end infinite" }}> _</span>
