@@ -603,7 +603,7 @@ export function MediaPicker({
             <div className="mt-3 space-y-2">
               <p className="text-xs text-violet-900/80 dark:text-violet-200/90">
                 {accept === "video"
-                  ? "Creates a short video from your prompt using AI (Veo/Kling), saves it to your library, and attaches it here. Uses video generation credits."
+                  ? "Creates a short video from your prompt using AI, saves it to your library, and attaches it here. Uses video generation credits."
                   : "Creates an image from your prompt, saves it to your library, and attaches it here. The prompt below is optimized for AI image generation based on your post content, platform, and brand. Feel free to edit it."}
               </p>
               {accept === "video" && (

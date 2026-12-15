@@ -528,7 +528,7 @@ router.get("/addons", async (req: any, res) => {
     {
       slug: "video_generation",
       displayName: "AI Video Generation",
-      description: "Short-form AI video (Veo / Kling) for social — billed in credits per clip",
+      description: "Short-form AI video for social — billed in credits per clip",
       priceMonthlyCents: 1900,
       planFlag: "videoGenerationIncluded",
       purchasedCol: "videoGenerationAddOn",

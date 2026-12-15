@@ -165,7 +165,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       items.push("SLA guarantee");
     }
     if (p.plan === "launch") {
-      items.push("AI video trial: 2 short clips/mo (2–5s, Veo/Kling)");
+      items.push("AI video trial: 2 short clips/mo (2–5s)");
     }
     return items;
   };

@@ -37,6 +37,10 @@ export interface VideoGenContext {
   skipCredits?: boolean;
 }
 
+/** Provider names and raw provider errors stay in server logs, never in user-facing messages. */
+const videoUnavailableMessage = (refunded: boolean): string =>
+  `AI video generation is unavailable right now.${refunded ? " Your credits were refunded." : ""} Please try again later.`;
+
 export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
   creative: { id: string; url: string | null; type: string; name: string | null; source: string };
   billingMode: string;
@@ -78,14 +82,13 @@ export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
     });
   } catch (e) {
     if (deducted > 0) refundCredits(ctx.agencyId, deducted).catch(() => {});
-    throw e;
+    console.error("[video-gen] provider error:", e instanceof Error ? e.message : e);
+    throw Object.assign(new Error(videoUnavailableMessage(deducted > 0)), { status: 502 });
   }
 
   if (!result) {
     if (deducted > 0) refundCredits(ctx.agencyId, deducted).catch(() => {});
-    throw Object.assign(new Error("AI video generation failed. Check Gemini (Veo) or Kling API keys in Admin."), {
-      status: 503,
-    });
+    throw Object.assign(new Error(videoUnavailableMessage(deducted > 0)), { status: 503 });
   }
 
   let url: string;

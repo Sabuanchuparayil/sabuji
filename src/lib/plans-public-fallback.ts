@@ -211,7 +211,7 @@ export const FEATURE_ADDONS: FeatureAddOn[] = [
   {
     slug: "video_generation",
     displayName: "AI Video Generation",
-    description: "Short AI video clips (Google Veo + Kling fallback) for social — uses AI credits per generation",
+    description: "Short AI video clips for social — uses AI credits per generation",
     priceMonthlyCents: 1900,
     includedInPlans: ["enterprise"],
   },
@@ -236,7 +236,7 @@ export const CREDIT_WEIGHTS_PUBLIC: CreditWeight[] = [
   { action: "ad_strategy", label: "Ad strategy", credits: 2, description: "Paid media plan" },
   { action: "trend_analysis", label: "Trend analysis", credits: 2, description: "Market trend report" },
   { action: "creatives_generate", label: "Creative generation", credits: 2, description: "Image or visual asset" },
-  { action: "video_generate", label: "AI video generation", credits: 5, description: "Short video clip (Veo / Kling)" },
+  { action: "video_generate", label: "AI video generation", credits: 5, description: "Short AI video clip" },
   { action: "intelligence", label: "Intelligence report", credits: 2, description: "Competitive analysis" },
   { action: "roi_generate", label: "ROI projection", credits: 2, description: "Revenue estimate" },
   { action: "strategy", label: "Strategy generation", credits: 3, description: "Full strategy build" },
