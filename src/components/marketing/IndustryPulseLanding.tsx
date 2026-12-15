@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { parseScanFindings } from "@/lib/prospect-scan-findings";
 import type { IndustryPulseConfig } from "@/lib/industry-pulse-configs";
 export type { IndustryPulseConfig } from "@/lib/industry-pulse-configs";
 export { INDUSTRY_PULSE_CONFIGS } from "@/lib/industry-pulse-configs";
@@ -16,10 +17,12 @@ function IndustryPulseScanInner({ config }: { config: IndustryPulseConfig }) {
   const [error, setError] = useState<string | null>(null);
   const [score, setScore] = useState<number | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
+  const [quickWins, setQuickWins] = useState<string[]>([]);
 
   const runScan = async () => {
     setError(null);
     setScore(null);
+    setQuickWins([]);
     const normalized = normalizeMarketingWebsiteUrl(url.trim());
     if (!normalized.ok) {
       setError(normalized.error);
@@ -45,6 +48,7 @@ function IndustryPulseScanInner({ config }: { config: IndustryPulseConfig }) {
       const rounded = Math.round(data.score);
       setScore(rounded);
       setScanId(data.id);
+      setQuickWins(parseScanFindings(data.breakdown).quickWins);
       gtagEvent("pulse_check_complete", {
         industry: config.slug,
         score: rounded,
@@ -111,6 +115,19 @@ function IndustryPulseScanInner({ config }: { config: IndustryPulseConfig }) {
             <p className="text-sm text-indigo-200 mb-2">Your Presence Score</p>
             <p className="text-5xl font-extrabold tabular-nums text-white">{score}<span className="text-2xl text-slate-400">/100</span></p>
             <p className="mt-3 text-sm text-slate-300">{severity}</p>
+            {quickWins.length > 0 && (
+              <div className="mt-5 text-left rounded-xl bg-white/[0.04] border border-white/10 p-4">
+                <p className="text-xs font-bold text-slate-200 uppercase tracking-wider mb-2">Quick wins</p>
+                <ul className="text-sm text-slate-300 space-y-2">
+                  {quickWins.map((w) => (
+                    <li key={w} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-400 shrink-0" />
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <Link
               href={signupHref}
               className="mt-6 inline-flex w-full justify-center rounded-xl bg-white text-indigo-900 py-3 font-semibold hover:bg-indigo-50"

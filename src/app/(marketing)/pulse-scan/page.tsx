@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { parseScanFindings } from "@/lib/prospect-scan-findings";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
 
@@ -26,7 +27,7 @@ function PulseScanContent() {
   const [result, setResult] = useState<{
     id: string;
     score: number;
-    breakdown?: { seoScore?: number; socialCoverage?: number; brandCompleteness?: number };
+    breakdown?: Record<string, unknown>;
   } | null>(null);
 
   // Prevent any injected Turnstile scripts from running
@@ -50,7 +51,7 @@ function PulseScanContent() {
           score: Math.round(data.score),
           breakdown:
             typeof data.breakdown === "object" && data.breakdown !== null
-              ? (data.breakdown as Record<string, number>)
+              ? (data.breakdown as Record<string, unknown>)
               : undefined,
         });
         if (typeof data.websiteUrl === "string") setUrl(data.websiteUrl);
@@ -119,7 +120,7 @@ function PulseScanContent() {
       setResult({
         id: data.id as string,
         score: Math.round(scoreVal),
-        breakdown: typeof data.breakdown === 'object' && data.breakdown !== null ? (data.breakdown as Record<string, number>) : undefined,
+        breakdown: typeof data.breakdown === 'object' && data.breakdown !== null ? (data.breakdown as Record<string, unknown>) : undefined,
       });
       setStage("done");
       gtagEvent("pulse_check_complete", {
@@ -148,10 +149,7 @@ function PulseScanContent() {
     return `/auth/signup?${params.toString()}`;
   })();
 
-  const suggestions: string[] = [];
-  if (seo < 50) suggestions.push("Improve page titles, meta descriptions, and social preview tags.");
-  if (social < 50) suggestions.push("Link your social profiles clearly on your homepage.");
-  if (brand < 50) suggestions.push("Add a strong title, meta description, and Open Graph image.");
+  const { quickWins: suggestions, strengths } = parseScanFindings(result?.breakdown);
 
   const scanSteps = [
     { key: "seo", label: "Analyzing website", icon: "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" },
@@ -350,9 +348,24 @@ function PulseScanContent() {
                 </ul>
               </div>
             )}
+            {strengths.length > 0 && (
+              <div className="text-left rounded-xl bg-emerald-500/[0.06] border border-emerald-400/15 p-5">
+                <p className="text-xs font-bold text-emerald-300 uppercase tracking-wider mb-3">
+                  What&apos;s working
+                </p>
+                <ul className="text-sm text-slate-300 space-y-2.5">
+                  {strengths.map((s) => (
+                    <li key={s} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      {s}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="pt-6 border-t border-white/[0.08] space-y-4">
               <p className="text-slate-300 text-sm font-medium">
-                Want the full Pulse Report with competitor analysis, AI insights, and more?
+                This free check reads your homepage only. Your free account adds a full SWOT, competitor benchmarks and a strategy brief.
               </p>
               <Link
                 href={signupAfterScanHref}

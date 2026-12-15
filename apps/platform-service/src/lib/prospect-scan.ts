@@ -3,6 +3,7 @@ import { safeFetch } from "@sabuji/shared/safe-fetch";
 import { prisma } from "./db";
 import { internalFetch } from "./internal-fetch";
 import { getServiceUrl } from "./env";
+import { buildProspectFindings, type ProspectFindings } from "./prospect-findings";
 
 const PROSPECT_UA = `SabujiPulseProspect/1.0 (+${CANONICAL_SITE_ORIGIN})`;
 
@@ -10,7 +11,7 @@ export type ProspectScanBreakdown = {
   seoScore: number;
   socialCoverage: number;
   brandCompleteness: number;
-};
+} & ProspectFindings;
 
 export type ProspectScanResult =
   | { ok: true; id: string; score: number; breakdown: ProspectScanBreakdown; websiteUrl: string }
@@ -135,7 +136,13 @@ export async function runProspectScan(opts: {
     const socialCoverage = Math.min(100, Math.round((social / 6) * 100));
     const brand = brandCompleteness(meta);
     const composite = Math.round(seo * 0.4 + socialCoverage * 0.3 + brand * 0.3);
-    const breakdown = { seoScore: seo, socialCoverage, brandCompleteness: brand };
+    const finalUrl = pageRes.url || normalized.url;
+    const breakdown: ProspectScanBreakdown = {
+      seoScore: seo,
+      socialCoverage,
+      brandCompleteness: brand,
+      ...buildProspectFindings(html, finalUrl, meta),
+    };
     await prisma.prospectScan.update({
       where: { id: scan.id },
       data: {

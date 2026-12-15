@@ -7,6 +7,7 @@ import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { BRAND_INDUSTRY_OPTIONS } from "@/lib/industry-options";
 import { notify } from "@/lib/notify";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { parseScanFindings } from "@/lib/prospect-scan-findings";
 
 const FALLBACK_AGENT_NAMES = [...DEFAULT_PULSE_AGENT_NAMES];
 
@@ -100,8 +101,11 @@ type PulseScanResult = {
   id: string;
   score: number;
   breakdown: { seoScore: number; socialCoverage: number; brandCompleteness: number };
+  quickWins: string[];
   websiteUrl?: string;
 };
+
+const CHAT_QUICK_WINS = 3;
 
 function pulseScoreColor(score: number): string {
   if (score >= 70) return "text-emerald-400";
@@ -117,6 +121,10 @@ function formatPulseScanMessage(name: string, scan: PulseScanResult): string {
     `• Social presence: ${b.socialCoverage}/100`,
     `• Brand completeness: ${b.brandCompleteness}/100`,
   ];
+  const wins = scan.quickWins.slice(0, CHAT_QUICK_WINS);
+  if (wins.length > 0) {
+    lines.push("", "Quick wins for your site:", ...wins.map((w, i) => `${i + 1}. ${w}`));
+  }
   if (scan.score < 70) {
     lines.push("There's room to improve — register free to unlock the full report and action plan.");
   } else {
@@ -460,6 +468,7 @@ export function PulseChatbot() {
               socialCoverage: breakdown.socialCoverage,
               brandCompleteness: breakdown.brandCompleteness,
             },
+            quickWins: parseScanFindings(breakdown).quickWins,
             websiteUrl: typeof ps.websiteUrl === "string" ? ps.websiteUrl : undefined,
           };
         }
@@ -507,15 +516,17 @@ export function PulseChatbot() {
                 scanData.breakdown &&
                 typeof scanData.breakdown === "object"
               ) {
-                const b = scanData.breakdown as Record<string, number>;
+                const b = scanData.breakdown as Record<string, unknown>;
+                const score = (v: unknown) => (typeof v === "number" ? v : 0);
                 const result: PulseScanResult = {
                   id: scanData.id,
                   score: Math.round(scanData.score),
                   breakdown: {
-                    seoScore: b.seoScore ?? 0,
-                    socialCoverage: b.socialCoverage ?? 0,
-                    brandCompleteness: b.brandCompleteness ?? 0,
+                    seoScore: score(b.seoScore),
+                    socialCoverage: score(b.socialCoverage),
+                    brandCompleteness: score(b.brandCompleteness),
                   },
+                  quickWins: parseScanFindings(b).quickWins,
                   websiteUrl: wn.url,
                 };
                 setPulseScanResult(result);
