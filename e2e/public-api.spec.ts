@@ -17,7 +17,7 @@ test.describe("public API & static pages", () => {
 
   test("pricing page loads", async ({ page }) => {
     await page.goto("/pricing");
-    await expect(page.getByRole("heading", { level: 1, name: /Plans/i })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: /pricing/i })).toBeVisible({ timeout: 30_000 });
   });
 
   test("GET /api/auth/session returns user envelope", async ({ request }) => {
