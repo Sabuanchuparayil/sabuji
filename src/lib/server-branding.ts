@@ -20,7 +20,7 @@ function envFallback(): ServerBranding {
     process.env.DEFAULT_PLATFORM_NAME?.trim() ||
     process.env.NEUTRAL_PLATFORM_NAME?.trim() ||
     process.env.PLATFORM_NAME?.trim() ||
-    "Your Platform";
+    "Sabuji";
   return {
     name,
     logoUrl: process.env.PLATFORM_LOGO_URL?.trim() || null,
@@ -67,7 +67,7 @@ export async function getServerBranding(): Promise<ServerBranding> {
         row.PLATFORM_NAME?.trim() ||
         process.env.DEFAULT_PLATFORM_NAME?.trim() ||
         process.env.NEUTRAL_PLATFORM_NAME?.trim() ||
-        "Your Platform",
+        "Sabuji",
       logoUrl: row.PLATFORM_LOGO_URL?.trim() || null,
       faviconUrl: row.PLATFORM_FAVICON_URL?.trim() || null,
       primaryColor: row.PLATFORM_PRIMARY_COLOR?.trim() || null,

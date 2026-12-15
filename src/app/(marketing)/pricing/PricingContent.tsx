@@ -18,9 +18,21 @@ import {
   CREDIT_PACKS,
   FEATURE_ADDONS,
   CREDIT_WEIGHTS_PUBLIC,
-  PLAN_MONTHLY_CREDITS,
   type PublicPlan,
 } from "@/lib/plans-public-fallback";
+import {
+  formatDollars,
+  freePlan,
+  isUnlimited,
+  joinNames,
+  limitLabel,
+  limitLine,
+  maxAnnualSavingsPercent,
+  multiBrandPlanNames,
+  planCredits,
+  planNames,
+  planPrice,
+} from "@/lib/pricing-display";
 
 interface PricingContentProps {
   variant?: "standalone" | "embedded";
@@ -128,23 +140,17 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
   const featureList = (p: PublicPlan) => {
     const items: string[] = [];
-    if (p.maxClients != null) {
-      items.push(p.maxClients === 0 ? "Unlimited brands" : `${p.maxClients} brand${p.maxClients === 1 ? "" : "s"}`);
-    } else {
-      items.push("Unlimited brands");
-    }
-    const credits = PLAN_MONTHLY_CREDITS[p.plan];
+    items.push(limitLine(p.maxClients, "brand", "brands"));
+    const credits = planCredits(p);
     if (credits != null) {
       items.push(`${credits} AI credits/mo`);
     } else if (p.plan === "enterprise") {
       items.push("Custom AI credits");
     }
-    if (p.maxContentPerMonth != null) items.push(`${p.maxContentPerMonth} content/mo`);
-    else if (p.plan === "enterprise") items.push("Unlimited content");
-    if (p.maxCampaigns != null && p.maxCampaigns > 0) items.push(`${p.maxCampaigns} campaigns`);
-    else if (p.plan === "enterprise") items.push("Unlimited campaigns");
-    if (p.maxTeamMembers != null) items.push(`${p.maxTeamMembers} team member${p.maxTeamMembers === 1 ? "" : "s"}`);
-    else if (p.plan === "enterprise") items.push("Unlimited team");
+    items.push(isUnlimited(p.maxContentPerMonth) ? "Unlimited content" : `${p.maxContentPerMonth} content/mo`);
+    items.push(limitLine(p.maxCampaigns, "campaign", "campaigns"));
+    items.push(limitLine(p.maxTeamMembers, "team member", "team members"));
+    items.push(limitLine(p.maxPlatformConnections, "platform connection", "platform connections"));
     if (p.adManagement) items.push("Ad management");
     if (p.trendIntelligence) items.push("Trend intelligence");
     if (p.socialListening) items.push("Social listening");
@@ -196,24 +202,42 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
 
   function getCellValue(plan: PublicPlan, feat: (typeof COMPARISON_FEATURES)[0]): string {
     if (feat.key === "monthlyCredits") {
-      const c = PLAN_MONTHLY_CREDITS[plan.plan];
-      return c == null ? "Custom" : String(c);
+      const c = planCredits(plan);
+      if (c != null) return String(c);
+      return plan.plan === "enterprise" ? "Custom" : "—";
     }
     const val = (plan as Record<string, unknown>)[feat.key];
     if (feat.type === "boolean") return val ? "✓" : "—";
-    if (val == null) return "Unlimited";
-    if (val === 0) return "Unlimited";
-    return String(val);
+    return limitLabel(typeof val === "number" ? val : null);
   }
+
+  const free = freePlan(plansToShow);
+  const hasLaunchTrial = plansToShow.some((p) => p.plan === "launch");
+  const multiBrand = joinNames(multiBrandPlanNames(plansToShow));
+  const videoIncludedIn = joinNames(
+    planNames(FEATURE_ADDONS.find((a) => a.slug === "video_generation")?.includedInPlans ?? [], plansToShow),
+  );
+  const addonPlans = joinNames(
+    planNames([...new Set(FEATURE_ADDONS.flatMap((a) => a.includedInPlans))], plansToShow),
+  );
+  const enhanceSub = addonPlans
+    ? t("pricingEnhanceSub").replace("{plans}", addonPlans)
+    : (t("pricingEnhanceSub").split(" — ")[0] ?? "");
+  const annualSavings = maxAnnualSavingsPercent(plansToShow);
+  const popularSlug = plansToShow.some((p) => p.plan === "growth") ? "growth" : "pro";
 
   const FAQ_ITEMS = [
     { id: "switch", q: "Can I switch plans anytime?", a: "Yes. Upgrades take effect immediately. Downgrades apply at the end of your current billing period. You can switch between monthly and annual billing at any time." },
     { id: "brand", q: "What counts as a brand?", a: "A brand is a single business profile that you manage on the platform — whether it's your own business or a client's. Each brand has its own social handles, content calendar, strategy, and analytics." },
     { id: "credits", q: "What happens when I hit my AI credit limit?", a: "You'll see a warning when you're running low. Once you've used all your monthly credits, you can top up instantly with a credit pack — no need to upgrade your plan. Unused credits do not roll over." },
-    { id: "card", q: "Do I need a credit card for the free plan?", a: "No. The Launch plan is completely free — no credit card required. You can upgrade to a paid plan whenever you're ready." },
-    { id: "addons", q: "Can I add features without upgrading?", a: "Yes. Feature add-ons like SEO Tools, Google Integration, Client Portal, and AI Video Generation can be purchased separately on any plan. If the feature is already included in your plan (for example Enterprise includes AI video), you won't be charged extra for the add-on." },
-    { id: "video", q: "How does AI video work on the Launch plan?", a: "Launch includes a small monthly trial of short AI clips (typically 2–5 seconds each) so you can try the feature. Full use is available with the AI Video add-on or on plans that include it; each generation consumes AI credits as shown in the credit table." },
-    { id: "agency", q: "Is there a separate plan for agencies?", a: "No. All plans are universal — they work for solo business owners and agencies alike. The difference is how many brands, team members, and credits you need. Scale and Enterprise are designed for multi-brand operations." },
+    ...(free
+      ? [{ id: "card", q: "Do I need a credit card for the free plan?", a: `No. The ${free.displayName} plan is completely free — no credit card required. You can upgrade to a paid plan whenever you're ready.` }]
+      : []),
+    { id: "addons", q: "Can I add features without upgrading?", a: `Yes. Feature add-ons like SEO Tools, Google Integration, Client Portal, and AI Video Generation can be purchased separately on any plan. If the feature is already included in your plan${videoIncludedIn ? ` (for example ${videoIncludedIn} includes AI video)` : ""}, you won't be charged extra for the add-on.` },
+    ...(hasLaunchTrial
+      ? [{ id: "video", q: "How does AI video work on the Launch plan?", a: "Launch includes a small monthly trial of short AI clips (typically 2–5 seconds each) so you can try the feature. Full use is available with the AI Video add-on or on plans that include it; each generation consumes AI credits as shown in the credit table." }]
+      : []),
+    { id: "agency", q: "Is there a separate plan for agencies?", a: `No. All plans are universal — they work for solo business owners and agencies alike. The difference is how many brands, team members, and credits you need.${multiBrand ? ` ${multiBrand} ${multiBrand.includes("&") ? "are" : "is"} designed for multi-brand operations.` : ""}` },
   ];
 
   return (
@@ -235,15 +259,23 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           style={intervalBtnStyle(interval === "annual")}
         >
           {t("pricingAnnual")}
+          {annualSavings != null && (
+            <span className="ml-1.5 text-[11px] font-medium opacity-80">(−{annualSavings}%)</span>
+          )}
         </button>
       </div>
 
-      {/* Plan Cards — 5 tiers (Launch → Enterprise); responsive grid */}
-      <div id="plans" className="grid gap-5 max-w-[1400px] mx-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      {/* Plan Cards — responsive grid sized to the plans on sale */}
+      <div
+        id="plans"
+        className={`grid gap-5 max-w-[1400px] mx-auto sm:grid-cols-2 ${
+          plansToShow.length >= 5 ? "lg:grid-cols-3 xl:grid-cols-5" : plansToShow.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        }`}
+      >
         {plansToShow.map((p) => {
-          const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
-          const isFree = price != null && price === 0;
-          const isPopular = p.plan === "growth";
+          const price = planPrice(p, interval);
+          const isFree = price.kind === "free";
+          const isPopular = p.plan === popularSlug;
           const isEnt = isEnterprise(p);
           const features = featureList(p);
 
@@ -298,11 +330,11 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                   >
                     Free
                   </span>
-                ) : price != null && price > 0 ? (
+                ) : price.kind === "paid" ? (
                   <span style={{ fontFamily: embedded ? "var(--font-display)" : undefined }}>
                     <sup className="text-[15px] font-semibold" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>$</sup>
                     <span className="text-[34px] font-bold tracking-tight" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
-                      {(price / 100).toFixed(0)}
+                      {formatDollars(price.perMonthCents).slice(1)}
                     </span>
                     <span className="text-[13px] font-normal" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>/mo</span>
                   </span>
@@ -311,12 +343,13 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 )}
               </div>
 
-              {interval === "annual" && !isFree && price != null && price > 0 && (
+              {price.kind === "paid" && price.billedYearlyCents != null && (
                 <div
                   className="text-[11px] font-medium mb-4"
                   style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}
                 >
-                  Billed annually · save 20%
+                  Billed {formatDollars(price.billedYearlyCents)}/year
+                  {price.savingsPercent != null && ` · save ${price.savingsPercent}%`}
                 </div>
               )}
 
@@ -446,7 +479,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       </section>
 
       {/* Comparison Table */}
-      <section className="max-w-[1100px] mx-auto">
+      <section id="compare" className="max-w-[1100px] mx-auto scroll-mt-24">
         <h2
           className="text-center text-[22px] font-bold mb-8"
           style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}
@@ -529,10 +562,12 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
           {t("pricingEnhance")}
         </h2>
         <p className="text-center text-sm mb-8" style={{ color: embedded ? "var(--muted-foreground)" : "#64748b" }}>
-          {t("pricingEnhanceSub")}
+          {enhanceSub}
         </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {FEATURE_ADDONS.map((addon) => (
+          {FEATURE_ADDONS.map((addon) => {
+            const includedIn = planNames(addon.includedInPlans, plansToShow);
+            return (
             <div
               key={addon.slug}
               className="rounded-xl p-5 flex flex-col"
@@ -554,12 +589,14 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                 <span className="text-[15px] font-bold" style={{ color: embedded ? "var(--foreground)" : "#0f172a" }}>
                   ${(addon.priceMonthlyCents / 100).toFixed(0)}<span className="text-[11px] font-normal" style={{ color: embedded ? "var(--subtle-foreground)" : "#94a3b8" }}>/mo</span>
                 </span>
-                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{
-                  background: embedded ? "rgba(0,229,160,0.1)" : "rgba(0,229,160,0.08)",
-                  color: embedded ? "var(--primary-alt)" : "#00c896",
-                }}>
-                  Free in {addon.includedInPlans.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" & ")}
-                </span>
+                {includedIn.length > 0 && (
+                  <span className="text-[11px] px-2 py-0.5 rounded-full" style={{
+                    background: embedded ? "rgba(0,229,160,0.1)" : "rgba(0,229,160,0.08)",
+                    color: embedded ? "var(--primary-alt)" : "#00c896",
+                  }}>
+                    Free in {joinNames(includedIn)}
+                  </span>
+                )}
               </div>
               {["seo_tools", "google_integration", "client_portal", "video_generation"].includes(addon.slug) ? (
                 <a
@@ -588,11 +625,12 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
                       : { background: "#f1f5f9", color: "#475569" }
                   }
                 >
-                  Included in {addon.includedInPlans[0].charAt(0).toUpperCase() + addon.includedInPlans[0].slice(1)}+
+                  {includedIn.length > 0 ? `Included in ${includedIn[0]}+` : "Compare plans"}
                 </Link>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
