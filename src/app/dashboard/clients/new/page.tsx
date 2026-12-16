@@ -192,6 +192,14 @@ function OnboardingWizardContent() {
     return () => clearTimeout(t);
   }, [websiteUrl, profile.businessName, apiFetch]);
 
+  const hasPulseInput =
+    looksLikeWebsiteInput(websiteUrl) ||
+    hasSocialInputFromHandles(
+      Object.values(handles)
+        .filter((v) => v.trim())
+        .map((handle) => ({ handle: handle.trim(), profileUrl: null })),
+    );
+
   const handleCreateClient = async () => {
     if (brandLimitReached) { setError(brandLimitMessage); return; }
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }
@@ -787,10 +795,15 @@ function OnboardingWizardContent() {
                   </div>
                 </div>
               </div>
+              {!hasPulseInput && (
+                <p className="mt-6 text-sm text-amber-800 dark:text-amber-200">
+                  Add at least one social handle above, or go back and add a website. Pulse needs one of them to scan.
+                </p>
+              )}
               <div className="mt-8 flex justify-between">
                 <button type="button" onClick={() => setStep('profile')} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Back</button>
                 <div className="flex gap-3">
-                  <button type="button" onClick={handleCreateClient} disabled={loading}
+                  <button type="button" onClick={handleCreateClient} disabled={loading || !hasPulseInput}
                     className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm">
                     {loading ? 'Creating...' : 'Create & scan'}
                   </button>

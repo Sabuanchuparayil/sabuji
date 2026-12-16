@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import type { Client } from '@/types/client-detail';
 import { EditField } from '@/components/dashboard/EditField';
+import { INVALID_CONTACT_EMAIL_MESSAGE, isValidOptionalEmail } from '@/lib/validation/contact-email';
 
 export function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client; onSave: (updated: Client) => void; onClose: () => void; apiFetch: (url: string, init?: RequestInit) => Promise<Response> }) {
   const [form, setForm] = useState({
@@ -27,6 +28,7 @@ export function EditClientModal({ client, onSave, onClose, apiFetch }: { client:
 
   const handleSave = async () => {
     if (!form.businessName.trim()) { setError('Business name is required'); return; }
+    if (!isValidOptionalEmail(form.contactEmail)) { setError(INVALID_CONTACT_EMAIL_MESSAGE); return; }
     setSaving(true);
     setError('');
     try {

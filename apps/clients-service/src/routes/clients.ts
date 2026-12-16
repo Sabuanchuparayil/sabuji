@@ -415,6 +415,11 @@ router.patch("/:clientId", async (req: any, res) => {
   const allowed = await checkAccess(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
+  if (typeof body.contactEmail === "string" && body.contactEmail.trim()) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.contactEmail.trim())) {
+      return res.status(400).json({ error: "Enter a valid business contact email" });
+    }
+  }
   const data: Record<string, unknown> = {};
   const fieldMax: Record<string, number> = {
     businessName: MAX_LENGTHS.businessName,
