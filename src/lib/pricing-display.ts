@@ -52,19 +52,20 @@ export const maxAnnualSavingsPercent = (plans: PublicPlan[]): number | null => {
 export const formatDollars = (cents: number): string =>
   `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 
-/** Mirrors the service-side plan-limit checks, which allow everything when the limit is null or <= 0. */
-export const isUnlimited = (value: number | null | undefined): boolean => value == null || value <= 0;
+/** Mirrors the service-side plan-limit checks: a missing limit is unlimited; 0 means not included. */
+export const isUnlimited = (value: number | null | undefined): boolean => value == null;
 
 export const limitLabel = (value: number | null | undefined): string =>
-  isUnlimited(value) ? "Unlimited" : String(value);
+  value == null ? "Unlimited" : value <= 0 ? "—" : String(value);
 
-/** Card line for a limit, e.g. "5 brands" or "Unlimited brands". */
+/** Card line for a limit, e.g. "5 brands", "Unlimited brands" or "No campaigns". */
 export const limitLine = (
   value: number | null | undefined,
   singular: string,
   plural: string,
 ): string => {
   if (value == null || isUnlimited(value)) return `Unlimited ${plural}`;
+  if (value <= 0) return `No ${plural}`;
   return `${value} ${value === 1 ? singular : plural}`;
 };
 

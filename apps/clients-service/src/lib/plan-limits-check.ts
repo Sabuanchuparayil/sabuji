@@ -10,6 +10,7 @@ export interface PlanLimits {
   maxApiCallsPerMonth?: number;
 }
 
+/** A missing limit is unlimited; 0 means the plan does not include the item. */
 export async function fetchPlanLimits(agencyId: string): Promise<PlanLimits> {
   const url = getServiceUrl("PLATFORM_SERVICE_URL", "http://localhost:4002");
   const res = await internalFetch(`${url}/internal/agency/${agencyId}/plan-limits`);
@@ -20,8 +21,8 @@ export async function fetchPlanLimits(agencyId: string): Promise<PlanLimits> {
 export async function checkClientLimit(agencyId: string, currentCount: number): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxClients;
-  if (max == null || max <= 0) return { allowed: true };
-  if (currentCount >= max) {
+  if (max == null) return { allowed: true };
+  if (currentCount >= Math.max(max, 0)) {
     return { allowed: false, reason: `Brand limit reached (${max} per plan). Upgrade your plan to add more brands.` };
   }
   return { allowed: true };
@@ -31,8 +32,8 @@ export async function checkClientLimit(agencyId: string, currentCount: number): 
 export async function checkContentLimit(agencyId: string, projectedCount: number): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxContentPerMonth;
-  if (max == null || max <= 0) return { allowed: true };
-  if (projectedCount > max) {
+  if (max == null) return { allowed: true };
+  if (projectedCount > Math.max(max, 0)) {
     return { allowed: false, reason: `Monthly content limit reached (${max} per month). Upgrade your plan to create more content.` };
   }
   return { allowed: true };
@@ -41,8 +42,8 @@ export async function checkContentLimit(agencyId: string, projectedCount: number
 export async function checkCampaignLimit(agencyId: string, projectedActiveCount: number): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxCampaigns;
-  if (max == null || max <= 0) return { allowed: true };
-  if (projectedActiveCount > max) {
+  if (max == null) return { allowed: true };
+  if (projectedActiveCount > Math.max(max, 0)) {
     return { allowed: false, reason: `Active campaign limit reached (${max} per plan). Upgrade your plan or pause a campaign.` };
   }
   return { allowed: true };
@@ -51,8 +52,8 @@ export async function checkCampaignLimit(agencyId: string, projectedActiveCount:
 export async function checkTeamMemberLimit(agencyId: string, projectedCount: number): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxTeamMembers;
-  if (max == null || max <= 0) return { allowed: true };
-  if (projectedCount > max) {
+  if (max == null) return { allowed: true };
+  if (projectedCount > Math.max(max, 0)) {
     return { allowed: false, reason: `Team member limit reached (${max} per plan). Upgrade your plan to invite more users.` };
   }
   return { allowed: true };
@@ -64,8 +65,8 @@ export async function checkPlatformConnectionLimit(
 ): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxPlatformConnections;
-  if (max == null || max <= 0) return { allowed: true };
-  if (projectedCount > max) {
+  if (max == null) return { allowed: true };
+  if (projectedCount > Math.max(max, 0)) {
     return { allowed: false, reason: `Platform connection limit reached (${max} per plan). Upgrade your plan to connect more channels.` };
   }
   return { allowed: true };

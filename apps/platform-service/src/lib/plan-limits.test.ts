@@ -6,8 +6,12 @@ describe("checkClientLimit", () => {
     expect(checkClientLimit(5, undefined)).toEqual({ allowed: true });
   });
 
-  it("allows when limit is 0 (unlimited)", () => {
-    expect(checkClientLimit(100, 0)).toEqual({ allowed: true });
+  it("allows when there is no limit", () => {
+    expect(checkClientLimit(100, undefined)).toEqual({ allowed: true });
+  });
+
+  it("blocks when limit is 0 (not included)", () => {
+    expect(checkClientLimit(0, 0).allowed).toBe(false);
   });
 
   it("allows when current is below limit", () => {
@@ -31,8 +35,12 @@ describe("checkContentLimit", () => {
     expect(checkContentLimit(50, undefined)).toEqual({ allowed: true });
   });
 
-  it("allows when limit is 0 (unlimited)", () => {
-    expect(checkContentLimit(999, 0)).toEqual({ allowed: true });
+  it("allows when there is no limit", () => {
+    expect(checkContentLimit(999, undefined)).toEqual({ allowed: true });
+  });
+
+  it("blocks when limit is 0 (not included)", () => {
+    expect(checkContentLimit(0, 0).allowed).toBe(false);
   });
 
   it("allows when current is below limit", () => {

@@ -16,7 +16,7 @@ export interface PlanLimits {
 }
 
 /** Mirrors the live PlanLimit rows; used only when a plan has no active row. */
-const LAUNCH_LIMITS: PlanLimits = { maxClients: 1, maxContentPerMonth: 10, maxCampaigns: 1, maxTeamMembers: 1, maxPlatformConnections: 3, maxApiCallsPerMonth: 100 };
+const LAUNCH_LIMITS: PlanLimits = { maxClients: 1, maxContentPerMonth: 10, maxCampaigns: 0, maxTeamMembers: 1, maxPlatformConnections: 0, maxApiCallsPerMonth: 100 };
 
 const DEFAULT_PLAN_LIMITS: Record<string, PlanLimits> = {
   launch:     LAUNCH_LIMITS,
@@ -122,17 +122,18 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
   return fallbackByPlan[planKey] ?? fallbackByPlan[DEFAULT_PLAN_SLUG] ?? {};
 }
 
+/** A missing limit is unlimited; 0 means the plan does not include the item. */
 export function checkClientLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
-  if (limit == null || limit <= 0) return { allowed: true };
-  if (current >= limit) {
+  if (limit == null) return { allowed: true };
+  if (current >= Math.max(limit, 0)) {
     return { allowed: false, reason: `Client limit reached (${limit} per plan). Upgrade your plan to add more clients.` };
   }
   return { allowed: true };
 }
 
 export function checkContentLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
-  if (limit == null || limit <= 0) return { allowed: true };
-  if (current >= limit) {
+  if (limit == null) return { allowed: true };
+  if (current >= Math.max(limit, 0)) {
     return { allowed: false, reason: `Content limit reached (${limit} per month). Upgrade your plan for more content.` };
   }
   return { allowed: true };

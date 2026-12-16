@@ -9,7 +9,7 @@ vi.mock("./env", () => ({
 }));
 
 import { internalFetch } from "./internal-fetch";
-import { checkCreditsAndDeduct, checkAddonEnabled, checkCampaignLimit } from "./plan-limits-check";
+import { checkCreditsAndDeduct, checkAddonEnabled, checkCampaignLimit, checkPlatformConnectionLimit } from "./plan-limits-check";
 
 const mockFetch = vi.mocked(internalFetch);
 
@@ -92,5 +92,27 @@ describe("checkCampaignLimit", () => {
     const r = await checkCampaignLimit("a1", 3);
     expect(r.allowed).toBe(false);
     expect(r.reason).toMatch(/campaign limit/i);
+  });
+
+  it("blocks the first campaign when the plan allows 0", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ maxCampaigns: 0 }), { status: 200 }));
+    const r = await checkCampaignLimit("a1", 1);
+    expect(r.allowed).toBe(false);
+  });
+});
+
+describe("checkPlatformConnectionLimit", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("blocks the first connection when the plan allows 0", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ maxPlatformConnections: 0 }), { status: 200 }));
+    const r = await checkPlatformConnectionLimit("a1", 1);
+    expect(r.allowed).toBe(false);
+  });
+
+  it("allows when the limit is unset", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    const r = await checkPlatformConnectionLimit("a1", 40);
+    expect(r.allowed).toBe(true);
   });
 });

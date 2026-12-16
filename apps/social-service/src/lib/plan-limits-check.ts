@@ -18,8 +18,8 @@ export async function checkPlatformConnectionLimit(
 ): Promise<{ allowed: boolean; reason?: string }> {
   const limits = await fetchPlanLimits(agencyId);
   const max = limits.maxPlatformConnections;
-  if (max == null || max <= 0) return { allowed: true };
-  if (projectedCount > max) {
+  if (max == null) return { allowed: true };
+  if (projectedCount > Math.max(max, 0)) {
     return {
       allowed: false,
       reason: `Platform connection limit reached (${max} per plan). Upgrade your plan to connect more channels.`,

@@ -80,14 +80,14 @@ describe("planPrice", () => {
 describe("limits", () => {
   it("matches service enforcement: null and 0 are unlimited", () => {
     expect(limitLabel(null)).toBe("Unlimited");
-    expect(limitLabel(0)).toBe("Unlimited");
+    expect(limitLabel(0)).toBe("—");
     expect(limitLabel(5)).toBe("5");
   });
 
   it("writes card lines that agree with the table", () => {
     expect(limitLine(1, "brand", "brands")).toBe("1 brand");
     expect(limitLine(5, "brand", "brands")).toBe("5 brands");
-    expect(limitLine(0, "campaign", "campaigns")).toBe("Unlimited campaigns");
+    expect(limitLine(0, "campaign", "campaigns")).toBe("No campaigns");
     expect(limitLine(null, "campaign", "campaigns")).toBe("Unlimited campaigns");
   });
 });
