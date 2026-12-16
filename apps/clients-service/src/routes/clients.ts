@@ -132,11 +132,26 @@ router.post("/", async (req: any, res) => {
   }
   const body = req.body ?? {};
   const { businessName, industry, businessDescription, websiteUrl, businessLocation, contactEmail, contactName, legalName, socialHandles, currency, timezone } = body;
-  if (!businessName || !industry) {
-    return res.status(400).json({ error: "Business name and industry are required" });
+  if (typeof businessName !== "string" || !businessName.trim()) {
+    return res.status(400).json({ error: "Business name is required" });
+  }
+  const handleList = Array.isArray(socialHandles) ? socialHandles : [];
+  const hasHandle = handleList.some(
+    (h: { handle?: unknown; profileUrl?: unknown }) =>
+      (typeof h?.handle === "string" && h.handle.trim().length > 0) ||
+      (typeof h?.profileUrl === "string" && h.profileUrl.trim().length > 0),
+  );
+  const hasWebsite = typeof websiteUrl === "string" && websiteUrl.trim().length > 0;
+  if (!hasWebsite && !hasHandle) {
+    return res.status(400).json({ error: "Add a website or at least one social handle" });
+  }
+  if (typeof contactEmail === "string" && contactEmail.trim()) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      return res.status(400).json({ error: "Enter a valid business contact email" });
+    }
   }
   const safeBusinessName = truncateOrValidate(businessName, MAX_LENGTHS.businessName, "businessName");
-  const safeIndustry = truncateOrValidate(industry, MAX_LENGTHS.industry, "industry");
+  const safeIndustry = truncateOrValidate(industry ?? "", MAX_LENGTHS.industry, "industry");
   const safeBusinessDescription = truncateOrValidate(businessDescription ?? "", MAX_LENGTHS.businessDescription, "businessDescription");
   const safeWebsiteUrl = websiteUrl ? truncateOrValidate(websiteUrl, MAX_LENGTHS.websiteUrl, "websiteUrl") : null;
 

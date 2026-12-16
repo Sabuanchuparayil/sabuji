@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { parseApiError } from "@/lib/api-error";
+import { CreditCostHint } from "@/components/billing/CreditCostHint";
+import { requestCreditTopUp } from "@/lib/billing/credit-topup-events";
+import { useCreditCost } from "@/hooks/use-credit-cost";
 import { TrendTagsPanel } from "./TrendTagsPanel";
 import { normalizeLanguageCode, resolveLanguageOptions } from "@/lib/language-options";
 
@@ -57,7 +60,12 @@ export function LeanPromptPanel({
     [],
   );
 
+  const credit = useCreditCost("content", 1);
   const handleGenerate = async () => {
+    if (credit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setLoading(true);
     setError("");
     setResult(null);
@@ -81,6 +89,7 @@ export function LeanPromptPanel({
         setPrompt("");
         return;
       }
+      if (res.status === 402) requestCreditTopUp();
       setError(parseApiError(res, data));
     } finally {
       setLoading(false);
@@ -89,6 +98,7 @@ export function LeanPromptPanel({
 
   return (
     <div className="space-y-3">
+      <CreditCostHint action="content" />
       <div>
         <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">What would you like to create?</label>
         <textarea

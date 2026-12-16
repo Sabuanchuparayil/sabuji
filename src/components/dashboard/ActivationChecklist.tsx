@@ -7,7 +7,7 @@ import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { queryKeys } from '@/lib/query-client';
 import type { Client } from '@/types/client-detail';
 
-type StepStatus = 'completed' | 'current' | 'locked';
+type StepStatus = 'completed' | 'current' | 'upcoming';
 
 type Step = {
   id: string;
@@ -61,25 +61,11 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
     const base = `/dashboard/${clientId}`;
     const raw = [
       {
-        id: 'channel',
-        label: 'Connect a channel',
-        description: 'Link at least one social account for publishing.',
-        done: channelsDone,
-        href: `${base}/channels`,
-      },
-      {
         id: 'voice',
         label: 'Set brand voice',
         description: 'Generate Brand Voice DNA so AI matches your tone.',
         done: voiceDone,
         href: `${base}/strategy/voice`,
-      },
-      {
-        id: 'strategy',
-        label: 'Confirm strategy',
-        description: 'Approve or refine the 90-day marketing strategy.',
-        done: strategyDone,
-        href: `${base}/strategy`,
       },
       {
         id: 'batch',
@@ -91,16 +77,30 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
       {
         id: 'schedule',
         label: 'Schedule a post',
-        description: 'Put at least one item on the calendar with a date & time.',
+        description: 'Put at least one item on the calendar with a date and time.',
         done: scheduledDone,
         href: `${base}/studio`,
+      },
+      {
+        id: 'channel',
+        label: 'Connect a channel',
+        description: 'Needed to publish. You can write drafts before this.',
+        done: channelsDone,
+        href: `${base}/channels`,
+      },
+      {
+        id: 'strategy',
+        label: 'Confirm strategy',
+        description: 'Approve or refine the 90-day marketing strategy.',
+        done: strategyDone,
+        href: `${base}/strategy`,
       },
     ];
     const firstIncomplete = raw.findIndex((s) => !s.done);
     return raw.map((s, index) => {
       let status: StepStatus = 'completed';
       if (!s.done) {
-        status = firstIncomplete === index ? 'current' : 'locked';
+        status = firstIncomplete === index ? 'current' : 'upcoming';
       }
       return { ...s, status };
     });
@@ -178,7 +178,7 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
               ? 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30'
               : s.status === 'current'
                 ? 'border-indigo-400 bg-indigo-50 ring-2 ring-indigo-200 dark:border-indigo-500 dark:bg-indigo-950/50 dark:ring-indigo-800 hover:shadow-md'
-                : 'border-slate-200 bg-slate-50/80 opacity-70 cursor-not-allowed dark:border-slate-800 dark:bg-slate-950/40';
+                : 'border-slate-200 bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40';
           const inner = (
             <>
               <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
@@ -204,23 +204,17 @@ export function ActivationChecklist({ clientId, client }: { clientId: string; cl
                 {s.status === 'current' && (
                   <span className="text-indigo-700 dark:text-indigo-300">Recommended next</span>
                 )}
-                {s.status === 'locked' && (
-                  <span className="text-slate-500 dark:text-slate-500">Locked — finish previous step</span>
+                {s.status === 'upcoming' && (
+                  <span className="text-slate-500 dark:text-slate-500">Open</span>
                 )}
               </p>
             </>
           );
           return (
             <li key={s.id}>
-              {s.status === 'locked' ? (
-                <div className={`block rounded-xl border px-3 py-2.5 text-sm ${cardClass}`} aria-disabled="true">
-                  {inner}
-                </div>
-              ) : (
-                <Link href={s.href} className={`block rounded-xl border px-3 py-2.5 text-sm transition ${cardClass}`}>
-                  {inner}
-                </Link>
-              )}
+              <Link href={s.href} className={`block rounded-xl border px-3 py-2.5 text-sm transition ${cardClass}`}>
+                {inner}
+              </Link>
             </li>
           );
         })}

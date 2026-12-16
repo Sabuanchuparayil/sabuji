@@ -13,6 +13,7 @@ import { queryKeys } from '@/lib/query-client';
 import dynamic from 'next/dynamic';
 import { ClientDetailSkeleton } from '@/components/ui/Skeleton';
 import { useUpgradeDrawer } from '@/components/ui/upgrade-drawer-context';
+import { OverflowMenu } from '@/components/ui/OverflowMenu';
 import { useWhiteLabel } from '@/components/providers/WhiteLabelProvider';
 import { useAgencyMe } from '@/hooks/useAgencyMe';
 import { clientMayRunPulseUi } from '@/lib/pulse-gate';
@@ -353,6 +354,15 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
         onArchive={onArchiveBrand}
         onDelete={() => setShowDeleteModal(true)}
       >
+        {searchParams.get('pulse') === 'running' && !client.pulseReport ? (
+          <Link
+            href={brandWorkspacePath(clientId, 'pulse')}
+            className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-500" aria-hidden />
+            Pulse is running
+          </Link>
+        ) : null}
         {client && <ActivationChecklist clientId={clientId} client={client} />}
         {['discovery_skipped', 'pulse_ready'].includes(client.onboardingStatus ?? '') && !discoveryBannerDismissed && !client.marketingStrategy && (
           <div className="mb-6 p-4 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-2xl flex flex-wrap items-center justify-between gap-3">
@@ -471,57 +481,71 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
               </p>
             </div>
             <div className="flex flex-wrap gap-2 mb-4 items-center">
-              {(['content', 'outbox', 'brand-vault', 'creatives', 'swipe', 'ab-tests'] as const).map((t) => {
-                const advanced = t === 'creatives' || t === 'swipe' || t === 'ab-tests';
-                const locked = advanced && !hasContentItems;
-                const label =
-                  t === 'content'
-                    ? 'Content Calendar'
-                    : t === 'outbox'
-                      ? 'Publish outbox'
-                    : t === 'creatives'
-                      ? 'Creatives'
-                      : t === 'brand-vault'
-                        ? 'Brand Vault'
-                        : t === 'swipe'
-                          ? 'AI swipe'
-                          : 'A/B tests';
-                const active = subTab === t || (subTab === 'overview' && t === 'content');
+              {(() => {
+                const studioTabs = [
+                  { id: 'content' as const, label: 'Content', primary: true },
+                  { id: 'outbox' as const, label: 'Publish outbox', primary: true },
+                  { id: 'brand-vault' as const, label: 'Brand vault', primary: false },
+                  { id: 'creatives' as const, label: 'Creatives', primary: false },
+                  { id: 'swipe' as const, label: 'AI swipe', primary: false },
+                  { id: 'ab-tests' as const, label: 'A/B tests', primary: false },
+                ];
+                const renderTab = (t: (typeof studioTabs)[number]) => {
+                  const advanced = t.id === 'creatives' || t.id === 'swipe' || t.id === 'ab-tests';
+                  const locked = advanced && !hasContentItems;
+                  const active = subTab === t.id || (subTab === 'overview' && t.id === 'content');
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        if (locked) {
+                          upgrade.open({
+                            title: 'Unlock advanced Studio tools',
+                            description:
+                              'Generate your first content for this brand or upgrade to unlock Creatives, AI swipe, and A/B tests immediately.',
+                            plansHint: 'Team and Enterprise plans include accelerated creative workflows.',
+                          });
+                          return;
+                        }
+                        router.push(brandWorkspacePath(clientId, 'studio', t.id));
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
+                        active
+                          ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      } ${locked ? 'opacity-80 border border-dashed border-slate-300 dark:border-slate-600' : ''}`}
+                    >
+                      {t.label}
+                      {locked ? (
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                          />
+                        </svg>
+                      ) : null}
+                    </button>
+                  );
+                };
+                const primary = studioTabs.filter((t) => t.primary);
+                const more = studioTabs.filter((t) => !t.primary);
+                const activeMore = more.find((t) => t.id === subTab) ?? null;
                 return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => {
-                      if (locked) {
-                        upgrade.open({
-                          title: 'Unlock advanced Studio tools',
-                          description:
-                            'Generate your first content for this brand or upgrade to unlock Creatives, AI swipe, and A/B tests immediately.',
-                          plansHint: 'Team and Enterprise plans include accelerated creative workflows.',
-                        });
-                        return;
-                      }
-                      router.push(brandWorkspacePath(clientId, 'studio', t));
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
-                      active
-                        ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    } ${locked ? 'opacity-80 border border-dashed border-slate-300 dark:border-slate-600' : ''}`}
-                  >
-                    {label}
-                    {locked ? (
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                        />
-                      </svg>
-                    ) : null}
-                  </button>
+                  <>
+                    {primary.map(renderTab)}
+                    {activeMore ? renderTab(activeMore) : null}
+                    <OverflowMenu
+                      summary="More tools"
+                      summaryClassName="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                      panelClassName="absolute left-0 z-20 mt-1 flex min-w-[11rem] flex-col gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      {more.map(renderTab)}
+                    </OverflowMenu>
+                  </>
                 );
-              })}
+              })()}
             </div>
             {(subTab === 'overview' || subTab === 'content') && (
               <>

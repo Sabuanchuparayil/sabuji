@@ -24,6 +24,8 @@ export interface NavItem {
   tooltip?: string;
   /** Custom active predicate — takes priority over matchPrefix and the /dashboard special case */
   matchFn?: (pathname: string) => boolean;
+  /** Runs instead of navigation. Used when the destination depends on a choice, such as picking a brand. */
+  onSelect?: () => void;
 }
 
 const NAV_COLLAPSED_STORAGE_KEY = "sabuji_nav_collapsed";
@@ -167,6 +169,21 @@ export function Sidebar({
         ) : null}
       </span>
     );
+    if (item.onSelect) {
+      return (
+        <button
+          key={item.href}
+          type="button"
+          data-tour={item.dataTour}
+          className={baseClass}
+          title={itemTitle(item, false, false)}
+          onClick={item.onSelect}
+        >
+          {iconEl}
+          {labelEl}
+        </button>
+      );
+    }
     if (locked && lockedClickable && item.lockedFeature) {
       return (
         <button

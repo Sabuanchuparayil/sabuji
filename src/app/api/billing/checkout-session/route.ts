@@ -17,6 +17,24 @@ interface JwtPayload {
   agencyId: string | null;
 }
 
+/** Only in-app dashboard paths can be Stripe return URLs. */
+function safeDashboardReturn(raw: unknown): string {
+  if (typeof raw !== "string" || raw.length > 500 || raw.includes("\\") || raw.includes("://")) {
+    return "/dashboard/usage";
+  }
+  const path = raw.split("#")[0] ?? "";
+  if (path !== "/dashboard" && !path.startsWith("/dashboard/") && !path.startsWith("/dashboard?")) {
+    return "/dashboard/usage";
+  }
+  return path;
+}
+
+function withQuery(path: string, key: string, value: string): string {
+  const url = new URL(path, "http://local");
+  url.searchParams.set(key, value);
+  return `${url.pathname}${url.search}`;
+}
+
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
   const { allowed, retryAfter } = await checkRateLimitAsync(ip, "billing");
@@ -56,7 +74,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { packId?: string } = {};
+  let body: { packId?: string; returnPath?: string } = {};
   try {
     body = await req.json();
   } catch {
@@ -75,7 +93,8 @@ export async function POST(req: NextRequest) {
   }
 
   const stripe = new Stripe(stripeSecret);
-  const baseUrl = getBaseUrl();
+  const baseUrl = getBaseUrl().replace(/\/$/, "");
+  const returnPath = safeDashboardReturn(body.returnPath);
   const platformName = process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
 
   try {
@@ -101,8 +120,8 @@ export async function POST(req: NextRequest) {
         credits: String(pack.credits),
         packId: pack.id,
       },
-      success_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=success`,
-      cancel_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=cancelled`,
+      success_url: `${baseUrl}${withQuery(returnPath, "topup", "success")}`,
+      cancel_url: `${baseUrl}${withQuery(returnPath, "topup", "cancelled")}`,
     });
 
     if (!session.url) {
