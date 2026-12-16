@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../lib/db", () => ({
   prisma: {
     agency: { findUnique: vi.fn() },
-    planLimit: { findUnique: vi.fn() },
+    planLimit: { findUnique: vi.fn(), findFirst: vi.fn() },
     agencyFeature: { findUnique: vi.fn(), findMany: vi.fn() },
     agencyApiConfig: {
       findMany: vi.fn(),
@@ -104,7 +104,7 @@ describe("agency routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (prisma.agency.findUnique as any).mockResolvedValue({ id: "a1", plan: "starter" });
-    (prisma.planLimit.findUnique as any).mockResolvedValue({
+    (prisma.planLimit.findFirst as any).mockResolvedValue({
       ownApiKeys: false,
       trendIntelligence: false,
       adManagement: false,

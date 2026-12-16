@@ -8,8 +8,13 @@ import React, {
   useState,
   useCallback,
 } from "react";
+import {
+  DEFAULT_MARKETING_THEME,
+  MARKETING_THEME_STORAGE_KEY,
+  type MarketingTheme,
+} from "@/lib/marketing-theme";
 
-type Theme = "dark" | "light";
+type Theme = MarketingTheme;
 
 interface ThemeContextValue {
   theme: Theme;
@@ -19,60 +24,60 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const MARKETING_STORAGE_KEY = "sabuji_marketing_theme";
+const readSavedTheme = (): Theme | null => {
+  try {
+    const saved = localStorage.getItem(MARKETING_THEME_STORAGE_KEY);
+    return saved === "light" || saved === "dark" ? saved : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveTheme = (theme: Theme) => {
+  try {
+    localStorage.setItem(MARKETING_THEME_STORAGE_KEY, theme);
+  } catch {
+    // localStorage unavailable
+  }
+};
 
 export function MarketingThemeProvider({
   children,
-  defaultTheme = "dark",
+  defaultTheme = DEFAULT_MARKETING_THEME,
 }: {
   children: React.ReactNode;
   defaultTheme?: Theme;
 }) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      const marketingSaved = localStorage.getItem(MARKETING_STORAGE_KEY) as Theme | null;
-      if (marketingSaved === "light" || marketingSaved === "dark") {
-        setThemeState(marketingSaved);
-        return;
-      }
-      const dashboardVal = localStorage.getItem("sabuji_theme");
-      const legacy = localStorage.getItem("sabuji-theme") as Theme | null;
-      if (dashboardVal === "light" || dashboardVal === "dark") {
-        setThemeState(dashboardVal);
-      } else if (dashboardVal === "system") {
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        setThemeState(prefersDark ? "dark" : "light");
-      } else if (legacy === "light" || legacy === "dark") {
-        setThemeState(legacy);
-      }
-    } catch {
-      // localStorage unavailable
-    }
+    const saved = readSavedTheme();
+    if (saved) setThemeState(saved);
+    setHydrated(true);
   }, []);
 
+  /** The boot script already themed the first frame; wait for the saved choice to avoid a flash. */
   useEffect(() => {
+    if (!hydrated) return;
     const root = document.documentElement;
-    if (theme === "light") {
-      root.classList.add("light");
-      root.classList.remove("dark");
-    } else {
-      root.classList.add("dark");
-      root.classList.remove("light");
-    }
-    try {
-      localStorage.setItem(MARKETING_STORAGE_KEY, theme);
-    } catch {
-      // ignore
-    }
-  }, [theme]);
+    root.classList.toggle("light", theme === "light");
+    root.classList.toggle("dark", theme === "dark");
+    root.style.colorScheme = theme;
+  }, [theme, hydrated]);
 
-  const setTheme = useCallback((t: Theme) => setThemeState(t), []);
-  const toggleTheme = useCallback(
-    () => setThemeState((prev) => (prev === "dark" ? "light" : "dark")),
-    []
-  );
+  /** Only an explicit choice is saved, so the light default applies until a visitor picks dark. */
+  const setTheme = useCallback((t: Theme) => {
+    saveTheme(t);
+    setThemeState(t);
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      saveTheme(next);
+      return next;
+    });
+  }, []);
 
   const value = useMemo(
     () => ({ theme, toggleTheme, setTheme }),

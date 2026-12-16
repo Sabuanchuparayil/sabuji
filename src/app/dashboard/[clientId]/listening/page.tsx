@@ -342,7 +342,7 @@ export default function ClientListeningPage() {
             </svg>
           </div>
           <h1 className="text-xl font-semibold text-slate-900 mb-2">Social Listening is locked</h1>
-          <p className="text-slate-600 mb-6">Social Listening is available on Pro and Enterprise plans.</p>
+          <p className="text-slate-600 mb-6">Social Listening is available on the Team and Enterprise plans.</p>
           <div className="flex items-center justify-center gap-3">
             <Link href={`/dashboard/${clientId}`} className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Brand hub

@@ -7,6 +7,7 @@ import { bffJwtSecret } from "@/lib/bff-service-secrets";
 import { checkRateLimitAsync, getClientIp } from "@/lib/rateLimit";
 import { resolveStripeSettings } from "@/lib/resolve-stripe-settings";
 import { navigationalCheckout } from "@/lib/billing-nav-checkout";
+import { parseCheckoutPlans, resolvePlanPriceId, type CheckoutPlan } from "@/lib/agency-plan-price";
 
 interface JwtPayload {
   sub: string;
@@ -53,17 +54,18 @@ export async function POST(req: NextRequest) {
     plan,
     interval = "monthly",
     couponCode,
-    bundleSeo,
     ref: refFromBody,
   } = body as {
     plan?: string;
     interval?: "monthly" | "annual";
     couponCode?: string;
-    bundleSeo?: boolean;
     ref?: string;
   };
   if (!plan || typeof plan !== "string") {
     return NextResponse.json({ error: "plan required" }, { status: 400 });
+  }
+  if (interval !== "monthly" && interval !== "annual") {
+    return NextResponse.json({ error: "interval must be monthly or annual" }, { status: 400 });
   }
 
   let platformUrl: string;
@@ -72,27 +74,37 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
   }
-  let plans: Array<{ plan: string; stripePriceIdMonthly: string | null; stripePriceIdAnnual: string | null }>;
+  let plans: CheckoutPlan[];
   try {
     const plansRes = await fetch(`${platformUrl}/plans`, { signal: AbortSignal.timeout(10_000) });
     if (!plansRes.ok) {
       return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
     }
-    const plansRaw = await plansRes.json();
-    plans = Array.isArray(plansRaw) ? plansRaw : [];
+    plans = parseCheckoutPlans(await plansRes.json());
   } catch {
     return NextResponse.json({ error: "Failed to fetch plans" }, { status: 502 });
   }
   const p = plans.find((x) => x.plan === plan);
-  const priceId = interval === "annual" ? p?.stripePriceIdAnnual : p?.stripePriceIdMonthly;
-  if (!priceId) {
-    return NextResponse.json(
-      { error: "Plan not found or subscription not available for this plan/interval" },
-      { status: 400 }
-    );
+  if (!p) {
+    return NextResponse.json({ error: "Plan not found" }, { status: 400 });
   }
 
   const stripe = new Stripe(stripeSecret);
+  const platformName =
+    process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
+  let priceId: string | null;
+  try {
+    priceId = await resolvePlanPriceId(stripe, p, interval, platformName);
+  } catch (e) {
+    console.error("Stripe plan price setup failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Checkout failed. Please try again." }, { status: 502 });
+  }
+  if (!priceId) {
+    return NextResponse.json(
+      { error: "This plan has no price for that billing interval" },
+      { status: 400 }
+    );
+  }
   const baseUrl = getBaseUrl().replace(/\/$/, "");
 
   let refSlug = typeof refFromBody === "string" ? refFromBody.trim() : "";
@@ -123,9 +135,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const isLaunchCoupon = (code: string) =>
-    code.trim().toUpperCase() === "LAUNCH19" || code.trim().toUpperCase() === "REFERRAL19";
-
   try {
     const checkoutParams: Stripe.Checkout.SessionCreateParams = {
       mode: "subscription",
@@ -137,11 +146,10 @@ export async function POST(req: NextRequest) {
         interval,
         ...(couponCode ? { couponCode } : {}),
         ...(refSlug ? { ref: refSlug } : {}),
-        ...(bundleSeo ? { bundleSeo: "true" } : {}),
       },
       success_url: `${baseUrl}/dashboard/usage?subscription=success`,
       cancel_url: `${baseUrl}/pricing?cancelled=1`,
-      subscription_data: { metadata: { agencyId, plan } },
+      subscription_data: { metadata: { agencyId, plan, product_line: "agency" } },
       allow_promotion_codes: !couponCode,
     };
     if (couponCode) {
@@ -173,22 +181,18 @@ export async function POST(req: NextRequest) {
         }
 
         if (couponData.valid && couponData.discountType === "percent") {
-          const isLaunch = isLaunchCoupon(couponCode);
           const stripeCoupon = await stripe.coupons.create({
             percent_off: couponData.discountValue,
-            duration: isLaunch ? "repeating" : "once",
-            ...(isLaunch ? { duration_in_months: 3 } : {}),
+            duration: "once",
             name: `Coupon ${couponCode}`,
           });
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
           checkoutParams.allow_promotion_codes = false;
         } else if (couponData.valid && couponData.discountType === "fixed_amount") {
-          const isLaunch = isLaunchCoupon(couponCode);
           const stripeCoupon = await stripe.coupons.create({
             amount_off: Math.round(couponData.discountValue),
             currency: "usd",
-            duration: isLaunch ? "repeating" : "once",
-            ...(isLaunch ? { duration_in_months: 3 } : {}),
+            duration: "once",
             name: `Coupon ${couponCode}`,
           });
           checkoutParams.discounts = [{ coupon: stripeCoupon.id }];
@@ -199,26 +203,6 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Invalid or expired coupon" }, { status: 400 });
         }
       }
-    }
-
-    if (bundleSeo && couponCode && isLaunchCoupon(couponCode)) {
-      const platformName =
-        process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
-      checkoutParams.line_items = [
-        ...(checkoutParams.line_items ?? []),
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: `${platformName} — SEO Tools (Launch bundle)`,
-              description: "SEO Tools add-on at Launch bundle price ($5/mo instead of $9)",
-            },
-            unit_amount: 500,
-            recurring: { interval: "month" },
-          },
-        },
-      ];
     }
 
     const session = await stripe.checkout.sessions.create(checkoutParams);

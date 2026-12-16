@@ -1,8 +1,11 @@
 /**
  * Seed default plan limits + add-on catalog. Run: npx tsx prisma/seed-plans.ts
  *
- * 5-plan universal model (no segment split):
- *   Launch (free) → Pro ($29) → Growth ($49) → Scale ($79) → Enterprise (custom/contact)
+ * Live agency plans (slugs unchanged, names shown to customers):
+ *   free = Launch ($0) → starter = Solo ($39) → pro = Team ($89) → enterprise = Enterprise ($199)
+ * Agencies store the free plan as "launch"; lookups treat "launch" and "free" as the same plan.
+ * "scale" is reserved for the future Network plan. Stripe price IDs are never touched here:
+ * checkout creates or reuses prices from priceMonthlyCents / priceAnnualCents.
  */
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/platform-client/client";
@@ -14,14 +17,14 @@ const prisma = new PrismaClient({ adapter });
 
 const DEFAULT_PLANS = [
   {
-    plan: "launch",
+    plan: "free",
     displayName: "Launch",
-    description: "Free forever — get started with AI-powered social media management",
+    description: "Get started with basic social media management",
     maxClients: 1,
-    maxContentPerMonth: 15,
-    maxCampaigns: 1,
+    maxContentPerMonth: 10,
+    maxCampaigns: 0,
     maxTeamMembers: 1,
-    maxPlatformConnections: 3,
+    maxPlatformConnections: 0,
     maxApiCallsPerMonth: 100,
     priceMonthlyCents: 0,
     priceAnnualCents: 0,
@@ -40,20 +43,20 @@ const DEFAULT_PLANS = [
     monthlyCreditsIncluded: 25,
   },
   {
-    plan: "pro",
-    displayName: "Pro",
-    description: "Everything you need to grow your brand's social presence",
+    plan: "starter",
+    displayName: "Solo",
+    description: "For freelancers and small agencies getting started",
     maxClients: 5,
-    maxContentPerMonth: 100,
-    maxCampaigns: 10,
-    maxTeamMembers: 3,
+    maxContentPerMonth: 50,
+    maxCampaigns: 5,
+    maxTeamMembers: 2,
     maxPlatformConnections: 10,
     maxApiCallsPerMonth: 500,
-    priceMonthlyCents: 2900,
-    priceAnnualCents: 27800,
-    adManagement: true,
-    trendIntelligence: true,
-    socialListening: true,
+    priceMonthlyCents: 3900,
+    priceAnnualCents: 39000,
+    adManagement: false,
+    trendIntelligence: false,
+    socialListening: false,
     ownApiKeys: false,
     whiteLabel: false,
     prioritySupport: false,
@@ -63,20 +66,20 @@ const DEFAULT_PLANS = [
     videoTrialMaxSeconds: null,
     videoGenerationIncluded: false,
     sortOrder: 1,
-    monthlyCreditsIncluded: 200,
+    monthlyCreditsIncluded: 100,
   },
   {
-    plan: "growth",
-    displayName: "Growth",
-    description: "For growing agencies managing multiple brands with advanced tools",
-    maxClients: 15,
-    maxContentPerMonth: 300,
-    maxCampaigns: 15,
-    maxTeamMembers: 5,
-    maxPlatformConnections: 25,
-    maxApiCallsPerMonth: 3000,
-    priceMonthlyCents: 4900,
-    priceAnnualCents: 47000,
+    plan: "pro",
+    displayName: "Team",
+    description: "For growing agencies with multiple clients",
+    maxClients: 10,
+    maxContentPerMonth: 200,
+    maxCampaigns: 25,
+    maxTeamMembers: 10,
+    maxPlatformConnections: 50,
+    maxApiCallsPerMonth: 5000,
+    priceMonthlyCents: 8900,
+    priceAnnualCents: 89000,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
@@ -89,46 +92,20 @@ const DEFAULT_PLANS = [
     videoTrialMaxSeconds: null,
     videoGenerationIncluded: false,
     sortOrder: 2,
-    monthlyCreditsIncluded: 500,
-  },
-  {
-    plan: "scale",
-    displayName: "Scale",
-    description: "For teams and agencies managing brands at scale",
-    maxClients: 25,
-    maxContentPerMonth: 500,
-    maxCampaigns: 25,
-    maxTeamMembers: 10,
-    maxPlatformConnections: 50,
-    maxApiCallsPerMonth: 10000,
-    priceMonthlyCents: 7900,
-    priceAnnualCents: 75800,
-    adManagement: true,
-    trendIntelligence: true,
-    socialListening: true,
-    ownApiKeys: true,
-    whiteLabel: true,
-    prioritySupport: true,
-    webhooks: true,
-    clientPortal: true,
-    videoTrialGenerationsPerMonth: null,
-    videoTrialMaxSeconds: null,
-    videoGenerationIncluded: false,
-    sortOrder: 3,
-    monthlyCreditsIncluded: 1000,
+    monthlyCreditsIncluded: 200,
   },
   {
     plan: "enterprise",
     displayName: "Enterprise",
-    description: "Tailored for high-volume operations — unlimited brands, custom AI quotas, SLA guarantee",
-    maxClients: null,
+    description: "Unlimited access with white-label and priority support",
+    maxClients: 30,
     maxContentPerMonth: null,
     maxCampaigns: null,
     maxTeamMembers: null,
     maxPlatformConnections: null,
     maxApiCallsPerMonth: null,
-    priceMonthlyCents: null,
-    priceAnnualCents: null,
+    priceMonthlyCents: 19900,
+    priceAnnualCents: 190900,
     adManagement: true,
     trendIntelligence: true,
     socialListening: true,
@@ -140,14 +117,14 @@ const DEFAULT_PLANS = [
     videoTrialGenerationsPerMonth: null,
     videoTrialMaxSeconds: null,
     videoGenerationIncluded: true,
-    sortOrder: 4,
+    sortOrder: 3,
     monthlyCreditsIncluded: null,
   },
 ];
 
 async function main() {
-  // Deactivate legacy plans that no longer exist in the 5-plan model ("growth" is a live tier — not listed here)
-  const legacySlugs = ["starter", "business", "agency_starter", "agency_scale", "agency_unlimited"];
+  // Deactivate slugs from the retired five-plan model. "launch" agencies resolve to the "free" row.
+  const legacySlugs = ["launch", "growth", "scale", "business", "agency_starter", "agency_scale", "agency_unlimited"];
   for (const slug of legacySlugs) {
     await prisma.planLimit.updateMany({
       where: { plan: slug },
@@ -159,16 +136,9 @@ async function main() {
     const { monthlyCreditsIncluded, ...planData } = p;
     // Runtime allowance lives in src/lib/plan-credits.ts (PLAN_MONTHLY_CREDITS).
     // PlanLimit has no monthlyCreditsIncluded column; this seed value is documentation only.
-    const growthStripe =
-      p.plan === "growth"
-        ? {
-            stripePriceIdMonthly: process.env.STRIPE_PRICE_GROWTH_MONTHLY?.trim() || null,
-            stripePriceIdAnnual: process.env.STRIPE_PRICE_GROWTH_ANNUAL?.trim() || null,
-          }
-        : ({} as { stripePriceIdMonthly?: string | null; stripePriceIdAnnual?: string | null });
     await prisma.planLimit.upsert({
       where: { plan: p.plan },
-      create: { ...planData, ...growthStripe, isActive: true },
+      create: { ...planData, isActive: true },
       update: {
         displayName: planData.displayName,
         description: planData.description,
@@ -193,13 +163,12 @@ async function main() {
         videoGenerationIncluded: planData.videoGenerationIncluded ?? false,
         sortOrder: planData.sortOrder,
         isActive: true,
-        ...(p.plan === "growth" ? growthStripe : {}),
       },
     });
     console.log(`Upserted plan: ${p.plan} (${p.displayName}) — ${monthlyCreditsIncluded ?? "unlimited"} credits/mo`);
   }
 
-  console.log("\nDone. Legacy plans deactivated, 5 new plans active.");
+  console.log("\nDone. Legacy plans deactivated, 4 live plans active.");
 }
 
 main()

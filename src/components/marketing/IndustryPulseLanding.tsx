@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 import { gtagEvent } from "@/lib/analytics/gtag";
 import { parseScanFindings } from "@/lib/prospect-scan-findings";
+import { agencySignupUrl } from "@/lib/signup-url";
 import type { IndustryPulseConfig } from "@/lib/industry-pulse-configs";
 export type { IndustryPulseConfig } from "@/lib/industry-pulse-configs";
 export { INDUSTRY_PULSE_CONFIGS } from "@/lib/industry-pulse-configs";
@@ -70,11 +71,7 @@ function IndustryPulseScanInner({ config }: { config: IndustryPulseConfig }) {
           ? "Needs work — you're missing customers searching for you online."
           : "Strong start — see the full report to find your next wins.";
 
-  const signupParams = new URLSearchParams({ plan: "launch", coupon: "LAUNCH19" });
-  if (scanId) signupParams.set("scanId", scanId);
-  const refParam = searchParams.get("ref")?.trim();
-  if (refParam) signupParams.set("ref", refParam);
-  const signupHref = `/auth/signup?${signupParams.toString()}`;
+  const signupHref = agencySignupUrl({ scanId, ref: searchParams.get("ref") });
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-950 via-indigo-950/40 to-slate-950 text-white">

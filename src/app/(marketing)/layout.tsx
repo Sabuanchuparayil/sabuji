@@ -10,7 +10,7 @@ import "./marketing.css";
 const SITE_NAME = "Sabuji";
 const SITE_TAGLINE = "The agency OS for multi-brand marketing";
 const SITE_DESCRIPTION =
-  "Sabuji gives agencies and multi-brand teams one workspace for presence audits, strategy, multilingual content, approvals and white-label client reporting.";
+  "Sabuji gives agencies and multi-brand teams one workspace for presence audits, strategy, multilingual content, approvals and client reporting, with white-label reports on Enterprise.";
 
 export const metadata: Metadata = {
   title: {
@@ -66,7 +66,7 @@ const SOFTWARE_JSONLD = {
     "Competitor SEO & social benchmarking",
     "Campaign planning & approvals",
     "ROI analytics & reporting",
-    "Agency white-label OS",
+    "White-label reports & client portal (Enterprise)",
   ],
   screenshot: `${CANONICAL_SITE_ORIGIN}/images/sabuji-command-center.svg`,
   inLanguage: ["en", "ar", "hi", "ta", "te", "ml"],
@@ -89,7 +89,7 @@ const FAQ_JSONLD = {
       name: "How does the Pulse Check work?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Enter any website URL. The free Pulse Check reads the homepage — titles, descriptions, headings, mobile setup, structured data, share previews and linked social profiles — and returns a 0-100 Presence Score with up to five fixes specific to that site. Up to three free checks a day. Adding the brand to a workspace unlocks competitor benchmarks, a SWOT and a strategy brief.",
+        text: "Enter any website URL. The free Pulse Check reads the homepage — titles, descriptions, headings, mobile setup, structured data, share previews and linked social profiles — and returns a 0-100 Presence Score with up to five fixes specific to that site. Up to three free checks a day. Adding the brand to a workspace lets you run competitor benchmarks, a SWOT and a strategy brief using AI credits.",
       },
     },
     {
@@ -97,7 +97,7 @@ const FAQ_JSONLD = {
       name: "What does Sabuji cost?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Sabuji has four plans: Free (1 brand, 10 content items a month), Starter at $39/month (5 brands), Pro at $89/month (10 brands, ad management, trend intelligence, API access and webhooks) and Enterprise at $199/month (30 brands, white-label, client portals and priority support). Annual billing saves up to 20%. No long-term contracts. Current prices are always on sabujipro.com/pricing.",
+        text: "Sabuji for agencies has four plans: Launch is free (1 client brand, 10 content items a month), Solo is $39/month (5 client brands), Team is $89/month (10 client brands, ad management, trend intelligence, social listening, API access and webhooks) and Enterprise is $199/month (30 client brands, social listening, white-label, client portals and priority support). Annual billing saves up to 20%. No long-term contracts. Single businesses use Sabuji Social OS instead, with its own Growth, Scale and Pro plans and a 14-day free trial. Current prices are always on sabujipro.com/pricing.",
       },
     },
     {
@@ -125,7 +125,7 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }) {
   return (
-    <MarketingThemeProvider defaultTheme="dark">
+    <MarketingThemeProvider>
       <div className="marketing-theme" suppressHydrationWarning>
         <script
           type="application/ld+json"

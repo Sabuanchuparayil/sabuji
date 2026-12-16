@@ -78,6 +78,7 @@ export async function POST(req: NextRequest) {
             product_data: {
               name: `${platformName} — ${addon.displayName} Add-on`,
               description: addon.description,
+              metadata: { product_line: "agency", catalog_section: "addon" },
             },
             unit_amount: addon.priceMonthlyCents,
             recurring: { interval: "month" },
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
           agencyId,
           addonSlug: addon.slug,
           type: "addon",
+          product_line: "agency",
         },
       },
       metadata: {

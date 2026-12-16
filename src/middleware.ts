@@ -16,6 +16,9 @@ const PUBLIC_PATHS = [
   "/auth/accept-invite",
   "/auth/accept-agency-invite",
   "/pricing",
+  // Sabuji Social OS (single-business product) marketing and the product chooser.
+  "/business",
+  "/compare",
   "/privacy",
   "/terms",
   "/pulse",

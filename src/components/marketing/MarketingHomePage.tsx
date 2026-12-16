@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, Suspense, useEffect, useRef, useState, useId } from "react";
+import { AudienceChooser } from "@/components/marketing/business/AudienceChooser";
 import Link from "next/link";
 import { CANONICAL_SITE_ORIGIN } from "@sabuji/shared";
 import { SabujiLogo } from "@/components/ui/SabujiLogo";
@@ -228,7 +229,7 @@ const tagStyleMap: Record<string, React.CSSProperties> = {
 const proofPoints = [
   {
     icon: "🗣️",
-    metric: "8",
+    metric: "6",
     label: "Native languages",
     desc: "English, Arabic, Hindi, Tamil, Telugu & Malayalam — generated natively, with full right-to-left for Arabic. Not translated.",
     bg: "rgba(0,229,160,0.12)",
@@ -238,7 +239,7 @@ const proofPoints = [
     icon: "🌍",
     metric: "Global",
     label: "English-first, locally fluent",
-    desc: "Clients anywhere in English, with cultural calendars, platform habits and compliance checks for the UAE, Saudi Arabia and India.",
+    desc: "Clients anywhere in English, with cultural calendars, platform habits and compliance checks for the UAE and India, plus Arabic-first guidance for Saudi Arabia.",
     bg: "rgba(108,71,255,0.15)",
     color: "#a896ff",
   },
@@ -246,7 +247,7 @@ const proofPoints = [
     icon: "⚡",
     metric: "Free",
     label: "Prospect audits",
-    desc: "One URL in, a Presence Score and quick wins specific to that site out — a ready-made opener for your next pitch. The full SWOT and strategy brief come with your free account.",
+    desc: "One URL in, a Presence Score and quick wins specific to that site out — a ready-made opener for your next pitch. Your free account adds a SWOT and strategy brief, using its monthly AI credits.",
     bg: "rgba(255,179,71,0.12)",
     color: "#ffb347",
   },
@@ -426,6 +427,8 @@ export function MarketingHomePage({ content }: { content: MarketingHomepageCms }
           </div>
         </div>
       </section>
+
+      <AudienceChooser />
 
       {/* ═══ 2. STATS ═══ */}
       <section id="stats" style={{ padding: "28px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)", background: "var(--background-secondary)" }}>

@@ -40,7 +40,7 @@ const UPGRADE_LISTENING: UpgradeFeatureConfig = {
 const UPGRADE_WEBHOOKS: UpgradeFeatureConfig = {
   title: 'Webhooks',
   description: 'Send real-time events to your CRM, Slack, or custom endpoints.',
-  plansHint: 'Unlock webhooks on Growth and Enterprise plans.',
+  plansHint: 'Unlock webhooks on the Team and Enterprise plans.',
 };
 
 const UPGRADE_ADS: UpgradeFeatureConfig = {

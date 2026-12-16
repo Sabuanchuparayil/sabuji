@@ -7,8 +7,17 @@ import { Suspense, useState, useEffect } from "react";
 import { normalizeMarketingWebsiteUrl } from "@/lib/public-url-validation";
 import { gtagEvent } from "@/lib/analytics/gtag";
 import { parseScanFindings } from "@/lib/prospect-scan-findings";
+import { BUSINESS_TRIAL_DAYS, businessSignupUrl } from "@/lib/business-product";
+import { agencySignupUrl } from "@/lib/signup-url";
 
 type ScanStage = "idle" | "seo" | "social" | "score" | "done" | "error";
+/** Whose site was scanned decides which product we point to. */
+type ScanAudience = "client" | "own";
+
+const SCAN_AUDIENCE_OPTIONS: { id: ScanAudience; label: string }[] = [
+  { id: "client", label: "A client's business" },
+  { id: "own", label: "My own business" },
+];
 
 export default function PulseScanPage() {
   return (
@@ -24,6 +33,7 @@ function PulseScanContent() {
   const [email, setEmail] = useState("");
   const [stage, setStage] = useState<ScanStage>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [audience, setAudience] = useState<ScanAudience>("client");
   const [result, setResult] = useState<{
     id: string;
     score: number;
@@ -142,12 +152,7 @@ function PulseScanContent() {
   const score = result?.score ?? 0;
   const scoreColor = score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-400" : "text-rose-400";
 
-  const signupAfterScanHref = (() => {
-    const params = new URLSearchParams({ ref: "pulse-scan", plan: "launch", coupon: "LAUNCH19" });
-    if (email.trim().length > 0) params.set("email", email.trim());
-    if (result?.id) params.set("scanId", result.id);
-    return `/auth/signup?${params.toString()}`;
-  })();
+  const signupAfterScanHref = agencySignupUrl({ ref: "pulse-scan", email, scanId: result?.id });
 
   const { quickWins: suggestions, strengths } = parseScanFindings(result?.breakdown);
 
@@ -364,21 +369,67 @@ function PulseScanContent() {
               </div>
             )}
             <div className="pt-6 border-t border-white/[0.08] space-y-4">
-              <p className="text-slate-300 text-sm font-medium">
-                This free check reads your homepage only. Your free account adds a full SWOT, competitor benchmarks and a strategy brief.
-              </p>
-              <Link
-                href={signupAfterScanHref}
-                className="inline-flex w-full justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white hover:opacity-95 transition-opacity shadow-lg shadow-indigo-500/30 ring-1 ring-white/10"
-              >
-                Get your full AI Pulse Report
-              </Link>
-              <Link
-                href={signupAfterScanHref}
-                className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3 text-sm font-semibold hover:bg-slate-100 transition-colors shadow-md shadow-black/10"
-              >
-                Create free account
-              </Link>
+              <div role="radiogroup" aria-label="Whose business is this?" className="space-y-2">
+                <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider">Whose business is this?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {SCAN_AUDIENCE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={audience === opt.id}
+                      onClick={() => {
+                        setAudience(opt.id);
+                        gtagEvent("pulse_scan_audience", { audience: opt.id });
+                      }}
+                      className={`rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
+                        audience === opt.id
+                          ? "border-indigo-400 bg-indigo-500/15 text-white"
+                          : "border-white/15 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {audience === "own" ? (
+                <>
+                  <p className="text-slate-300 text-sm font-medium">
+                    Sabuji Social OS is built for a single business: posts, leads, customer messages and deals in one place. Try the Scale plan free for {BUSINESS_TRIAL_DAYS} days, no card needed.
+                  </p>
+                  <a
+                    href={businessSignupUrl()}
+                    className="inline-flex w-full justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white hover:opacity-95 transition-opacity shadow-lg shadow-indigo-500/30 ring-1 ring-white/10"
+                  >
+                    Start your {BUSINESS_TRIAL_DAYS}-day free trial
+                  </a>
+                  <Link
+                    href="/business"
+                    className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3 text-sm font-semibold hover:bg-slate-100 transition-colors shadow-md shadow-black/10"
+                  >
+                    See Sabuji Social OS
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <p className="text-slate-300 text-sm font-medium">
+                    This free check reads the homepage only. A free agency account lets you run a SWOT, competitor benchmarks and a strategy brief for your brand, using its monthly AI credits.
+                  </p>
+                  <Link
+                    href={signupAfterScanHref}
+                    className="inline-flex w-full justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white hover:opacity-95 transition-opacity shadow-lg shadow-indigo-500/30 ring-1 ring-white/10"
+                  >
+                    Get your full AI Pulse Report
+                  </Link>
+                  <Link
+                    href={signupAfterScanHref}
+                    className="inline-flex w-full justify-center rounded-xl bg-white text-slate-900 py-3 text-sm font-semibold hover:bg-slate-100 transition-colors shadow-md shadow-black/10"
+                  >
+                    Create free account
+                  </Link>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {

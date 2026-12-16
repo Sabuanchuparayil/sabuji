@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notify } from "@/lib/notify";
 import { messageFromApi } from "@/lib/errors";
 import { useConfirm } from "@/hooks/use-confirm";
+import { planDisplayName } from "@/lib/plan-names";
 
 interface Agency {
   id: string;
@@ -824,8 +825,8 @@ export default function AdminPanel({ token }: { token: string }) {
                           <div className="hidden sm:flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                             <span>{a._count.users} users</span>
                             <span>{a._count.clients} brands</span>
-                            <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-md font-medium capitalize">
-                              {a.plan}
+                            <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-md font-medium">
+                              {planDisplayName(a.plan)}
                             </span>
                             <span>
                               {a.creditExempt
@@ -851,7 +852,7 @@ export default function AdminPanel({ token }: { token: string }) {
                       <div className="sm:hidden px-5 pb-3 flex gap-3 text-xs text-slate-500 dark:text-slate-400">
                         <span>{a._count.users} users</span>
                         <span>{a._count.clients} brands</span>
-                        <span className="capitalize">{a.plan}</span>
+                        <span>{planDisplayName(a.plan)}</span>
                         <span>
                           {a.creditExempt
                             ? "Unlimited"

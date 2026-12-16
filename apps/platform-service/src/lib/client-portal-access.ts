@@ -3,6 +3,7 @@
  * Enterprise plan includes it; others may purchase clientPortalAddOn; existing partners are grandfathered.
  */
 import { prisma } from "./db";
+import { planLookupKeys } from "./plan-key";
 
 export async function hasClientPortalAccess(agencyId: string): Promise<boolean> {
   const agency = await prisma.agency.findUnique({
@@ -21,9 +22,8 @@ export async function hasClientPortalAccess(agencyId: string): Promise<boolean> 
   if (agency.clientPortalAddOn) return true;
   if (agency.partnerType === "ENTERPRISE") return true;
 
-  const planKey = (agency.plan || "launch").toLowerCase();
-  const planRow = await prisma.planLimit.findUnique({
-    where: { plan: planKey, isActive: true },
+  const planRow = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(agency.plan) }, isActive: true },
     select: { clientPortal: true },
   });
   return !!(planRow?.clientPortal);

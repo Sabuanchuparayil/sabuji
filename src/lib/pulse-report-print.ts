@@ -3,7 +3,7 @@ import {
   buildFeatureMappingLine,
   buildPulseConversionSectionsHtml,
 } from "@/lib/pulse-report-conversion";
-import { launchOfferSignupUrl } from "@/lib/launch-offer";
+import { agencySignupUrl } from "@/lib/signup-url";
 
 export function escapeHtml(str: unknown): string {
   if (str == null) return '';
@@ -62,7 +62,7 @@ export function buildPulseReportPrintHtml(
     ? (r as { benchmarkMedian: number }).benchmarkMedian
     : 58;
   const baseUrl = (_opts?.baseUrl ?? 'https://www.sabujipro.com').replace(/\/$/, '');
-  const signupUrl = `${baseUrl}${launchOfferSignupUrl({ scanId: undefined })}`;
+  const signupUrl = `${baseUrl}${agencySignupUrl()}`;
   const { page1Extras, closingSections } = buildPulseConversionSectionsHtml({
     score: r.score ?? score,
     industry: client.industry ?? undefined,

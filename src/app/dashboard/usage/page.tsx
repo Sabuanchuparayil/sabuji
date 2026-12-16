@@ -13,15 +13,11 @@ import {
   PLAN_MONTHLY_CREDITS,
   type CreditPack,
 } from "@/lib/plans-public-fallback";
-import {
-  LAUNCH_BUNDLE_SEO_PRICE_USD,
-  LAUNCH_BUNDLE_TOTAL_USD,
-  LAUNCH_OFFER_COUPON,
-} from "@/lib/launch-offer";
 import { Dialog } from "@/components/ui/Dialog";
 import { notify } from "@/lib/notify";
 import { gtagEvent } from "@/lib/analytics/gtag";
 import { addonCheckoutNavUrl, messageForCheckoutError } from "@/lib/billing-checkout-links";
+import { isFreePlan, isSamePlan, planDisplayName } from "@/lib/plan-names";
 
 export type UsageType =
   | "clients"
@@ -107,7 +103,6 @@ export default function UsagePage() {
   const [showPackPicker, setShowPackPicker] = useState(false);
   const [changingPlan, setChangingPlan] = useState(false);
   const [planInterval, setPlanInterval] = useState<"monthly" | "annual">("monthly");
-  const [launchBundleSeo, setLaunchBundleSeo] = useState(false);
 
   const [addons, setAddons] = useState<AddonStatus[]>([]);
   const [addonLoading, setAddonLoading] = useState<string | null>(null);
@@ -266,18 +261,15 @@ export default function UsagePage() {
     } catch { setTopupMessage("Failed to change plan."); } finally { setChangingPlan(false); }
   };
 
-  const handleSubscriptionCheckout = async (planSlug: string, bundleSeo = false) => {
+  const handleSubscriptionCheckout = async (planSlug: string) => {
     setChangingPlan(true);
     try {
-      const agencyPlan = data?.agency?.plan ?? "launch";
-      const useLaunchOffer = planSlug === "pro" && agencyPlan === "launch";
       const res = await apiFetch("/api/billing/subscription-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           plan: planSlug,
           interval: planInterval,
-          ...(useLaunchOffer ? { couponCode: LAUNCH_OFFER_COUPON, bundleSeo: bundleSeo || launchBundleSeo } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -362,10 +354,10 @@ export default function UsagePage() {
             {/* Plan card */}
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">Current plan</p>
-              <p className="text-lg font-bold text-slate-900 dark:text-slate-100 capitalize">{currentPlan}</p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100">{planDisplayName(currentPlan)}</p>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                 <button type="button" onClick={openPlanPicker} className="text-sm font-medium text-indigo-600 hover:text-indigo-700">Change plan</button>
-                {currentPlan !== "free" && currentPlan !== "starter" && (
+                {!isFreePlan(currentPlan) && (
                   <button type="button" onClick={handleManageSubscription} disabled={portalLoading} className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-50">
                     {portalLoading ? "Opening..." : "Manage subscription"}
                   </button>
@@ -473,11 +465,10 @@ export default function UsagePage() {
               interval={planInterval}
               onIntervalChange={setPlanInterval}
               changing={changingPlan}
-              launchBundleSeo={launchBundleSeo}
-              onLaunchBundleSeoChange={setLaunchBundleSeo}
               onSelectPlan={(slug) =>
-                isPlatformAdmin ? handleAdminPlanChange(slug) : handleSubscriptionCheckout(slug, launchBundleSeo)
+                isPlatformAdmin ? handleAdminPlanChange(slug) : handleSubscriptionCheckout(slug)
               }
+              onDowngradeToFree={handleManageSubscription}
               onClose={() => setShowPlanPicker(false)}
             />
           )}
@@ -559,7 +550,7 @@ export default function UsagePage() {
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 flex-1">{a.description}</p>
                   {a.enabled ? (
                     <div className="text-xs text-emerald-600 font-medium">
-                      {a.source === "plan" ? `Included in your ${currentPlan} plan` : "Active subscription"}
+                      {a.source === "plan" ? `Included in your ${planDisplayName(currentPlan)} plan` : "Active subscription"}
                     </div>
                   ) : ["seo_tools", "google_integration", "client_portal", "video_generation"].includes(a.slug) ? (
                     <div className="flex items-center justify-between">
@@ -637,7 +628,7 @@ export default function UsagePage() {
 
 
 function PlanPickerModal({
-  plans, currentPlan, isPlatformAdmin, interval, onIntervalChange, changing, launchBundleSeo, onLaunchBundleSeoChange, onSelectPlan, onClose,
+  plans, currentPlan, isPlatformAdmin, interval, onIntervalChange, changing, onSelectPlan, onDowngradeToFree, onClose,
 }: {
   plans: AvailablePlan[];
   currentPlan: string;
@@ -645,9 +636,9 @@ function PlanPickerModal({
   interval: "monthly" | "annual";
   onIntervalChange: (v: "monthly" | "annual") => void;
   changing: boolean;
-  launchBundleSeo: boolean;
-  onLaunchBundleSeoChange: (v: boolean) => void;
   onSelectPlan: (slug: string) => void;
+  /** Moving to the free plan means cancelling the Stripe subscription in the billing portal. */
+  onDowngradeToFree: () => void;
   onClose: () => void;
 }) {
   const desc = isPlatformAdmin
@@ -661,30 +652,17 @@ function PlanPickerModal({
           <button type="button" onClick={() => onIntervalChange("annual")} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${interval === "annual" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"}`}>Annual (save ~20%)</button>
         </div>
       )}
-      {!isPlatformAdmin && currentPlan === "launch" && (
-        <label className="flex items-start gap-3 mb-4 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/40 p-3 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            checked={launchBundleSeo}
-            onChange={(e) => onLaunchBundleSeoChange(e.target.checked)}
-            className="mt-0.5 rounded border-slate-300"
-          />
-          <span className="text-indigo-900 dark:text-indigo-100">
-            Add SEO Tools for <strong>${LAUNCH_BUNDLE_SEO_PRICE_USD}/mo</strong> (normally $9) — Launch bundle total{" "}
-            <strong>${LAUNCH_BUNDLE_TOTAL_USD}/mo</strong>
-          </span>
-        </label>
-      )}
       {plans.length === 0 ? (
         <p className="text-slate-500 dark:text-slate-400 text-sm text-center py-4">Loading plans...</p>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {plans.map((p) => {
-            const isCurrent = p.plan === currentPlan;
+            const isCurrent = isSamePlan(p.plan, currentPlan);
             const price = interval === "annual" ? p.priceAnnualCents : p.priceMonthlyCents;
-            const hasStripe = interval === "annual" ? !!p.stripePriceIdAnnual : !!p.stripePriceIdMonthly;
             const isEnt = p.plan === "enterprise";
-            const canSelect = isPlatformAdmin || hasStripe || (price === 0);
+            // Checkout creates the Stripe price from the plan amount when Admin has not set one.
+            const canSelect = isPlatformAdmin || (price != null && price > 0);
+            const isFreeDowngrade = !isPlatformAdmin && price === 0;
             return (
               <div key={p.plan} className={`rounded-xl border-2 p-4 transition-all flex flex-col h-full ${isCurrent ? "border-indigo-400 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/40 ring-1 ring-indigo-200 dark:ring-indigo-800" : "border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 hover:shadow-sm"}`}>
                 <div className="flex items-center justify-between mb-2">
@@ -714,6 +692,10 @@ function PlanPickerModal({
                 </ul>
                 {isCurrent ? (
                   <div className="mt-auto text-center py-2 text-xs text-indigo-600 font-medium">Active plan</div>
+                ) : isFreeDowngrade ? (
+                  <button type="button" onClick={onDowngradeToFree} disabled={changing} className="mt-auto w-full py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors">
+                    Cancel subscription to move here
+                  </button>
                 ) : canSelect && !isEnt ? (
                   <button type="button" onClick={() => onSelectPlan(p.plan)} disabled={changing} className="mt-auto w-full py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors">
                     {changing ? "Switching..." : isPlatformAdmin ? "Switch" : `Subscribe — $${((price ?? 0) / 100).toFixed(0)}/${interval === "annual" ? "yr" : "mo"}`}

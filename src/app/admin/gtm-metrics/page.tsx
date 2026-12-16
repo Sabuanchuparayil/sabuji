@@ -75,7 +75,7 @@ export default function GtmMetricsPage() {
 
           {data.launchCustomers && (
             <div className="grid sm:grid-cols-3 gap-4 mb-8">
-              <MetricCard label="Launch customers" value={data.launchCustomers.total} sub="All time (used LAUNCH19/REFERRAL19)" />
+              <MetricCard label="Launch customers" value={data.launchCustomers.total} sub="All time (retired LAUNCH19/REFERRAL19 offer)" />
               <MetricCard label="Active Launch" value={data.launchCustomers.active} sub="Within 90-day offer window" />
               <MetricCard label="Expiring soon" value={data.launchCustomers.expiringSoon} sub="Day 60–90 — price change pending" />
             </div>

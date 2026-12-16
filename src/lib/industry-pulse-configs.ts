@@ -12,9 +12,8 @@ export const INDUSTRY_PULSE_CONFIGS: Record<string, IndustryPulseConfig> = {
   restaurants: {
     slug: "restaurants",
     headline: "How strong is your restaurant online?",
-    subheadline: "84% of UAE restaurants score below 50 on marketing presence.",
+    subheadline: "Diners check Google and Instagram before they book. See what they find.",
     body: "Enter your website and get a free Pulse score in 30 seconds — see what's costing you reservations and walk-ins.",
-    statLine: "Restaurants with scores above 60 get 2× more discovery from Google and social.",
     seoTitle: "Free Restaurant Marketing Score Check UAE | Sabuji Pro",
     seoDescription: "Check your restaurant's digital presence score free. See SEO, social, and brand gaps in 30 seconds.",
   },
@@ -29,7 +28,7 @@ export const INDUSTRY_PULSE_CONFIGS: Record<string, IndustryPulseConfig> = {
   clinics: {
     slug: "clinics",
     headline: "Patients search online before they book.",
-    subheadline: "Clinics scoring below 40 miss up to half of new patient discovery.",
+    subheadline: "See how your clinic looks to patients comparing options online.",
     body: "Check your clinic's marketing health in 30 seconds — website, social, and trust signals scored.",
     seoTitle: "Free Clinic Digital Presence Score UAE | Sabuji Pro",
     seoDescription: "Free Pulse Check for clinics and healthcare — SEO, social, and brand score.",
@@ -45,7 +44,7 @@ export const INDUSTRY_PULSE_CONFIGS: Record<string, IndustryPulseConfig> = {
   agencies: {
     slug: "agencies",
     headline: "Does your agency eat its own cooking?",
-    subheadline: "Agencies scoring below 60 struggle to win pitches against digitally sharp competitors.",
+    subheadline: "Prospects judge your agency by your own presence first.",
     body: "Benchmark your agency's presence free — impress prospects with your own Pulse Report.",
     seoTitle: "Free Agency Digital Presence Score | Sabuji Pro",
     seoDescription: "Free marketing presence score for digital agencies.",

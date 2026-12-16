@@ -349,20 +349,20 @@ export const EMAIL_TEMPLATE_SEEDS: EmailTemplateSeed[] = [
   {
     slug: "launch_price_reminder",
     name: "Launch price ending reminder",
-    description: "Day 60/80 warning before Launch offer reverts to standard pricing.",
-    subject: "{{brand}}: Your Launch rate ends in {{daysRemaining}}",
+    description: "Day 60/80 warning before a redeemed Launch discount (retired offer) ends.",
+    subject: "{{brand}}: Your Launch discount ends in {{daysRemaining}}",
     category: "notification",
-    variables: ["name", "agencyName", "daysRemaining", "newPrice", "usageUrl", "brand"],
+    variables: ["name", "agencyName", "daysRemaining", "planName", "newPrice", "usageUrl", "brand"],
     htmlBody: emailWrapper(
       inner(
-        emailHeading("Launch pricing ending soon"),
+        emailHeading("Launch discount ending soon"),
         emailParagraph(
-          "Hi {{name}}, your <strong>$19/month</strong> Launch rate for <strong>{{agencyName}}</strong> ends in <strong>{{daysRemaining}}</strong>. After 3 months, billing moves to <strong>{{newPrice}}/month</strong>."
+          "Hi {{name}}, the Launch discount for <strong>{{agencyName}}</strong> ends in <strong>{{daysRemaining}}</strong>. After that, billing moves to the standard <strong>{{planName}}</strong> price of <strong>{{newPrice}}/month</strong>."
         ),
         emailParagraph("No action needed — your plan continues automatically at the standard rate."),
         `<div style="margin:24px 0;">${ctaButton("{{usageUrl}}", "View billing")}</div>`
       ),
-      { preheader: "Launch rate ends in {{daysRemaining}}" }
+      { preheader: "Launch discount ends in {{daysRemaining}}" }
     ),
   },
   {

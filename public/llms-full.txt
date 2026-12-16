@@ -91,36 +91,43 @@ English-first for clients in any market, with deeper coverage here:
 
 Current prices are always on https://www.sabujipro.com/pricing. Annual billing is charged once a year; the per-month figures below are the annual price divided by 12.
 
-### Free Plan ($0/month)
-- 1 brand
+## Sabuji for agencies
+
+For agencies and teams running marketing for client brands. Usage is measured in AI credits shared across clients.
+
+### Launch ($0/month)
+- 1 client brand
+- 25 AI credits/month
 - 10 content items/month
 - 1 team member
 
-### Starter Plan ($39/month, or $32.50/month billed $390/year)
-- 5 brands
+### Solo ($39/month, or $32.50/month billed $390/year)
+- 5 client brands
+- 100 AI credits/month
 - 50 content items/month
 - 5 campaigns
 - 2 team members
 - 10 platform connections
 
-### Pro Plan ($89/month, or $74.17/month billed $890/year)
-- 10 brands
+### Team ($89/month, or $74.17/month billed $890/year)
+- 10 client brands
 - 200 AI credits/month
 - 200 content items/month
 - 25 campaigns
 - 10 team members
 - 50 platform connections
-- Ad management, trend intelligence
+- Ad management, trend intelligence, social listening
 - API access & webhooks
 
-### Enterprise Plan ($199/month, or $159.08/month billed $1,909/year)
-- 30 brands
+### Enterprise ($199/month, or $159.08/month billed $1,909/year)
+- 30 client brands
 - Unlimited content, campaigns, team members and platform connections
+- Everything in Team, including social listening
 - Client portal
 - White-label reports
 - Priority support
 
-### Add-ons
+### Add-ons (monthly)
 - SEO Tools: $9/month (included in Enterprise)
 - Google Integration: $9/month (included in Enterprise)
 - Client Brand Portal: $14/month (included in Enterprise)
@@ -128,19 +135,30 @@ Current prices are always on https://www.sabujipro.com/pricing. Annual billing i
 - Priority Support: $14/month (included in Enterprise)
 - AI Video Generation: $19/month (included in Enterprise)
 
-### AI Credit Top-ups
+### Pay as you go: AI credit packs (one-time)
 - 25 credits: $10
 - 100 credits: $29
 - 500 credits: $99
 - 1500 credits: $199
+
+## Sabuji Social OS (for a single business)
+
+For one business marketing its own brand, at app.sabujipro.com. Usage is measured in posts, leads and outreach emails, not credits. Prices are adjusted by region; current prices: https://www.sabujipro.com/business/pricing
+
+- Free trial: every new account gets the Scale plan free for 14 days, no card needed. Without a plan it moves to Free and keeps its data.
+- Growth: 1 brand, 30 posts/month, 2 social platforms, 7-day content calendar
+- Scale: 2 brands, 60 posts/month, 100 leads/month, 500 outreach emails/month, 5 platforms, full SEO, pipeline CRM
+- Pro: 3 brands, 120 posts/month, 300 leads/month, 1,500 outreach emails/month, WhatsApp, Messenger and Instagram inbox with 2 seats, AI reply assistant
+- Monthly add-ons: extra brand slot, inbox seat, Competitor Watch
+- Pay as you go: Lead Pack (500 leads), Email Pack (2,000 emails), Deep SEO Audit, WhatsApp Connect setup, and optional per-use overage for leads and emails (off by default)
 
 ## Technical Information
 
 - Built with: Next.js, TypeScript, Prisma, PostgreSQL
 - AI: Multi-model architecture — Claude, GPT, and Gemini for strategy and content; image generation via leading image APIs
 - Hosting: Cloud-deployed SaaS
-- API: RESTful API available on Pro and Enterprise plans
-- Authentication: Email/password, Google OAuth, Facebook OAuth, SSO/SAML (Enterprise)
+- API: RESTful API available on the agency Team and Enterprise plans
+- Authentication: Email/password, Google OAuth, Facebook OAuth
 
 ## Contact & Links
 

@@ -11,6 +11,7 @@ import { internalFetch } from "../lib/internal-fetch";
 import { agencyAddonColumnForParam } from "../lib/agency-addon";
 import { mergePulseLeadTemplates, type PulseLeadMessageTemplates } from "../lib/pulse-lead-template-defaults";
 import { PLAN_MONTHLY_CREDITS, startingCreditsForPlan } from "../lib/plan-credits";
+import { normalizePlanKey, planLookupKeys } from "../lib/plan-key";
 
 const router = Router();
 
@@ -127,9 +128,8 @@ router.get("/agency/:agencyId/video-policy", async (req, res) => {
   });
   if (!agency) return res.status(404).json({ error: "Agency not found" });
 
-  const planKey = (agency.plan || "launch").toLowerCase();
-  const planVideo = await prisma.planLimit.findUnique({
-    where: { plan: planKey, isActive: true },
+  const planVideo = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(agency.plan) }, isActive: true },
     select: { videoGenerationIncluded: true, videoTrialGenerationsPerMonth: true, videoTrialMaxSeconds: true },
   });
 
@@ -1025,7 +1025,7 @@ router.post("/credits/monthly-reset", async (_req, res) => {
     let resetCount = 0;
     for (const agency of agencies) {
       if (agency.creditExempt) continue;
-      const allowance = PLAN_MONTHLY_CREDITS[agency.plan];
+      const allowance = PLAN_MONTHLY_CREDITS[normalizePlanKey(agency.plan)];
       if (allowance == null) continue;
       await prisma.agency.update({
         where: { id: agency.id },

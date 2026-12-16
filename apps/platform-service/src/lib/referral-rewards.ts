@@ -3,8 +3,9 @@ import { svcLog } from "@sabuji/shared";
 import { getServiceUrl } from "./env";
 import { internalFetch } from "./internal-fetch";
 import { syncPlanFeatures } from "./plan-limits";
+import { isFreePlanKey, normalizePlanKey } from "./plan-key";
 
-const PLAN_ORDER = ["launch", "starter", "pro", "scale", "enterprise"] as const;
+const PLAN_ORDER = ["launch", "starter", "pro", "enterprise"] as const;
 const MAX_FREE_MONTHS_PER_YEAR = 6;
 const MAX_TIER_UPGRADES_PER_YEAR = 1;
 
@@ -67,7 +68,8 @@ async function saveLedger(agencyId: string, year: number, ledger: RewardLedger):
 }
 
 function nextPlan(current: string): string | null {
-  const idx = PLAN_ORDER.indexOf(current as (typeof PLAN_ORDER)[number]);
+  const key = isFreePlanKey(current) ? "launch" : normalizePlanKey(current);
+  const idx = PLAN_ORDER.indexOf(key as (typeof PLAN_ORDER)[number]);
   if (idx < 0 || idx >= PLAN_ORDER.length - 1) return null;
   return PLAN_ORDER[idx + 1];
 }

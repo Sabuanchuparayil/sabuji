@@ -9,6 +9,7 @@ const DIMENSION_LABELS: Record<string, string> = {
   engagementRate: "Engagement Rate",
   seoHealth: "SEO Health",
   brandVoiceConsistency: "Brand Voice",
+  sentimentHealth: "Sentiment",
   competitorGap: "Competitor Gap",
 };
 
@@ -177,7 +178,7 @@ export function PulseTeaserView({ data }: { data: PulseTeaserData }) {
         <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-500/15 to-violet-500/10 p-6 sm:p-8 text-center">
           <p className="text-sm text-slate-300 mb-5">{data.cta}</p>
           <Link
-            href="/auth/signup?plan=launch&coupon=LAUNCH19"
+            href="/auth/signup"
             className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/30 hover:from-indigo-500 hover:to-violet-500 transition-all"
           >
             <svg

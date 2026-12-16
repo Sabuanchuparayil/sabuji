@@ -497,7 +497,7 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
                           title: 'Unlock advanced Studio tools',
                           description:
                             'Generate your first content for this brand or upgrade to unlock Creatives, AI swipe, and A/B tests immediately.',
-                          plansHint: 'Growth and Enterprise plans include accelerated creative workflows.',
+                          plansHint: 'Team and Enterprise plans include accelerated creative workflows.',
                         });
                         return;
                       }

@@ -6,12 +6,12 @@ Sabuji gives agencies and teams that run several brands one workspace per client
 
 ## Core capabilities
 
-- **Presence Score**: A 0-100 composite score computed from 7 dimensions (content quality, posting consistency, engagement rate, SEO health, brand voice, sentiment, competitor gap). One URL in, full digital health report out.
+- **Presence Score**: A 0-100 composite score computed from 7 dimensions (content quality, posting consistency, engagement rate, SEO health, brand voice, sentiment, competitor gap). The free public check scores a homepage on SEO, social coverage and brand completeness; the full 7-dimension score runs once the brand is in a workspace.
 - **90-Day Strategy Engine**: Conversational AI discovery sessions produce complete marketing strategies with content pillars, platform tactics, and milestones.
 - **Brand Voice DNA**: AI extracts a brand's tone, vocabulary, and voice archetype from existing content.
 - **Multilingual Content Studio**: Native-quality content generation in 6 languages — English, Arabic, Hindi, Tamil, Telugu, Malayalam — with full right-to-left support for Arabic.
 - **Competitor Intelligence**: SEO crawls, social benchmarking, tech stack detection, keyword gap analysis, and AI-suggested competitor discovery.
-- **Agency OS**: White-label platform with multi-client workspace, role-based access, approval workflows, and branded client portals.
+- **Agency OS**: Multi-client workspace with role-based access and approval workflows; white-label reports and branded client portals on Enterprise.
 - **Campaign Planning**: Multi-channel campaign builder with budget allocation and timeline management.
 - **ROI Analytics**: Channel performance tracking, attribution reporting, and exportable client reports.
 
@@ -21,10 +21,13 @@ English-first for clients in any market. Deeper coverage for the UAE and GCC and
 
 ## Pricing
 
-- Free: 1 brand, 10 content items/month
-- Starter: $39/month — 5 brands, 50 content/month
-- Pro: $89/month — 10 brands, 200 content/month, ad management, trend intelligence, API access
-- Enterprise: $199/month — 30 brands, white-label, client portals, priority support
+Sabuji for agencies (usage in shared AI credits):
+- Launch: free — 1 client brand, 10 content items/month
+- Solo: $39/month — 5 client brands, 50 content/month
+- Team: $89/month — 10 client brands, 200 content/month, ad management, trend intelligence, social listening, API access, webhooks
+- Enterprise: $199/month — 30 client brands, social listening, white-label, client portals, priority support
+
+Sabuji Social OS, for a single business (usage in posts, leads and outreach emails; prices adjusted by region): Growth, Scale and Pro plans, with a 14-day free trial of Scale and no card needed. Details: https://www.sabujipro.com/business/pricing
 
 Annual billing saves up to 20%. No long-term contracts. Current prices: https://www.sabujipro.com/pricing
 

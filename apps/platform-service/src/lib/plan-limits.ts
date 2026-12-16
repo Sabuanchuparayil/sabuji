@@ -4,6 +4,7 @@
  * Falls back to in-code defaults when DB has no rows.
  */
 import { prisma } from "./db";
+import { DEFAULT_PLAN_SLUG, normalizePlanKey, planLookupKeys } from "./plan-key";
 
 export interface PlanLimits {
   maxClients?: number;
@@ -14,12 +15,15 @@ export interface PlanLimits {
   maxApiCallsPerMonth?: number;
 }
 
+/** Mirrors the live PlanLimit rows; used only when a plan has no active row. */
+const LAUNCH_LIMITS: PlanLimits = { maxClients: 1, maxContentPerMonth: 10, maxCampaigns: 1, maxTeamMembers: 1, maxPlatformConnections: 3, maxApiCallsPerMonth: 100 };
+
 const DEFAULT_PLAN_LIMITS: Record<string, PlanLimits> = {
-  launch:     { maxClients: 1,  maxContentPerMonth: 15,  maxCampaigns: 1,  maxTeamMembers: 1,  maxPlatformConnections: 3,  maxApiCallsPerMonth: 500 },
-  pro:        { maxClients: 5,  maxContentPerMonth: 100, maxCampaigns: 10, maxTeamMembers: 3,  maxPlatformConnections: 10, maxApiCallsPerMonth: 5000 },
-  growth:     { maxClients: 15, maxContentPerMonth: 300, maxCampaigns: 15, maxTeamMembers: 5,  maxPlatformConnections: 25, maxApiCallsPerMonth: 15000 },
-  scale:      { maxClients: 25, maxContentPerMonth: 500, maxCampaigns: 25, maxTeamMembers: 10, maxPlatformConnections: 50, maxApiCallsPerMonth: 50000 },
-  enterprise: {}, // intentionally empty — treated as unlimited (no caps enforced)
+  launch:     LAUNCH_LIMITS,
+  free:       LAUNCH_LIMITS,
+  starter:    { maxClients: 5,  maxContentPerMonth: 50,  maxCampaigns: 5,  maxTeamMembers: 2,  maxPlatformConnections: 10, maxApiCallsPerMonth: 500 },
+  pro:        { maxClients: 10, maxContentPerMonth: 200, maxCampaigns: 25, maxTeamMembers: 10, maxPlatformConnections: 50, maxApiCallsPerMonth: 5000 },
+  enterprise: { maxClients: 30 }, // other caps intentionally unset — unlimited
 };
 
 function parseEnvLimits(): Record<string, PlanLimits> | null {
@@ -55,11 +59,11 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
   if (!agency) return {};
   if (agency.creditExempt) return {};
 
-  const planKey = (agency.plan || "launch").toLowerCase();
+  const planKey = normalizePlanKey(agency.plan);
   let base: PlanLimits = {};
 
-  const planRow = await prisma.planLimit.findUnique({
-    where: { plan: planKey, isActive: true },
+  const planRow = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(planKey) }, isActive: true },
   });
   if (planRow) {
     base = {
@@ -71,7 +75,7 @@ export async function getPlanLimitsForAgency(agencyId: string): Promise<PlanLimi
       maxApiCallsPerMonth: planRow.maxApiCallsPerMonth ?? undefined,
     };
   } else {
-    base = fallbackByPlan[planKey] ?? fallbackByPlan.launch ?? {};
+    base = fallbackByPlan[planKey] ?? fallbackByPlan[DEFAULT_PLAN_SLUG] ?? {};
   }
 
   const override = agency.planOverride;
@@ -101,9 +105,9 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
   if (creditExempt) return {};
   if (agencyId) return getPlanLimitsForAgency(agencyId);
 
-  const planKey = (plan || "launch").toLowerCase();
-  const planRow = await prisma.planLimit.findUnique({
-    where: { plan: planKey, isActive: true },
+  const planKey = normalizePlanKey(plan);
+  const planRow = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(planKey) }, isActive: true },
   });
   if (planRow) {
     return {
@@ -115,7 +119,7 @@ export async function getPlanLimits(plan: string, creditExempt: boolean, agencyI
       maxApiCallsPerMonth: planRow.maxApiCallsPerMonth ?? undefined,
     };
   }
-  return fallbackByPlan[planKey] ?? fallbackByPlan.launch ?? {};
+  return fallbackByPlan[planKey] ?? fallbackByPlan[DEFAULT_PLAN_SLUG] ?? {};
 }
 
 export function checkClientLimit(current: number, limit: number | undefined): { allowed: boolean; reason?: string } {
@@ -151,9 +155,9 @@ const PLAN_FEATURE_MAP: Record<string, string> = {
  * plan's PlanLimit row directly (fromDb || fromPlan).
  */
 export async function syncPlanFeatures(agencyId: string, plan: string): Promise<void> {
-  const planKey = (plan || "launch").toLowerCase();
-  const planRow = await prisma.planLimit.findUnique({
-    where: { plan: planKey, isActive: true },
+  const planKey = normalizePlanKey(plan);
+  const planRow = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(planKey) }, isActive: true },
     select: {
       ownApiKeys: true,
       trendIntelligence: true,

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { gtagEvent } from "@/lib/analytics/gtag";
-import { launchOfferSignupUrl } from "@/lib/launch-offer";
+import { agencySignupUrl } from "@/lib/signup-url";
 
 /** Client-side referral redirect with GA4 attribution event. */
 export default function ReferralRedirectPage() {
@@ -17,7 +17,7 @@ export default function ReferralRedirectPage() {
       return;
     }
     gtagEvent("referral_link_click", { referrer_slug: slug });
-    router.replace(launchOfferSignupUrl({ ref: slug }));
+    router.replace(agencySignupUrl({ ref: slug }));
   }, [slug, router]);
 
   return (

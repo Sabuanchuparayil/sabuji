@@ -25,7 +25,7 @@ import {
   guidanceForPulseDimension,
 } from '@/lib/presence-dimension-copy';
 import { buildPulseReportPrintHtml } from '@/lib/pulse-report-print';
-import { launchOfferSignupUrl } from '@/lib/launch-offer';
+import { agencySignupUrl } from '@/lib/signup-url';
 import { fmtFollowers, groupPulseFootprintChannels } from '@/lib/client-detail-helpers';
 import type { Client, PulseFootprintChannel } from '@/types/client-detail';
 
@@ -456,7 +456,7 @@ export function PulseReportSection({
                   let qrDataUri: string | undefined;
                   try {
                     const QRCode = (await import('qrcode')).default;
-                    const signupUrl = `${window.location.origin}${launchOfferSignupUrl()}`;
+                    const signupUrl = `${window.location.origin}${agencySignupUrl()}`;
                     qrDataUri = await QRCode.toDataURL(signupUrl, { width: 140, margin: 1 });
                   } catch {
                     /* QR optional */

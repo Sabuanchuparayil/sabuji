@@ -17,11 +17,11 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         "gives agencies and teams running several brands one workspace for presence audits, strategy, multilingual content, approvals and client reporting — so you onboard clients faster and prove results every month.",
       primaryCta: { label: "Run a free Pulse Check", href: "/auth/signup" },
       secondaryCta: { label: "▶ See the agency workspace", href: "#preview" },
-      trustBullets: ["Free plan for your first brand", "No credit card required", "English + 7 regional languages"],
+      trustBullets: ["Free plan for your first brand", "No credit card required", "English + 5 regional languages"],
       audienceLink: {
         prompt: "Running a single business?",
-        label: "Try Sabuji Social OS →",
-        href: "https://app.sabujipro.com",
+        label: "See Sabuji Social OS →",
+        href: "/business",
       },
       scoreDialScore: 74,
       heroCard: {
@@ -37,7 +37,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
     },
     stats: [
       { value: 6, suffix: "", label: "Content languages, written natively" },
-      { value: 6, suffix: "", label: "Networks you can auto-publish to" },
+      { value: 8, suffix: "", label: "Networks you can auto-publish to on paid plans" },
       { value: 3, suffix: "", label: "Free Pulse Checks a day, no signup" },
       { value: 1, suffix: "", label: "Workspace for every client you run" },
     ],
@@ -52,7 +52,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { num: "02", title: "Homepage audit", desc: "Titles, meta descriptions, headings, mobile setup, structured data and share previews." },
         { num: "03", title: "Social footprint", desc: "We find the social profiles linked from the site and flag the networks that are missing." },
         { num: "04", title: "Score and quick wins", desc: "A 0–100 Presence Score with up to five fixes ranked by impact — quoted from that site, not a template." },
-        { num: "05", title: "Full report in your workspace", desc: "Add the brand to unlock competitor benchmarks, a SWOT and a 90-day strategy brief you can share with the client." },
+        { num: "05", title: "Full report in your workspace", desc: "Add the brand to your workspace to run competitor benchmarks, a SWOT and a 90-day strategy brief (uses AI credits) you can share with the client." },
       ],
     },
     features: {
@@ -68,7 +68,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "◉", color: "blue", title: "Multilingual content studio", desc: "Write in English, Arabic, Hindi, Tamil, Telugu and Malayalam — natively, with full right-to-left support for Arabic.", tag: "Live · 6 languages", tagClass: "live" },
         { icon: "▦", color: "red", title: "Content Swipe", desc: "Generate 20 variations at once and swipe to approve. Client sign-off in minutes, not email threads.", tag: "Live", tagClass: "live" },
         { icon: "◇", color: "orange", title: "Approvals and workflow", desc: "Handoffs, approvals and notifications so nothing goes live without the right sign-off — yours or the client's.", tag: "Live", tagClass: "live" },
-        { icon: "📤", color: "blue", title: "Auto-publish", desc: "Schedule and auto-publish to LinkedIn, X, Bluesky, YouTube, Google Business and Threads. Instagram and Facebook auto-publish coming soon.", tag: "Live · Meta soon", tagClass: "live" },
+        { icon: "📤", color: "blue", title: "Auto-publish", desc: "Schedule and auto-publish to Instagram, Facebook, LinkedIn, X, Bluesky, YouTube, Google Business and Threads.", tag: "Live", tagClass: "live" },
         { icon: "◆", color: "purple", title: "Client reporting", desc: "Channel performance and exportable reports that show clients what changed and why it matters.", tag: "Live", tagClass: "live" },
         { icon: "▶", color: "green", title: "AI video for social", desc: "Short clips from text or a reference image, as a paid add-on with credit-based usage.", tag: "New", tagClass: "live" },
       ],
@@ -85,7 +85,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
         { icon: "📅", bg: "rgba(108,71,255,0.12)", title: "Cultural moments engine", desc: "Tracks festivals, holidays and campaign windows for the GCC, India, the UK and the US — including dates that move every year, like Ramadan, Eid and Diwali." },
         { icon: "🗣️", bg: "rgba(0,229,160,0.1)", title: "6 native languages", desc: "English, Arabic, Hindi, Tamil, Telugu and Malayalam across content, strategy, ads and campaigns." },
         { icon: "📊", bg: "rgba(255,179,71,0.1)", title: "Industry benchmarks", desc: "Compare a client's Presence Score with category references for each dimension. Benchmarks start from seed data and sharpen as live data grows." },
-        { icon: "⚠️", bg: "rgba(255,107,107,0.1)", title: "Compliance checks", desc: "Flags paid-partnership disclosure, health claims and cultural sensitivities against UAE NMC and India ASCI guidance before you schedule." },
+        { icon: "⚠️", bg: "rgba(255,107,107,0.1)", title: "Compliance checks", desc: "Flags paid-partnership disclosure, health claims and cultural sensitivities against UAE NMC and India ASCI guidance before you schedule — as warnings or blocks depending on severity." },
       ],
     },
     marketData: [
@@ -120,7 +120,7 @@ export const DEFAULT_MARKETING_CMS_CONTENT: MarketingCmsContent = {
       { flag: "🌍", name: "Global", users: "English", platforms: ["LinkedIn", "Instagram", "YouTube"] },
       { flag: "🇦🇪", name: "UAE", users: "Arabic · English", platforms: ["Instagram", "TikTok", "LinkedIn"] },
       { flag: "🇸🇦", name: "Saudi Arabia", users: "Arabic · English", platforms: ["Snapchat", "X", "TikTok"] },
-      { flag: "🇮🇳", name: "India", users: "Hindi · Tamil · +2", platforms: ["Instagram", "YouTube", "WhatsApp"] },
+      { flag: "🇮🇳", name: "India", users: "Hindi · Tamil · +2", platforms: ["Instagram", "YouTube", "WhatsApp Business"] },
       { flag: "🇱🇰", name: "Sri Lanka", users: "Tamil · English", platforms: ["Facebook", "YouTube", "TikTok"] },
     ],
     proof: {

@@ -214,7 +214,7 @@ export default function IntelligenceDashboardPage() {
           </div>
           <h1 className="text-xl font-semibold text-slate-900">Market intelligence</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Regional benchmarks, calendars, market trend context, and AI analysis are available on Pro and Enterprise plans.
+            Regional benchmarks, calendars, market trend context, and AI analysis are available on the Team and Enterprise plans.
           </p>
           <Link
             href="/dashboard/usage"

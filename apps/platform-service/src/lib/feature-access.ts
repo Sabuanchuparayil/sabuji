@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { planLookupKeys } from "./plan-key";
 
 export const KNOWN_FEATURES = [
   "own_api",
@@ -27,8 +28,8 @@ export async function isFeatureEnabled(agencyId: string, feature: string): Promi
   if (!col) return false;
   const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
   if (!agency?.plan) return false;
-  const planRow = await prisma.planLimit.findUnique({
-    where: { plan: agency.plan.toLowerCase(), isActive: true },
+  const planRow = await prisma.planLimit.findFirst({
+    where: { plan: { in: planLookupKeys(agency.plan) }, isActive: true },
     select: { [col]: true },
   });
   if (!planRow) return false;
@@ -41,8 +42,8 @@ export async function getAllFeaturesForAgency(agencyId: string): Promise<Record<
 
   const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { plan: true } });
   const planRow = agency?.plan
-    ? await prisma.planLimit.findUnique({
-        where: { plan: agency.plan.toLowerCase(), isActive: true },
+    ? await prisma.planLimit.findFirst({
+        where: { plan: { in: planLookupKeys(agency.plan) }, isActive: true },
         select: {
           ownApiKeys: true,
           trendIntelligence: true,

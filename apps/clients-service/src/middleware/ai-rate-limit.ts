@@ -8,9 +8,9 @@ const memoryStore = new Map<string, { count: number; resetAt: number }>();
 
 const PLAN_RATE_LIMITS: Record<string, Record<string, number>> = {
   launch:     { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, video_generate: 2, discovery_followups: 10, competitor_suggest: 5 },
+  free:       { strategy: 3, content: 10, content_batch: 2, creatives_generate: 3, video_generate: 2, discovery_followups: 10, competitor_suggest: 5 },
+  starter:    { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, video_generate: 5, discovery_followups: 30, competitor_suggest: 20 },
   pro:        { strategy: 5, content: 20, content_batch: 5, creatives_generate: 10, video_generate: 5, discovery_followups: 30, competitor_suggest: 20 },
-  growth:     { strategy: 7, content: 25, content_batch: 7, creatives_generate: 12, video_generate: 7, discovery_followups: 40, competitor_suggest: 25 },
-  scale:      { strategy: 10, content: 30, content_batch: 10, creatives_generate: 15, video_generate: 10, discovery_followups: 50, competitor_suggest: 30 },
   enterprise: { strategy: 50, content: 100, content_batch: 50, creatives_generate: 50, video_generate: 30, discovery_followups: 100, competitor_suggest: 100 },
 };
 

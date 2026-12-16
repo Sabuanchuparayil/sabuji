@@ -8,7 +8,7 @@ describe("translateMarketing", () => {
   });
 
   it("translates Arabic pricing and nav copy", () => {
-    expect(translateMarketing("ar", "pricingTitle")).toBe("أسعار بسيطة لكل علامة تجارية");
+    expect(translateMarketing("ar", "pricingTitle")).toBe("أسعار للوكالات");
     expect(translateMarketing("ar", "navPricing")).toBe("الأسعار");
   });
 

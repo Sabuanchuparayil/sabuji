@@ -8,7 +8,8 @@ export type GtagEventName =
   | "registration_complete"
   | "demo_request"
   | "paid_conversion"
-  | "referral_link_click";
+  | "referral_link_click"
+  | "pulse_scan_audience";
 
 declare global {
   interface Window {

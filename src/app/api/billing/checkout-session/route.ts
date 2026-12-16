@@ -90,6 +90,7 @@ export async function POST(req: NextRequest) {
             product_data: {
               name: `${platformName} — ${pack.name}`,
               description: `${pack.credits} AI credits (${pack.perCreditCost}/credit)`,
+              metadata: { product_line: "agency", catalog_section: "pay_as_you_go" },
             },
             unit_amount: pack.priceCents,
           },

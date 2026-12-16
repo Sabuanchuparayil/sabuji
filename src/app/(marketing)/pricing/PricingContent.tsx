@@ -6,6 +6,8 @@ import Link from "next/link";
 import { notify } from "@/lib/notify";
 import { enterprisePlanSalesHref, SALES_COMPOSE_LINK_ATTRS } from "@/lib/sales-mailto";
 import { gtagEvent } from "@/lib/analytics/gtag";
+import { isFreePlan } from "@/lib/plan-names";
+import { BUSINESS_TRIAL_DAYS } from "@/lib/business-product";
 import { useLocale } from "@/components/providers/LocaleProvider";
 import {
   addonCheckoutNavUrl,
@@ -145,7 +147,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     if (credits != null) {
       items.push(`${credits} AI credits/mo`);
     } else if (p.plan === "enterprise") {
-      items.push("Custom AI credits");
+      items.push("Unlimited AI usage");
     }
     items.push(isUnlimited(p.maxContentPerMonth) ? "Unlimited content" : `${p.maxContentPerMonth} content/mo`);
     items.push(limitLine(p.maxCampaigns, "campaign", "campaigns"));
@@ -160,12 +162,11 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     if (p.prioritySupport) items.push("Priority support");
     if (p.webhooks) items.push("Webhooks");
     if (p.plan === "enterprise") {
-      items.push("SSO / SAML");
-      items.push("Dedicated account manager");
-      items.push("SLA guarantee");
+      items.push("Bring your own AI keys");
+      items.push("Custom terms & onboarding");
     }
-    if (p.plan === "launch") {
-      items.push("AI video trial: 2 short clips/mo (2–5s)");
+    if (isFreePlan(p.plan)) {
+      items.push("AI video trial: 2 short clips/mo (up to 5s)");
     }
     return items;
   };
@@ -212,7 +213,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
   }
 
   const free = freePlan(plansToShow);
-  const hasLaunchTrial = plansToShow.some((p) => p.plan === "launch");
+  const hasLaunchTrial = plansToShow.some((p) => isFreePlan(p.plan));
   const multiBrand = joinNames(multiBrandPlanNames(plansToShow));
   const videoIncludedIn = joinNames(
     planNames(FEATURE_ADDONS.find((a) => a.slug === "video_generation")?.includedInPlans ?? [], plansToShow),
@@ -224,7 +225,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
     ? t("pricingEnhanceSub").replace("{plans}", addonPlans)
     : (t("pricingEnhanceSub").split(" — ")[0] ?? "");
   const annualSavings = maxAnnualSavingsPercent(plansToShow);
-  const popularSlug = plansToShow.some((p) => p.plan === "growth") ? "growth" : "pro";
+  const popularSlug = "pro";
 
   const FAQ_ITEMS = [
     { id: "switch", q: "Can I switch plans anytime?", a: "Yes. Upgrades take effect immediately. Downgrades apply at the end of your current billing period. You can switch between monthly and annual billing at any time." },
@@ -235,9 +236,9 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
       : []),
     { id: "addons", q: "Can I add features without upgrading?", a: `Yes. Feature add-ons like SEO Tools, Google Integration, Client Portal, and AI Video Generation can be purchased separately on any plan. If the feature is already included in your plan${videoIncludedIn ? ` (for example ${videoIncludedIn} includes AI video)` : ""}, you won't be charged extra for the add-on.` },
     ...(hasLaunchTrial
-      ? [{ id: "video", q: "How does AI video work on the Launch plan?", a: "Launch includes a small monthly trial of short AI clips (typically 2–5 seconds each) so you can try the feature. Full use is available with the AI Video add-on or on plans that include it; each generation consumes AI credits as shown in the credit table." }]
+      ? [{ id: "video", q: "How does AI video work on the Launch plan?", a: "Launch includes a small monthly trial of short AI clips (up to 5 seconds each) so you can try the feature. Full use is available with the AI Video add-on or on plans that include it; each generation consumes AI credits as shown in the credit table." }]
       : []),
-    { id: "agency", q: "Is there a separate plan for agencies?", a: `No. All plans are universal — they work for solo business owners and agencies alike. The difference is how many brands, team members, and credits you need.${multiBrand ? ` ${multiBrand} ${multiBrand.includes("&") ? "are" : "is"} designed for multi-brand operations.` : ""}` },
+    { id: "agency", q: "I only market my own business. Is this the right product?", a: `These plans are for agencies and teams running marketing for client brands.${multiBrand ? ` ${multiBrand} ${multiBrand.includes("&") ? "are" : "is"} designed for larger client rosters.` : ""} If you market a single business, Sabuji Social OS has its own Growth, Scale and Pro plans with a ${BUSINESS_TRIAL_DAYS}-day free trial: see business pricing at /business/pricing.` },
   ];
 
   return (
@@ -439,7 +440,7 @@ export function PricingContent({ variant = "standalone" }: PricingContentProps) 
               className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px] font-medium max-w-xl"
               style={{ color: embedded ? "var(--foreground)" : "#334155" }}
             >
-              {["Fully white-label experience", "Dedicated success & escalation", "Custom AI model routing / BYOK", "Uptime SLA & security review"].map(
+              {["White-label reports & client portal", "Priority support", "Bring your own AI keys", "Custom contract & onboarding"].map(
                 (feat) => (
                   <li key={feat} className="flex items-start gap-2">
                     <span className="text-emerald-500 mt-0.5">✓</span>

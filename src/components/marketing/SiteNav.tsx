@@ -6,12 +6,20 @@ import { SabujiLogo } from "@/components/ui/SabujiLogo";
 import { MarketingThemeToggle } from "@/components/ui/MarketingThemeToggle";
 import { useLocale } from "@/components/providers/LocaleProvider";
 import type { MarketingCopyKey } from "@/lib/marketing-translations";
+import { BUSINESS_LOGIN_URL } from "@/lib/business-product";
 
 const NAV_LINKS: { labelKey: MarketingCopyKey; href: string }[] = [
   { labelKey: "navHowItWorks", href: "/#pulse" },
   { labelKey: "navFeatures", href: "/#features" },
   { labelKey: "navPricing", href: "/pricing" },
+  { labelKey: "navBusiness", href: "/business" },
   { labelKey: "navPulse", href: "/pulse-scan" },
+];
+
+/** The two products sign in on different domains. */
+const SIGN_IN_LINKS: { labelKey: MarketingCopyKey; href: string; hint: string }[] = [
+  { labelKey: "signInAgency", href: "/auth/login", hint: "sabujipro.com" },
+  { labelKey: "signInBusiness", href: BUSINESS_LOGIN_URL, hint: "app.sabujipro.com" },
 ];
 
 export function SiteNav() {
@@ -24,7 +32,7 @@ export function SiteNav() {
     const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    const sectionIds = NAV_LINKS.map((l) => l.href.replace("/#", ""));
+    const sectionIds = NAV_LINKS.filter((l) => l.href.startsWith("/#")).map((l) => l.href.replace("/#", ""));
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -67,7 +75,7 @@ export function SiteNav() {
         </span>
       </Link>
 
-      <div className="hidden md:flex items-center gap-8">
+      <div className="hidden lg:flex items-center gap-5 xl:gap-8 whitespace-nowrap">
         {NAV_LINKS.map(({ labelKey, href }) => {
           const label = t(labelKey);
           const hash = href.replace("/#", "");
@@ -101,21 +109,32 @@ export function SiteNav() {
 
       <div className="flex items-center gap-3">
         <MarketingThemeToggle />
-        <Link
-          href="/auth/login"
-          className="font-brand hidden md:inline-block px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium no-underline transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)]"
-        >
-          {t("signIn")}
-        </Link>
+        <details className="relative hidden lg:block group">
+          <summary className="font-brand list-none cursor-pointer whitespace-nowrap px-[18px] py-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] text-[13px] font-medium transition-all duration-200 hover:border-[var(--border-focus)] hover:text-[var(--foreground)] [&::-webkit-details-marker]:hidden">
+            {t("signIn")} <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--background)] p-1.5 shadow-lg">
+            {SIGN_IN_LINKS.map(({ labelKey, href, hint }) => (
+              <a
+                key={href}
+                href={href}
+                className="font-brand block rounded-lg px-3 py-2.5 no-underline hover:bg-[var(--background-secondary)]"
+              >
+                <span className="block text-[13px] font-semibold text-[var(--foreground)]">{t(labelKey)}</span>
+                <span className="block text-[12px] text-[var(--subtle-foreground)]">{hint}</span>
+              </a>
+            ))}
+          </div>
+        </details>
         <Link
           href="/auth/signup"
-          className="font-brand hidden md:inline-block relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
+          className="font-brand hidden lg:inline-block whitespace-nowrap relative overflow-hidden px-[22px] py-[9px] rounded-lg bg-[var(--primary)] text-white text-[13px] font-semibold no-underline transition-all duration-200 shadow-[0_0_20px_rgba(108,71,255,0.35)] hover:translate-y-[-1px] hover:shadow-[0_0_30px_rgba(108,71,255,0.55)]"
         >
           {t("startFreeArrow")}
         </Link>
         <button
           type="button"
-          className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+          className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
           onClick={() => setMobileOpen((v) => !v)}
           aria-expanded={mobileOpen}
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -133,7 +152,7 @@ export function SiteNav() {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden absolute top-full left-0 right-0 bg-[var(--background)]/95 backdrop-blur-xl border-b border-[var(--border)] shadow-lg z-40">
+        <div className="lg:hidden absolute top-full left-0 right-0 bg-[var(--background)]/95 backdrop-blur-xl border-b border-[var(--border)] shadow-lg z-40">
           <div className="px-5 py-4 flex flex-col gap-1">
             {NAV_LINKS.map(({ labelKey, href }) => (
               <a
@@ -151,14 +170,17 @@ export function SiteNav() {
               </a>
             ))}
             <hr className="border-[var(--border)] my-2" />
-            <div className="flex gap-3 py-1">
-              <Link
-                href="/auth/login"
-                onClick={() => setMobileOpen(false)}
-                className="font-brand flex-1 text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
-              >
-                {t("signIn")}
-              </Link>
+            <div className="flex flex-col gap-2 py-1">
+              {SIGN_IN_LINKS.map(({ labelKey, href }) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={() => setMobileOpen(false)}
+                  className="font-brand text-center py-2.5 text-[13px] font-medium text-[var(--muted-foreground)] rounded-lg border border-[var(--border)] no-underline"
+                >
+                  {t(labelKey)}
+                </a>
+              ))}
               <Link
                 href="/auth/signup"
                 onClick={() => setMobileOpen(false)}

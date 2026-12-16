@@ -11,6 +11,12 @@ describe("includedCreditsForPlan", () => {
     expect(includedCreditsForPlan("")).toBe(25);
   });
 
+  it("covers every live plan slug, including the free row and Solo", () => {
+    expect(includedCreditsForPlan("free")).toBe(25);
+    expect(includedCreditsForPlan("starter")).toBe(100);
+    expect(includedCreditsForPlan("pro")).toBe(200);
+  });
+
   it("is case-insensitive", () => {
     expect(includedCreditsForPlan("Pro")).toBe(200);
   });

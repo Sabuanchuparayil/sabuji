@@ -12,6 +12,7 @@ import { useDashboardFetch } from "../DashboardTokenProvider";
 import { useWhiteLabel } from "@/components/providers/WhiteLabelProvider";
 import { useConfirm } from "@/hooks/use-confirm";
 import { notify } from "@/lib/notify";
+import { planDisplayName } from "@/lib/plan-names";
 
 interface AgencyMe {
   email: string;
@@ -364,7 +365,7 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
               <div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Plan</span>
-                <p className="font-medium text-slate-900 dark:text-slate-100 capitalize">{me.agency?.plan ?? "launch"}</p>
+                <p className="font-medium text-slate-900 dark:text-slate-100">{planDisplayName(me.agency?.plan)}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">Credits</span>
