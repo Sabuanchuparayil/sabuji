@@ -11,28 +11,11 @@ import {
   checkoutErrorRedirect,
   navigationalCheckout,
 } from "@/lib/billing-nav-checkout";
+import { safeDashboardReturn, withReturnQuery } from "@/lib/billing/safe-dashboard-return";
 
 interface JwtPayload {
   sub: string;
   agencyId: string | null;
-}
-
-/** Only in-app dashboard paths can be Stripe return URLs. */
-function safeDashboardReturn(raw: unknown): string {
-  if (typeof raw !== "string" || raw.length > 500 || raw.includes("\\") || raw.includes("://")) {
-    return "/dashboard/usage";
-  }
-  const path = raw.split("#")[0] ?? "";
-  if (path !== "/dashboard" && !path.startsWith("/dashboard/") && !path.startsWith("/dashboard?")) {
-    return "/dashboard/usage";
-  }
-  return path;
-}
-
-function withQuery(path: string, key: string, value: string): string {
-  const url = new URL(path, "http://local");
-  url.searchParams.set(key, value);
-  return `${url.pathname}${url.search}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -120,8 +103,8 @@ export async function POST(req: NextRequest) {
         credits: String(pack.credits),
         packId: pack.id,
       },
-      success_url: `${baseUrl}${withQuery(returnPath, "topup", "success")}`,
-      cancel_url: `${baseUrl}${withQuery(returnPath, "topup", "cancelled")}`,
+      success_url: `${baseUrl}${withReturnQuery(returnPath, "topup", "success")}`,
+      cancel_url: `${baseUrl}${withReturnQuery(returnPath, "topup", "cancelled")}`,
     });
 
     if (!session.url) {
