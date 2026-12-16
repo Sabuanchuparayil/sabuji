@@ -15,6 +15,13 @@ let moduleCache: CacheEntry | null = null;
 let inflightPromise: Promise<AgencyData> | null = null;
 
 const STALE_MS = 2 * 60_000;
+const INVALIDATE_EVENT = "sabuji:agency-me-invalidate";
+
+/** Drops the cached agency (credits, plan) and makes every mounted useAgencyMe refetch. */
+export function invalidateAgencyMe(): void {
+  moduleCache = null;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(INVALIDATE_EVENT));
+}
 
 export function useAgencyMe() {
   const apiFetch = useDashboardFetch();
@@ -61,7 +68,12 @@ export function useAgencyMe() {
   useEffect(() => {
     mountedRef.current = true;
     load();
-    return () => { mountedRef.current = false; };
+    const onInvalidate = () => { void load(); };
+    window.addEventListener(INVALIDATE_EVENT, onInvalidate);
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener(INVALIDATE_EVENT, onInvalidate);
+    };
   }, [load]);
 
   return { data, loading };

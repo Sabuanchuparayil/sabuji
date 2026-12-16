@@ -5,6 +5,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { messageFromApi } from '@/lib/errors';
+import { CreditCostHint } from '@/components/billing/CreditCostHint';
+import { requestCreditTopUp } from '@/lib/billing/credit-topup-events';
+import { useCreditCost } from '@/hooks/use-credit-cost';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { queryKeys } from '@/lib/query-client';
 
@@ -28,6 +31,7 @@ interface VoiceDna {
 
 export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
   const apiFetch = useDashboardFetch();
+  const voiceCredit = useCreditCost("brand_voice", 1);
   const queryClient = useQueryClient();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +90,10 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
   };
 
   const generate = async () => {
+    if (voiceCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setGenerating(true);
     setError(null);
     try {
@@ -96,6 +104,7 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
         notify.success('Brand Voice DNA extracted');
       } else {
         const data = await res.json().catch(() => ({} as { error?: string; code?: string }));
+        if (res.status === 402) requestCreditTopUp();
         const msg = messageFromApi(res.status, data?.error, { code: data?.code });
         setError(msg);
         if (data?.code === 'AI_NOT_CONFIGURED' || /API|key|configure/i.test(msg)) {
@@ -113,6 +122,7 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
     return (
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-8 text-center space-y-2">
         {error && <p className="text-sm text-rose-600">{error}</p>}
+        <CreditCostHint action="brand_voice" />
         <EmptyState
           embedded
           icon={
@@ -137,9 +147,12 @@ export function BrandVoiceCard({ clientId, canEdit }: { clientId: string; canEdi
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Brand Voice DNA</h3>
         {canEdit && (
-          <button onClick={generate} disabled={generating} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium disabled:opacity-50">
-            {generating ? 'Regenerating...' : 'Regenerate'}
-          </button>
+          <div className="flex items-center gap-3">
+            <CreditCostHint action="brand_voice" />
+            <button onClick={generate} disabled={generating} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium disabled:opacity-50">
+              {generating ? 'Regenerating...' : 'Regenerate'}
+            </button>
+          </div>
         )}
       </div>
 

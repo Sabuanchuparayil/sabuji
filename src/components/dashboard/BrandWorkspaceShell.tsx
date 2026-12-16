@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/navigation/PageHeader';
 import { PresenceIndicator } from '@/components/dashboard/PresenceIndicator';
 import { ScoreRing } from '@/components/dashboard/ScoreRing';
+import { OverflowMenu } from '@/components/ui/OverflowMenu';
 import { SECTIONS } from '@/lib/client-detail-helpers';
 import { brandWorkspacePath } from '@/lib/client-workspace-routes';
 import type { Client, Section } from '@/types/client-detail';
@@ -130,39 +131,70 @@ export function BrandWorkspaceShell({
         }
       >
         <nav
-          className="flex gap-1 overflow-x-auto pb-1 -mx-1 px-1"
+          className="flex items-start gap-1"
           aria-label="Brand workspace sections"
           data-tour="brand-section-nav"
         >
-          {SECTIONS.map((s) => {
-            const href = brandWorkspacePath(clientId, s.id);
-            const isActive = activeSection === s.id;
-            const badge = sectionBadge(s.id);
+          {(() => {
+            const primaryIds: Section[] = ['pulse', 'strategy', 'studio', 'channels'];
+            const moreIds: Section[] = ['competitors', 'team', 'reports'];
+            const primary = SECTIONS.filter((s) => primaryIds.includes(s.id));
+            const more = SECTIONS.filter((s) => moreIds.includes(s.id));
+            const activeMore = more.find((s) => s.id === activeSection) ?? null;
+            const linkClass = (isActive: boolean) =>
+              `flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg whitespace-nowrap transition-colors shrink-0 ${
+                isActive
+                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 ring-1 ring-indigo-200 dark:ring-indigo-800'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+              }`;
+            const renderSection = (s: (typeof SECTIONS)[number]) => {
+              const badge = sectionBadge(s.id);
+              return (
+                <Link
+                  key={s.id}
+                  href={brandWorkspacePath(clientId, s.id)}
+                  data-tour={`workspace-${s.id}`}
+                  className={linkClass(activeSection === s.id)}
+                >
+                  <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d={s.icon} />
+                  </svg>
+                  {s.label}
+                  {badge && (
+                    <span
+                      className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full leading-none ${badge.color}`}
+                    >
+                      {badge.text}
+                    </span>
+                  )}
+                </Link>
+              );
+            };
             return (
-              <Link
-                key={s.id}
-                href={href}
-                data-tour={`workspace-${s.id}`}
-                className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg whitespace-nowrap transition-colors shrink-0 ${
-                  isActive
-                    ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200 ring-1 ring-indigo-200 dark:ring-indigo-800'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d={s.icon} />
-                </svg>
-                {s.label}
-                {badge && (
-                  <span
-                    className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full leading-none ${badge.color}`}
-                  >
-                    {badge.text}
-                  </span>
-                )}
-              </Link>
+              <>
+                <div className="flex min-w-0 gap-1 overflow-x-auto pb-1 -mx-1 px-1">
+                  {primary.map(renderSection)}
+                  {activeMore ? renderSection(activeMore) : null}
+                </div>
+                <OverflowMenu
+                  className="shrink-0"
+                  summary="More"
+                  summaryClassName={linkClass(Boolean(activeMore))}
+                  panelClassName="absolute right-0 z-20 mt-1 min-w-[11rem] rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                >
+                    {more.map((s) => (
+                      <Link
+                        key={s.id}
+                        href={brandWorkspacePath(clientId, s.id)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {s.label}
+                      </Link>
+                    ))}
+                </OverflowMenu>
+              </>
             );
-          })}
+          })()}
         </nav>
       </PageHeader>
 

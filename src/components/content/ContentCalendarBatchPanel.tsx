@@ -5,6 +5,9 @@ import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError } from '@/lib/api-error';
 import { LeanPromptPanel } from '@/components/content/LeanPromptPanel';
+import { CreditCostHint } from '@/components/billing/CreditCostHint';
+import { requestCreditTopUp } from '@/lib/billing/credit-topup-events';
+import { useCreditCost } from '@/hooks/use-credit-cost';
 import { normalizeLanguageCode, resolveLanguageOptions } from '@/lib/language-options';
 
 const GEN_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'youtube'] as const;
@@ -63,11 +66,23 @@ export function ContentCalendarBatchPanel({
   const [slots, setSlots] = useState<SlotOverride[]>(defaultSlots);
   useEffect(() => { setSlots(defaultSlots); }, [defaultSlots]);
 
+  const singleCredit = useCreditCost("content", 1);
   const totalPosts = useMemo(() => {
     if (mode !== 'recommended') return 0;
     const weeks = Math.max(1, Math.ceil(spreadDays / 7));
     return slots.reduce((sum, s) => sum + s.postsPerWeek * weeks, 0);
   }, [mode, slots, spreadDays]);
+
+  const postsForDays = (days: number) => {
+    const weeks = Math.max(1, Math.ceil(days / 7));
+    if (mode === "recommended" && slots.length > 0) {
+      return Math.max(1, slots.reduce((sum, s) => sum + s.postsPerWeek * weeks, 0));
+    }
+    return 7 * weeks;
+  };
+  const weekCredit = useCreditCost("content", postsForDays(7));
+  const monthCredit = useCreditCost("content", postsForDays(30));
+  const recommendedCredit = useCreditCost("content", Math.max(1, totalPosts));
 
   const updateSlotCount = (idx: number, val: number) => {
     setSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, postsPerWeek: Math.max(1, Math.min(14, val)) } : s)));
@@ -109,6 +124,10 @@ export function ContentCalendarBatchPanel({
   );
 
   const handleGenerate = async () => {
+    if (singleCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -121,6 +140,7 @@ export function ContentCalendarBatchPanel({
         onCreated();
         return;
       }
+      if (res.status === 402) requestCreditTopUp();
       const data = await res.json().catch(() => ({}));
       setError(parseApiError(res, data));
     } finally {
@@ -129,6 +149,16 @@ export function ContentCalendarBatchPanel({
   };
 
   const handleBatchGenerate = async (days: number) => {
+    const batchCredit =
+      mode === "recommended" && slots.length > 0
+        ? recommendedCredit
+        : days <= 7
+          ? weekCredit
+          : monthCredit;
+    if (batchCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setBatchLoading(true);
     setError('');
     const pollIntervalMs = 3000;
@@ -153,6 +183,7 @@ export function ContentCalendarBatchPanel({
         hint?: string;
       };
       if (!res.ok) {
+        if (res.status === 402) requestCreditTopUp();
         const msg = parseApiError(res, enqueue);
         const hint = typeof enqueue?.hint === 'string' ? enqueue.hint : '';
         setError(hint ? `${msg} (${hint})` : msg);
@@ -335,6 +366,7 @@ export function ContentCalendarBatchPanel({
               ))}
             </select>
           </div>
+          <CreditCostHint action="content" count={Math.max(1, totalPosts)} />
           <button
             type="button"
             onClick={() => handleBatchGenerate(spreadDays)}
@@ -396,6 +428,7 @@ export function ContentCalendarBatchPanel({
               </span>
             </span>
           </label>
+          <CreditCostHint action="content" count={1} />
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"

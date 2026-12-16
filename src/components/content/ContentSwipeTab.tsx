@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
+import { CreditCostHint } from '@/components/billing/CreditCostHint';
+import { requestCreditTopUp } from '@/lib/billing/credit-topup-events';
+import { useCreditCost } from '@/hooks/use-credit-cost';
 
 const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok'] as const;
 
@@ -157,9 +160,14 @@ export function ContentSwipeTab({
   );
 
   const creditHint = useMemo(() => Math.ceil(count / 5), [count]);
+  const swipeCredit = useCreditCost("swipe", count);
 
   const generate = async () => {
     if (!canEdit) return;
+    if (swipeCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setGenerating(true);
     try {
       const body: Record<string, unknown> = {
@@ -179,9 +187,15 @@ export function ContentSwipeTab({
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = (j as { error?: string }).error || res.statusText;
-        if (res.status === 402) notify.error(msg || 'Insufficient credits');
-        else if (res.status === 403) notify.error(msg || 'Not allowed');
-        else throw new Error(msg);
+        if (res.status === 402) {
+          requestCreditTopUp();
+          notify.error(msg || 'Not enough credits');
+        } else if (res.status === 403) {
+          notify.error(msg || 'Not allowed');
+        } else {
+          notify.error(msg || 'Generation failed');
+        }
+        return;
       }
       const sid = (j as { sessionId?: string }).sessionId;
       notify.success(
@@ -274,7 +288,7 @@ export function ContentSwipeTab({
                   onChange={(e) => setCount(Math.min(20, Math.max(2, Number(e.target.value) || 2)))}
                   className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 />
-                <span className="text-[11px] text-slate-400 mt-0.5 block">~{creditHint} credit unit(s) when credits apply</span>
+                <CreditCostHint action="swipe" count={count} />
               </label>
               <label className="block text-xs text-slate-500">
                 Platform

@@ -17,6 +17,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { notify } from "@/lib/notify";
 import { gtagEvent } from "@/lib/analytics/gtag";
 import { addonCheckoutNavUrl, messageForCheckoutError } from "@/lib/billing-checkout-links";
+import { loginRedirectFor, startCreditTopUp } from "@/lib/billing/start-credit-topup";
 import { isFreePlan, isSamePlan, planDisplayName } from "@/lib/plan-names";
 
 export type UsageType =
@@ -195,18 +196,12 @@ export default function UsagePage() {
     setTopupMessage(null);
     setTopupLoading(true);
     try {
-      const res = await apiFetch("/api/billing/checkout-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pack ? { packId: pack.id } : {}),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.url) { window.location.href = json.url; return; }
-      if (res.status === 401) {
-        routerRef.current.push("/auth/login?callbackUrl=" + encodeURIComponent("/dashboard/usage"));
+      const failure = await startCreditTopUp(apiFetch, pack?.id ?? CREDIT_PACKS[0].id, "/dashboard/usage");
+      if (failure?.status === 401) {
+        routerRef.current.push(loginRedirectFor("/dashboard/usage"));
         return;
       }
-      setTopupMessage(messageFromApi(res.status, json?.error));
+      if (failure) setTopupMessage(failure.message);
     } finally {
       setTopupLoading(false);
     }

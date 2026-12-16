@@ -11,6 +11,7 @@ import {
   checkoutErrorRedirect,
   navigationalCheckout,
 } from "@/lib/billing-nav-checkout";
+import { safeDashboardReturn, withReturnQuery } from "@/lib/billing/safe-dashboard-return";
 
 interface JwtPayload {
   sub: string;
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { packId?: string } = {};
+  let body: { packId?: string; returnPath?: string } = {};
   try {
     body = await req.json();
   } catch {
@@ -75,7 +76,8 @@ export async function POST(req: NextRequest) {
   }
 
   const stripe = new Stripe(stripeSecret);
-  const baseUrl = getBaseUrl();
+  const baseUrl = getBaseUrl().replace(/\/$/, "");
+  const returnPath = safeDashboardReturn(body.returnPath);
   const platformName = process.env.NEUTRAL_PLATFORM_NAME?.trim() || process.env.DEFAULT_PLATFORM_NAME?.trim() || "Sabuji";
 
   try {
@@ -101,8 +103,8 @@ export async function POST(req: NextRequest) {
         credits: String(pack.credits),
         packId: pack.id,
       },
-      success_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=success`,
-      cancel_url: `${baseUrl.replace(/\/$/, "")}/dashboard/usage?topup=cancelled`,
+      success_url: `${baseUrl}${withReturnQuery(returnPath, "topup", "success")}`,
+      cancel_url: `${baseUrl}${withReturnQuery(returnPath, "topup", "cancelled")}`,
     });
 
     if (!session.url) {

@@ -10,6 +10,7 @@ import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useClientDetail } from '@/hooks/use-client-detail';
+import { INVALID_CONTACT_EMAIL_MESSAGE, isValidOptionalEmail } from '@/lib/validation/contact-email';
 
 interface ClientProfile {
   id: string;
@@ -244,6 +245,10 @@ export default function ClientEditPage() {
   const handleSave = async () => {
     setError('');
     setSuccess('');
+    if (!isValidOptionalEmail(form.contactEmail as string | null | undefined)) {
+      setError(INVALID_CONTACT_EMAIL_MESSAGE);
+      return;
+    }
     setSaving(true);
     try {
       const res = await apiFetch(`/api/clients/${clientId}`, {

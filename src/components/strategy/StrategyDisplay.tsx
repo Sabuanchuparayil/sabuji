@@ -6,6 +6,9 @@ import { CANONICAL_SITE_ORIGIN } from '@sabuji/shared';
 import { notify } from '@/lib/notify';
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { parseApiError, toastApiError } from '@/lib/errors';
+import { CreditCostHint } from '@/components/billing/CreditCostHint';
+import { requestCreditTopUp } from '@/lib/billing/credit-topup-events';
+import { useCreditCost } from '@/hooks/use-credit-cost';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { buildStrategyPrintHtml } from '@/lib/strategy-report-print';
@@ -54,6 +57,7 @@ export function StrategyDisplay({
   agencyName,
 }: StrategyDisplayProps) {
   const apiFetch = useDashboardFetch();
+  const strategyCredit = useCreditCost("strategy", 1);
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const [shareId, setShareId] = useState<string | null>(null);
@@ -121,6 +125,10 @@ export function StrategyDisplay({
   };
 
   const handleRegenerate = useCallback(async () => {
+    if (strategyCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
     setRegenerating(true);
     setError('');
     const pollIntervalMs = 3000;
@@ -138,6 +146,7 @@ export function StrategyDisplay({
         hint?: string;
       };
       if (!res.ok) {
+        if (res.status === 402) requestCreditTopUp();
         const msg = parseApiError(res, enqueue);
         const hint = typeof enqueue?.hint === 'string' ? enqueue.hint : '';
         const fullMsg = hint ? `${msg} (${hint})` : msg;
@@ -189,7 +198,7 @@ export function StrategyDisplay({
     } finally {
       setRegenerating(false);
     }
-  }, [apiFetch, clientId, onRegenerate]);
+  }, [apiFetch, clientId, onRegenerate, strategyCredit.short]);
 
   const autoGenStorageKey = `sabuji_strategy_autogen_${clientId}`;
 
@@ -244,6 +253,7 @@ export function StrategyDisplay({
                 canEdit ? { label: 'Generate strategy', onClick: () => void handleRegenerate() } : undefined
               }
             />
+            {canEdit ? <CreditCostHint action="strategy" /> : null}
             {canEdit && (
               <div className="mt-4 text-center">
                 <Link
@@ -466,6 +476,8 @@ export function StrategyDisplay({
                 </button>
               )}
               {onRegenerate && (
+                <div className="flex items-center gap-2">
+                <CreditCostHint action="strategy" />
                 <button
                   onClick={handleRegenerate}
                   disabled={regenerating}
@@ -473,6 +485,7 @@ export function StrategyDisplay({
                 >
                   {regenerating ? 'Regenerating...' : 'Regenerate'}
                 </button>
+                </div>
               )}
               <Link
                 href={`/dashboard/clients/new?clientId=${clientId}&step=discovery`}

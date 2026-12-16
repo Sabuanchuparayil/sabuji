@@ -10,6 +10,11 @@ import { looksLikeWebsiteInput, hasSocialInputFromHandles } from '@/lib/pulse-ga
 import { useDashboardFetch } from '@/app/dashboard/DashboardTokenProvider';
 import { useFeatures } from '@/app/dashboard/FeaturesProvider';
 import { OnboardingProgress } from '@/components/onboarding/OnboardingWizard';
+import { pushRecentBrand } from '@/components/navigation/BrandSwitcher';
+import { useQueryClient } from '@tanstack/react-query';
+import { notify } from '@/lib/notify';
+import { queryKeys } from '@/lib/query-client';
+import { requestCreditTopUp } from '@/lib/billing/credit-topup-events';
 import DiscoveryChat from '@/components/discovery/DiscoveryChat';
 
 type WizardStep = 'profile' | 'presence' | 'scanning' | 'complete';
@@ -41,6 +46,7 @@ function OnboardingWizardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const apiFetch = useDashboardFetch();
+  const queryClient = useQueryClient();
   const { maxClients, loaded: featuresLoaded } = useFeatures();
   const existingClientId = searchParams.get('clientId');
 
@@ -186,15 +192,19 @@ function OnboardingWizardContent() {
     return () => clearTimeout(t);
   }, [websiteUrl, profile.businessName, apiFetch]);
 
+  const hasPulseInput =
+    looksLikeWebsiteInput(websiteUrl) ||
+    hasSocialInputFromHandles(
+      Object.values(handles)
+        .filter((v) => v.trim())
+        .map((handle) => ({ handle: handle.trim(), profileUrl: null })),
+    );
+
   const handleCreateClient = async () => {
     if (brandLimitReached) { setError(brandLimitMessage); return; }
     if (!profile.businessName.trim()) { setError('Business name is required'); return; }
-    if (profile.industry.length === 0) { setError('Select at least one industry'); return; }
-    if (!profile.contactEmail?.trim()) {
-      setError('Business contact email is required before we scan your website and social presence.');
-      return;
-    }
-    if (!emailRegex.test(profile.contactEmail.trim())) {
+    const contactEmail = profile.contactEmail.trim();
+    if (contactEmail && !emailRegex.test(contactEmail)) {
       setError('Enter a valid business contact email.');
       return;
     }
@@ -208,6 +218,11 @@ function OnboardingWizardContent() {
     const canPulse =
       looksLikeWebsiteInput(websiteUrl) ||
       hasSocialInputFromHandles(socialHandles.map((h) => ({ handle: h.handle, profileUrl: h.profileUrl || null })));
+    if (!canPulse) {
+      setLoading(false);
+      setError('Add a website or at least one social handle.');
+      return;
+    }
 
     try {
       const res = await apiFetch('/api/clients', {
@@ -220,7 +235,7 @@ function OnboardingWizardContent() {
           websiteUrl: websiteUrl.trim() || undefined,
           businessLocation: profile.businessLocation || undefined,
           contactName: profile.contactName || undefined,
-          contactEmail: profile.contactEmail || undefined,
+          contactEmail: contactEmail || undefined,
           legalName: profile.legalName || undefined,
           socialHandles,
         }),
@@ -233,15 +248,30 @@ function OnboardingWizardContent() {
       const client = await res.json();
       setClientId(client.id);
       setPulseSkippedReason(null);
-      if (canPulse) {
-        setStep('scanning');
-        runPulseCheck(client.id);
-      } else {
-        setPulseSkippedReason(
-          'Pulse was skipped: add a website URL or at least one social handle first. Open the brand and use Edit Profile / Channels, then run Pulse from the Pulse tab.'
-        );
-        setStep('complete');
-      }
+      pushRecentBrand(client.id);
+      void queryClient.invalidateQueries({ queryKey: ['clients-list'] });
+      const newClientId: string = client.id;
+      void apiFetch(`/api/clients/${newClientId}/pulse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+        .then(async (pulseRes) => {
+          if (pulseRes.ok) {
+            notify.success('Pulse is ready. Open the Pulse tab to see your presence score.');
+            return;
+          }
+          const d = (await pulseRes.json().catch(() => ({}))) as { error?: string };
+          if (pulseRes.status === 402) requestCreditTopUp();
+          notify.error(`Pulse did not finish: ${messageFromApi(pulseRes.status, d.error)} You can run it again from the Pulse tab.`);
+        })
+        .catch(() => {
+          notify.error('Pulse did not finish. You can run it again from the Pulse tab.');
+        })
+        .finally(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.client(newClientId) });
+        });
+      router.push(`/dashboard/${newClientId}/studio?pulse=running`);
+      return;
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {
@@ -606,14 +636,14 @@ function OnboardingWizardContent() {
                     className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="e.g. Acme Brand" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Industry *</label>
-                  <IndustryMultiSelect value={profile.industry} onChange={(v) => setProfile((p) => ({ ...p, industry: v }))} placeholder="Select industries..." required />
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Industry</label>
+                  <IndustryMultiSelect value={profile.industry} onChange={(v) => setProfile((p) => ({ ...p, industry: v }))} placeholder="Select industries..." />
                 </div>
 
                 {/* Website URL — moved to step 1 for early social discovery */}
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Website URL</label>
-                  <p className="text-xs text-slate-500 mb-1.5">Pulse checks need a public website <span className="text-slate-400">or</span> at least one social handle (step 2 or Channels later).</p>
+                  <p className="text-xs text-slate-500 mb-1.5">Add a website here, or one social handle on the next step. Pulse starts after the brand is created.</p>
                   <div className="relative">
                     <input type="url" value={websiteUrl} onChange={(e) => setWebsiteUrl(e.target.value)}
                       className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent pr-10" placeholder="https://yourwebsite.com" />
@@ -671,10 +701,10 @@ function OnboardingWizardContent() {
                       className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="John Doe" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Business contact email *</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Business contact email</label>
                     <input type="email" value={profile.contactEmail} onChange={(e) => setProfile((p) => ({ ...p, contactEmail: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@yourcompany.com" required />
-                    <p className="text-xs text-slate-500 mt-1">Required to continue. Use a monitored inbox for this brand.</p>
+                      className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent" placeholder="hello@yourcompany.com" />
+                    <p className="text-xs text-slate-500 mt-1">Optional. If you add one, it must be a valid address.</p>
                   </div>
                 </div>
               </div>
@@ -682,9 +712,9 @@ function OnboardingWizardContent() {
                 <button type="button" onClick={() => router.push('/dashboard/clients')} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Cancel</button>
                 <button type="button" onClick={() => {
                   if (brandLimitReached) { setError(brandLimitMessage); return; }
-                  if (!profile.businessName.trim() || profile.industry.length === 0) { setError('Business name and industry are required'); return; }
-                  if (!profile.contactEmail?.trim()) { setError('Business contact email is required.'); return; }
-                  if (!emailRegex.test(profile.contactEmail.trim())) { setError('Enter a valid business contact email.'); return; }
+                  if (!profile.businessName.trim()) { setError('Business name is required'); return; }
+                  const email = profile.contactEmail.trim();
+                  if (email && !emailRegex.test(email)) { setError('Enter a valid business contact email.'); return; }
                   setError('');
                   setStep('presence');
                 }}
@@ -765,10 +795,15 @@ function OnboardingWizardContent() {
                   </div>
                 </div>
               </div>
+              {!hasPulseInput && (
+                <p className="mt-6 text-sm text-amber-800 dark:text-amber-200">
+                  Add at least one social handle above, or go back and add a website. Pulse needs one of them to scan.
+                </p>
+              )}
               <div className="mt-8 flex justify-between">
                 <button type="button" onClick={() => setStep('profile')} className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Back</button>
                 <div className="flex gap-3">
-                  <button type="button" onClick={handleCreateClient} disabled={loading}
+                  <button type="button" onClick={handleCreateClient} disabled={loading || !hasPulseInput}
                     className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm">
                     {loading ? 'Creating...' : 'Create & scan'}
                   </button>

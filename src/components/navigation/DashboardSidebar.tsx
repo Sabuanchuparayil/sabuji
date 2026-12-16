@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar, type NavGroup } from './Sidebar';
-import { BrandSwitcher } from './BrandSwitcher';
+import { BrandSwitcher, pushRecentBrand } from './BrandSwitcher';
+import { BrandPickerDialog } from './BrandPickerDialog';
 import { useUpgradeDrawer } from '@/components/ui/upgrade-drawer-context';
 import type { UpgradeFeatureConfig } from '@/components/ui/upgrade-drawer-context';
 import { useFeatures } from '@/app/dashboard/FeaturesProvider';
@@ -97,6 +98,8 @@ export function DashboardSidebar({
 }: Props) {
   const apiFetch = useDashboardFetch();
   const pathname = usePathname();
+  const router = useRouter();
+  const [brandPickerOpen, setBrandPickerOpen] = useState(false);
   const { brandLabel, brandLogo } = useWhiteLabel();
   const features = useFeatures();
   const upgrade = useUpgradeDrawer();
@@ -200,6 +203,13 @@ export function DashboardSidebar({
   const canTeam = isPlatformAdmin || (agencyRole != null && agencyRole !== 'AGENCY_VIEWER');
   const singleBrandId = !multiClient && brandsList[0]?.id ? brandsList[0].id : null;
   const brandPath = singleBrandId ? `/dashboard/${encodeURIComponent(singleBrandId)}` : null;
+  const createPostBrandId =
+    clientIdFromPath ?? (brandsList.length === 1 && brandsList[0]?.id ? brandsList[0].id : null);
+  const createPostHref = createPostBrandId
+    ? `/dashboard/${encodeURIComponent(createPostBrandId)}/studio`
+    : null;
+  const createPostIcon =
+    'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z';
   const canBilling = isPlatformAdmin || hasUiPermission(permissions, 'settings.billing');
   const canApiInterface = isPlatformAdmin || hasUiPermission(permissions, 'settings.api_keys');
 
@@ -300,6 +310,21 @@ export function DashboardSidebar({
       label: 'Create',
       collapsible: true,
       items: [
+        createPostHref
+          ? {
+              href: createPostHref,
+              label: 'Create post',
+              tooltip: 'Open Studio for this brand',
+              iconPath: createPostIcon,
+              matchPrefix: true,
+            }
+          : {
+              href: '/dashboard/clients',
+              label: 'Create post',
+              tooltip: 'Choose a brand, then open Studio',
+              iconPath: createPostIcon,
+              onSelect: () => setBrandPickerOpen(true),
+            },
         ...(brandPath
           ? [
               {
@@ -519,6 +544,7 @@ export function DashboardSidebar({
   ];
 
   return (
+    <>
     <Sidebar
       groups={groups}
       onLockedItemClick={(cfg) => upgrade.open(cfg)}
@@ -585,5 +611,16 @@ export function DashboardSidebar({
         </>
       }
     />
+    <BrandPickerDialog
+      open={brandPickerOpen}
+      brands={brandsList}
+      onClose={() => setBrandPickerOpen(false)}
+      onPick={(id) => {
+        pushRecentBrand(id);
+        setBrandPickerOpen(false);
+        router.push(`/dashboard/${encodeURIComponent(id)}/studio`);
+      }}
+    />
+    </>
   );
 }

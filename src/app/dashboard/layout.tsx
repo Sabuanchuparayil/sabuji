@@ -14,6 +14,7 @@ import { DashboardProviders } from "./DashboardProviders";
 import { CommandPaletteProvider } from "@/hooks/use-command-palette";
 import { AiHealthBanner } from "@/components/dashboard/AiHealthBanner";
 import { AppToaster } from "@/components/ui/AppToaster";
+import { TopUpDialog } from "@/components/billing/TopUpDialog";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export default async function DashboardLayout({
         <FeaturesProvider treatAllEnabled={isPlatformAdmin}>
         <WhiteLabelProvider platformDefaults={platformBranding}>
         <AppToaster />
+        <TopUpDialog />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <LowCreditBanner />
         <AiHealthBanner />

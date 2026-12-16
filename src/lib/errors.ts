@@ -9,7 +9,7 @@ import { notify } from '@/lib/notify';
 const STATUS_MESSAGES: Record<number, string> = {
   400: 'Invalid request. Please check your input.',
   401: 'Session expired. Please sign in again.',
-  402: 'Insufficient credits. Contact your admin or check Credits & Plans.',
+  402: 'Not enough credits for this action. Top up to continue.',
   403: 'You don\u2019t have permission to do this.',
   404: 'The requested item was not found.',
   409: 'Conflict \u2014 this item may have already been modified.',
@@ -62,7 +62,7 @@ export function messageFromApi(
 
   if (status === 402) {
     if (bodyError && bodyError.toLowerCase().includes('credit')) return bodyError.trim();
-    return 'Insufficient credits. Contact your admin or check Credits & Plans.';
+    return 'Not enough credits for this action. Top up to continue.';
   }
 
   if (bodyError && typeof bodyError === 'string' && bodyError.trim()) {

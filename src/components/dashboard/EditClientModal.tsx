@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import type { Client } from '@/types/client-detail';
 import { EditField } from '@/components/dashboard/EditField';
+import { INVALID_CONTACT_EMAIL_MESSAGE, isValidOptionalEmail } from '@/lib/validation/contact-email';
 
 export function EditClientModal({ client, onSave, onClose, apiFetch }: { client: Client; onSave: (updated: Client) => void; onClose: () => void; apiFetch: (url: string, init?: RequestInit) => Promise<Response> }) {
   const [form, setForm] = useState({
@@ -26,7 +27,8 @@ export function EditClientModal({ client, onSave, onClose, apiFetch }: { client:
   const set = (field: string) => (v: string) => setForm((f) => ({ ...f, [field]: v }));
 
   const handleSave = async () => {
-    if (!form.businessName.trim() || !form.industry.trim()) { setError('Business name and industry are required'); return; }
+    if (!form.businessName.trim()) { setError('Business name is required'); return; }
+    if (!isValidOptionalEmail(form.contactEmail)) { setError(INVALID_CONTACT_EMAIL_MESSAGE); return; }
     setSaving(true);
     setError('');
     try {
@@ -71,7 +73,7 @@ export function EditClientModal({ client, onSave, onClose, apiFetch }: { client:
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <EditField label="Business name *" value={form.businessName} onChange={set('businessName')} />
-          <EditField label="Industry *" value={form.industry} onChange={set('industry')} />
+          <EditField label="Industry" value={form.industry} onChange={set('industry')} />
         </div>
         <EditField label="Description" value={form.businessDescription} onChange={set('businessDescription')} rows={3} />
         <EditField label="Target audience" value={form.targetAudience} onChange={set('targetAudience')} rows={2} />

@@ -534,7 +534,7 @@ router.get("/addons", async (req: any, res) => {
       purchasedCol: "videoGenerationAddOn",
     },
     { slug: "white_label", displayName: "White-label Reports", description: "Custom-branded PDF reports with your logo and domain", priceMonthlyCents: 1900, planFlag: "whiteLabel", purchasedCol: null },
-    { slug: "priority_support", displayName: "Priority Support", description: "Dedicated email support with 4-hour response SLA", priceMonthlyCents: 1400, planFlag: "prioritySupport", purchasedCol: null },
+    { slug: "priority_support", displayName: "Priority Support", description: "Priority email support", priceMonthlyCents: 1400, planFlag: "prioritySupport", purchasedCol: null },
   ];
 
   const addons = ADDON_CATALOG.map((a) => {

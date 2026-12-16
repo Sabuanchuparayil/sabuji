@@ -4,6 +4,9 @@ import { useEffect, useState, useRef } from "react";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
+import { CreditCostHint } from "@/components/billing/CreditCostHint";
+import { requestCreditTopUp } from "@/lib/billing/credit-topup-events";
+import { useCreditCost } from "@/hooks/use-credit-cost";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AiGenerationErrorPanel, AiGenerationProgress } from "@/components/ui/AiGenerationProgress";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -42,6 +45,7 @@ export function CreativesTab({
 }) {
   const { requestConfirm, dialog } = useConfirm();
   const apiFetch = useDashboardFetch();
+  const creativeCredit = useCreditCost("creatives_generate", 1);
   const [list, setList] = useState<Creative[]>([]);
   const [shares, setShares] = useState<ShareRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -254,6 +258,10 @@ export function CreativesTab({
 
   const runAiImageGenerate = async () => {
     if (!genPrompt.trim()) return;
+    if (creativeCredit.short) {
+      requestCreditTopUp();
+      return;
+    }
 
     if (includeBrandLogo) {
       let logoStatus = approvedLogoStatus;
@@ -297,6 +305,7 @@ export function CreativesTab({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 402) requestCreditTopUp();
         setGenError(messageFromApi(res.status, data?.error));
         return;
       }
@@ -409,6 +418,7 @@ export function CreativesTab({
       {canEdit && (
       <div className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100 mb-2">Generate with AI</h2>
+        <CreditCostHint action="creatives_generate" />
         <p className="text-gray-600 dark:text-slate-400 mb-4">
           Create an image from a text prompt. Brand logo and geography/market context from the client profile can be applied automatically (toggle below).
         </p>
