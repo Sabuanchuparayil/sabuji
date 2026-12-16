@@ -145,6 +145,9 @@ router.post("/", async (req: any, res) => {
   if (!hasWebsite && !hasHandle) {
     return res.status(400).json({ error: "Add a website or at least one social handle" });
   }
+  if (industry != null && typeof industry !== "string") {
+    return res.status(400).json({ error: "Industry must be text" });
+  }
   if (typeof contactEmail === "string" && contactEmail.trim()) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
       return res.status(400).json({ error: "Enter a valid business contact email" });
@@ -415,6 +418,9 @@ router.patch("/:clientId", async (req: any, res) => {
   const allowed = await checkAccess(req.user, clientId);
   if (!allowed) return res.status(404).json({ error: "Client not found" });
   const body = req.body ?? {};
+  if (body.industry != null && typeof body.industry !== "string") {
+    return res.status(400).json({ error: "Industry must be text" });
+  }
   if (typeof body.contactEmail === "string" && body.contactEmail.trim()) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.contactEmail.trim())) {
       return res.status(400).json({ error: "Enter a valid business contact email" });
