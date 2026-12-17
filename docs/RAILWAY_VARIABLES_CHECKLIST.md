@@ -6,8 +6,7 @@ Use this to verify all services have the correct environment variables. Run `rai
 
 Required variables are checked for presence **and format** (http(s) service URLs that are not localhost, `postgres://` database URLs, `ENCRYPTION_KEY` ≥ 32 chars) by `packages/shared/src/production-config.ts`:
 
-- **Pre-deploy (BFF):** `railway.json` runs `node scripts/validate-env.mjs bff` as `preDeployCommand`; a failure stops the deploy before traffic moves.
-- **Boot (every service):** `assertProductionConfig(<scope>)` exits on the same failures, so Railway's healthcheck keeps the previous deploy live.
+- **Boot (every service):** `assertProductionConfig(<scope>)` exits on the same failures, so Railway's healthcheck keeps the previous deploy live. Do not put `node scripts/validate-env.mjs` in the root `railway.json` `preDeployCommand`: Railway applies that file to every service, and the script is not in the backend images.
 - **Manual:** `railway run -s <service> pnpm env:check <bff|auth|platform|clients|social|intelligence|all>` (or `./scripts/check-env.sh <scope>`).
 
 ## Backend Build Fix (Dockerfile)
