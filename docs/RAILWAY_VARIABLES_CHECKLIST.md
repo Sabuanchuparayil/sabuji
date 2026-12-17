@@ -2,6 +2,14 @@
 
 Use this to verify all services have the correct environment variables. Run `railway variable list -s <service> -e production` to inspect.
 
+## Automated validation
+
+Required variables are checked for presence **and format** (http(s) service URLs that are not localhost, `postgres://` database URLs, `ENCRYPTION_KEY` ≥ 32 chars) by `packages/shared/src/production-config.ts`:
+
+- **Pre-deploy (BFF):** `railway.json` runs `node scripts/validate-env.mjs bff` as `preDeployCommand`; a failure stops the deploy before traffic moves.
+- **Boot (every service):** `assertProductionConfig(<scope>)` exits on the same failures, so Railway's healthcheck keeps the previous deploy live.
+- **Manual:** `railway run -s <service> pnpm env:check <bff|auth|platform|clients|social|intelligence|all>` (or `./scripts/check-env.sh <scope>`).
+
 ## Backend Build Fix (Dockerfile)
 
 Backend services (auth, platform, clients, social) use **DOCKERFILE** builder because Railpack with `root_dir=apps/*` only had that folder in context—`cd ../..` failed with `No package.json found in /`. The Dockerfile builds from monorepo root. Remove `RAILPACK_INSTALL_CMD` from backend service variables if present (no longer needed).
@@ -133,7 +141,7 @@ A valid key returns JSON with `items` or a structured `error` (e.g. quota exceed
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `SOCIAL_DATABASE_URL` | ✅ Yes | Reference: `${{Postgres.DATABASE_URL}}` or separate DB |
-| `REDIS_URL` | ✅ Yes | Reference: `${{Redis.REDIS_URL}}` or Redis connection string |
+| `REDIS_URL` | ✅ Recommended | Reference: `${{Redis.REDIS_URL}}`. Without it (or while Redis is down) jobs run in-process: works on one instance but jobs are not durable across restarts. Set `REDIS_REQUIRED=true` to refuse to boot without it. |
 | `JWT_SECRET` | ✅ Yes | Same as BFF |
 | `PORT` | ✅ Yes | `4004` |
 | `PLATFORM_SERVICE_URL` | ✅ Yes | Internal OK |
@@ -147,6 +155,10 @@ A valid key returns JSON with `items` or a structured `error` (e.g. quota exceed
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | ✅ Yes (production) | Must match Meta’s webhook verify token for `GET/POST …/webhooks/whatsapp`. If unset, `META_WEBHOOK_VERIFY_TOKEN` is used. |
 
 **Optional:** `CLAUDE_API_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+
+**Paid ads (optional, social-service):** `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID`, `GOOGLE_ADS_REDIRECT_URI`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_SECRET`, `TIKTOK_ADS_REDIRECT_URI`. Google and TikTok stay hidden in the dashboard until `NEXT_PUBLIC_ENABLE_ADS_GOOGLE` / `NEXT_PUBLIC_ENABLE_ADS_TIKTOK` are `true`. Live launch needs an approved Google Ads developer token and test account, and an approved TikTok Marketing API app with a sandbox advertiser. Checklist: [PAID_ADS_VERIFICATION.md](./PAID_ADS_VERIFICATION.md).
+
+**Ad metrics sync:** `POST /internal/cron/ad-sync` on **clients-service** (header `x-internal-token`) asks **social-service** to enqueue a metrics refresh for every active or paused campaign that already has a platform id. Schedule it about every 6 hours. Helper: `./scripts/trigger-ad-sync-cron.sh`.
 
 **Pulse marketing chatbot:** See [WHATSAPP_PULSE_LEADS_WEBHOOK.md](./WHATSAPP_PULSE_LEADS_WEBHOOK.md) for the full WhatsApp → social-service → clients-service flow.
 

@@ -16,6 +16,7 @@ import { webhooksRoutes } from "./routes/webhooks";
 import { internalRoutes } from "./routes/internal";
 import { googleIntegrationsRoutes } from "./routes/google-integrations";
 import { googleOAuthCallbackRouter } from "./routes/google-oauth-callback";
+import { adPlatformAuthRouter, adPlatformCallbackRouter } from "./routes/ad-platform-oauth";
 import { growthRoutes } from "./routes/growth";
 import { inboxRoutes } from "./routes/inbox";
 import { eventsRoutes } from "./routes/events";
@@ -23,7 +24,7 @@ import { competitorAdsRoutes } from "./routes/competitor-ads";
 import { requireInternalToken } from "./middleware/internal";
 import { prisma } from "./lib/db";
 import { rateLimit } from "./middleware/rate-limit";
-import { redisEnabled } from "./lib/queue";
+import { redisEnabled, redisReady } from "./lib/queue";
 import { startPublishWorker } from "./workers/publishWorker";
 import { startTrendWorker } from "./workers/trendWorker";
 import { startInsightsWorker } from "./workers/insightsWorker";
@@ -74,7 +75,8 @@ app.get("/health/ready", async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     const aiConfigured = !!(process.env.CLAUDE_API_KEY && process.env.CLAUDE_API_KEY.trim().length > 0);
-    res.json({ status: "ok", service: "social", db: "connected", redis: redisEnabled, aiConfigured });
+    const redis = !redisEnabled ? "disabled" : redisReady() ? "connected" : "reconnecting";
+    res.json({ status: "ok", service: "social", db: "connected", redis, queueMode: redis === "connected" ? "redis" : "inline", aiConfigured });
   } catch (e) {
     res.status(503).json({ status: "degraded", service: "social", db: "unreachable", error: e instanceof Error ? e.message : "unknown" });
   }
@@ -118,6 +120,8 @@ app.use("/ads", rateLimit({ keyPrefix: "ads" }));
 app.use("/ads", adsRoutes);
 app.use("/webhooks", webhooksRoutes);
 app.use("/google", googleOAuthCallbackRouter);
+app.use("/ad-platforms", adPlatformCallbackRouter);
+app.use("/ad-platforms", adPlatformAuthRouter);
 app.use("/google", rateLimit({ keyPrefix: "google" }));
 app.use("/google", googleIntegrationsRoutes);
 app.use("/growth", rateLimit({ keyPrefix: "growth" }));
@@ -143,12 +147,17 @@ if (redisEnabled) {
   startTokenRefreshWorker();
   startAdSyncWorker();
   baseLogger.info({ service: "social-service" }, "BullMQ workers started (publish, trends, insights, token-refresh, ad-sync)");
-} else if (process.env.NODE_ENV === "production") {
+} else if (process.env.NODE_ENV === "production" && process.env.REDIS_REQUIRED === "true") {
   baseLogger.error(
     { service: "social-service" },
-    "REDIS_URL is required in production for durable queues and horizontal scaling. Refusing to start without Redis."
+    "REDIS_REQUIRED=true but REDIS_URL is not set. Refusing to start without Redis."
   );
   process.exit(1);
+} else if (process.env.NODE_ENV === "production") {
+  baseLogger.error(
+    { service: "social-service", degraded: true },
+    "REDIS_URL is not set: starting in degraded mode with in-process jobs. Queued jobs are not durable across restarts and this instance must not be scaled horizontally. Set REDIS_URL (or REDIS_REQUIRED=true to fail fast)."
+  );
 } else {
   baseLogger.warn(
     { service: "social-service" },

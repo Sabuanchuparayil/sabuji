@@ -15,7 +15,13 @@ const nextConfig = {
     ],
   },
   async redirects() {
-    return [{ source: "/favicon.ico", destination: "/sabuji-icon.png", permanent: false }];
+    return [
+      { source: "/favicon.ico", destination: "/sabuji-icon.png", permanent: false },
+      // Legacy brand pages now live inside the workspace (see src/lib/client-workspace-routes.ts).
+      { source: "/dashboard/:clientId/analytics", destination: "/dashboard/:clientId/channels/analytics", permanent: true },
+      { source: "/dashboard/:clientId/trends", destination: "/dashboard/:clientId/channels/trends", permanent: true },
+      { source: "/dashboard/:clientId/campaigns", destination: "/dashboard/:clientId/channels/campaigns", permanent: true },
+    ];
   },
   images: {
     contentDispositionType: "attachment",

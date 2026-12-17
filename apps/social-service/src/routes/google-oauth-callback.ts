@@ -1,6 +1,13 @@
 import { Router, type Request, type Response } from "express";
 import { publicAppOrigin, svcLog} from "@sabuji/shared";
 import { prisma } from "../lib/db";
+import { encrypt } from "../lib/encryption";
+
+/** Prefix so existing plaintext Google tokens keep working. */
+const seal = (value: string | null | undefined): string | null => {
+  if (!value) return null;
+  return value.startsWith("enc:") ? value : `enc:${encrypt(value)}`;
+};
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? "";
@@ -59,14 +66,14 @@ googleOAuthCallbackRouter.get("/callback", async (req: Request, res: Response) =
         clientId: state.clientId,
         type: state.type,
         propertyId: "pending",
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token ?? null,
+        accessToken: seal(tokens.access_token) ?? tokens.access_token,
+        refreshToken: seal(tokens.refresh_token),
         tokenExpiresAt: tokens.expires_in ? new Date(Date.now() + tokens.expires_in * 1000) : null,
         email,
       },
       update: {
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token ?? undefined,
+        accessToken: seal(tokens.access_token) ?? tokens.access_token,
+        refreshToken: tokens.refresh_token ? seal(tokens.refresh_token) ?? undefined : undefined,
         tokenExpiresAt: tokens.expires_in ? new Date(Date.now() + tokens.expires_in * 1000) : null,
         email,
       },

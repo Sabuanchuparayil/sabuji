@@ -1146,6 +1146,30 @@ router.get("/:id/ad-accounts", async (req, res) => {
   const allowed = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
 
+  const platformKey = conn.platform.toLowerCase();
+  if (platformKey === "google_ads" || platformKey === "tiktok_ads") {
+    const meta = (conn.metadata && typeof conn.metadata === "object" ? conn.metadata : {}) as Record<string, unknown>;
+    const stored = platformKey === "google_ads" ? meta.customerIds : meta.advertiserIds;
+    const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+    const selected = platformKey === "google_ads" ? meta.customerId : meta.advertiserId;
+    const names = (platformKey === "google_ads" ? meta.customerNames : meta.advertiserNames) as Record<string, unknown> | undefined;
+    return res.json({
+      accounts: ids.map((accountId) => ({
+        id: accountId,
+        rawId: accountId,
+        name: typeof names?.[accountId] === "string" ? names[accountId] : accountId,
+        status: "active",
+        statusCode: 1,
+        currency: "",
+        fundingSource: null,
+        disableReason: null,
+      })),
+      currentAdAccountId: typeof selected === "string" ? selected : null,
+      total: ids.length,
+      platform: platformKey,
+    });
+  }
+
   const metaPlatforms = ["meta", "facebook", "instagram"];
   if (!metaPlatforms.includes(conn.platform.toLowerCase())) {
     return res.status(400).json({ error: "Ad accounts are only available for Meta platforms" });
@@ -1218,6 +1242,27 @@ router.patch("/:id/ad-account", requireWriteAccess, async (req, res) => {
   if (!conn) return res.status(404).json({ error: "Connection not found" });
   const allowed = await verifyClientAccess(req.user!, conn.clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
+
+  const platformKey = conn.platform.toLowerCase();
+  if (platformKey === "google_ads" || platformKey === "tiktok_ads") {
+    const currentMeta = (conn.metadata && typeof conn.metadata === "object" ? conn.metadata : {}) as Record<string, unknown>;
+    const stored = platformKey === "google_ads" ? currentMeta.customerIds : currentMeta.advertiserIds;
+    const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+    if (!ids.includes(adAccountId)) {
+      return res.status(400).json({ error: "That account is not on this connection", code: "UNKNOWN_AD_ACCOUNT" });
+    }
+    await prisma.platformConnection.update({
+      where: { id },
+      data: {
+        metadata: {
+          ...currentMeta,
+          ...(platformKey === "google_ads" ? { customerId: adAccountId } : { advertiserId: adAccountId }),
+          adAccountUpdatedAt: new Date().toISOString(),
+        },
+      },
+    });
+    return res.json({ ok: true, adAccountId, adAccountName: adAccountId });
+  }
 
   const metaPlatforms = ["meta", "facebook", "instagram"];
   if (!metaPlatforms.includes(conn.platform.toLowerCase())) {

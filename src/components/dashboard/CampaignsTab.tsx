@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
@@ -29,6 +28,10 @@ interface Connection {
   accountName: string;
   accountHandle?: string;
 }
+
+const AD_CONNECTION_PLATFORMS = ["meta", "facebook", "instagram"];
+if (process.env.NEXT_PUBLIC_ENABLE_ADS_GOOGLE === "true") AD_CONNECTION_PLATFORMS.push("google_ads");
+if (process.env.NEXT_PUBLIC_ENABLE_ADS_TIKTOK === "true") AD_CONNECTION_PLATFORMS.push("tiktok_ads");
 
 const OBJECTIVES = [
   { id: "awareness", label: "Awareness" },
@@ -133,6 +136,11 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
       notify.error("Select a connection and enter a campaign name");
       return;
     }
+    const selected = connections.find((conn) => conn.id === createForm.connectionId)?.platform ?? "";
+    if ((selected === "google_ads" || selected === "tiktok_ads") && !(Number(createForm.dailyBudget) > 0)) {
+      notify.error("Enter a daily budget");
+      return;
+    }
     setCreating(true);
     try {
       const budget: { daily?: number; currency: string } = {
@@ -174,7 +182,21 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
     );
   }
 
-  const adSupportedConnections = connections.filter((c) => c.platform === "meta" || c.platform === "instagram" || c.platform === "facebook");
+  const adSupportedConnections = connections.filter((c) =>
+    AD_CONNECTION_PLATFORMS.includes(c.platform.toLowerCase()),
+  );
+  const selectedPlatform = adSupportedConnections.find((c) => c.id === createForm.connectionId)?.platform ?? "";
+  const campaignLevel = selectedPlatform === "google_ads" || selectedPlatform === "tiktok_ads";
+
+  const connectAds = async (platform: "google" | "tiktok") => {
+    const res = await apiFetch(`/api/social/ad-platforms/${platform}/auth-url?clientId=${encodeURIComponent(clientId)}`);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && typeof data.url === "string") {
+      window.location.href = data.url;
+      return;
+    }
+    notify.error(messageFromApi(res.status, typeof data.error === "string" ? data.error : null));
+  };
 
   return (
     <div className="space-y-6">
@@ -183,12 +205,20 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Campaign Command</h2>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
-              Create and manage ad campaigns. Campaigns require brand approval before launch.{" "}
-              <Link href={`/dashboard/${clientId}/campaigns`} className="text-indigo-600 hover:underline font-medium">
-                Open full-page view
-              </Link>
+              Create and manage ad campaigns. Campaigns require brand approval before launch.
+              Google and TikTok campaigns launch at campaign level; ads are finished in those ad managers.
             </p>
           </div>
+          {canEdit && process.env.NEXT_PUBLIC_ENABLE_ADS_GOOGLE === "true" && (
+            <button type="button" onClick={() => void connectAds("google")} className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm">
+              Connect Google Ads
+            </button>
+          )}
+          {canEdit && process.env.NEXT_PUBLIC_ENABLE_ADS_TIKTOK === "true" && (
+            <button type="button" onClick={() => void connectAds("tiktok")} className="px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm">
+              Connect TikTok Ads
+            </button>
+          )}
           {canEdit && adSupportedConnections.length > 0 && (
             <button
               type="button"
@@ -304,11 +334,14 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Daily budget (optional)</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+                    Daily budget {campaignLevel ? "(required)" : "(optional)"}
+                  </label>
                   <input
                     type="number"
                     min={0}
                     step="0.01"
+                    required={campaignLevel}
                     value={createForm.dailyBudget}
                     onChange={(e) => setCreateForm((f) => ({ ...f, dailyBudget: e.target.value }))}
                     placeholder="e.g. 20"
@@ -329,6 +362,11 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
                   </select>
                 </div>
               </div>
+              {campaignLevel && (
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  This connection launches the campaign only. Create the ads in Google Ads or TikTok Ads Manager.
+                </p>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"

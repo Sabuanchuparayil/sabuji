@@ -369,7 +369,7 @@ export function ConnectionsTab({ clientId, canEdit = true }: { clientId: string;
                         )}
                       </div>
                       {/* Ad Account Selector for Meta platforms */}
-                      {canEdit && ['facebook', 'instagram', 'meta'].includes(conn.platform) && (
+                      {canEdit && ['facebook', 'instagram', 'meta', 'google_ads', 'tiktok_ads'].includes(conn.platform) && (
                         <AdAccountSelector
                           connectionId={conn.id}
                           connectionPlatform={conn.platform}

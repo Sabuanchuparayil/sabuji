@@ -85,12 +85,11 @@ export default function AdManagerHubPage() {
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-semibold bg-indigo-600 text-white px-2 py-0.5 rounded-full">BETA</span>
-            <span className="text-sm font-medium text-indigo-900">Meta Ads Only</span>
+            <span className="text-sm font-medium text-indigo-900">Meta, Google Ads, and TikTok Ads</span>
           </div>
           <p className="text-sm text-indigo-700">
-            Paid ad campaigns are currently supported for <strong>Meta (Facebook/Instagram)</strong> only. 
-            Google Ads, LinkedIn Ads, TikTok Ads, and X/Twitter Ads are on the roadmap. 
-            Your connected Meta Ad Account will be used for campaign creation and delivery.
+            Meta campaigns include ad sets and creatives. Google Ads and TikTok Ads launch the campaign only;
+            finish the ads in those ad managers. Google and TikTok stay off until their connect flags are enabled.
           </p>
           <p className="text-xs text-indigo-600 mt-2">
             Tip: Ensure your Facebook connection has an active Ad Account with valid payment method configured in Meta Business Manager.

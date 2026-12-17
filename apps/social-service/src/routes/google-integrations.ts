@@ -2,6 +2,9 @@ import { svcLog} from "@sabuji/shared";
 import { Router, type Response } from "express";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess } from "../middleware/tenant";
 import { prisma } from "../lib/db";
+import { decrypt, encrypt } from "../lib/encryption";
+
+const openToken = (value: string): string => (value.startsWith("enc:") ? decrypt(value.slice(4)) : value);
 import { internalFetch } from "../lib/internal-fetch";
 import { getServiceUrl } from "../lib/env";
 
@@ -74,10 +77,12 @@ router.delete("/:id", requireWriteAccess, async (req: any, res: Response) => {
 });
 
 async function getValidToken(integration: { id: string; accessToken: string; refreshToken: string | null; tokenExpiresAt: Date | null }): Promise<string | null> {
+  const accessToken = openToken(integration.accessToken);
+  const refreshToken = integration.refreshToken ? openToken(integration.refreshToken) : null;
   if (integration.tokenExpiresAt && integration.tokenExpiresAt > new Date(Date.now() + 60_000)) {
-    return integration.accessToken;
+    return accessToken;
   }
-  if (!integration.refreshToken || !GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return null;
+  if (!refreshToken || !GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return null;
   try {
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
@@ -85,7 +90,7 @@ async function getValidToken(integration: { id: string; accessToken: string; ref
       body: new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
         client_secret: GOOGLE_CLIENT_SECRET,
-        refresh_token: integration.refreshToken,
+        refresh_token: refreshToken,
         grant_type: "refresh_token",
       }),
     });
@@ -95,7 +100,7 @@ async function getValidToken(integration: { id: string; accessToken: string; ref
     await prisma.googleIntegration.update({
       where: { id: integration.id },
       data: {
-        accessToken: tokens.access_token,
+        accessToken: `enc:${encrypt(tokens.access_token)}`,
         tokenExpiresAt: tokens.expires_in ? new Date(Date.now() + tokens.expires_in * 1000) : null,
       },
     });

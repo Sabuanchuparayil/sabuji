@@ -27,6 +27,8 @@ const PUBLIC_PATHS = [
   "/onboard",
   "/data-deletion",
   "/ref",
+  // Stakeholder sign-in; the rest of /portal requires a session.
+  "/portal/login",
   // Railway healthcheck path; must answer 200 without a session.
   "/health",
 ];
@@ -45,6 +47,17 @@ function isApiOrAssetPath(pathname: string): boolean {
   );
 }
 
+function isPortalPath(pathname: string): boolean {
+  return pathname === "/portal" || pathname.startsWith("/portal/");
+}
+
+/** Server layouts read `x-pathname` (e.g. the portal layout skips its auth gate on /portal/login). */
+function nextWithPathname(request: NextRequest): NextResponse {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -59,14 +72,15 @@ export async function middleware(request: NextRequest) {
 
   // Public pages — let through
   if (isPublicPath(pathname)) {
-    const response = NextResponse.next();
-    return ensureCsrfCookie(request, response);
+    return ensureCsrfCookie(request, nextWithPathname(request));
   }
 
-  // Protected pages: /dashboard/*, /admin/*
+  const loginPath = isPortalPath(pathname) ? "/portal/login" : "/auth/login";
+
+  // Protected pages: /dashboard/*, /admin/*, /portal/*
   const token = request.cookies.get(TOKEN_COOKIE)?.value;
   if (!token) {
-    const loginUrl = new URL("/auth/login", request.url);
+    const loginUrl = new URL(loginPath, request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
   }
@@ -79,7 +93,7 @@ export async function middleware(request: NextRequest) {
     if (parts.length === 3) {
       const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
       if (payload.exp && payload.exp * 1000 < Date.now()) {
-        const loginUrl = new URL("/auth/login", request.url);
+        const loginUrl = new URL(loginPath, request.url);
         loginUrl.searchParams.set("callbackUrl", pathname);
         loginUrl.searchParams.set("reason", "expired");
         const response = NextResponse.redirect(loginUrl);
@@ -108,8 +122,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  const response = NextResponse.next();
-  return ensureCsrfCookie(request, response);
+  return ensureCsrfCookie(request, nextWithPathname(request));
 }
 
 export const config = {

@@ -8,6 +8,7 @@ import { dispatchWebhook } from "../lib/webhook-dispatcher";
 import { resolveSetting, invalidateSettingsCache } from "../lib/platform-settings";
 import { canRunPulseCheck } from "../lib/pulse-prerequisites";
 import { runScheduledReportEmails } from "../lib/scheduled-reports";
+import { runAdSyncCron } from "../lib/ad-sync-cron";
 import { runTrendRefreshCron } from "../lib/trend-refresh-cron";
 import { runPulseRefreshCron } from "../lib/pulse-refresh-cron";
 import { getActiveListeningKeywords } from "../lib/listening-active-keywords";
@@ -609,6 +610,20 @@ router.post("/cron/scheduled-reports", async (_req, res) => {
   } catch (e) {
     svcLog.error("[cron/scheduled-reports]", e);
     return res.status(500).json({ ok: false as const, error: "scheduled-reports cron failed" });
+  }
+});
+
+/**
+ * POST /internal/cron/ad-sync
+ * About every 6 hours: enqueue metrics refresh for active and paused campaigns that already have a platform id.
+ */
+router.post("/cron/ad-sync", async (_req, res) => {
+  try {
+    const result = await runAdSyncCron();
+    return res.json({ ...result, ok: true as const });
+  } catch (e) {
+    svcLog.error("[cron/ad-sync]", e);
+    return res.status(500).json({ ok: false as const, error: "ad-sync cron failed" });
   }
 });
 

@@ -1,6 +1,5 @@
 'use client';
 
-import { useParams } from 'next/navigation';
 import { AnalyticsPageHeader } from './AnalyticsPageHeader';
 import { PredictionsSection } from './PredictionsSection';
 import { ReportScheduleSection } from './ReportScheduleSection';
@@ -11,9 +10,8 @@ import { StoredMetricsSection } from './StoredMetricsSection';
 import { AnalyticsInsightSections } from './AnalyticsInsightSections';
 import { useAnalyticsPageData } from './useAnalyticsPageData';
 
-export default function AnalyticsPage() {
-  const params = useParams();
-  const clientId = params.clientId as string;
+/** Analytics & ROI, rendered inside the brand workspace at `channels/analytics`. */
+export function BrandAnalyticsPanel({ clientId }: { clientId: string }) {
   const {
     loading,
     client,
@@ -40,15 +38,15 @@ export default function AnalyticsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="text-lg text-slate-600 dark:text-slate-400">Loading…</div>
+      <div className="py-16 flex items-center justify-center">
+        <div className="text-sm text-slate-600 dark:text-slate-400">Loading analytics…</div>
       </div>
     );
   }
 
   if (!client) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+      <div className="py-16 flex items-center justify-center">
         <p className="text-slate-600 dark:text-slate-400">Brand not found.</p>
       </div>
     );
@@ -58,11 +56,9 @@ export default function AnalyticsPage() {
   const predictions = client.marketingStrategy?.predictions ?? [];
 
   return (
-    <div className="min-h-screen bg-dashboard-gradient p-6">
-      <div className="max-w-7xl mx-auto space-y-8">
+    <div>
+      <div className="space-y-8">
         <AnalyticsPageHeader
-          clientId={clientId}
-          businessName={client.businessName}
           periodDays={periodDays}
           onPeriodChange={setPeriodDays}
         />

@@ -25,7 +25,8 @@ function getEnabledAdPlatforms(): string[] {
   const platforms = [...META_AD_PLATFORMS];
   if (process.env.NEXT_PUBLIC_ENABLE_ADS_TWITTER === "true") platforms.push("twitter");
   if (process.env.NEXT_PUBLIC_ENABLE_ADS_LINKEDIN === "true") platforms.push("linkedin");
-  if (process.env.NEXT_PUBLIC_ENABLE_ADS_TIKTOK === "true") platforms.push("tiktok");
+  if (process.env.NEXT_PUBLIC_ENABLE_ADS_TIKTOK === "true") platforms.push("tiktok_ads");
+  if (process.env.NEXT_PUBLIC_ENABLE_ADS_GOOGLE === "true") platforms.push("google_ads");
   return platforms;
 }
 
@@ -160,7 +161,9 @@ export default function AdCreateWizardPage() {
               </option>
             ))}
           </select>
-          {connections.length === 0 && <p className="text-xs text-amber-700">Connect Meta/Facebook/Instagram for this brand first.</p>}
+          {connections.length === 0 && (
+            <p className="text-xs text-amber-700">Connect Meta, or Google Ads / TikTok Ads when those are enabled, for this brand first.</p>
+          )}
           <button type="button" onClick={() => setStep(2)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
             Next
           </button>
@@ -190,7 +193,7 @@ export default function AdCreateWizardPage() {
             <input
               value={dailyBudget}
               onChange={(e) => setDailyBudget(e.target.value)}
-              placeholder="Daily budget (optional)"
+              placeholder="Daily budget"
               type="number"
               className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm"
             />
@@ -205,7 +208,19 @@ export default function AdCreateWizardPage() {
             <button type="button" onClick={() => setStep(1)} className="px-4 py-2 border rounded-lg text-sm">
               Back
             </button>
-            <button type="button" onClick={() => setStep(3)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                const platform = connections.find((c) => c.id === connectionId)?.platform ?? "";
+                const campaignLevel = platform === "google_ads" || platform === "tiktok_ads";
+                if (campaignLevel && !(Number(dailyBudget) > 0)) {
+                  notify.error("Enter a daily budget");
+                  return;
+                }
+                setStep(campaignLevel ? 5 : 3);
+              }}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm"
+            >
               Next
             </button>
           </div>
@@ -283,7 +298,10 @@ export default function AdCreateWizardPage() {
             </p>
           </div>
           <p className="text-xs text-slate-500">
-            After creating, you'll be able to add ad sets and creatives before launching.
+            {connections.find((c) => c.id === connectionId)?.platform === "google_ads" ||
+            connections.find((c) => c.id === connectionId)?.platform === "tiktok_ads"
+              ? "This creates a paused campaign. Ad groups and creatives are managed in Google Ads or TikTok Ads Manager."
+              : "After creating, you'll be able to add ad sets and creatives before launching."}
           </p>
           <div className="flex gap-2 pt-2">
             <button type="button" onClick={() => setStep(4)} className="px-4 py-2 border rounded-lg text-sm">
