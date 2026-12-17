@@ -10,6 +10,8 @@ export interface OAuthTokens {
   tokenExpiresAt?: Date;
   platformUserId?: string;
   accountHandle?: string;
+  /** TikTok Marketing API returns every advertiser the token can access. */
+  advertiserIds?: string[];
 }
 
 export interface ConnectionForAdapter {
@@ -220,6 +222,8 @@ export interface AdVideoUploadResult {
 
 export interface PlatformAdapter {
   readonly platform: string;
+  /** "campaign" platforms launch the campaign only; ads are built in the native ad manager. */
+  readonly adLevel?: "campaign" | "full";
 
   /** Check if the adapter has all required credentials configured. Fast, sync, no I/O. */
   isConfigured(): boolean;

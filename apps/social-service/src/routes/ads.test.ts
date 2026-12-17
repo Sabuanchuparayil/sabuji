@@ -115,7 +115,7 @@ describe("Ads Routes", () => {
         .send({ clientId: "c1" });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toContain("required");
+      expect(res.body.code).toBe("INVALID_BODY");
     });
 
     it("returns 400 when name and objective are missing", async () => {
@@ -172,6 +172,38 @@ describe("Ads Routes", () => {
       },
     );
 
+    it("accepts Google and TikTok connections at campaign level", async () => {
+      mockPrisma.platformConnection.findFirst.mockResolvedValueOnce({ id: "conn-g", platform: "google_ads" });
+      mockPrisma.adCampaign.create.mockResolvedValueOnce({ id: "camp-g" });
+      const google = await request(app).post("/ads/campaigns").send({
+        clientId: "c1",
+        connectionId: "conn-g",
+        name: "Search",
+        objective: "conversions",
+        budget: { daily: 20, currency: "USD" },
+      });
+      expect(google.status).toBe(201);
+      expect(google.body.adLevel).toBe("campaign");
+      expect(mockPrisma.adCampaign.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ platform: "google_ads", objective: "SEARCH" }),
+      });
+
+      mockPrisma.platformConnection.findFirst.mockResolvedValueOnce({ id: "conn-t", platform: "tiktok_ads" });
+      mockPrisma.adCampaign.create.mockResolvedValueOnce({ id: "camp-t" });
+      const tiktok = await request(app).post("/ads/campaigns").send({
+        clientId: "c1",
+        connectionId: "conn-t",
+        name: "Reach",
+        objective: "leads",
+        budget: { daily: 20, currency: "USD" },
+      });
+      expect(tiktok.status).toBe(201);
+      expect(tiktok.body.adLevel).toBe("campaign");
+      expect(mockPrisma.adCampaign.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ platform: "tiktok_ads", objective: "LEAD_GENERATION" }),
+      });
+    });
+
     it("creates campaign successfully and returns 201", async () => {
       const campaign = { id: "camp-1", name: "Test", status: "draft" };
       mockPrisma.platformConnection.findFirst.mockResolvedValueOnce({
@@ -190,14 +222,14 @@ describe("Ads Routes", () => {
       });
 
       expect(res.status).toBe(201);
-      expect(res.body).toEqual(campaign);
+      expect(res.body).toEqual({ ...campaign, adLevel: "full" });
       expect(mockPrisma.adCampaign.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           clientId: "c1",
           connectionId: "conn-1",
           platform: "meta",
           name: "Test",
-          objective: "engagement",
+          objective: "OUTCOME_ENGAGEMENT",
           status: "draft",
           budget: { daily: 50, currency: "USD" },
           targeting: { age: "18-35" },
@@ -327,21 +359,19 @@ describe("Ads Routes", () => {
       });
     });
 
-    it("ignores invalid status values", async () => {
+    it("rejects invalid status values", async () => {
       mockPrisma.adCampaign.findUnique.mockResolvedValueOnce({
         id: "camp-1",
         clientId: "c1",
       });
-      mockPrisma.adCampaign.update.mockResolvedValueOnce({ id: "camp-1" });
 
-      await request(app)
+      const res = await request(app)
         .patch("/ads/campaigns/camp-1")
         .send({ status: "not_a_real_status" });
 
-      expect(mockPrisma.adCampaign.update).toHaveBeenCalledWith({
-        where: { id: "camp-1" },
-        data: {},
-      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("INVALID_BODY");
+      expect(mockPrisma.adCampaign.update).not.toHaveBeenCalled();
     });
   });
 

@@ -110,6 +110,9 @@ export function validateProductionConfig(scope: ServiceScope): ProductionConfigR
       // Without Redis the service runs jobs in-process (degraded, single node).
       if (process.env.REDIS_REQUIRED === "true") req("REDIS_URL", c.errors);
       else warnIfMissing("REDIS_URL", c.warnings);
+      warnIfMissing("GOOGLE_ADS_DEVELOPER_TOKEN", c.warnings);
+      warnIfMissing("TIKTOK_ADS_APP_ID", c.warnings);
+      warnIfMissing("TIKTOK_ADS_SECRET", c.warnings);
       break;
     case "intelligence":
       reqServiceUrl("PLATFORM_SERVICE_URL", c);

@@ -1,6 +1,7 @@
 import { svcLog } from "@sabuji/shared";
 import { prisma } from "../lib/db";
 import { connectionForAdapter } from "../lib/adapter-connection";
+import { ensureFreshConnection } from "../lib/ensure-fresh-connection";
 import { getAdapter } from "../platforms";
 
 const BUDGET_ALERT_THRESHOLD_PERCENT = 80;
@@ -57,10 +58,11 @@ function calculateBudgetStatus(
 
   if (lifetimeBudget && lifetimeBudget > 0) {
     effectiveBudget = lifetimeBudget;
-  } else if (dailyBudget && dailyBudget > 0) {
-    const scheduleData: ScheduleData | null = schedule && typeof schedule === "object"
-      ? { startDate: schedule.startDate as string | undefined, endDate: schedule.endDate as string | undefined }
-      : null;
+  } else if (dailyBudget && dailyBudget > 0 && schedule && typeof schedule.endDate === "string" && schedule.endDate) {
+    const scheduleData: ScheduleData = {
+      startDate: typeof schedule.startDate === "string" ? schedule.startDate : undefined,
+      endDate: schedule.endDate,
+    };
     campaignDurationDays = calculateCampaignDurationDays(scheduleData, createdAt);
     effectiveBudget = dailyBudget * campaignDurationDays;
   }
@@ -99,9 +101,17 @@ export async function runAdSyncJob(campaignId: string): Promise<void> {
 
   const adapter = getAdapter(campaign.platform);
   let remotePatch: Record<string, unknown> | null = null;
+  let freshConnection = campaign.connection;
+  if (adapter?.syncAdCampaignSnapshot || adapter?.pauseCampaign) {
+    try {
+      freshConnection = await ensureFreshConnection(campaign.connection);
+    } catch (e) {
+      svcLog.warn("[ad-sync] token refresh failed:", campaignId, e instanceof Error ? e.message : e);
+    }
+  }
   if (adapter?.syncAdCampaignSnapshot) {
     try {
-      const conn = connectionForAdapter(campaign.connection);
+      const conn = connectionForAdapter(freshConnection);
       remotePatch = await adapter.syncAdCampaignSnapshot(conn, campaign.platformCampaignId);
     } catch (e) {
       svcLog.warn("[ad-sync] snapshot failed:", campaignId, e instanceof Error ? e.message : e);
@@ -150,7 +160,7 @@ export async function runAdSyncJob(campaignId: string): Promise<void> {
   ) {
     svcLog.warn(`[ad-sync] Campaign ${campaignId} budget exhausted (${budgetStatus.spendPercent.toFixed(1)}%) — auto-pausing`);
     try {
-      const conn = connectionForAdapter(campaign.connection);
+      const conn = connectionForAdapter(freshConnection);
       await adapter.pauseCampaign(conn, campaign.platformCampaignId);
       shouldAutoPause = true;
       newStatus = "paused";

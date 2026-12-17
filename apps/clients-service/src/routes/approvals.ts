@@ -177,7 +177,10 @@ router.patch("/:id", ensureAccess, async (req: any, res) => {
       try {
         const launchRes = await internalFetch(`${socialUrl}/internal/ads/campaigns/${existing.campaignId}/launch`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": `campaign-launch:${id}`,
+          },
         });
         if (!launchRes.ok) {
           const errBody = await launchRes.json().catch(() => ({}));

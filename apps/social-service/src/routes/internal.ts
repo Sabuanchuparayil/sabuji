@@ -4,6 +4,8 @@ import { prisma } from "../lib/db";
 import { addPublishJob } from "../lib/queue";
 import { addTrendJob } from "../lib/queue";
 import { addAdSyncJob } from "../lib/queue";
+import { mapAdObjective } from "../platforms/ad-objectives";
+import { ensureFreshConnection } from "../lib/ensure-fresh-connection";
 import { monitoringRoutes } from "./monitoring";
 import { runMentionPoll } from "../lib/mention-poller";
 
@@ -150,8 +152,23 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
   // BLOCKER GUARD: Validate adAccountId exists for Meta platforms
   const metaPlatforms = ["meta", "facebook", "instagram"];
   const isMeta = metaPlatforms.includes(campaign.platform.toLowerCase());
+  const connMeta = campaign.connection.metadata as Record<string, unknown> | null;
+  const platformKey = campaign.platform.toLowerCase();
+  if (platformKey === "google_ads" && (typeof connMeta?.customerId !== "string" || !connMeta.customerId.trim())) {
+    return res.status(400).json({
+      error: "Google Ads customer not selected",
+      detail: "Choose a Google Ads customer on this connection before launching.",
+      code: "MISSING_AD_ACCOUNT",
+    });
+  }
+  if (platformKey === "tiktok_ads" && (typeof connMeta?.advertiserId !== "string" || !connMeta.advertiserId.trim())) {
+    return res.status(400).json({
+      error: "TikTok advertiser not selected",
+      detail: "Choose a TikTok advertiser on this connection before launching.",
+      code: "MISSING_AD_ACCOUNT",
+    });
+  }
   if (isMeta) {
-    const connMeta = campaign.connection.metadata as Record<string, unknown> | null;
     const adAccountId = connMeta?.adAccountId;
     if (!adAccountId) {
       svcLog.warn(`[ads/launch] Campaign ${id} blocked: no adAccountId on connection ${campaign.connectionId}`);
@@ -167,6 +184,24 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
   const adapter = platforms.getAdapter(campaign.platform);
   if (!adapter || !platforms.supportsAdLaunch(campaign.platform)) {
     return res.status(400).json(platforms.ADS_PLATFORM_UNSUPPORTED);
+  }
+  if (platforms.adLevelFor(campaign.platform) === "campaign") {
+    const budget = campaign.budget && typeof campaign.budget === "object" ? (campaign.budget as { daily?: unknown; lifetime?: unknown }) : {};
+    const hasBudget = (typeof budget.daily === "number" && budget.daily > 0) || (typeof budget.lifetime === "number" && budget.lifetime > 0);
+    if (!hasBudget) {
+      return res.status(400).json({
+        error: "A daily or lifetime budget is required before launch",
+        code: "BUDGET_REQUIRED",
+      });
+    }
+  }
+
+  let liveConnection = campaign.connection;
+  try {
+    liveConnection = await ensureFreshConnection(campaign.connection);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Token refresh failed";
+    return res.status(502).json({ error: message, code: "TOKEN_REFRESH_FAILED" });
   }
 
   // Create launch attempt record for idempotency (handle race condition on unique constraint)
@@ -199,15 +234,15 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
   try {
     const { decrypt } = await import("../lib/encryption");
     const connForAdapter = {
-      ...campaign.connection,
-      accessToken: decrypt(campaign.connection.accessToken),
-      refreshToken: campaign.connection.refreshToken ? decrypt(campaign.connection.refreshToken) : null,
+      ...liveConnection,
+      accessToken: decrypt(liveConnection.accessToken),
+      refreshToken: liveConnection.refreshToken ? decrypt(liveConnection.refreshToken) : null,
     };
 
     // Step 1: Create the campaign on the platform (starts PAUSED)
     const campaignResult = await (adapter as any).createCampaign(connForAdapter, {
       name: campaign.name,
-      objective: campaign.objective,
+      objective: mapAdObjective(campaign.platform, campaign.objective),
       budget: campaign.budget as any,
       targeting: campaign.targeting as any,
       schedule: campaign.schedule as any,
@@ -424,12 +459,18 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
       },
     });
 
+    const adLevel = platforms.adLevelFor(campaign.platform);
     return res.json({
       ok: true,
       platformCampaignId,
+      adLevel,
       adSetsCreated: createdAdSets.length,
       adsCreated: createdAds.length,
       details: { adSets: createdAdSets, ads: createdAds },
+      message:
+        adLevel === "campaign"
+          ? "Campaign launched. Ad groups and creatives are managed in the platform's own ads manager."
+          : undefined,
       attemptId: launchAttempt.id,
     });
   } catch (e) {
@@ -502,6 +543,21 @@ router.post("/trigger-competitor-scan", async (req, res) => {
  * POST /internal/cron/enqueue-client-trends
  * Called by clients-service daily cron. Enqueues trend AI jobs with stable jobIds (one per client/platform/day when Redis is enabled).
  */
+/** POST /internal/cron/enqueue-ad-sync — refresh metrics for live campaigns. Call about every 6 hours. */
+router.post("/cron/enqueue-ad-sync", async (_req, res) => {
+  const campaigns = await prisma.adCampaign.findMany({
+    where: { status: { in: ["active", "paused"] }, platformCampaignId: { not: null } },
+    select: { id: true },
+    take: 500,
+  });
+  let queued = 0;
+  for (const campaign of campaigns) {
+    await addAdSyncJob(campaign.id);
+    queued += 1;
+  }
+  return res.json({ ok: true, queued });
+});
+
 router.post("/cron/enqueue-client-trends", async (req, res) => {
   const { clientId, agencyId, platforms, jobIdSuffix } = req.body ?? {};
   if (!clientId || !agencyId) {

@@ -30,10 +30,13 @@ export function AdAccountSelector({ connectionId, connectionPlatform, onUpdate }
   const [error, setError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  const isMetaPlatform = ["meta", "facebook", "instagram"].includes(connectionPlatform.toLowerCase());
+  const platformKey = connectionPlatform.toLowerCase();
+  const isMetaPlatform = ["meta", "facebook", "instagram"].includes(platformKey);
+  const isCampaignPlatform = platformKey === "google_ads" || platformKey === "tiktok_ads";
+  const isAdPlatform = isMetaPlatform || isCampaignPlatform;
 
   const loadAdAccounts = useCallback(async () => {
-    if (!isMetaPlatform) return;
+    if (!isAdPlatform) return;
     setLoading(true);
     setError(null);
     try {
@@ -51,7 +54,7 @@ export function AdAccountSelector({ connectionId, connectionPlatform, onUpdate }
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, connectionId, isMetaPlatform]);
+  }, [apiFetch, connectionId, isAdPlatform]);
 
   useEffect(() => {
     if (isOpen) {
@@ -84,7 +87,7 @@ export function AdAccountSelector({ connectionId, connectionPlatform, onUpdate }
     }
   };
 
-  if (!isMetaPlatform) {
+  if (!isAdPlatform) {
     return null;
   }
 
@@ -133,7 +136,7 @@ export function AdAccountSelector({ connectionId, connectionPlatform, onUpdate }
             </div>
           ) : accounts.length === 0 ? (
             <div className="text-xs text-slate-500 text-center py-2">
-              No ad accounts found. Make sure you have access to a Meta Ad Account.
+              No ad accounts found for this connection.
             </div>
           ) : (
             <div className="space-y-2">
@@ -180,8 +183,9 @@ export function AdAccountSelector({ connectionId, connectionPlatform, onUpdate }
             </div>
           )}
           <p className="text-[10px] text-slate-400 leading-relaxed">
-            Ad accounts must be active with valid payment method in Meta Business Manager.
-            Only active accounts can be used for campaign delivery.
+            {isMetaPlatform
+              ? "Ad accounts must be active with a valid payment method in Meta Business Manager."
+              : "Choose the account that should own new campaigns. Manager accounts cannot run them."}
           </p>
         </div>
       )}

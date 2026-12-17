@@ -18,6 +18,7 @@ export default function AdCampaignDetailPage() {
     name: string;
     objective: string;
     status: string;
+    platform?: string;
     platformData?: Record<string, unknown> | null;
     clientId: string;
   } | null>(null);
@@ -158,10 +159,16 @@ export default function AdCampaignDetailPage() {
         <CampaignInsightsChart metrics={m} />
       </section>
 
-      <section className="bg-white rounded-xl border border-slate-200 p-5">
-        <h2 className="text-sm font-semibold text-slate-800 mb-3">Ad sets &amp; creatives</h2>
-        <AdSetManager campaignId={campaignId} apiFetch={apiFetch} />
-      </section>
+      {campaign.platform === "google_ads" || campaign.platform === "tiktok_ads" ? (
+        <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          This campaign is managed at campaign level. Create ad groups and creatives in Google Ads or TikTok Ads Manager.
+        </p>
+      ) : (
+        <section className="bg-white rounded-xl border border-slate-200 p-5">
+          <h2 className="text-sm font-semibold text-slate-800 mb-3">Ad sets &amp; creatives</h2>
+          <AdSetManager campaignId={campaignId} apiFetch={apiFetch} />
+        </section>
+      )}
 
       {campaign.platformData && Object.keys(campaign.platformData).length > 0 && (
         <section className="bg-slate-50 rounded-xl border border-slate-200 p-5">

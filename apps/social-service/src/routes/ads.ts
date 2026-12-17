@@ -1,11 +1,14 @@
 import { svcLog} from "@sabuji/shared";
 import { Router } from "express";
+import { z } from "zod";
 import { Prisma } from "../generated/social-client/client";
 import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermission } from "../middleware/tenant";
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
 import { connectionForAdapter } from "../lib/adapter-connection";
-import { ADS_PLATFORM_UNSUPPORTED, getAdapter, supportsAdLaunch } from "../platforms";
+import { ensureFreshConnection } from "../lib/ensure-fresh-connection";
+import { ADS_PLATFORM_UNSUPPORTED, adLevelFor, getAdapter, supportsAdLaunch } from "../platforms";
+import { mapAdObjective } from "../platforms/ad-objectives";
 import { adSetsRoutes } from "./ad-sets";
 import { adCreativesRoutes } from "./ad-creatives";
 
@@ -13,21 +16,38 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireAgencyOrPortal);
 
+const budgetSchema = z.object({
+  daily: z.number().positive().optional(),
+  lifetime: z.number().positive().optional(),
+  currency: z.string().trim().min(3).max(8),
+});
+
+const createCampaignSchema = z.object({
+  clientId: z.string().trim().min(1),
+  connectionId: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(200),
+  objective: z.string().trim().min(1).max(80),
+  budget: budgetSchema.optional(),
+  targeting: z.record(z.string(), z.unknown()).optional(),
+  schedule: z.object({ startDate: z.string().min(1), endDate: z.string().min(1).optional() }).optional(),
+});
+
+const patchCampaignSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  objective: z.string().trim().min(1).max(80).optional(),
+  budget: budgetSchema.optional(),
+  targeting: z.record(z.string(), z.unknown()).optional(),
+  schedule: z.object({ startDate: z.string().min(1), endDate: z.string().min(1).optional() }).nullable().optional(),
+  status: z.enum(["draft", "pending_review", "active", "paused", "completed"]).optional(),
+});
+
 /** POST /ads/campaigns — create campaign (draft, editors only) */
 router.post("/campaigns", requireWriteAccess, requirePermission("campaigns.create"), async (req, res) => {
-  const body = req.body ?? {};
-  const { clientId, connectionId, name, objective, budget, targeting, schedule } = body as {
-    clientId: string;
-    connectionId: string;
-    name: string;
-    objective: string;
-    budget: { daily?: number; lifetime?: number; currency: string };
-    targeting: Record<string, unknown>;
-    schedule?: { startDate: string; endDate?: string };
-  };
-  if (!clientId || !connectionId || !name || !objective) {
-    return res.status(400).json({ error: "clientId, connectionId, name, objective required" });
+  const parsed = createCampaignSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid campaign", code: "INVALID_BODY" });
   }
+  const { clientId, connectionId, name, objective, budget, targeting, schedule } = parsed.data;
   const allowed = await verifyClientAccess(req.user!, clientId);
   if (!allowed) return res.status(403).json({ error: "Forbidden" });
   const conn = await prisma.platformConnection.findFirst({
@@ -35,20 +55,28 @@ router.post("/campaigns", requireWriteAccess, requirePermission("campaigns.creat
   });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
   if (!supportsAdLaunch(conn.platform)) return res.status(400).json(ADS_PLATFORM_UNSUPPORTED);
+  const level = adLevelFor(conn.platform);
+  const hasBudget = Boolean((budget?.daily && budget.daily > 0) || (budget?.lifetime && budget.lifetime > 0));
+  if (level === "campaign" && !hasBudget) {
+    return res.status(400).json({
+      error: "A daily or lifetime budget is required",
+      code: "BUDGET_REQUIRED",
+    });
+  }
   const campaign = await prisma.adCampaign.create({
     data: {
       clientId,
       connectionId,
       platform: conn.platform,
       name,
-      objective,
+      objective: mapAdObjective(conn.platform, objective),
       budget: budget ?? { currency: "USD" },
       targeting: (targeting ?? {}) as Prisma.InputJsonValue,
       schedule: schedule ? (schedule as object) : undefined,
       status: "draft",
     },
   });
-  res.status(201).json(campaign);
+  res.status(201).json({ ...campaign, adLevel: level });
 });
 
 /** GET /ads/campaigns — list campaigns */
@@ -114,18 +142,39 @@ router.get("/campaigns/:id", async (req, res) => {
 /** PATCH /ads/campaigns/:id — update campaign (editors only) */
 router.patch("/campaigns/:id", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
-  const campaign = await prisma.adCampaign.findUnique({ where: { id } });
+  const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
   const allowedPatch = await verifyClientAccess(req.user!, campaign.clientId);
   if (!allowedPatch) return res.status(403).json({ error: "Forbidden" });
-  const body = req.body ?? {};
+  const parsed = patchCampaignSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid campaign", code: "INVALID_BODY" });
+  }
+  const body = parsed.data;
+  const remoteBudget = Boolean(body.budget && (body.budget.daily !== undefined || body.budget.lifetime !== undefined));
+  if (campaign.platformCampaignId && campaign.connection && (body.name !== undefined || remoteBudget)) {
+    const adapter = getAdapter(campaign.platform);
+    if (adapter?.updateCampaign) {
+      try {
+        const fresh = await ensureFreshConnection(campaign.connection);
+        await adapter.updateCampaign(connectionForAdapter(fresh), campaign.platformCampaignId, {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(remoteBudget && body.budget ? { budget: body.budget } : {}),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Campaign update failed";
+        svcLog.warn("[ads/patch] platform update failed:", message);
+        return res.status(502).json({ error: message, code: "UPDATE_FAILED" });
+      }
+    }
+  }
   const data: Record<string, unknown> = {};
   if (body.name !== undefined) data.name = body.name;
-  if (body.objective !== undefined) data.objective = body.objective;
+  if (body.objective !== undefined) data.objective = mapAdObjective(campaign.platform ?? "", body.objective);
   if (body.budget !== undefined) data.budget = body.budget;
   if (body.targeting !== undefined) data.targeting = body.targeting;
   if (body.schedule !== undefined) data.schedule = body.schedule;
-  if (body.status !== undefined && ["draft", "pending_review", "active", "paused", "completed"].includes(body.status)) data.status = body.status;
+  if (body.status !== undefined) data.status = body.status;
   const updated = await prisma.adCampaign.update({
     where: { id },
     data: data as any,
@@ -174,10 +223,23 @@ router.post("/campaigns/:id/launch", requireWriteAccess, requirePermission("camp
 /** POST /ads/campaigns/:id/pause — pause campaign (editors only) */
 router.post("/campaigns/:id/pause", requireWriteAccess, async (req, res) => {
   const id = req.params.id;
-  const campaign = await prisma.adCampaign.findUnique({ where: { id } });
+  const campaign = await prisma.adCampaign.findUnique({ where: { id }, include: { connection: true } });
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
   const allowedPause = await verifyClientAccess(req.user!, campaign.clientId);
   if (!allowedPause) return res.status(403).json({ error: "Forbidden" });
+  if (campaign.platformCampaignId) {
+    const adapter = getAdapter(campaign.platform);
+    if (adapter?.pauseCampaign) {
+      try {
+        const fresh = await ensureFreshConnection(campaign.connection);
+        await adapter.pauseCampaign(connectionForAdapter(fresh), campaign.platformCampaignId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Pause failed";
+        svcLog.warn("[ads/pause] platform pause failed:", message);
+        return res.status(502).json({ error: message, code: "PAUSE_FAILED" });
+      }
+    }
+  }
   await prisma.adCampaign.update({
     where: { id },
     data: { status: "paused" },

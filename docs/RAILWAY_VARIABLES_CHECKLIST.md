@@ -156,6 +156,10 @@ A valid key returns JSON with `items` or a structured `error` (e.g. quota exceed
 
 **Optional:** `CLAUDE_API_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL_FROM`, `META_APP_ID`, `META_WEBHOOK_VERIFY_TOKEN`, `TWITTER_CLIENT_ID`, `TWITTER_CONSUMER_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
 
+**Paid ads (optional, social-service):** `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID`, `GOOGLE_ADS_REDIRECT_URI`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_SECRET`, `TIKTOK_ADS_REDIRECT_URI`. Google and TikTok stay hidden in the dashboard until `NEXT_PUBLIC_ENABLE_ADS_GOOGLE` / `NEXT_PUBLIC_ENABLE_ADS_TIKTOK` are `true`. Live launch needs an approved Google Ads developer token and test account, and an approved TikTok Marketing API app with a sandbox advertiser. Checklist: [PAID_ADS_VERIFICATION.md](./PAID_ADS_VERIFICATION.md).
+
+**Ad metrics sync:** `POST /internal/cron/ad-sync` on **clients-service** (header `x-internal-token`) asks **social-service** to enqueue a metrics refresh for every active or paused campaign that already has a platform id. Schedule it about every 6 hours. Helper: `./scripts/trigger-ad-sync-cron.sh`.
+
 **Pulse marketing chatbot:** See [WHATSAPP_PULSE_LEADS_WEBHOOK.md](./WHATSAPP_PULSE_LEADS_WEBHOOK.md) for the full WhatsApp → social-service → clients-service flow.
 
 ---
