@@ -28,6 +28,18 @@ export function getAdapter(platform: string): PlatformAdapter | null {
   return adapters[platform.toLowerCase()] ?? null;
 }
 
+/** True when the platform adapter can create paid campaigns (currently Meta: facebook/instagram). */
+export function supportsAdLaunch(platform: string | null | undefined): boolean {
+  if (!platform) return false;
+  return typeof getAdapter(platform)?.createCampaign === "function";
+}
+
+export const ADS_PLATFORM_UNSUPPORTED = {
+  error: "Paid campaigns are not supported for this platform yet",
+  detail: "Ad campaigns can currently be launched on Meta (Facebook and Instagram) connections only.",
+  code: "ADS_PLATFORM_UNSUPPORTED",
+} as const;
+
 /** UI connection rows aligned with Channels tab — OAuth wiring per deployment. */
 const CONNECTION_UI_PLATFORM_IDS = [
   "facebook",

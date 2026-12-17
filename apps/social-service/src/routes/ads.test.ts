@@ -154,6 +154,24 @@ describe("Ads Routes", () => {
       expect(res.body.error).toBe("Connection not found");
     });
 
+    it.each(["tiktok", "linkedin", "youtube", "twitter"])(
+      "rejects campaigns on %s connections (no ad launch adapter)",
+      async (platform) => {
+        mockPrisma.platformConnection.findFirst.mockResolvedValueOnce({ id: "conn-1", platform });
+
+        const res = await request(app).post("/ads/campaigns").send({
+          clientId: "c1",
+          connectionId: "conn-1",
+          name: "Test",
+          objective: "engagement",
+        });
+
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("ADS_PLATFORM_UNSUPPORTED");
+        expect(mockPrisma.adCampaign.create).not.toHaveBeenCalled();
+      },
+    );
+
     it("creates campaign successfully and returns 201", async () => {
       const campaign = { id: "camp-1", name: "Test", status: "draft" };
       mockPrisma.platformConnection.findFirst.mockResolvedValueOnce({
@@ -352,11 +370,29 @@ describe("Ads Routes", () => {
       expect(res.body.error).toContain("draft or paused");
     });
 
+    it("rejects launch requests for platforms without ad support before creating an approval", async () => {
+      mockPrisma.adCampaign.findUnique.mockResolvedValueOnce({
+        id: "camp-1",
+        clientId: "c1",
+        status: "draft",
+        platform: "tiktok",
+        connection: {},
+      });
+
+      const res = await request(app).post("/ads/campaigns/camp-1/launch");
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("ADS_PLATFORM_UNSUPPORTED");
+      expect(mockInternalFetch).not.toHaveBeenCalled();
+      expect(mockPrisma.adCampaign.update).not.toHaveBeenCalled();
+    });
+
     it("creates approval request and sets pending_review", async () => {
       mockPrisma.adCampaign.findUnique.mockResolvedValueOnce({
         id: "camp-1",
         clientId: "c1",
         status: "draft",
+        platform: "facebook",
         connection: {},
       });
       mockInternalFetch.mockResolvedValueOnce({
@@ -388,6 +424,7 @@ describe("Ads Routes", () => {
         id: "camp-1",
         clientId: "c1",
         status: "paused",
+        platform: "instagram",
         connection: {},
       });
       mockInternalFetch.mockResolvedValueOnce({

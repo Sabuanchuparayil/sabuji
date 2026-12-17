@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { brandWorkspacePath } from '@/lib/client-workspace-routes';
 import { useAnalyticsPageData } from '@/app/dashboard/[clientId]/analytics/useAnalyticsPageData';
 import { ReportsExportSection } from '@/app/dashboard/[clientId]/analytics/ReportsExportSection';
 
@@ -25,7 +26,7 @@ export function BrandReportsTab({ clientId }: { clientId: string }) {
           <p className="text-sm text-slate-600 dark:text-slate-400">Exports honor the analytics date range picker on the Analytics page.</p>
         </div>
         <Link
-          href={`/dashboard/${clientId}/analytics`}
+          href={brandWorkspacePath(clientId, 'channels', 'analytics')}
           className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
         >
           Full analytics →

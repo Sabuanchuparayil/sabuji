@@ -163,9 +163,10 @@ router.post("/ads/campaigns/:id/launch", async (req, res) => {
     }
   }
 
-  const adapter = (await import("../platforms")).getAdapter(campaign.platform);
-  if (!adapter || !("createCampaign" in adapter) || typeof (adapter as any).createCampaign !== "function") {
-    return res.status(501).json({ error: "Ad launch not yet implemented for this platform" });
+  const platforms = await import("../platforms");
+  const adapter = platforms.getAdapter(campaign.platform);
+  if (!adapter || !platforms.supportsAdLaunch(campaign.platform)) {
+    return res.status(400).json(platforms.ADS_PLATFORM_UNSUPPORTED);
   }
 
   // Create launch attempt record for idempotency (handle race condition on unique constraint)

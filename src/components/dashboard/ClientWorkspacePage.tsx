@@ -20,6 +20,8 @@ import { clientMayRunPulseUi } from '@/lib/pulse-gate';
 import type { Client, Section, SubTab } from '@/types/client-detail';
 import { brandWorkspacePath, parseWorkspaceSegments } from '@/lib/client-workspace-routes';
 import { BrandWorkspaceShell } from '@/components/dashboard/BrandWorkspaceShell';
+import { BrandAnalyticsPanel } from '@/app/dashboard/[clientId]/analytics/BrandAnalyticsPanel';
+import { BrandTrendsPanel } from '@/app/dashboard/[clientId]/trends/BrandTrendsPanel';
 import { buildAiImageBrandHint } from '@/lib/build-ai-image-brand-hint';
 import { useConfirm } from '@/hooks/use-confirm';
 import type { OutboxItem } from '@/components/content/PublishOutbox';
@@ -633,32 +635,8 @@ export function ClientWorkspacePage({ workspace }: { workspace?: string[] }) {
             {(subTab === 'overview' || subTab === 'connections') && <ConnectionsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'campaigns' && <CampaignsTab clientId={clientId} canEdit={canEdit} />}
             {subTab === 'campaign-planner' && <CampaignRequirementsTab clientId={clientId} canEdit={canEdit} />}
-            {subTab === 'trends' && (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">Trend intelligence</h2>
-                <p className="text-slate-600 dark:text-slate-300 text-sm mb-4">Industry and content trends for this brand (requires connected accounts where applicable).</p>
-                <Link href={`/dashboard/${clientId}/trends`} className="text-indigo-600 hover:underline font-medium">Open trends workspace &rarr;</Link>
-              </div>
-            )}
-            {subTab === 'analytics' && (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Analytics</h2>
-                <Link href={`/dashboard/${clientId}/analytics`} className="text-indigo-600 hover:underline font-medium">View full analytics dashboard &rarr;</Link>
-                {client.performanceMetrics && client.performanceMetrics.length > 0 ? (
-                  <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
-                    {client.performanceMetrics.slice(0, 4).map((m, i) => (
-                      <div key={i} className="p-4 bg-slate-50 dark:bg-slate-950 rounded-xl">
-                        <p className="text-sm text-slate-500 dark:text-slate-400">{m.platform}</p>
-                        <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{m.impressions.toLocaleString()}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">{m.engagements} engagements</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-slate-400 dark:text-slate-500 mt-4 text-sm">No performance data yet. Connect a platform to start tracking.</p>
-                )}
-              </div>
-            )}
+            {subTab === 'trends' && <BrandTrendsPanel clientId={clientId} />}
+            {subTab === 'analytics' && <BrandAnalyticsPanel clientId={clientId} />}
           </div>
         )}
 

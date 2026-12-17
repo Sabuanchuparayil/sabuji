@@ -2,6 +2,7 @@ import type { Queue } from "bullmq";
 import { Router } from "express";
 import {
   redisEnabled,
+  redisReady,
   publishQueue,
   insightsQueue,
   trendQueue,
@@ -36,27 +37,44 @@ router.get("/queue-status", async (_req, res) => {
     { name: "ad-sync", queue: adSyncQueue as Queue },
   ];
 
-  const queues = await Promise.all(
-    pairs.map(async ({ name, queue }) => {
-      const c = await queue.getJobCounts("wait", "active", "completed", "failed", "delayed", "paused");
-      return {
-        name,
-        mode: "redis" as const,
-        waiting: c.wait,
-        active: c.active,
-        completed: c.completed,
-        failed: c.failed,
-        delayed: c.delayed,
-        paused: c.paused,
-      };
-    })
-  );
+  if (!redisReady()) {
+    return res.json({
+      mode: "degraded",
+      redis: false,
+      queues: pairs.map(({ name }) => ({ name, mode: "inline" })),
+      message: "Redis is unreachable; new jobs run in-process until it reconnects",
+    });
+  }
 
-  res.json({
-    mode: "redis",
-    redis: true,
-    queues,
-  });
+  try {
+    const queues = await Promise.all(
+      pairs.map(async ({ name, queue }) => {
+        const c = await queue.getJobCounts("wait", "active", "completed", "failed", "delayed", "paused");
+        return {
+          name,
+          mode: "redis" as const,
+          waiting: c.wait,
+          active: c.active,
+          completed: c.completed,
+          failed: c.failed,
+          delayed: c.delayed,
+          paused: c.paused,
+        };
+      })
+    );
+
+    res.json({
+      mode: "redis",
+      redis: true,
+      queues,
+    });
+  } catch (e) {
+    res.status(503).json({
+      mode: "degraded",
+      redis: false,
+      error: e instanceof Error ? e.message : "Queue metrics unavailable",
+    });
+  }
 });
 
 /** GET /worker-health — process + queue mode summary */
@@ -65,6 +83,7 @@ router.get("/worker-health", (_req, res) => {
     service: "social",
     uptimeSeconds: Math.floor(process.uptime()),
     redisEnabled,
+    redisReady: redisReady(),
     workersRunning: redisEnabled,
     workerTypes: redisEnabled
       ? ["publish", "trends", "insights", "token-refresh", "ad-sync"]

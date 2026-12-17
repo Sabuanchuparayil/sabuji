@@ -16,7 +16,7 @@ export async function register(): Promise<void> {
     }
     if (!config.ok) {
       console.error(
-        `[production-config] bff: missing required env vars: ${config.errors.join(", ")}`
+        `[production-config] bff: missing: ${config.errors.join(", ") || "none"}; invalid: ${config.invalid.join("; ") || "none"}`
       );
       process.exit(1);
     }

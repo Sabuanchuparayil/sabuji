@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { notify } from "@/lib/notify";
 import { useDashboardFetch } from "@/app/dashboard/DashboardTokenProvider";
 import { messageFromApi, toastApiError } from "@/lib/errors";
@@ -183,10 +182,7 @@ export function CampaignsTab({ clientId, canEdit = true }: { clientId: string; c
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-100">Campaign Command</h2>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
-              Create and manage ad campaigns. Campaigns require brand approval before launch.{" "}
-              <Link href={`/dashboard/${clientId}/campaigns`} className="text-indigo-600 hover:underline font-medium">
-                Open full-page view
-              </Link>
+              Create and manage ad campaigns. Campaigns require brand approval before launch.
             </p>
           </div>
           {canEdit && adSupportedConnections.length > 0 && (

@@ -5,7 +5,7 @@ import { requireAuth, requireAgencyOrPortal, requireWriteAccess, requirePermissi
 import { prisma } from "../lib/db";
 import { verifyClientAccess } from "../lib/verify-client-access";
 import { connectionForAdapter } from "../lib/adapter-connection";
-import { getAdapter } from "../platforms";
+import { ADS_PLATFORM_UNSUPPORTED, getAdapter, supportsAdLaunch } from "../platforms";
 import { adSetsRoutes } from "./ad-sets";
 import { adCreativesRoutes } from "./ad-creatives";
 
@@ -34,6 +34,7 @@ router.post("/campaigns", requireWriteAccess, requirePermission("campaigns.creat
     where: { id: connectionId, clientId },
   });
   if (!conn) return res.status(404).json({ error: "Connection not found" });
+  if (!supportsAdLaunch(conn.platform)) return res.status(400).json(ADS_PLATFORM_UNSUPPORTED);
   const campaign = await prisma.adCampaign.create({
     data: {
       clientId,
@@ -142,6 +143,7 @@ router.post("/campaigns/:id/launch", requireWriteAccess, requirePermission("camp
   if (campaign.status !== "draft" && campaign.status !== "paused") {
     return res.status(400).json({ error: "Campaign must be draft or paused to launch" });
   }
+  if (!supportsAdLaunch(campaign.platform)) return res.status(400).json(ADS_PLATFORM_UNSUPPORTED);
   const userId = req.user!.sub ?? req.user!.id;
   if (!userId) return res.status(401).json({ error: "User ID missing from session" });
   const { internalFetch } = await import("../lib/internal-fetch");

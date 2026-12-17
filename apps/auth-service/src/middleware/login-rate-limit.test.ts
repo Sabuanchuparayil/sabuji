@@ -1,6 +1,18 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import type { Request, Response } from "express";
 import { loginRateLimit, resetLoginRateLimitStore } from "./login-rate-limit";
+
+// These assertions cover the synchronous in-memory limiter; with REDIS_URL set the shared
+// limiter switches to Redis and calls next() asynchronously.
+const originalRedisUrl = vi.hoisted(() => {
+  const value = process.env.REDIS_URL;
+  delete process.env.REDIS_URL;
+  return value;
+});
+
+afterAll(() => {
+  if (originalRedisUrl !== undefined) process.env.REDIS_URL = originalRedisUrl;
+});
 
 describe("loginRateLimit", () => {
   beforeEach(() => {

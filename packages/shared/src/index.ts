@@ -62,7 +62,7 @@ export { validateRequired, validateEmail, validateLength, validatePagination, va
 export { enableGracefulShutdown } from "./graceful-shutdown";
 export { CircuitBreaker, getCircuitBreaker } from "./circuit-breaker";
 export { requestTimeout, extendRequestTimeout } from "./request-timeout";
-export { assertProductionConfig, validateProductionConfig, type ProductionConfigResult, type ServiceScope } from "./production-config";
+export { assertProductionConfig, validateProductionConfig, SERVICE_SCOPES, type ProductionConfigResult, type ServiceScope } from "./production-config";
 export { internalFetch, type InternalFetchOptions } from "./internal-fetch";
 export { DEFAULT_PULSE_AGENT_NAMES } from "./pulse-defaults";
 

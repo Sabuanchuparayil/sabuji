@@ -5,6 +5,7 @@
     "buildCommand": "pnpm install && pnpm exec prisma generate && pnpm exec next build"
   },
   "deploy": {
+    "preDeployCommand": ["node scripts/validate-env.mjs bff"],
     "startCommand": "/bin/sh -c \"if [ -f prisma/schema.prisma ]; then echo '[migrate] prisma migrate deploy'; npx prisma migrate deploy --schema=prisma/schema.prisma || { echo '[migrate] retry after 2s'; sleep 2; npx prisma migrate deploy --schema=prisma/schema.prisma; }; fi; if [ -f dist/index.js ]; then exec node dist/index.js; else exec pnpm exec next start -p ${PORT:-3000}; fi\"",
     "healthcheckPath": "/health",
     "healthcheckTimeout": 120
