@@ -5,7 +5,7 @@ import { AudienceSwitch } from "@/components/marketing/business/AudienceSwitch";
 import { BusinessPricingContent } from "@/components/marketing/business/BusinessPricingContent";
 import { BUSINESS_TRIAL_DAYS } from "@/lib/business-product";
 
-const DESCRIPTION = `Sabuji Social OS pricing for a single business: Growth, Scale and Pro plans with regional pricing, monthly add-ons and pay-as-you-go packs. ${BUSINESS_TRIAL_DAYS}-day free trial, no card.`;
+const DESCRIPTION = `Sabuji Social OS pricing for a single business: Growth, Scale and Pro plans with one price worldwide, monthly add-ons and pay-as-you-go packs. ${BUSINESS_TRIAL_DAYS}-day free trial, no card.`;
 
 export const metadata: Metadata = {
   title: "Business Pricing",
@@ -20,8 +20,8 @@ export const metadata: Metadata = {
 
 const FAQ = [
   {
-    q: "What is regional pricing?",
-    a: "Prices are adjusted to purchasing power where you do business (Zones A, B and C). Every zone gets the same features.",
+    q: "Is the price the same in every country?",
+    a: "Yes. Growth, Scale and Pro are one price worldwide. Annual billing saves about 20%.",
   },
   {
     q: "How does the free trial work?",
@@ -61,7 +61,7 @@ export default function BusinessPricingPage() {
             Try Scale free for {BUSINESS_TRIAL_DAYS} days.
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-[17px]" style={{ color: "var(--muted-foreground)" }}>
-            No card to start. Prices are adjusted for where you do business, with the same features everywhere.
+            No card to start. One price for every country. Annual billing saves about 20%.
           </p>
         </div>
 

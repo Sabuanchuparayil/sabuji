@@ -16,8 +16,8 @@ type State = {
 };
 
 /**
- * Fetched in the browser so app.sabujipro.com can price for the visitor's own region.
- * Checkout re-checks the region, so this only affects what is displayed.
+ * Fetched in the browser from the Social OS catalog. Zone pricing is suspended,
+ * so only the worldwide Zone A list is shown. A regional feed is ignored.
  */
 export function useBusinessCatalog(): State {
   const [state, setState] = useState<State>({
@@ -37,6 +37,7 @@ export function useBusinessCatalog(): State {
         if (!res.ok) throw new Error(`catalog ${res.status}`);
         const parsed = parseBusinessCatalog(await res.json());
         if (!parsed) throw new Error("catalog shape changed");
+        if (parsed.zone !== "A") throw new Error("catalog zone is not the launch price");
         setState({ catalog: parsed, loading: false, usingFallback: false });
       } catch (error) {
         if (controller.signal.aborted) return;

@@ -7,7 +7,8 @@ export const BUSINESS_APP_URL = "https://app.sabujipro.com";
 export const BUSINESS_SIGNUP_URL = `${BUSINESS_APP_URL}/signup`;
 export const BUSINESS_LOGIN_URL = `${BUSINESS_APP_URL}/login`;
 export const BUSINESS_PULSE_URL = `${BUSINESS_APP_URL}/pulse`;
-export const BUSINESS_CATALOG_URL = `${BUSINESS_APP_URL}/api/public/plans`;
+/** Zone pricing is suspended for launch, so the marketing site always asks for the worldwide list price. */
+export const BUSINESS_CATALOG_URL = `${BUSINESS_APP_URL}/api/public/plans?zone=A`;
 export const BUSINESS_TRIAL_DAYS = 14;
 export const BUSINESS_TRIAL_PLAN_NAME = "Scale";
 /** Mirrors TRIAL_LIMITS in the Social OS app: the no-card trial caps outreach. */
@@ -190,10 +191,4 @@ export const formatCatalogPrice = (value: CatalogPrice | null): string => {
   if (value.interval === "month") return `${text}/mo`;
   if (value.interval === "year") return `${text}/yr`;
   return text;
-};
-
-export const BUSINESS_ZONE_LABELS: Record<BusinessCatalog["zone"], string> = {
-  A: "Standard pricing",
-  B: "Adjusted for mid-PPP regions",
-  C: "Emerging market pricing",
 };

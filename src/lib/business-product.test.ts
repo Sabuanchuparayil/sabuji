@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BUSINESS_CATALOG_FALLBACK,
+  BUSINESS_CATALOG_URL,
   businessSignupUrl,
   formatCatalogPrice,
   parseBusinessCatalog,
@@ -30,6 +31,14 @@ describe("formatCatalogPrice", () => {
     expect(formatCatalogPrice({ amount: 37400, currency: "usd", available: true, interval: "year" })).toBe("$374/yr");
     expect(formatCatalogPrice({ amount: 10, currency: "usd", available: true, interval: null })).toBe("$0.10");
     expect(formatCatalogPrice(null)).toBe("—");
+  });
+});
+
+describe("launch catalog", () => {
+  it("asks the business app for the worldwide list price", () => {
+    expect(BUSINESS_CATALOG_URL).toBe("https://app.sabujipro.com/api/public/plans?zone=A");
+    expect(BUSINESS_CATALOG_FALLBACK.zone).toBe("A");
+    expect(BUSINESS_CATALOG_FALLBACK.plans.map((plan) => plan.monthly?.amount)).toEqual([3900, 8900, 14900]);
   });
 });
 
