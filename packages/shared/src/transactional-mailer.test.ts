@@ -64,7 +64,18 @@ describe("resolveMailerConfig", () => {
   it("is not ready without a mailer key", async () => {
     const cfg = await resolveMailerConfig(resolver({ EMAIL_FROM: "a@b.com" }));
     expect(cfg.ready).toBe(false);
-    expect(cfg.missing.join(" ")).toMatch(/PLUNK_API_KEY/);
+    expect(cfg.missing.join(" ")).toMatch(/RESEND_API_KEY/);
+  });
+
+  it("is ready when Resend is configured", async () => {
+    const cfg = await resolveMailerConfig(
+      resolver({
+        RESEND_API_KEY: "re_test_key_value",
+        EMAIL_FROM: "Sabuji <noreply@sabujipro.com>",
+      }),
+    );
+    expect(cfg.ready).toBe(true);
+    expect(cfg.resendApiKey).toBe("re_test_key_value");
   });
 });
 
@@ -76,6 +87,9 @@ describe("sendTransactionalEmail", () => {
       "fetch",
       vi.fn(async (url: string | URL) => {
         const href = String(url);
+        if (href.includes("api.resend.com")) {
+          return new Response(JSON.stringify({ message: "invalid api key" }), { status: 401 });
+        }
         if (href.includes("brevo.com")) {
           return new Response(JSON.stringify({ message: "unauthorized" }), { status: 401 });
         }
@@ -94,6 +108,7 @@ describe("sendTransactionalEmail", () => {
   it("falls back to Plunk when Brevo is missing", async () => {
     const result = await sendTransactionalEmail(
       {
+        resendApiKey: null,
         brevoApiKey: null,
         plunkApiKey: "sk_test",
         plunkBaseUrl: null,
@@ -126,6 +141,7 @@ describe("sendTransactionalEmail", () => {
 
     const result = await sendTransactionalEmail(
       {
+        resendApiKey: null,
         brevoApiKey: null,
         plunkApiKey: "sk_test",
         plunkBaseUrl: null,
@@ -138,5 +154,38 @@ describe("sendTransactionalEmail", () => {
     );
     expect(result.ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends through Resend first when the key is set", async () => {
+    const fetchMock = vi.fn(async (url: string | URL, _init?: RequestInit) => {
+      if (String(url).includes("api.resend.com")) {
+        return new Response(JSON.stringify({ id: "re_msg_1" }), { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await sendTransactionalEmail(
+      {
+        resendApiKey: "re_test",
+        brevoApiKey: "brevo",
+        plunkApiKey: "plunk",
+        plunkBaseUrl: null,
+        from: "Sabuji <noreply@sabujipro.com>",
+        brand: "Sabuji",
+        ready: true,
+        missing: [],
+      },
+      { to: "user@example.com", subject: "Code", html: "<p>1</p>" },
+    );
+    expect(result).toMatchObject({ ok: true, provider: "resend", id: "re_msg_1" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      from?: string;
+      to?: string[];
+    };
+    expect(body.from).toBe("Sabuji <noreply@sabujipro.com>");
+    expect(body.to).toEqual(["user@example.com"]);
   });
 });

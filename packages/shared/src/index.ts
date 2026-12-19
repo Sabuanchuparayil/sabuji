@@ -12,6 +12,12 @@ export {
   type BrevoSendResult,
 } from "./brevo-email";
 export {
+  sendResendTransactional,
+  probeResendApiKey,
+  type ResendSendInput,
+  type ResendSendResult,
+} from "./resend-email";
+export {
   sendPlunkTransactional,
   probePlunkApiKey,
   resolvePlunkSendUrl,

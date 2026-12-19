@@ -890,7 +890,8 @@ const SETTINGS_ALLOWLIST = new Set([
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_SCOPES",
-  /** Email transport (Brevo and/or Plunk) */
+  /** Email transport (Resend, then Brevo, then Plunk) */
+  "RESEND_API_KEY",
   "BREVO_API_KEY",
   "PLUNK_API_KEY",
   "PLUNK_API_BASE_URL",

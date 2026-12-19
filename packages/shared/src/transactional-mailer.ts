@@ -1,5 +1,6 @@
 import { sendBrevoTransactional, type BrevoSendResult } from "./brevo-email";
 import { sendPlunkTransactional } from "./plunk-email";
+import { sendResendTransactional } from "./resend-email";
 import {
   defaultTransactionalFromHeader,
   sanitizeTransactionalFrom,
@@ -7,6 +8,7 @@ import {
 
 /** Settings the mailer reads via each service's `resolveSetting`. */
 export const TRANSACTIONAL_MAILER_SETTING_KEYS = [
+  "RESEND_API_KEY",
   "BREVO_API_KEY",
   "PLUNK_API_KEY",
   "PLUNK_API_BASE_URL",
@@ -18,6 +20,7 @@ export const TRANSACTIONAL_MAILER_SETTING_KEYS = [
 export type SettingResolver = (key: string) => Promise<string | null>;
 
 export type MailerConfig = {
+  resendApiKey: string | null;
   brevoApiKey: string | null;
   plunkApiKey: string | null;
   plunkBaseUrl: string | null;
@@ -36,7 +39,7 @@ export type TransactionalSendInput = {
 };
 
 export type TransactionalSendResult = BrevoSendResult & {
-  provider?: "brevo" | "plunk";
+  provider?: "resend" | "brevo" | "plunk";
 };
 
 function firstTrimmed(...values: Array<string | null | undefined>): string | null {
@@ -48,9 +51,8 @@ function firstTrimmed(...values: Array<string | null | undefined>): string | nul
 }
 
 export async function resolveMailerConfig(resolveSetting: SettingResolver): Promise<MailerConfig> {
-  const [brevoApiKey, plunkApiKey, plunkBaseUrl, emailFrom, notifyFrom, platformName] = await Promise.all(
-    TRANSACTIONAL_MAILER_SETTING_KEYS.map((k) => resolveSetting(k))
-  );
+  const [resendApiKey, brevoApiKey, plunkApiKey, plunkBaseUrl, emailFrom, notifyFrom, platformName] =
+    await Promise.all(TRANSACTIONAL_MAILER_SETTING_KEYS.map((k) => resolveSetting(k)));
 
   const from = sanitizeTransactionalFrom(
     firstTrimmed(
@@ -64,26 +66,28 @@ export async function resolveMailerConfig(resolveSetting: SettingResolver): Prom
   );
   const brand =
     firstTrimmed(platformName, process.env.NEUTRAL_PLATFORM_NAME, process.env.DEFAULT_PLATFORM_NAME) || "Sabuji";
+  const resend = firstTrimmed(resendApiKey, process.env.RESEND_API_KEY);
   const brevo = firstTrimmed(brevoApiKey);
   const plunk = firstTrimmed(plunkApiKey);
   const missing: string[] = [];
-  if (!brevo && !plunk) missing.push("BREVO_API_KEY or PLUNK_API_KEY");
+  if (!resend && !brevo && !plunk) missing.push("RESEND_API_KEY, BREVO_API_KEY or PLUNK_API_KEY");
   if (!from) missing.push("EMAIL_FROM");
 
   return {
+    resendApiKey: resend,
     brevoApiKey: brevo,
     plunkApiKey: plunk,
     plunkBaseUrl: firstTrimmed(plunkBaseUrl),
     from,
     brand,
-    ready: Boolean((brevo || plunk) && from),
+    ready: Boolean((resend || brevo || plunk) && from),
     missing,
   };
 }
 
 /**
- * Send via Brevo when configured, otherwise Plunk.
- * If Brevo is configured but the API call fails, Plunk is tried next.
+ * Send via Resend when configured, then Brevo, then Plunk.
+ * A failed provider falls through to the next configured one.
  */
 export async function sendTransactionalEmail(
   config: MailerConfig,
@@ -94,6 +98,21 @@ export async function sendTransactionalEmail(
   }
 
   const errors: string[] = [];
+
+  if (config.resendApiKey) {
+    const resend = await sendResendTransactional({
+      apiKey: config.resendApiKey,
+      from: config.from,
+      fromName: config.brand,
+      to: input.to,
+      subject: input.subject,
+      html: input.html,
+      replyTo: input.replyTo,
+      headers: input.headers,
+    });
+    if (resend.ok) return { ...resend, provider: "resend" };
+    errors.push(`resend: ${resend.error ?? "failed"}`);
+  }
 
   if (config.brevoApiKey) {
     const brevo = await sendBrevoTransactional({
@@ -125,8 +144,8 @@ export async function sendTransactionalEmail(
     errors.push(`plunk: ${plunk.error ?? "failed"}`);
   }
 
-  if (!config.brevoApiKey && !config.plunkApiKey) {
-    return { ok: false, error: "BREVO_API_KEY or PLUNK_API_KEY missing", status: 0 };
+  if (!config.resendApiKey && !config.brevoApiKey && !config.plunkApiKey) {
+    return { ok: false, error: "RESEND_API_KEY, BREVO_API_KEY or PLUNK_API_KEY missing", status: 0 };
   }
 
   return {

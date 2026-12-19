@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { svcLog, probeBrevoApiKey, probePlunkApiKey, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
+import { svcLog, probeBrevoApiKey, probePlunkApiKey, probeResendApiKey, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "../generated/platform-client/client";
 import { requireAuth, requirePlatformAdmin } from "../middleware/tenant";
@@ -1166,6 +1166,7 @@ router.get("/integrations", async (_req, res) => {
   const has = (key: string) => dbKeys.has(key) || !!(process.env[key]?.trim());
 
   const platform = {
+    resend: { configured: has("RESEND_API_KEY"), label: "Email (Resend)" },
     brevo: { configured: has("BREVO_API_KEY"), label: "Email (Brevo)" },
     plunk: { configured: has("PLUNK_API_KEY"), label: "Email (Plunk)" },
     stripe: { configured: has("STRIPE_SECRET_KEY"), label: "Billing (Stripe)" },
@@ -1231,8 +1232,9 @@ router.post("/integrations/test", async (req, res) => {
   const { integration } = req.body ?? {};
   const results: Array<{ name: string; status: "ok" | "error" | "not_configured"; message?: string }> = [];
 
-  if (!integration || integration === "brevo" || integration === "plunk") {
-    const [brevoKey, plunkKey, plunkBase, emailFrom] = await Promise.all([
+  if (!integration || integration === "resend" || integration === "brevo" || integration === "plunk") {
+    const [resendKey, brevoKey, plunkKey, plunkBase, emailFrom] = await Promise.all([
+      resolveSetting("RESEND_API_KEY"),
       resolveSetting("BREVO_API_KEY"),
       resolveSetting("PLUNK_API_KEY"),
       resolveSetting("PLUNK_API_BASE_URL"),
@@ -1241,6 +1243,19 @@ router.post("/integrations/test", async (req, res) => {
     const fromWarning = !emailFrom
       ? "Warning: EMAIL_FROM is not set — emails will fail. Set it in Admin → API Settings."
       : undefined;
+
+    if (resendKey) {
+      const probe = await probeResendApiKey(resendKey);
+      if (!probe.ok) {
+        const message =
+          probe.status === 0
+            ? `Connection failed${probe.error ? `: ${probe.error}` : ""}`
+            : "Invalid Resend API key — check RESEND_API_KEY in Admin → API Settings.";
+        results.push({ name: "Email (Resend)", status: "error", message });
+      } else {
+        results.push({ name: "Email (Resend)", status: "ok", message: fromWarning });
+      }
+    }
 
     if (brevoKey) {
       const probe = await probeBrevoApiKey(brevoKey);
@@ -1268,11 +1283,11 @@ router.post("/integrations/test", async (req, res) => {
       }
     }
 
-    if (!brevoKey && !plunkKey) {
+    if (!resendKey && !brevoKey && !plunkKey) {
       results.push({
         name: "Email",
         status: "not_configured",
-        message: "Set BREVO_API_KEY or PLUNK_API_KEY in Admin → API Settings.",
+        message: "Set RESEND_API_KEY in Admin → API Settings.",
       });
     }
   }
@@ -1335,6 +1350,7 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   DATAFORSEO_LOGIN:     { label: "DataForSEO login (email)", category: "seo", envKey: "DATAFORSEO_LOGIN", service: "clients", sensitive: true },
   DATAFORSEO_PASSWORD:  { label: "DataForSEO password", category: "seo", envKey: "DATAFORSEO_PASSWORD", service: "clients", sensitive: true },
   META_AD_LIBRARY_TOKEN: { label: "Meta Marketing API token (Ad Library)", category: "social", envKey: "META_AD_LIBRARY_TOKEN", service: "social", sensitive: true },
+  RESEND_API_KEY:       { label: "Email Service (Resend) — API key", category: "platform", envKey: "RESEND_API_KEY", sensitive: true },
   BREVO_API_KEY:        { label: "Email Service (Brevo) — API key", category: "platform", envKey: "BREVO_API_KEY", sensitive: true },
   PLUNK_API_KEY:        { label: "Email Service (Plunk) — API key", category: "platform", envKey: "PLUNK_API_KEY", sensitive: true },
   PLUNK_API_BASE_URL:   { label: "Plunk API base URL (optional; default https://api.useplunk.com)", category: "platform", envKey: "PLUNK_API_BASE_URL" },
