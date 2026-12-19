@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useBusinessCatalog } from "@/hooks/useBusinessCatalog";
 import {
   BUSINESS_TRIAL_PLAN_NAME,
-  BUSINESS_ZONE_LABELS,
   formatCatalogPrice,
   type BusinessCatalogItem,
 } from "@/lib/business-product";
@@ -50,10 +49,10 @@ export function BusinessPricingContent({ showExtras = true }: { showExtras?: boo
       <div className="flex flex-col items-center gap-3">
         <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
           {loading
-            ? "Checking prices for your region…"
+            ? "Loading prices…"
             : usingFallback
-              ? "Showing standard prices. Your regional price is shown at sign-up."
-              : `${BUSINESS_ZONE_LABELS[catalog.zone]}${catalog.countryCode ? ` · ${catalog.countryCode}` : ""}`}
+              ? "Showing standard prices."
+              : "One price for every country."}
         </p>
         <div className="inline-flex rounded-full p-1" style={card} role="group" aria-label="Billing period">
           {[
