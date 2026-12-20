@@ -4,7 +4,7 @@ export const CREDIT_WEIGHTS: Record<string, number> = {
   strategy: 3,            // strategy generation is expensive (4000+ tokens)
   discovery_followups: 1,
   creatives_generate: 2,  // image generation is expensive
-  video_generate: 5,      // short AI video (Veo / Kling) — high provider cost
+  video_generate: 5,      // short AI video (fal LTX / Wan / Muse) — provider cost
   roi_generate: 2,
   voice_check: 1,
   brand_voice: 1,

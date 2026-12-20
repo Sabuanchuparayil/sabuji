@@ -365,7 +365,7 @@ export function MediaPicker({
 
       let outputCreativeId: string | null = null;
       let polls = 0;
-      /** ~20min at 3s interval — aligns with upstream Veo-style ceilings */
+      /** ~20min at 3s interval — aligns with long-running video job ceilings */
       const maxPolls = 450;
 
       for (;;) {

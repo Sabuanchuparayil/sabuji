@@ -14,6 +14,12 @@ const KEYS = [
   "DATAFORSEO_LOGIN",
   "DATAFORSEO_PASSWORD",
   "APP_URL",
+  "FAL_KEY",
+  "META_API_KEY",
+  "FAL_IMAGE_MODEL",
+  "FAL_VIDEO_MODEL",
+  "MUSE_IMAGE_MODEL",
+  "MUSE_VIDEO_MODEL",
 ] as const;
 
 async function fetchAll(): Promise<Record<string, string | null>> {

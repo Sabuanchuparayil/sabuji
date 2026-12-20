@@ -71,7 +71,7 @@ export async function executeVideoGeneration(ctx: VideoGenContext): Promise<{
   });
   const videoPrompt = appendVideoStyleToPrompt(ctx.prompt, asBrandKit(clientRow?.brandKit ?? null));
 
-  let result: { buffer: Buffer; source: "veo-2" | "kling" } | null;
+  let result: { buffer: Buffer; source: "ltx" | "wan" | "muse" } | null;
   try {
     result = await generateClientVideo({
       agencyId: ctx.agencyId,

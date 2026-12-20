@@ -198,7 +198,7 @@ model VideoGenerationJob {
   creditCost         Int      @default(0)
   outputCreativeId   String?
   errorMessage       String?  @db.Text
-  source             String?  // veo-2 | kling | ...
+  source             String?  // ltx | wan | muse | ...
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

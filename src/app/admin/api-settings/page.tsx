@@ -34,9 +34,20 @@ const AI_ACTIONS = [
     desc: `Post-confirm Q&A on ${CANONICAL_SITE_ORIGIN} — same fallback idea as Content`,
   },
   { id: "intelligence", label: "Intelligence / market analysis", desc: "AI-powered market analysis, SWOT, industry insights" },
-  { id: "image_generation", label: "Image generation", desc: "AI image creation (DALL·E, Imagen, Gemini multimodal)" },
-  { id: "video_generation", label: "Video generation", desc: "AI video creation (Google Veo, Kling AI)" },
+  { id: "image_generation", label: "Image generation", desc: "Meta Muse Image 2 and fal.ai (FLUX, Ideogram)" },
+  { id: "video_generation", label: "Video generation", desc: "fal.ai (LTX-2.3, Wan 2.6) and Meta Muse Video 2" },
 ] as const;
+
+const MEDIA_ACTION_PROVIDERS: Partial<Record<(typeof AI_ACTIONS)[number]["id"], Set<string>>> = {
+  image_generation: new Set(["meta", "fal"]),
+  video_generation: new Set(["fal", "meta"]),
+};
+
+function configsForAction(actionId: string, all: ApiConfig[]): ApiConfig[] {
+  const allowed = MEDIA_ACTION_PROVIDERS[actionId as keyof typeof MEDIA_ACTION_PROVIDERS];
+  if (!allowed) return all.filter((c) => c.isActive);
+  return all.filter((c) => c.isActive && allowed.has(c.provider.toLowerCase()));
+}
 
 type AiAssignments = Record<string, { configId: string; provider: string; displayName: string; model: string; isActive: boolean }[]>;
 
@@ -237,7 +248,7 @@ function AiActionAssignments({
                   Add providers in order (first = primary, then fallbacks). Only active providers shown.
                 </p>
                 <div className="flex flex-wrap gap-2 mb-3">
-                  {configs.map((c) => (
+                  {configsForAction(action.id, configs).map((c) => (
                     <button
                       key={c.id}
                       type="button"
@@ -306,12 +317,12 @@ function AiActionAssignments({
 const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; defaultModel: string }> = {
   anthropic: {
     displayName: "Anthropic (Claude)",
-    models: ["claude-sonnet-4-6", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"],
+    models: ["claude-sonnet-4-6", "claude-haiku-4-5"],
     defaultModel: "claude-sonnet-4-6",
   },
   openai: {
     displayName: "OpenAI (GPT)",
-    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+    models: ["gpt-4o", "gpt-4o-mini", "gpt-4.1-mini"],
     defaultModel: "gpt-4o-mini",
   },
   google: {
@@ -328,6 +339,21 @@ const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; 
     displayName: "DeepSeek",
     models: ["deepseek-chat", "deepseek-reasoner"],
     defaultModel: "deepseek-chat",
+  },
+  fal: {
+    displayName: "fal.ai (media)",
+    models: [
+      "fal-ai/flux-2/dev",
+      "fal-ai/ideogram/v3",
+      "fal-ai/ltx-video/ltx-2-3/text-to-video/fast",
+      "fal-ai/wan/v2.6/text-to-video/flash",
+    ],
+    defaultModel: "fal-ai/flux-2/dev",
+  },
+  meta: {
+    displayName: "Meta Muse",
+    models: ["muse-image-2.0", "muse-video-2.0", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0"],
+    defaultModel: "muse-image-2.0",
   },
 };
 
@@ -1170,12 +1196,14 @@ export default function ApiSettingsPage() {
                 ],
               },
               {
-                title: "AI Video Generation",
+                title: "AI media (image & video)",
                 keys: [
-                  { settingKey: "KLING_API_KEY", testKey: "", icon: "M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" },
-                  { settingKey: "KLING_API_BASE", testKey: "", icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
-                  { settingKey: "KLING_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
-                  { settingKey: "VEO_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                  { settingKey: "FAL_KEY", testKey: "", icon: "M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" },
+                  { settingKey: "META_API_KEY", testKey: "", icon: "M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" },
+                  { settingKey: "FAL_IMAGE_MODEL", testKey: "", icon: "M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" },
+                  { settingKey: "FAL_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                  { settingKey: "MUSE_IMAGE_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
+                  { settingKey: "MUSE_VIDEO_MODEL", testKey: "", icon: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" },
                 ],
               },
               {
@@ -1300,15 +1328,18 @@ export default function ApiSettingsPage() {
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
                     These keys are <strong>env-level fallbacks</strong> used by intelligence-service, social-service, and clients-service when no LLM provider is configured in the <em>Task Routing</em> section above.
                     The <strong>LLM Providers</strong> section (above) is the primary way to configure AI — keys saved there take priority.
-                    Set <strong>GOOGLE_AI_KEY</strong> here to enable image generation (Imagen), video generation (Veo), and vision-based brand compliance checks.
+                    <strong>OPENAI_API_KEY</strong> and <strong>GOOGLE_AI_KEY</strong> are for text LLM fallbacks and vision-based brand compliance only — not image or video generation.
                     <strong>AI_MODEL</strong> overrides the default model used by the intelligence and social trend workers.
                   </p>
                 )}
-                {section.title === "AI Video Generation" && (
+                {section.title === "AI media (image & video)" && (
                   <p className="mt-3 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Video generation uses <strong>Google Veo</strong> as the primary provider (requires a <strong>GOOGLE_AI_KEY</strong> above) and falls back to <strong>Kling AI</strong> if Veo is unavailable.
-                    Leave model fields blank to use defaults (<code className="font-mono text-[10px]">veo-2.0-generate-001</code> and <code className="font-mono text-[10px]">kling-v2-master</code>).
-                    Get a Kling API key from <a href="https://platform.klingai.com" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">platform.klingai.com</a>.
+                    Image generation uses <strong>Meta Muse Image 2</strong> then <strong>fal.ai</strong> (FLUX / Ideogram). Video uses fal <strong>LTX-2.3 Fast</strong>, then <strong>Wan 2.6 Flash</strong>, then <strong>Muse Video 2</strong>.
+                    Get keys from{" "}
+                    <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">fal.ai</a>
+                    {" "}and{" "}
+                    <a href="https://dev.meta.ai/" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:underline">Meta Model API</a>.
+                    Assign <strong>fal</strong> / <strong>meta</strong> providers under Task Routing → Image / Video generation.
                   </p>
                 )}
                 {section.title === "Meta / Facebook / Instagram / WhatsApp / Threads" && (

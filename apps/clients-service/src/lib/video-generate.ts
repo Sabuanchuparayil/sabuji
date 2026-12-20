@@ -1,96 +1,99 @@
 import { getAiConfigChain } from "./ai";
-import { generateVideoWithKling } from "./kling-video";
-import { generateVideoWithVeo } from "./veo-video";
+import { generateVideoWithFal, falVideoTiersFromPreference } from "./fal-video";
+import { generateVideoWithMuse } from "./muse-video";
+import { resolveSetting } from "./platform-settings";
 
-export type VideoGenSource = "veo-2" | "kling";
+export type VideoGenSource = "ltx" | "wan" | "muse";
 
 export interface GenerateClientVideoParams {
   agencyId: string | null;
   prompt: string;
-  aspectRatio: "16:9" | "9:16";
+  aspectRatio: "16:9" | "9:16" | "1:1";
   durationSeconds: number;
   referenceImage?: { base64: string; mimeType: string };
 }
 
+type ChainEntry = { apiKey: string; provider: string; model?: string };
+
+async function videoProviderChain(agencyId: string | null): Promise<ChainEntry[]> {
+  const chain: ChainEntry[] = [];
+  const seen = new Set<string>();
+
+  const push = (provider: string, apiKey: string, model?: string) => {
+    const key = `${provider}:${apiKey.slice(0, 12)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    chain.push({ provider, apiKey, model });
+  };
+
+  try {
+    const vidChain = await getAiConfigChain(agencyId, "video_generation");
+    for (const c of vidChain) {
+      const p = (c.provider || "").toLowerCase();
+      if (p === "fal" || p === "meta") push(p, c.apiKey, c.model);
+    }
+  } catch {
+    /* no video_generation config */
+  }
+
+  const [falKey, metaKey, museModel, falVideoModel] = await Promise.all([
+    resolveSetting("FAL_KEY"),
+    resolveSetting("META_API_KEY"),
+    resolveSetting("MUSE_VIDEO_MODEL"),
+    resolveSetting("FAL_VIDEO_MODEL"),
+  ]);
+
+  if (falKey) {
+    push("fal", falKey, falVideoModel?.trim() || undefined);
+  }
+  if (metaKey) {
+    push("meta", metaKey, museModel?.trim() || "muse-video-2.0");
+  }
+
+  return chain;
+}
+
 /**
- * Phase 1: Veo 2 (Gemini key). Phase 2: Kling fallback when Veo fails or no Gemini key.
- *
- * Resolution order for Gemini/Google key:
- *   1. Admin "video_generation" action chain
- *   2. Admin "content" action chain
- *   3. Env-level GOOGLE_AI_KEY / GEMINI_API_KEY
+ * Video generation follows admin chain order; fal entries run LTX then Wan unless
+ * FAL_VIDEO_MODEL narrows the tier.
  */
 export async function generateClientVideo(
   params: GenerateClientVideoParams,
 ): Promise<{ buffer: Buffer; source: VideoGenSource } | null> {
-  let apiKey: string | null = null;
-  let veoModel = process.env.VEO_VIDEO_MODEL?.trim() || "veo-2.0-generate-001";
+  const chain = await videoProviderChain(params.agencyId);
+  const falVideoPreference =
+    chain.find((c) => c.provider === "fal")?.model ??
+    (await resolveSetting("FAL_VIDEO_MODEL"));
+  const falTiers = falVideoTiersFromPreference(falVideoPreference);
 
-  const findGemini = (chain: Awaited<ReturnType<typeof getAiConfigChain>>) =>
-    chain.find((c) => {
-      const p = (c.provider || "").toLowerCase();
-      return p === "google" || p === "gemini";
-    });
-
-  try {
-    const vidChain = await getAiConfigChain(params.agencyId, "video_generation");
-    console.log(`[video-gen] video_generation chain: ${vidChain.length} providers [${vidChain.map(c => c.provider ?? "?").join(", ")}]`);
-    let gemini = findGemini(vidChain);
-
-    if (!gemini) {
-      try {
-        const contentChain = await getAiConfigChain(params.agencyId, "content");
-        console.log(`[video-gen] content chain fallback: ${contentChain.length} providers [${contentChain.map(c => c.provider ?? "?").join(", ")}]`);
-        gemini = findGemini(contentChain);
-      } catch { /* no content config */ }
+  for (const entry of chain) {
+    const provider = entry.provider.toLowerCase();
+    if (provider === "fal") {
+      for (const tier of falTiers) {
+        const buf = await generateVideoWithFal({
+          apiKey: entry.apiKey,
+          tier,
+          prompt: params.prompt,
+          aspectRatio: params.aspectRatio,
+          durationSeconds: params.durationSeconds,
+          referenceImage: params.referenceImage,
+        });
+        if (buf) return { buffer: buf, source: tier };
+      }
+      continue;
     }
 
-    if (gemini?.apiKey) {
-      apiKey = gemini.apiKey;
-      if (gemini.model?.toLowerCase().includes("veo")) {
-        veoModel = gemini.model;
-      }
-    }
-  } catch {
-    /* no video_generation config at all — try content directly */
-    try {
-      const contentChain = await getAiConfigChain(params.agencyId, "content");
-      const gemini = findGemini(contentChain);
-      if (gemini?.apiKey) {
-        apiKey = gemini.apiKey;
-        if (gemini.model?.toLowerCase().includes("veo")) veoModel = gemini.model;
-      }
-    } catch { /* use env */ }
-  }
-
-  if (!apiKey) {
-    apiKey = process.env.GOOGLE_AI_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() || null;
-  }
-
-  if (apiKey) {
-    try {
-      const buffer = await generateVideoWithVeo({
-        apiKey,
-        model: veoModel,
+    if (provider === "meta") {
+      const museBuf = await generateVideoWithMuse({
+        apiKey: entry.apiKey,
+        model: entry.model,
         prompt: params.prompt,
         aspectRatio: params.aspectRatio,
+        durationSeconds: params.durationSeconds,
         referenceImage: params.referenceImage,
       });
-      return { buffer, source: "veo-2" };
-    } catch (e) {
-      console.warn("[video-gen] Veo failed:", e instanceof Error ? e.message : e);
+      if (museBuf) return { buffer: museBuf, source: "muse" };
     }
-  }
-
-  const klingBuf = await generateVideoWithKling({
-    prompt: params.prompt,
-    aspectRatio: params.aspectRatio,
-    durationSeconds: params.durationSeconds,
-    imageBase64: params.referenceImage?.base64,
-    imageMimeType: params.referenceImage?.mimeType,
-  });
-  if (klingBuf) {
-    return { buffer: klingBuf, source: "kling" };
   }
 
   return null;

@@ -1112,7 +1112,7 @@ export default function AdminPanel({ token }: { token: string }) {
                                     className="rounded border-slate-300"
                                   />
                                   <span className="text-sm text-slate-700">
-                                    AI Video Generation add-on (Veo / Kling)
+                                    AI Video Generation add-on (fal / Muse)
                                   </span>
                                 </label>
                               </div>

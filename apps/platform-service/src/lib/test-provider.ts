@@ -105,6 +105,28 @@ export async function testProviderConnection(
       }
       return { status: "ok" };
     }
+    if (p === "fal") {
+      const res = await fetch("https://rest.alpha.fal.ai/models?limit=1", {
+        headers: { Authorization: `Key ${apiKey}` },
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
+    if (p === "meta") {
+      const res = await fetch("https://api.meta.ai/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        const msg = t.length > 200 ? t.slice(0, 200) + "…" : t;
+        return { status: "error", message: `${res.status} ${res.statusText}: ${msg}` };
+      }
+      return { status: "ok" };
+    }
     if (p === "deepseek") {
       const modelId = model && model.length > 0 ? model : "deepseek-chat";
       const res = await fetch("https://api.deepseek.com/chat/completions", {

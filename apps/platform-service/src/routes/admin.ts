@@ -21,6 +21,11 @@ router.use(requirePlatformAdmin);
 
 const AI_ACTIONS = ["strategy", "content", "discovery", "trend_analysis", "pulse_chat", "intelligence", "image_generation", "video_generation"] as const;
 
+const MEDIA_ACTION_PROVIDERS: Record<string, Set<string>> = {
+  image_generation: new Set(["meta", "fal"]),
+  video_generation: new Set(["fal", "meta"]),
+};
+
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 
 /** Logs Prisma error code + meta (e.g. missing column) for production debugging. */
@@ -832,10 +837,21 @@ router.put("/ai-actions", async (req: any, res) => {
   const ids = configIds.filter((id: unknown) => typeof id === "string") as string[];
   const configs = await prisma.apiProviderConfig.findMany({
     where: { id: { in: ids } },
-    select: { id: true },
+    select: { id: true, provider: true },
   });
-  const validIds = new Set(configs.map((c) => c.id));
-  const ordered = ids.filter((id) => validIds.has(id));
+  const allowed = MEDIA_ACTION_PROVIDERS[action];
+  const byId = new Map(configs.map((c) => [c.id, c]));
+  const ordered = ids.filter((id) => {
+    const cfg = byId.get(id);
+    if (!cfg) return false;
+    if (!allowed) return true;
+    return allowed.has(cfg.provider.toLowerCase());
+  });
+  if (allowed && ordered.length !== ids.length) {
+    return res.status(400).json({
+      error: `Only ${[...allowed].join(", ")} providers are allowed for ${action}`,
+    });
+  }
 
   await prisma.$transaction([
     prisma.aiActionAssignment.deleteMany({ where: { action } }),
@@ -1375,14 +1391,16 @@ const SETTING_DEFINITIONS: Record<string, { label: string; category: string; env
   AWS_S3_PUBLIC_URL:    { label: "S3/CDN Public Base URL", category: "storage", envKey: "AWS_S3_PUBLIC_URL" },
   UPLOAD_DIR:           { label: "Local upload directory (relative)", category: "storage", envKey: "UPLOAD_DIR" },
   CLAUDE_API_KEY:       { label: "Anthropic (Claude) API Key — fallback for intelligence-service & social-service", category: "ai", envKey: "CLAUDE_API_KEY", service: "clients", sensitive: true },
-  OPENAI_API_KEY:       { label: "OpenAI API Key — image generation (DALL·E) & fallback LLM", category: "ai", envKey: "OPENAI_API_KEY", service: "clients", sensitive: true },
-  GOOGLE_AI_KEY:        { label: "Google AI / Gemini API Key — image gen (Imagen), video gen (Veo), vision compliance", category: "ai", envKey: "GOOGLE_AI_KEY", service: "clients", sensitive: true },
+  OPENAI_API_KEY:       { label: "OpenAI API Key — text LLM fallback", category: "ai", envKey: "OPENAI_API_KEY", service: "clients", sensitive: true },
+  GOOGLE_AI_KEY:        { label: "Google AI / Gemini API Key — text LLM & vision compliance", category: "ai", envKey: "GOOGLE_AI_KEY", service: "clients", sensitive: true },
   AI_MODEL:             { label: "Default AI model override (e.g. claude-sonnet-4-6) — used when no admin LLM config exists", category: "ai", envKey: "AI_MODEL", service: "clients" },
-  KLING_API_KEY:        { label: "Kling AI API Key — video generation fallback", category: "ai", envKey: "KLING_API_KEY", sensitive: true, service: "clients" },
+  FAL_KEY:              { label: "fal.ai API Key — image & video (FLUX, LTX, Wan)", category: "ai", envKey: "FAL_KEY", sensitive: true, service: "clients" },
+  META_API_KEY:         { label: "Meta Model API Key — Muse Image 2, Muse Video 2, Muse Ember", category: "ai", envKey: "META_API_KEY", sensitive: true, service: "clients" },
+  FAL_IMAGE_MODEL:      { label: "fal image endpoint id override (default: flux-2/dev)", category: "ai", envKey: "FAL_IMAGE_MODEL", service: "clients" },
+  FAL_VIDEO_MODEL:      { label: "fal video tier: ltx-fast | wan-flash (default: ltx-fast)", category: "ai", envKey: "FAL_VIDEO_MODEL", service: "clients" },
+  MUSE_IMAGE_MODEL:     { label: "Meta Muse image model (default: muse-image-2.0)", category: "ai", envKey: "MUSE_IMAGE_MODEL", service: "clients" },
+  MUSE_VIDEO_MODEL:     { label: "Meta Muse video model (default: muse-video-2.0)", category: "ai", envKey: "MUSE_VIDEO_MODEL", service: "clients" },
   UNSPLASH_ACCESS_KEY:  { label: "Unsplash Access Key — stock image fallback", category: "ai", envKey: "UNSPLASH_ACCESS_KEY", sensitive: true, service: "clients" },
-  KLING_API_BASE:       { label: "Kling AI API Base URL (default: https://api.klingai.com/v1)", category: "ai", envKey: "KLING_API_BASE", service: "clients" },
-  KLING_VIDEO_MODEL:    { label: "Kling video model (default: kling-v2-master)", category: "ai", envKey: "KLING_VIDEO_MODEL", service: "clients" },
-  VEO_VIDEO_MODEL:      { label: "Google Veo video model (default: veo-2.0-generate-001)", category: "ai", envKey: "VEO_VIDEO_MODEL", service: "clients" },
   LOGIN_RATE_LIMIT_MAX: { label: "Login: max attempts per IP (auth service)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_MAX" },
   LOGIN_RATE_LIMIT_WINDOW_MIN: { label: "Login: window (minutes)", category: "rate_limit", envKey: "LOGIN_RATE_LIMIT_WINDOW_MIN" },
   API_RATE_LIMIT_MAX:   { label: "Social API: max requests per IP per window", category: "rate_limit", envKey: "API_RATE_LIMIT_MAX" },

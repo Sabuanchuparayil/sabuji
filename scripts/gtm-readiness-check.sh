@@ -340,7 +340,7 @@ elif [[ "$CODE" == "402" ]]; then
 elif [[ "$CODE" == "403" ]]; then
   skip "Video generation" "Requires add-on or Enterprise plan"
 elif [[ "$CODE" == "503" ]]; then
-  fail "Video generation: provider not configured" "Set KLING_API_KEY or GOOGLE_AI_KEY"
+  fail "Video generation: provider not configured" "Set FAL_KEY and/or META_API_KEY"
 else
   warn "Video generation (HTTP $CODE)" "$(head -c 100 /tmp/gtm-body.json 2>/dev/null)"
 fi

@@ -313,7 +313,7 @@ export function CreativesTab({
         setGenError(data.warning ?? "Image generation is temporarily unavailable. Please try again shortly.");
         return;
       }
-      if (data?.source && data.source !== "dall-e") {
+      if (data?.source && !["placeholder", "unsplash"].includes(data.source)) {
         notify.message(`Image sourced from ${data.source}`, { duration: 5000 });
       }
       setGenPrompt("");

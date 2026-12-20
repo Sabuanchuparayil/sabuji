@@ -34,7 +34,12 @@ export {
   type TransactionalSendResult,
 } from "./transactional-mailer";
 export { encrypt, decrypt, looksEncrypted } from "./encryption";
-export { resolveProviderApiKey, type ApiKeySource, type ResolveProviderApiKeyOptions } from "./api-key-resolver";
+export {
+  resolveProviderApiKey,
+  providerPlatformEnvKey,
+  type ApiKeySource,
+  type ResolveProviderApiKeyOptions,
+} from "./api-key-resolver";
 export {
   emailWrapper,
   emailHeading,

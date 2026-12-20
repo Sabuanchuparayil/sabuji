@@ -7,9 +7,14 @@ const PROVIDER_ENV_KEYS: Record<string, string> = {
   gemini: "GOOGLE_AI_KEY",
   groq: "GROQ_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
+  fal: "FAL_KEY",
+  meta: "META_API_KEY",
 };
 
 export type ApiKeySource = "db" | "env";
+
+export const providerPlatformEnvKey = (provider: string): string | undefined =>
+  PROVIDER_ENV_KEYS[provider.toLowerCase()];
 
 export type ResolveProviderApiKeyOptions = {
   model?: string;

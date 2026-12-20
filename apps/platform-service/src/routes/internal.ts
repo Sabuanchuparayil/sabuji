@@ -1,4 +1,5 @@
-import { svcLog, DEFAULT_PULSE_AGENT_NAMES, resolveProviderApiKey } from "@sabuji/shared";
+import { svcLog, DEFAULT_PULSE_AGENT_NAMES, providerPlatformEnvKey, resolveProviderApiKey } from "@sabuji/shared";
+import { resolveSetting } from "../lib/resolve-setting";
 import { Router } from "express";
 import { benchmarksInternalRouter } from "./benchmarks";
 import { prisma } from "../lib/db";
@@ -734,6 +735,13 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
       providers.push({ apiKey, model: a.config.model, provider: a.config.provider });
     } catch (decErr) {
       svcLog.error(`[ai-config] decrypt failed for provider ${a.config.provider}: ${decErr instanceof Error ? decErr.message : decErr}`);
+      const envKey = providerPlatformEnvKey(a.config.provider);
+      if (envKey) {
+        const fromPlatform = await resolveSetting(envKey);
+        if (fromPlatform) {
+          providers.push({ apiKey: fromPlatform, model: a.config.model, provider: a.config.provider });
+        }
+      }
     }
   }
   if (providers.length > 0) return providers;
@@ -747,7 +755,13 @@ async function getAdminLevelAiProviders(action: string): Promise<{ apiKey: strin
       const { apiKey } = resolveProviderApiKey(c.apiKey, c.provider, { model: c.model, displayName: c.displayName });
       globalProviders.push({ apiKey, model: c.model, provider: c.provider });
     } catch {
-      /* skip */
+      const envKey = providerPlatformEnvKey(c.provider);
+      if (envKey) {
+        const fromPlatform = await resolveSetting(envKey);
+        if (fromPlatform) {
+          globalProviders.push({ apiKey: fromPlatform, model: c.model, provider: c.provider });
+        }
+      }
     }
   }
   return globalProviders;
@@ -885,7 +899,12 @@ const SETTINGS_ALLOWLIST = new Set([
   "AWS_REGION",
   "AWS_S3_PUBLIC_URL",
   "UPLOAD_DIR",
-  "KLING_API_KEY",
+  "FAL_KEY",
+  "META_API_KEY",
+  "FAL_IMAGE_MODEL",
+  "FAL_VIDEO_MODEL",
+  "MUSE_IMAGE_MODEL",
+  "MUSE_VIDEO_MODEL",
   /** Auth-service: Google user sign-in (same keys as SETTING_DEFINITIONS in admin routes) */
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",

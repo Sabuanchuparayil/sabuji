@@ -56,7 +56,7 @@ model Agency {
   seoToolsAddOn Boolean @default(false)
   /** Purchased add-on: Google Analytics, GSC, and Ads integration. */
   googleIntegrationAddOn Boolean @default(false)
-  /** Purchased add-on: AI video generation (Veo / fallback providers). */
+  /** Purchased add-on: AI video generation (fal / Muse). */
   videoGenerationAddOn Boolean @default(false)
   /** When true, agency may show public Pulse badge (opt-in). */
   pulseBadgeEnabled Boolean @default(false)

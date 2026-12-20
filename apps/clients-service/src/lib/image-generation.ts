@@ -2,18 +2,15 @@
  * Multi-provider AI image generation with automatic fallback.
  *
  * Provider chain (tried in order):
- *   1. Admin-configured providers via getAiConfigChain (respects Admin UI order)
- *   2. OPENAI_API_KEY env var (legacy / standalone)
- *
- * Supports optional reference images for style/content guidance.
- * Each provider adapter converts its output into a persistent base64 data URI
- * so generated images don't expire (DALL-E URLs expire after ~1 hour).
+ *   1. Admin-configured providers via getAiConfigChain (image_generation action)
+ *   2. META_API_KEY env (Muse Image 2)
+ *   3. FAL_KEY env (fal FLUX / Ideogram)
  */
 
 import { getAiConfigChain, type AiResolvedConfig } from "./ai";
-
-const GENERATION_TIMEOUT = 60_000;
-const DOWNLOAD_TIMEOUT = 20_000;
+import { generateWithFalImage } from "./fal-image";
+import { generateWithMuseImage } from "./muse-image";
+import { resolveSetting } from "./platform-settings";
 
 export interface ImageGenResult {
   url: string;
@@ -30,269 +27,6 @@ interface ImageSize {
   height: number;
 }
 
-function dalleSize(size: ImageSize): string {
-  if (size.width === size.height) return "1024x1024";
-  return size.width > size.height ? "1792x1024" : "1024x1792";
-}
-
-function geminiAspectRatio(size: ImageSize): string {
-  const ratio = size.width / size.height;
-  if (ratio > 1.6) return "16:9";
-  if (ratio > 1.2) return "4:3";
-  if (ratio < 0.65) return "9:16";
-  if (ratio < 0.85) return "3:4";
-  return "1:1";
-}
-
-async function downloadToDataUri(imageUrl: string): Promise<string> {
-  const res = await fetch(imageUrl, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT) });
-  if (!res.ok) return imageUrl;
-  const contentType = res.headers.get("content-type") ?? "image/png";
-  const buf = Buffer.from(await res.arrayBuffer());
-  return `data:${contentType};base64,${buf.toString("base64")}`;
-}
-
-/**
- * OpenAI: use /images/edits when a reference image is provided (DALL-E 2),
- * otherwise use /images/generations (DALL-E 3 or gpt-image-1).
- */
-async function generateWithOpenAI(
-  apiKey: string,
-  prompt: string,
-  size: ImageSize,
-  model?: string,
-  ref?: ReferenceImage,
-): Promise<string | null> {
-  if (ref) {
-    return generateWithOpenAIEdit(apiKey, prompt, size, ref);
-  }
-
-  const imageModel = model?.startsWith("gpt-image") || model?.startsWith("dall-e") ? model : "gpt-image-1";
-  const body: Record<string, unknown> = {
-    model: imageModel,
-    prompt: `${prompt}. Professional quality, suitable for social media.`,
-    n: 1,
-  };
-
-  if (imageModel.startsWith("gpt-image")) {
-    body.size = size.width === size.height
-      ? "1024x1024"
-      : size.width > size.height ? "1536x1024" : "1024x1536";
-  } else {
-    body.size = dalleSize(size);
-  }
-
-  const r = await fetch("https://api.openai.com/v1/images/generations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    signal: AbortSignal.timeout(GENERATION_TIMEOUT),
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) {
-    const errBody = await r.text().catch(() => "");
-    console.error(`[image-gen] OpenAI ${imageModel} error ${r.status}: ${errBody.slice(0, 500)}`);
-    return null;
-  }
-  const data = (await r.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
-  return extractOpenAIResult(data);
-}
-
-async function generateWithOpenAIEdit(
-  apiKey: string,
-  prompt: string,
-  size: ImageSize,
-  ref: ReferenceImage,
-): Promise<string | null> {
-  const imgBuf = Buffer.from(ref.base64, "base64");
-  const form = new FormData();
-  form.append("image", new Blob([imgBuf], { type: ref.mimeType }), `reference.png`);
-  form.append("prompt", `Create a professional social media graphic inspired by the reference image. ${prompt}. Professional quality, suitable for social media.`);
-  form.append("model", "dall-e-2");
-  form.append("n", "1");
-  form.append("size", "1024x1024");
-
-  const r = await fetch("https://api.openai.com/v1/images/edits", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    signal: AbortSignal.timeout(GENERATION_TIMEOUT),
-    body: form,
-  });
-  if (!r.ok) {
-    const errBody = await r.text().catch(() => "");
-    console.error(`[image-gen] OpenAI edits error ${r.status}: ${errBody.slice(0, 500)}`);
-    return null;
-  }
-  const data = (await r.json()) as { data?: Array<{ url?: string; b64_json?: string }> };
-  return extractOpenAIResult(data);
-}
-
-async function extractOpenAIResult(data: { data?: Array<{ url?: string; b64_json?: string }> }): Promise<string | null> {
-  const item = data.data?.[0];
-  if (!item) return null;
-  if (item.b64_json) return `data:image/png;base64,${item.b64_json}`;
-  if (item.url) {
-    try {
-      return await downloadToDataUri(item.url);
-    } catch {
-      return item.url;
-    }
-  }
-  return null;
-}
-
-/**
- * Gemini: use generateContent with multimodal input when reference image is
- * provided, otherwise use Imagen predict endpoint for text-to-image.
- */
-async function generateWithGemini(
-  apiKey: string,
-  prompt: string,
-  size: ImageSize,
-  _model?: string,
-  ref?: ReferenceImage,
-): Promise<string | null> {
-  if (ref) {
-    return generateWithGeminiMultimodal(apiKey, prompt, ref);
-  }
-
-  const aspectRatio = geminiAspectRatio(size);
-
-  // Try Imagen predict first (requires paid plan)
-  const imagenResult = await tryImagenPredict(apiKey, prompt, aspectRatio);
-  if (imagenResult) return imagenResult;
-
-  // Fallback: Gemini generateContent with image output (works on free tier)
-  return tryGeminiNativeImage(apiKey, prompt);
-}
-
-async function tryImagenPredict(
-  apiKey: string,
-  prompt: string,
-  aspectRatio: string,
-): Promise<string | null> {
-  try {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(GENERATION_TIMEOUT),
-        body: JSON.stringify({
-          instances: [{ prompt: `${prompt}. Professional quality, suitable for social media.` }],
-          parameters: { sampleCount: 1, aspectRatio },
-        }),
-      },
-    );
-    if (!r.ok) {
-      const errBody = await r.text().catch(() => "");
-      console.warn(`[image-gen] Imagen predict ${r.status}: ${errBody.slice(0, 300)}`);
-      return null;
-    }
-    const data = (await r.json()) as { predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }> };
-    const pred = data.predictions?.[0];
-    if (!pred?.bytesBase64Encoded) return null;
-    const mime = pred.mimeType ?? "image/png";
-    return `data:${mime};base64,${pred.bytesBase64Encoded}`;
-  } catch {
-    return null;
-  }
-}
-
-async function tryGeminiNativeImage(
-  apiKey: string,
-  prompt: string,
-): Promise<string | null> {
-  console.log("[image-gen] trying Gemini native image generation (generateContent)");
-  const r = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(GENERATION_TIMEOUT),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Generate a professional, high-quality image for social media: ${prompt}` }] }],
-        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-      }),
-    },
-  );
-  if (!r.ok) {
-    const errBody = await r.text().catch(() => "");
-    console.error(`[image-gen] Gemini native image error ${r.status}: ${errBody.slice(0, 500)}`);
-    return null;
-  }
-  const data = (await r.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
-    }>;
-  };
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  for (const part of parts) {
-    if (part.inlineData?.data) {
-      const mime = part.inlineData.mimeType ?? "image/png";
-      return `data:${mime};base64,${part.inlineData.data}`;
-    }
-  }
-  console.warn("[image-gen] Gemini native image returned no image part");
-  return null;
-}
-
-async function generateWithGeminiMultimodal(
-  apiKey: string,
-  prompt: string,
-  ref: ReferenceImage,
-): Promise<string | null> {
-  const multimodalPrompt = [
-    `You are a professional graphic designer.`,
-    `The attached image is a visual reference to inspire the style and mood.`,
-    `Create a new, original social media graphic for this prompt: ${prompt}`,
-    ``,
-    `Use the reference image for style/color/mood inspiration only.`,
-    `Do NOT copy any text from the reference image.`,
-    `The output should be a professional, high-quality graphic suitable for social media.`,
-  ].join("\n");
-
-  const r = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(GENERATION_TIMEOUT),
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { inlineData: { mimeType: ref.mimeType, data: ref.base64 } },
-            { text: multimodalPrompt },
-          ],
-        }],
-        generationConfig: {
-          responseModalities: ["TEXT", "IMAGE"],
-        },
-      }),
-    },
-  );
-  if (!r.ok) {
-    const errBody = await r.text().catch(() => "");
-    console.error(`[image-gen] Gemini multimodal error ${r.status}: ${errBody.slice(0, 500)}`);
-    return null;
-  }
-  const data = (await r.json()) as {
-    candidates?: Array<{
-      content?: {
-        parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; text?: string }>;
-      };
-    }>;
-  };
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  for (const part of parts) {
-    if (part.inlineData?.data) {
-      const mime = part.inlineData.mimeType ?? "image/png";
-      return `data:${mime};base64,${part.inlineData.data}`;
-    }
-  }
-  console.warn("[image-gen] Gemini multimodal returned no image part");
-  return null;
-}
-
 type ProviderFn = (
   apiKey: string,
   prompt: string,
@@ -302,16 +36,12 @@ type ProviderFn = (
 ) => Promise<string | null>;
 
 const PROVIDER_ADAPTERS: Record<string, { fn: ProviderFn; label: string }> = {
-  openai: { fn: generateWithOpenAI, label: "dall-e" },
-  google: { fn: generateWithGemini, label: "gemini-imagen" },
-  gemini: { fn: generateWithGemini, label: "gemini-imagen" },
+  meta: { fn: generateWithMuseImage, label: "muse-image" },
+  fal: { fn: generateWithFalImage, label: "fal-flux" },
 };
 
 const IMAGE_CAPABLE_PROVIDERS = new Set(Object.keys(PROVIDER_ADAPTERS));
 
-/**
- * Collect image-capable providers from a config chain, deduplicating by provider+key prefix.
- */
 function collectImageCapable(
   providers: AiResolvedConfig[],
   into: AiResolvedConfig[],
@@ -329,14 +59,6 @@ function collectImageCapable(
 
 /**
  * Generate an image using the admin-configured AI provider chain with automatic fallback.
- * Optionally accepts a reference image for style/content guidance.
- * Returns null only when every provider fails.
- *
- * Resolution order:
- *   1. Admin "image_generation" action → filter for image-capable providers
- *   2. Admin "content" action → filter for image-capable providers
- *   3. Env-level OPENAI_API_KEY
- *   4. Env-level GOOGLE_AI_KEY / GEMINI_API_KEY
  */
 export async function generateImage(
   agencyId: string | null,
@@ -351,28 +73,32 @@ export async function generateImage(
     const raw = await getAiConfigChain(agencyId, "image_generation");
     collectImageCapable(raw, chain, seen);
   } catch {
-    /* no image_generation config at all */
+    /* no image_generation config */
   }
 
-  if (chain.length === 0) {
-    try {
-      const raw = await getAiConfigChain(agencyId, "content");
-      collectImageCapable(raw, chain, seen);
-    } catch {
-      /* no content config either */
-    }
+  const [envMeta, envFal, museImageModel, falImageModel] = await Promise.all([
+    resolveSetting("META_API_KEY"),
+    resolveSetting("FAL_KEY"),
+    resolveSetting("MUSE_IMAGE_MODEL"),
+    resolveSetting("FAL_IMAGE_MODEL"),
+  ]);
+
+  if (envMeta && !seen.has(`meta:${envMeta.slice(0, 12)}`)) {
+    chain.push({
+      apiKey: envMeta,
+      model: museImageModel?.trim() || "muse-image-2.0",
+      provider: "meta",
+    });
+    seen.add(`meta:${envMeta.slice(0, 12)}`);
   }
 
-  if (!seen.has("openai:" + (process.env.OPENAI_API_KEY?.trim()?.slice(0, 12) ?? ""))) {
-    const envKey = process.env.OPENAI_API_KEY?.trim();
-    if (envKey) {
-      chain.push({ apiKey: envKey, model: "gpt-image-1", provider: "openai" });
-    }
-  }
-
-  const envGoogle = process.env.GOOGLE_AI_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
-  if (envGoogle && !seen.has("google:" + envGoogle.slice(0, 12)) && !seen.has("gemini:" + envGoogle.slice(0, 12))) {
-    chain.push({ apiKey: envGoogle, model: "imagen-4.0-generate-001", provider: "google" });
+  if (envFal && !seen.has(`fal:${envFal.slice(0, 12)}`)) {
+    chain.push({
+      apiKey: envFal,
+      model: falImageModel?.trim() || "fal-ai/flux-2/dev",
+      provider: "fal",
+    });
+    seen.add(`fal:${envFal.slice(0, 12)}`);
   }
 
   for (let i = 0; i < chain.length; i++) {
@@ -392,7 +118,10 @@ export async function generateImage(
       console.warn(`[image-gen] ${adapter.label} returned no image in ${elapsed}ms`);
     } catch (err) {
       const elapsed = Date.now() - t0;
-      console.warn(`[image-gen] ${adapter.label} failed after ${elapsed}ms:`, err instanceof Error ? err.message : err);
+      console.warn(
+        `[image-gen] ${adapter.label} failed after ${elapsed}ms:`,
+        err instanceof Error ? err.message : err,
+      );
     }
   }
 

@@ -962,6 +962,10 @@ router.get("/integrations", async (_req, res) => {
       openai: has("OPENAI_API_KEY"),
       google: has("GOOGLE_AI_KEY") || has("GEMINI_API_KEY"),
     },
+    aiMedia: {
+      fal: Boolean(await resolveSetting("FAL_KEY")),
+      meta: Boolean(await resolveSetting("META_API_KEY")),
+    },
   });
 });
 
