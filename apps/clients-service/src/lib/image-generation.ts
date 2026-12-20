@@ -76,6 +76,15 @@ export async function generateImage(
     /* no image_generation config */
   }
 
+  if (chain.length === 0) {
+    try {
+      const raw = await getAiConfigChain(agencyId, "content");
+      collectImageCapable(raw, chain, seen);
+    } catch {
+      /* no content config either */
+    }
+  }
+
   const [envMeta, envFal, museImageModel, falImageModel] = await Promise.all([
     resolveSetting("META_API_KEY"),
     resolveSetting("FAL_KEY"),

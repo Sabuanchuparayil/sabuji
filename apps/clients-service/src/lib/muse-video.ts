@@ -3,6 +3,7 @@ import { z } from "zod";
 const META_API_BASE = "https://api.meta.ai/v1";
 const POLL_MS = 8_000;
 const MAX_POLLS = 45;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 const createVideoSchema = z.object({
   id: z.string().optional(),
@@ -54,50 +55,64 @@ export async function generateVideoWithMuse(params: MuseVideoParams): Promise<Bu
     ];
   }
 
-  const createRes = await fetch(`${META_API_BASE}/videos`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${params.apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!createRes.ok) {
-    console.warn(`[muse-video] create ${createRes.status}: ${(await createRes.text()).slice(0, 400)}`);
-    return null;
-  }
-
-  const created = createVideoSchema.parse(await createRes.json());
-  const videoId = created.id;
-  if (!videoId) {
-    console.warn("[muse-video] missing video id");
-    return null;
-  }
-
-  for (let i = 0; i < MAX_POLLS; i++) {
-    if (i > 0) await sleep(POLL_MS);
-    const pollRes = await fetch(`${META_API_BASE}/videos/${encodeURIComponent(videoId)}`, {
-      headers: { Authorization: `Bearer ${params.apiKey}` },
+  try {
+    const createRes = await fetch(`${META_API_BASE}/videos`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.apiKey}`,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      body: JSON.stringify(body),
     });
-    if (!pollRes.ok) continue;
-    const polled = pollVideoSchema.parse(await pollRes.json());
-    if (polled.status === "failed") {
-      console.warn("[muse-video] job failed:", polled.error?.message);
+
+    if (!createRes.ok) {
+      console.warn(`[muse-video] create ${createRes.status}: ${(await createRes.text()).slice(0, 400)}`);
       return null;
     }
-    if (polled.status !== "completed") continue;
 
-    const contentRes = await fetch(`${META_API_BASE}/videos/${encodeURIComponent(videoId)}/content`, {
-      headers: { Authorization: `Bearer ${params.apiKey}` },
-    });
-    if (!contentRes.ok) {
-      console.warn(`[muse-video] download ${contentRes.status}`);
+    const createdParsed = createVideoSchema.safeParse(await createRes.json());
+    if (!createdParsed.success) {
+      console.warn("[muse-video] unexpected create response shape");
       return null;
     }
-    return Buffer.from(await contentRes.arrayBuffer());
-  }
+    const videoId = createdParsed.data.id;
+    if (!videoId) {
+      console.warn("[muse-video] missing video id");
+      return null;
+    }
 
-  console.warn("[muse-video] timed out");
-  return null;
+    for (let i = 0; i < MAX_POLLS; i++) {
+      if (i > 0) await sleep(POLL_MS);
+      const pollRes = await fetch(`${META_API_BASE}/videos/${encodeURIComponent(videoId)}`, {
+        headers: { Authorization: `Bearer ${params.apiKey}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!pollRes.ok) continue;
+      const polledParsed = pollVideoSchema.safeParse(await pollRes.json());
+      if (!polledParsed.success) continue;
+      const polled = polledParsed.data;
+      if (polled.status === "failed") {
+        console.warn("[muse-video] job failed:", polled.error?.message);
+        return null;
+      }
+      if (polled.status !== "completed") continue;
+
+      const contentRes = await fetch(`${META_API_BASE}/videos/${encodeURIComponent(videoId)}/content`, {
+        headers: { Authorization: `Bearer ${params.apiKey}` },
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!contentRes.ok) {
+        console.warn(`[muse-video] download ${contentRes.status}`);
+        return null;
+      }
+      return Buffer.from(await contentRes.arrayBuffer());
+    }
+
+    console.warn("[muse-video] timed out");
+    return null;
+  } catch (err) {
+    console.warn("[muse-video] failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }

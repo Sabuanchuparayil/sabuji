@@ -317,12 +317,12 @@ function AiActionAssignments({
 const PROVIDER_PRESETS: Record<string, { displayName: string; models: string[]; defaultModel: string }> = {
   anthropic: {
     displayName: "Anthropic (Claude)",
-    models: ["claude-sonnet-4-6", "claude-haiku-4-5"],
+    models: ["claude-sonnet-4-6", "claude-3-5-haiku-latest"],
     defaultModel: "claude-sonnet-4-6",
   },
   openai: {
     displayName: "OpenAI (GPT)",
-    models: ["gpt-4o", "gpt-4o-mini", "gpt-4.1-mini"],
+    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"],
     defaultModel: "gpt-4o-mini",
   },
   google: {
